@@ -8,6 +8,7 @@ import com.abyssalrpg.item.CinderDragonHeartItem;
 import com.abyssalrpg.item.CrimsonPolearmItem;
 import com.abyssalrpg.item.DualBladeItem;
 import com.abyssalrpg.item.ExcaliburItem;
+import com.abyssalrpg.item.KatanaItem;
 import com.abyssalrpg.item.MuramasaItem;
 import com.abyssalrpg.item.NightmareArmorItem;
 import com.abyssalrpg.item.NightmareCoreItem;
@@ -89,10 +90,11 @@ public final class ModItems {
     public static Item CERBERUS_LEGGINGS;
     public static Item CERBERUS_BOOTS;
 
-    // Signature Weapons (`dual_knife`, `togetsu`, `excalibur`, `sea_trident`, `muramasa`, & `crimson_polearm`)
+    // Signature Weapons (`dual_knife`, `togetsu`, `excalibur`, `katana`, `sea_trident`, `muramasa`, & `crimson_polearm`)
     public static Item DUAL_KNIFE;
     public static Item TOGETSU;
     public static Item EXCALIBUR;
+    public static Item KATANA;
     public static Item SEA_TRIDENT;
     public static Item MURAMASA;
     public static Item CRIMSON_POLEARM;
@@ -136,6 +138,7 @@ public final class ModItems {
         DUAL_KNIFE = register("dual_knife", new DualBladeItem());
         TOGETSU = register("togetsu", new TogetsuItem());
         EXCALIBUR = register("excalibur", new ExcaliburItem());
+        KATANA = register("katana", new KatanaItem());
         SEA_TRIDENT = register("sea_trident", new SeaTridentItem());
         MURAMASA = register("muramasa", new MuramasaItem());
         CRIMSON_POLEARM = register("crimson_polearm", new CrimsonPolearmItem());

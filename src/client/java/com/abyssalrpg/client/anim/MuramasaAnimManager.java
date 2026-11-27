@@ -199,8 +199,8 @@ public final class MuramasaAnimManager {
                 st.active = false;
                 ItemStack held = player.getMainHandItem();
                 if (held.is(ModItems.DUAL_KNIFE) || held.is(ModItems.TOGETSU)
-                        || held.is(ModItems.EXCALIBUR) || held.is(ModItems.SEA_TRIDENT)
-                        || held.is(ModItems.CRIMSON_POLEARM)) {
+                        || held.is(ModItems.EXCALIBUR) || held.is(ModItems.KATANA)
+                        || held.is(ModItems.SEA_TRIDENT) || held.is(ModItems.CRIMSON_POLEARM)) {
                     st.stance = 0.0F;
                     st.prevStance = 0.0F;
                 } else {

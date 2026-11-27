@@ -1,8 +1,10 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.CerberusArmorClientState;
 import com.abyssalrpg.client.CrimsonPolearmClientState;
 import com.abyssalrpg.client.DualBladeClientState;
 import com.abyssalrpg.client.ExcaliburClientState;
+import com.abyssalrpg.client.KatanaClientState;
 import com.abyssalrpg.client.MuramasaClientState;
 import com.abyssalrpg.client.SeaWeaponsClientState;
 import com.abyssalrpg.client.TogetsuClientState;
@@ -16,6 +18,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
@@ -40,10 +43,11 @@ public abstract class MinecraftAttackMixin {
         boolean isDualKnife = this.player.getMainHandItem().is(ModItems.DUAL_KNIFE);
         boolean isTogetsu = this.player.getMainHandItem().is(ModItems.TOGETSU);
         boolean isExcalibur = this.player.getMainHandItem().is(ModItems.EXCALIBUR);
+        boolean isKatana = this.player.getMainHandItem().is(ModItems.KATANA);
         boolean isSeaTrident = this.player.getMainHandItem().is(ModItems.SEA_TRIDENT);
         boolean isMuramasa = this.player.getMainHandItem().is(ModItems.MURAMASA);
         boolean isCrimsonPolearm = this.player.getMainHandItem().is(ModItems.CRIMSON_POLEARM);
-        if (!isDualKnife && !isTogetsu && !isExcalibur && !isSeaTrident && !isMuramasa && !isCrimsonPolearm) {
+        if (!isDualKnife && !isTogetsu && !isExcalibur && !isKatana && !isSeaTrident && !isMuramasa && !isCrimsonPolearm) {
             return;
         }
         if (this.hitResult == null || this.hitResult.getType() == HitResult.Type.MISS) {
@@ -53,6 +57,8 @@ public abstract class MinecraftAttackMixin {
                 TogetsuClientState.onClientAirSwing((Minecraft) (Object) this);
             } else if (isExcalibur) {
                 ExcaliburClientState.onClientAirSwing((Minecraft) (Object) this);
+            } else if (isKatana) {
+                KatanaClientState.onClientAirSwing((Minecraft) (Object) this);
             } else if (isSeaTrident) {
                 SeaWeaponsClientState.onClientAirSwing((Minecraft) (Object) this);
             } else if (isCrimsonPolearm) {
@@ -60,6 +66,16 @@ public abstract class MinecraftAttackMixin {
             } else {
                 MuramasaClientState.onClientAirSwing((Minecraft) (Object) this);
             }
+        }
+    }
+
+    @Inject(method = "startUseItem", at = @At("TAIL"))
+    private void abyssalrpg$onEmptyHandRightClickTail(CallbackInfo ci) {
+        if (this.player == null || this.screen != null || this.player.isSpectator() || this.player.isHandsBusy()) {
+            return;
+        }
+        if (this.player.getMainHandItem().isEmpty() && this.player.getOffhandItem().isEmpty()) {
+            CerberusArmorClientState.onClientEmptyHandRightClick((Minecraft) (Object) this);
         }
     }
 }
