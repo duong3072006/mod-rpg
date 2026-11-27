@@ -37,7 +37,7 @@ import software.bernie.geckolib.animatable.SingletonGeoAnimatable;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
-import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
@@ -89,7 +89,6 @@ public final class TogetsuItem extends Item implements GeoItem {
     private static final String TAG_GLOW_PRIMARY = "TogetsuGlowPrimary";
     private static final String TAG_GLOW_SECONDARY = "TogetsuGlowSecondary";
 
-    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("togetsu.idle");
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     @SuppressWarnings("this-escape")
@@ -457,7 +456,8 @@ public final class TogetsuItem extends Item implements GeoItem {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "idle_controller", 2, state -> state.setAndContinue(ANIM_IDLE)));
+        // Zero-Jitter Standard (AGENTS.md): giữ PlayState.STOP để GeckoLib không tạo bone drift!
+        controllers.add(new AnimationController<>(this, "idle_controller", 0, state -> PlayState.STOP));
     }
 
     @Override

@@ -1,15 +1,18 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
 import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
+import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
 import com.abyssalrpg.client.renderer.MuramasaGeoRenderer;
 import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
+import com.abyssalrpg.combat.CrimsonPolearmMoveType;
 import com.abyssalrpg.combat.DualBladeMoveType;
 import com.abyssalrpg.combat.ExcaliburMoveType;
 import com.abyssalrpg.combat.MuramasaMoveType;
@@ -80,7 +83,8 @@ public abstract class ItemInHandRendererMixin {
                 || stack.is(ModItems.TOGETSU)
                 || stack.is(ModItems.EXCALIBUR)
                 || stack.is(ModItems.SEA_TRIDENT)
-                || stack.is(ModItems.MURAMASA);
+                || stack.is(ModItems.MURAMASA)
+                || stack.is(ModItems.CRIMSON_POLEARM);
     }
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "tick", at = @At("HEAD"))
@@ -169,6 +173,69 @@ public abstract class ItemInHandRendererMixin {
                 && (hand == InteractionHand.MAIN_HAND || player.getOffhandItem().isEmpty());
         boolean muramasaActive = mainStack.is(ModItems.MURAMASA)
                 && (hand == InteractionHand.MAIN_HAND || player.getOffhandItem().isEmpty());
+        boolean crimsonPolearmActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.CRIMSON_POLEARM);
+
+        if (crimsonPolearmActive) {
+            float alpha = CrimsonPolearmAnimManager.getActionProgress(player.getId(), partialTicks);
+            CrimsonPolearmMoveType move = CrimsonPolearmAnimManager.getMoveType(player.getId());
+            float sprint = CrimsonPolearmAnimManager.getSprintBlend(player.getId(), partialTicks);
+            poseStack.pushPose();
+            if (alpha > 0.001F) {
+                float ret = (alpha > 0.76F) ? (1.0F - DualBladeAnimState.easeInOutCubic((alpha - 0.76F) / 0.24F)) : 1.0F;
+                switch (move) {
+                    case TRANSFORM_TO_SCYTHE -> {
+                        float sp = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.65F, 0.0F, 1.0F));
+                        poseStack.translate(-0.14F * Mth.sin(alpha * Mth.PI), 0.10F * Mth.sin(alpha * Mth.PI), -0.14F * sp * ret);
+                        poseStack.mulPose(Axis.ZP.rotationDegrees(-26.0F * Mth.sin(alpha * Mth.PI)));
+                        poseStack.mulPose(Axis.XP.rotationDegrees(-18.0F * sp * ret));
+                    }
+                    case TRANSFORM_TO_SPEAR -> {
+                        poseStack.translate(0.08F * Mth.sin(alpha * Mth.PI), -0.06F * Mth.sin(alpha * Mth.PI), 0.0F);
+                        poseStack.mulPose(Axis.ZP.rotationDegrees(18.0F * Mth.sin(alpha * Mth.PI)));
+                    }
+                    case SPEAR_1, SPEAR_3 -> {
+                        float thrust = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.10F) / 0.42F, 0.0F, 1.0F));
+                        poseStack.translate(Mth.lerp(thrust, 0.12F, -0.18F) * ret, Mth.lerp(thrust, -0.04F, 0.05F) * ret,
+                                Mth.lerp(thrust, 0.14F, -0.62F) * ret);
+                        poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(thrust, 12.0F, -64.0F) * ret));
+                    }
+                    case SPEAR_2, SCYTHE_1 -> {
+                        float sw = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.10F) / 0.46F, 0.0F, 1.0F));
+                        poseStack.translate(Mth.lerp(sw, 0.28F, -0.78F) * ret, -0.14F * ret, -0.34F * ret);
+                        poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sw, -34.0F, 82.0F) * ret));
+                        poseStack.mulPose(Axis.XP.rotationDegrees(-58.0F * ret));
+                        poseStack.mulPose(Axis.ZP.rotationDegrees(54.0F * ret));
+                    }
+                    case SCYTHE_2 -> {
+                        float sw = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.10F) / 0.46F, 0.0F, 1.0F));
+                        poseStack.translate(Mth.lerp(sw, -0.72F, 0.36F) * ret, Mth.lerp(sw, -0.26F, 0.24F) * ret, -0.28F * ret);
+                        poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sw, 76.0F, -54.0F) * ret));
+                        poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(sw, -60.0F, -18.0F) * ret));
+                        poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sw, 52.0F, -58.0F) * ret));
+                    }
+                    case SCYTHE_3 -> {
+                        float raise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.24F, 0.0F, 1.0F));
+                        float slam = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.22F) / 0.36F, 0.0F, 1.0F));
+                        poseStack.translate(-0.20F * ret, Mth.lerp(slam, 0.36F * raise, -0.44F) * ret, -0.38F * ret);
+                        poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(slam, 26.0F * raise, -84.0F) * ret));
+                    }
+                }
+            } else if (sprint > 0.001F) {
+                poseStack.translate(0.06F * sprint, -0.06F * sprint, 0.04F * sprint);
+                poseStack.mulPose(Axis.XP.rotationDegrees(14.0F * sprint));
+            }
+            float effectiveSwing = 0.0F;
+            float finalEquip = (alpha > 0.001F) ? 0.0F : equippedProgress;
+            CrimsonPolearmGeoRenderer.setCurrentRenderEntityId(player.getId());
+            try {
+                original.call(instance, player, partialTicks, pitch, hand, effectiveSwing, stack,
+                        finalEquip, poseStack, buffer, combinedLight);
+            } finally {
+                CrimsonPolearmGeoRenderer.setCurrentRenderEntityId(-1);
+                poseStack.popPose();
+            }
+            return;
+        }
 
         if (muramasaActive) {
             boolean isOffhand = (hand == InteractionHand.OFF_HAND);
@@ -182,97 +249,121 @@ public abstract class ItemInHandRendererMixin {
 
             poseStack.pushPose();
             if (alpha > 0.001F) {
-                float ret = (alpha > 0.78F) ? (1.0F - DualBladeAnimState.easeInOutCubic((alpha - 0.78F) / 0.22F)) : 1.0F;
+                float recFrac = (alpha > 0.76F) ? ((alpha - 0.76F) / 0.24F) : 0.0F;
+                float ret = 1.0F - (-(Mth.cos(Mth.PI * Mth.clamp(recFrac, 0.0F, 1.0F)) - 1.0F) * 0.5F);
                 switch (move) {
                     case COMBO_1 -> {
+                        // Hit 1: Chém quét ngang mượt Trái -> Phải (8t), trả êm easeInOutSine về góc cầm neo dưới-phải!
+                        float wind = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.24F, 0.0F, 1.0F));
+                        float sweep = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.22F) / 0.34F, 0.0F, 1.0F));
                         if (!isOffhand) {
-                            float rise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.16F, 0.0F, 1.0F));
-                            float sweep = DualBladeAnimState.easeInOutCubic(Mth.clamp((alpha - 0.12F) / 0.44F, 0.0F, 1.0F));
                             poseStack.translate(
-                                    Mth.lerp(sweep, 0.24F * rise, -0.74F) * ret,
-                                    Mth.lerp(sweep, 0.24F * rise, -0.26F) * ret,
-                                    Mth.lerp(sweep, -0.06F * rise, -0.34F) * ret);
-                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, -28.0F * rise, 80.0F) * ret));
-                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(sweep, 16.0F * rise, -64.0F) * ret));
-                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, -18.0F * rise, 52.0F) * ret));
+                                    Mth.lerp(sweep, -0.46F * wind, 0.28F) * ret,
+                                    Mth.lerp(sweep, -0.10F * wind, 0.10F) * ret,
+                                    Mth.lerp(sweep, -0.10F * wind, -0.26F) * ret);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, 52.0F * wind, -58.0F) * ret));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(sweep, -32.0F * wind, -44.0F) * ret));
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, 42.0F * wind, -54.0F) * ret));
                         } else {
-                            poseStack.translate(-0.08F * ret, -0.05F * ret, 0.08F * ret);
+                            poseStack.translate(Mth.lerp(sweep, 0.06F * wind, -0.06F) * ret, -0.04F * sweep * ret, 0.05F * sweep * ret);
                         }
                     }
                     case COMBO_2 -> {
+                        // Hit 2: Chém chéo Trên Phải -> Dưới Trái (7t), trả êm easeInOutSine!
                         if (!isOffhand) {
-                            float enter = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.10F, 0.0F, 1.0F));
-                            float sweep = DualBladeAnimState.easeInOutCubic(Mth.clamp((alpha - 0.08F) / 0.46F, 0.0F, 1.0F));
-                            float startScale = Mth.lerp(enter, 0.85F, 1.0F);
+                            float rise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.26F, 0.0F, 1.0F));
+                            float sweep = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.24F) / 0.32F, 0.0F, 1.0F));
                             poseStack.translate(
-                                    Mth.lerp(sweep, -0.74F * startScale, 0.38F) * ret,
-                                    Mth.lerp(sweep, -0.26F * startScale, 0.22F) * ret,
-                                    Mth.lerp(sweep, -0.34F * startScale, -0.24F) * ret);
-                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, 80.0F * startScale, -54.0F) * ret));
-                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(sweep, -64.0F * startScale, -22.0F) * ret));
-                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, 52.0F * startScale, -62.0F) * ret));
+                                    Mth.lerp(sweep, 0.22F * rise, -0.68F) * ret,
+                                    Mth.lerp(sweep, 0.22F * rise, -0.24F) * ret,
+                                    Mth.lerp(sweep, -0.06F * rise, -0.30F) * ret);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, -28.0F * rise, 74.0F) * ret));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(sweep, 16.0F * rise, -58.0F) * ret));
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, -18.0F * rise, 52.0F) * ret));
                         } else {
-                            poseStack.translate(-0.06F * ret, -0.04F * ret, 0.06F * ret);
+                            poseStack.translate(-0.06F * ret, -0.06F * ret, 0.05F * ret);
                         }
                     }
                     case COMBO_3 -> {
+                        // Hit 3: Hất ngược Dưới Trái -> Trên Phải (7t), trả êm easeInOutSine!
                         if (!isOffhand) {
-                            float wind = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.16F, 0.0F, 1.0F));
-                            float sweep = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.14F) / 0.44F, 0.0F, 1.0F));
+                            float dip = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.22F, 0.0F, 1.0F));
+                            float sweep = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.20F) / 0.32F, 0.0F, 1.0F));
                             poseStack.translate(
-                                    Mth.lerp(sweep, 0.34F * wind, -0.82F) * ret,
-                                    Mth.lerp(sweep, 0.06F * wind, -0.10F) * ret,
-                                    Mth.lerp(sweep, -0.10F * wind, -0.38F) * ret);
-                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, -46.0F * wind, 92.0F) * ret));
-                            poseStack.mulPose(Axis.XP.rotationDegrees(-74.0F * ret));
-                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, -36.0F * wind, 78.0F) * ret));
+                                    Mth.lerp(sweep, -0.64F * dip, 0.30F) * ret,
+                                    Mth.lerp(sweep, -0.24F * dip, 0.26F) * ret,
+                                    Mth.lerp(sweep, -0.24F * dip, -0.22F) * ret);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, 68.0F * dip, -46.0F) * ret));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(sweep, -54.0F * dip, -16.0F) * ret));
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, 46.0F * dip, -48.0F) * ret));
                         } else {
-                            poseStack.translate(-0.10F * ret, -0.08F * ret, 0.10F * ret);
+                            poseStack.translate(-0.06F * ret, -0.05F * ret, 0.05F * ret);
+                        }
+                    }
+                    case COMBO_4 -> {
+                        // Hit 4: Bổ dọc dứt điểm toàn lực (11t), trả chậm mượt easeInOutSine!
+                        if (!isOffhand) {
+                            float raise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.32F, 0.0F, 1.0F));
+                            float slam = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.32F) / 0.22F, 0.0F, 1.0F));
+                            float rec4 = (alpha > 0.72F) ? ((alpha - 0.72F) / 0.28F) : 0.0F;
+                            float w = 1.0F - (-(Mth.cos(Mth.PI * Mth.clamp(rec4, 0.0F, 1.0F)) - 1.0F) * 0.5F);
+                            poseStack.translate(
+                                    Mth.lerp(slam, -0.14F * raise, -0.24F) * w,
+                                    Mth.lerp(slam, 0.34F * raise, -0.36F) * w,
+                                    Mth.lerp(slam, -0.10F * raise, -0.36F) * w);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(slam, 8.0F * raise, 12.0F) * w));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(slam, 30.0F * raise, -78.0F) * w));
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(slam, 14.0F * raise, 16.0F) * w));
+                        } else {
+                            poseStack.translate(-0.08F * ret, -0.08F * ret, 0.06F * ret);
                         }
                     }
                     case IAIJUTSU_DRAW -> {
                         if (alpha < 0.30F) {
                             float c = DualBladeAnimState.easeOutCubic(alpha / 0.30F);
                             if (!isOffhand) {
-                                poseStack.translate(-0.56F * c, -0.18F * c, -0.18F * c);
-                                poseStack.mulPose(Axis.YP.rotationDegrees(62.0F * c));
-                                poseStack.mulPose(Axis.XP.rotationDegrees(-46.0F * c));
-                                poseStack.mulPose(Axis.ZP.rotationDegrees(48.0F * c));
+                                poseStack.translate(-0.48F * c, -0.14F * c, -0.16F * c);
+                                poseStack.mulPose(Axis.YP.rotationDegrees(54.0F * c));
+                                poseStack.mulPose(Axis.XP.rotationDegrees(-40.0F * c));
+                                poseStack.mulPose(Axis.ZP.rotationDegrees(42.0F * c));
                             } else {
-                                poseStack.translate(0.24F * c, 0.06F * c, -0.18F * c);
-                                poseStack.mulPose(Axis.YP.rotationDegrees(-24.0F * c));
+                                poseStack.translate(0.14F * c, 0.04F * c, -0.12F * c);
+                                poseStack.mulPose(Axis.YP.rotationDegrees(-18.0F * c));
                             }
                         } else {
                             float draw = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.30F) / 0.26F, 0.0F, 1.0F));
                             if (!isOffhand) {
                                 poseStack.translate(
-                                        Mth.lerp(draw, -0.68F, 0.44F) * ret,
-                                        Mth.lerp(draw, -0.18F, 0.08F) * ret,
-                                        Mth.lerp(draw, -0.18F, -0.36F) * ret);
-                                poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(draw, 72.0F, -78.0F) * ret));
-                                poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(draw, -46.0F, -64.0F) * ret));
-                                poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(draw, 48.0F, -76.0F) * ret));
+                                        Mth.lerp(draw, -0.56F, 0.36F) * ret,
+                                        Mth.lerp(draw, -0.14F, 0.08F) * ret,
+                                        Mth.lerp(draw, -0.16F, -0.30F) * ret);
+                                poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(draw, 62.0F, -68.0F) * ret));
+                                poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(draw, -40.0F, -54.0F) * ret));
+                                poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(draw, 42.0F, -64.0F) * ret));
                             } else {
                                 poseStack.translate(
-                                        Mth.lerp(draw, 0.24F, -0.12F) * ret,
-                                        Mth.lerp(draw, 0.06F, -0.10F) * ret,
-                                        Mth.lerp(draw, -0.18F, 0.12F) * ret);
+                                        Mth.lerp(draw, 0.14F, -0.08F) * ret,
+                                        Mth.lerp(draw, 0.04F, -0.06F) * ret,
+                                        Mth.lerp(draw, -0.12F, 0.08F) * ret);
                             }
                         }
                     }
                     case BLOOD_OATH_AWAKEN -> {
                         float b = DualBladeAnimState.easeOutQuart(Mth.clamp(alpha / 0.38F, 0.0F, 1.0F));
                         float side = isOffhand ? -1.0F : 1.0F;
-                        poseStack.translate(side * 0.18F * b * ret, -0.10F * b * ret, -0.08F * ret);
-                        poseStack.mulPose(Axis.ZP.rotationDegrees(side * -22.0F * b * ret));
+                        poseStack.translate(side * 0.14F * b * ret, -0.06F * b * ret, -0.06F * ret);
+                        poseStack.mulPose(Axis.ZP.rotationDegrees(side * -18.0F * b * ret));
+                    }
+                    case DRAW_STANCE, CHIBURI_SHEATHE -> {
+                        // Bỏ hoàn toàn tư thế thu kiếm / tra vỏ -> giữ vững vị trí cầm kiếm chuẩn neo góc dưới-phải!
                     }
                 }
             } else if (sprint > 0.001F) {
                 if (!isOffhand) {
-                    poseStack.translate(0.06F * sprint, -0.06F * sprint, 0.06F * sprint);
-                    poseStack.mulPose(Axis.XP.rotationDegrees(14.0F * sprint));
+                    poseStack.translate(0.04F * sprint, -0.04F * sprint, 0.03F * sprint);
+                    poseStack.mulPose(Axis.XP.rotationDegrees(7.0F * sprint));
                 } else {
-                    poseStack.translate(-0.04F * sprint, -0.04F * sprint, 0.04F * sprint);
+                    poseStack.translate(-0.02F * sprint, -0.02F * sprint, 0.02F * sprint);
                 }
             }
             // Tắt hoàn toàn vanilla swingProgress & equip bob cho Muramasa -> 0 giật khung cuối đòn chém!

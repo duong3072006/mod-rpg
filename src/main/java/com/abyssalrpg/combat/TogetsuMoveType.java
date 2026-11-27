@@ -4,10 +4,10 @@ package com.abyssalrpg.combat;
  * Các động tác animation toàn thân & biến hình của vũ khí **Togetsu (Trăng Non & Trăng Khuyết / Hợp Nhất Song Nguyệt)**.
  */
 public enum TogetsuMoveType {
-    DUAL_1(0, 8.0F),                // Hit 1: Chém đơn Tay Phải (Lưỡi Đen Trăng Khuyết)
-    DUAL_2(1, 8.0F),                // Hit 2: Chém đơn Tay Trái (Lưỡi Trắng Trăng Non)
-    DUAL_3(2, 8.5F),                // Hit 3: Chém hất đơn Tay Phải (Lưỡi Đen)
-    DUAL_4(3, 8.5F),                // Hit 4: Chém ngược đơn Tay Trái (Lưỡi Trắng + Moon Mark)
+    DUAL_1(0, 6.4F),                // attack_1 (0.32s): Vặn hông Phải->Trái (-24°), Tay Phải quét chéo ngực
+    DUAL_2(1, 6.4F),                // attack_2 (0.32s): Bật vai Trái (+22°), Tay Trái hất Dưới-Trái -> Trên-Phải
+    DUAL_3(2, 8.0F),                // attack_3 (0.40s): Hạ -2.0px lao chém hội tụ chữ X 2 lưỡi trước ngực
+    DUAL_4(3, 6.4F),                // Legacy alias
     FUSE_TRANSFORM(4, 18.0F),
     UNFUSE_SPLIT(5, 12.0F),
     FUSED_1(6, 7.5F),               // Song Nguyệt Hit 1: Bổ chém cắm xuống Phải -> Trái (0.3s cadence!)
@@ -17,13 +17,13 @@ public enum TogetsuMoveType {
     DUAL_PIN_LUNGE(10, 6.0F),
     DUAL_PIN_FLURRY(11, 25.0F),
     CRESCENT_VORPAL_CHARGE(12, 40.0F),
-    DUAL_5(13, 10.5F),              // Hit 5 Đòn Đánh Đặc Biệt: Auto-Fuse Eclipse Morphing Finisher (0.52s + hit-stop!)
-    DUAL_SPRINT_THRUST(14, 9.5F),
-    DUAL_AIR_SLASH(15, 10.5F),
-    DUAL_LANDING_DASH(16, 8.5F),
+    DUAL_5(13, 10.5F),              // Legacy Finisher
+    DUAL_SPRINT_THRUST(14, 8.0F),
+    DUAL_AIR_SLASH(15, 9.5F),
+    DUAL_LANDING_DASH(16, 8.0F),
     CRESCENT_WAVE_SLASH(17, 10.5F); // Signature RMB: Quick Draw-Slash launching spinning B&W crescent projectile wave!
 
-    public static final int DUAL_COMBO_COUNT = 5;
+    public static final int DUAL_COMBO_COUNT = 3;
     public static final int FUSED_COMBO_COUNT = 3;
 
     public final byte id;
@@ -64,16 +64,10 @@ public enum TogetsuMoveType {
             return DUAL_AIR_SLASH;
         }
         int mod = Math.floorMod(totalStep, DUAL_COMBO_COUNT);
-        if (mod == 4) {
-            return DUAL_5;
-        }
         if (sprinting && onGround && mod == 0) {
             return DUAL_SPRINT_THRUST;
         }
-        if (rightBlade) {
-            return (Math.floorMod(handVariant, 2) == 0) ? DUAL_1 : DUAL_3;
-        }
-        return (Math.floorMod(handVariant, 2) == 0) ? DUAL_2 : DUAL_4;
+        return dualByStep(mod);
     }
 
     /** Chọn đòn Eclipse Style (5 nhịp + Sprint Thrust + Air Slash)! */

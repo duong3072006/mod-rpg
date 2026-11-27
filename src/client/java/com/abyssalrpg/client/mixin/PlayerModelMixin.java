@@ -1,6 +1,10 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
+import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
+import com.abyssalrpg.client.anim.ExcaliburAnimManager;
+import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.anim.TogetsuBentArmRig;
@@ -124,10 +128,22 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
         if (!(entity instanceof Player player)) {
             return;
         }
-        FullBodyPose pose = TogetsuAnimManager.isHoldingTogetsuReady(player)
-                ? TogetsuAnimManager.getLastComputedPose(player.getId()) : null;
+        FullBodyPose pose = MuramasaAnimManager.isHoldingMuramasa(player)
+                ? MuramasaAnimManager.getLastComputedPose(player.getId()) : null;
+        if ((pose == null || pose.elbowWeight <= 0.003F) && TogetsuAnimManager.isHoldingTogetsuReady(player)) {
+            pose = TogetsuAnimManager.getLastComputedPose(player.getId());
+        }
         if ((pose == null || pose.elbowWeight <= 0.003F) && SeaWeaponsAnimManager.isHoldingSeaWeapons(player)) {
             pose = SeaWeaponsAnimManager.getLastComputedPose(player.getId());
+        }
+        if ((pose == null || pose.elbowWeight <= 0.003F) && ExcaliburAnimManager.isHoldingExcalibur(player)) {
+            pose = ExcaliburAnimManager.getLastComputedPose(player.getId());
+        }
+        if ((pose == null || pose.elbowWeight <= 0.003F) && DualBladeAnimManager.isDualWieldReady(player)) {
+            pose = DualBladeAnimManager.getLastComputedPose(player.getId());
+        }
+        if ((pose == null || pose.elbowWeight <= 0.003F) && CrimsonPolearmAnimManager.isHoldingCrimsonPolearm(player)) {
+            pose = CrimsonPolearmAnimManager.getLastComputedPose(player.getId());
         }
         if (pose == null || pose.elbowWeight <= 0.003F) {
             return;

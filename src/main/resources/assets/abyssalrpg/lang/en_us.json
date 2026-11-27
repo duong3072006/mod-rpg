@@ -247,7 +247,7 @@
   "item.abyssalrpg.muramasa.awakened": "Muramasa Katana — Blood Oath Awakened",
   "tooltip.abyssalrpg.muramasa.subtitle": "Cursed Blade 村正 — Dark Damascus Steel · Glowing Yellow Edge · Crimson Dragon Scabbard",
   "tooltip.abyssalrpg.muramasa.subtitle_awakened": "Blood Oath Active — Demon Blade Unleashed (+35% DMG · 15% Lifesteal)",
-  "tooltip.abyssalrpg.muramasa.combo": "[LMB] 3-Hit Katana Combo: Kesagiri · Gyaku-Kesa · Demon Cross-Cleave (+1.0 Reach)",
+  "tooltip.abyssalrpg.muramasa.combo": "[LMB] 4-Hit Katana Combo: Draw Slash · 2H Diagonal · Upward Slash · Heavy Overhead Slam (+ Auto Chiburi & Sheathe)",
   "tooltip.abyssalrpg.muramasa.iaijutsu": "[RMB] Iaijutsu Blood-Oath Draw (5.5s CD): 14-Block Wave (2.2× DMG, 35% Pierce) + 10s White-Screen Flash Blindness!",
   "tooltip.abyssalrpg.muramasa.blood_oath": "[%s] / [Shift+RMB] Demon Blood Oath (12s · 28s CD): Sacrifice 2 Hearts -> +35%% DMG, Speed II & 15%% Lifesteal",
   "tooltip.abyssalrpg.muramasa.scabbard_hint": "Keep your offhand empty to hold the Crimson Dragon Scabbard (Saya) in your left hand!",
@@ -256,5 +256,14 @@
   "message.abyssalrpg.muramasa.oath_active": "Blood Oath already active (%ss remaining)",
   "message.abyssalrpg.muramasa.oath_cd": "Blood Oath recharging (%ss)",
   "message.abyssalrpg.muramasa.oath_awaken": "村正 · BLOOD OATH AWAKENED (12s)! +35% DMG · Speed II · 15% Lifesteal!",
-  "message.abyssalrpg.muramasa.oath_end": "Muramasa's Blood Oath has subsided."
+  "message.abyssalrpg.muramasa.oath_end": "Muramasa's Blood Oath has subsided.",
+  "item.abyssalrpg.crimson_polearm": "Crimson Moon's Semblance",
+  "item.abyssalrpg.crimson_polearm.scythe": "Crimson Moon's Semblance — Blood Scythe",
+  "tooltip.abyssalrpg.crimson_polearm.mode_spear": "Form: Crimson Spear (28 ATK · 2.2 SPD · +1.25 Reach)",
+  "tooltip.abyssalrpg.crimson_polearm.spear_perk": "Rapid 3-hit piercing spear thrusts & sweeps",
+  "tooltip.abyssalrpg.crimson_polearm.mode_scythe": "Form: Blood Moon Scythe (38 ATK · +1.75 Reach · Glowing Crescent)",
+  "tooltip.abyssalrpg.crimson_polearm.scythe_perk": "Wide crimson AoE reap + 10% Bond of Life Lifesteal",
+  "tooltip.abyssalrpg.crimson_polearm.controls": "[%s] / [RMB] Transform seamlessly between Spear & Blood Scythe",
+  "message.abyssalrpg.crimson_polearm.to_scythe": "Crimson Moon's Semblance — BLOOD SCYTHE UNLEASHED!",
+  "message.abyssalrpg.crimson_polearm.to_spear": "Crimson Moon's Semblance — Retracted to Spear Form."
 }

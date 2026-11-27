@@ -1,5 +1,6 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
@@ -95,7 +96,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                     || TogetsuAnimManager.isHoldingTogetsuReady(player)
                     || ExcaliburAnimManager.isHoldingExcalibur(player)
                     || SeaWeaponsAnimManager.isHoldingSeaWeapons(player)
-                    || MuramasaAnimManager.isHoldingMuramasa(player)) {
+                    || MuramasaAnimManager.isHoldingMuramasa(player)
+                    || CrimsonPolearmAnimManager.isHoldingCrimsonPolearm(player)) {
                 HumanoidModel<?> self = (HumanoidModel<?>) (Object) this;
                 this.abyssalrpg$savedAttackTime = self.attackTime;
                 self.attackTime = 0.0F;
@@ -122,6 +124,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         FullBodyPose pose = null;
         if (heldMain.is(ModItems.MURAMASA)) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
+        } else if (heldMain.is(ModItems.CRIMSON_POLEARM)) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
         } else if (heldMain.is(ModItems.SEA_TRIDENT)) {
             pose = SeaWeaponsAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
         } else if (heldMain.is(ModItems.EXCALIBUR)) {
@@ -147,8 +151,16 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
         }
         if (pose == null) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
+        }
+        if (pose == null) {
             return;
         }
+        // Khóa trục khuỷu 1 bậc tự do chuẩn giải phẫu cho TOÀN BỘ vũ khí (chỉ gập elbowX âm, elbowY = 0, elbowZ = 0!)
+        pose.rightElbowY = 0.0F;
+        pose.rightElbowZ = 0.0F;
+        pose.leftElbowY = 0.0F;
+        pose.leftElbowZ = 0.0F;
 
         // 1. Thân (body): GÁN TUYỆT ĐỐI khi đang chém (0 xung đột vanilla), hòa mượt khi đứng thủ
         if (pose.isAttacking) {

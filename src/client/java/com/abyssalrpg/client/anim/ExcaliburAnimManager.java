@@ -29,12 +29,12 @@ import java.util.Map;
  * - **4.0s Dark Mana Channel ([R]):** `rightArm.xRot=-1.10`, `leftArm.xRot=-1.00`, `body.xRot=0.10`, `head.xRot=0.0` + Awakening Burst!
  */
 public final class ExcaliburAnimManager {
-    // Verified solved blade Euler angles from SimExcaliburPreview (exact Minecraft HumanoidModel + ItemInHandLayer matrix math!)
-    private static final float IDLE_GOLD_P = -19.27F, IDLE_GOLD_R = 4.29F, IDLE_GOLD_Y = 160.66F;
-    private static final float SPRINT_P = -149.67F, SPRINT_R = -15.51F, SPRINT_Y = -164.77F;
+    // Locked v13 Saber 2H Idle + Smooth Knight Sprint + 3-Hit 2H Combo Euler angles (1-DOF elbows, 0% jitter)
+    private static final float IDLE_GOLD_P = -22.94F, IDLE_GOLD_R = -1.41F, IDLE_GOLD_Y = 178.24F;
+    private static final float SPRINT_P = -34.0F, SPRINT_R = -12.0F, SPRINT_Y = 174.0F;
     private static final float SKY_P = -63.80F, SKY_R = 5.38F, SKY_Y = -20.15F;
     private static final float SKY_OFF_X = -0.3639F, SKY_OFF_Y = -0.1485F, SKY_OFF_Z = -0.0873F;
-    private static final float MORGAN_IDLE_P = -42.36F, MORGAN_IDLE_R = -28.58F, MORGAN_IDLE_Y = 164.84F;
+    private static final float MORGAN_IDLE_P = -34.00F, MORGAN_IDLE_R = -10.00F, MORGAN_IDLE_Y = 174.00F;
     private static final float CHANNEL_P = 6.43F, CHANNEL_R = -2.23F, CHANNEL_Y = 157.63F;
     private static final float SLAM_P = -17.85F, SLAM_R = -12.58F, SLAM_Y = -179.23F;
 
@@ -80,6 +80,12 @@ public final class ExcaliburAnimManager {
 
     public static boolean isHoldingExcalibur(@Nullable Player player) {
         return player != null && player.getMainHandItem().is(ModItems.EXCALIBUR);
+    }
+
+    @Nullable
+    public static FullBodyPose getLastComputedPose(int playerId) {
+        ExcaliburAnimState st = STATES.get(playerId);
+        return (st != null && st.stanceBlend > 0.002F) ? st.lastPose : null;
     }
 
     public static float getActionProgress(int playerId, float partialTick) {
@@ -200,9 +206,22 @@ public final class ExcaliburAnimManager {
             st.prevMorganBlend = st.morganBlend;
 
             float targetStance = (holding && !player.isSleeping() && !player.isSwimming() && !player.isFallFlying()) ? 1.0F : 0.0F;
-            st.stanceBlend = Mth.clamp(st.stanceBlend + (targetStance > st.stanceBlend ? 0.24F : -0.22F), 0.0F, 1.0F);
-
+            // Khóa stance tức thì 1.0F khi cầm Excalibur (0 lọt frame bobbing vanilla lúc rút kiếm!)
             ItemStack main = player.getMainHandItem();
+            if (targetStance > 0.5F) {
+                st.stanceBlend = 1.0F;
+                st.prevStanceBlend = 1.0F;
+            } else if (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU)
+                    || main.is(ModItems.SEA_TRIDENT) || main.is(ModItems.MURAMASA)
+                    || main.is(ModItems.CRIMSON_POLEARM)) {
+                st.stanceBlend = 0.0F;
+                st.prevStanceBlend = 0.0F;
+                st.sprintBlend = 0.0F;
+                st.prevSprintBlend = 0.0F;
+                st.lastPose.reset();
+            } else {
+                st.stanceBlend = Mth.clamp(st.stanceBlend - 0.22F, 0.0F, 1.0F);
+            }
             float targetMorgan = (holding && ExcaliburItem.isMorgan(main)) ? 1.0F : 0.0F;
             st.morganBlend = Mth.clamp(st.morganBlend + (targetMorgan > st.morganBlend ? 0.16F : -0.14F), 0.0F, 1.0F);
 
@@ -248,26 +267,32 @@ public final class ExcaliburAnimManager {
     @Nullable
     public static FullBodyPose evaluatePose(Player player, float partialTick, float limbSwingAmount, float ageInTicks) {
         ExcaliburAnimState st = STATES.get(player.getId());
+        boolean holding = isHoldingExcalibur(player) && !player.isSleeping() && !player.isSwimming() && !player.isFallFlying();
         if (st == null) {
-            return null;
+            if (!holding) {
+                return null;
+            }
+            st = new ExcaliburAnimState();
+            st.stanceBlend = 1.0F;
+            st.prevStanceBlend = 1.0F;
+            st.lastSeenTick = clientTickCounter;
+            STATES.put(player.getId(), st);
         }
-        float stance = Mth.clamp(Mth.lerp(partialTick, st.prevStanceBlend, st.stanceBlend), 0.0F, 1.0F);
+        float stance = holding ? 1.0F : Mth.clamp(Mth.lerp(partialTick, st.prevStanceBlend, st.stanceBlend), 0.0F, 1.0F);
         if (stance <= 0.002F && !st.active) {
             return null;
         }
 
         float morgan = Mth.clamp(Mth.lerp(partialTick, st.prevMorganBlend, st.morganBlend), 0.0F, 1.0F);
         float sprint = Mth.clamp(Mth.lerp(partialTick, st.prevSprintBlend, st.sprintBlend), 0.0F, 1.0F);
-        // Dùng thống nhất 1 nguồn thời gian & walkSpeed ở PlayerRenderer/HumanoidModel/ItemInHandLayer -> triệt tiêu 100% rung giật!
-        float smoothTime = player.tickCount + partialTick;
         float walkSpeed = player.walkAnimation.speed(partialTick);
 
-        // 1. Evaluate base idle stance (blending smoothly between Golden Chivalrous Idle & Saber Alter Idle!)
-        fillIdlePose(st.idlePose, morgan, smoothTime);
+        // 1. Locked v13 Saber 2H Front-Guard Idle (1-DOF elbows, 0% jitter)
+        fillIdlePose(st.idlePose, morgan);
 
-        // 2. Blend into Noble Knight Sprint if sprinting!
+        // 2. Smooth Knight Sprint (zero violent blade flip)
         if (sprint > 0.001F) {
-            fillNobleSprintPose(st.sprintPose, player, partialTick, walkSpeed);
+            fillNobleSprintPose(st.sprintPose);
             st.idlePose.blendFrom(st.sprintPose, 1.0F - smootherstep(sprint));
         }
 
@@ -279,7 +304,6 @@ public final class ExcaliburAnimManager {
             fillActionPose(st.actionPose, st.move, alpha, morgan);
             out.copyFrom(st.actionPose);
 
-            // Smooth cross-fade entry (0..16%) & graceful exit (78..100%) — nối chiêu ở tick 7 bắt trọn đà đòn trước, 0 khựng về Idle!
             if (!st.channeling) {
                 if (alpha < 0.16F && st.hasBlendFrom) {
                     out.blendFrom(st.blendFrom, smootherstep(alpha / 0.16F));
@@ -292,7 +316,6 @@ public final class ExcaliburAnimManager {
             out.copyFrom(st.idlePose);
             out.isAttacking = false;
             out.armWeight = smootherstep(stance);
-            // Only apply wide leg stance when standing still (release legs naturally when walking/sprinting!)
             float standFactor = 1.0F - Mth.clamp(walkSpeed * 2.5F, 0.0F, 1.0F);
             out.legWeight = smootherstep(stance) * standFactor * (1.0F - sprint);
         }
@@ -301,51 +324,59 @@ public final class ExcaliburAnimManager {
         return out;
     }
 
-    private static void fillIdlePose(FullBodyPose p, float morgan, float smoothTime) {
+    private static void fillIdlePose(FullBodyPose p, float morgan) {
         p.reset();
-        // Đứng im vững chãi khi cầm & tích năng lượng (0 dao động giật tay!)
         float m = smootherstep(morgan);
 
-        // Golden Chivalrous Idle -> Saber Alter Idle (tỷ lệ kiếm gọn 2/3 [0.92, 0.86, 0.92], 0 chạm đất!)
-        p.bodyY = Mth.lerp(m, -0.15F, +0.20F);
-        p.bodyX = Mth.lerp(m, 0.02F, 0.03F);
-        p.headAddX = 0.0F;
-        p.headAddY = -p.bodyY * 0.55F;
+        // Locked v13 Saber 2H Front-Guard Idle -> Morgan Idle (strict 1-DOF elbows, World Head Yaw = 0°)
+        p.rootTranslateY = -0.02F;
+        p.rootYawDeg = Mth.lerp(m, -12.0F, -10.0F);
+        p.bodyX = Mth.lerp(m, 0.04F, 0.06F);
+        p.bodyY = Mth.lerp(m, -0.16F, -0.10F);
+        p.headAddX = 0.02F;
+        p.headAddY = p.rootYawDeg * Mth.DEG_TO_RAD;
 
-        p.rightArmX = Mth.lerp(m, -0.95F, -0.42F);
-        p.rightArmY = Mth.lerp(m, -0.35F, 0.00F);
-        p.rightArmZ = Mth.lerp(m, -0.15F, -0.26F);
+        p.rightArmX = Mth.lerp(m, -0.56F, -0.46F);
+        p.rightArmY = Mth.lerp(m, -0.34F, -0.24F);
+        p.rightArmZ = Mth.lerp(m, 0.14F, 0.18F);
+        p.rightElbowX = Mth.lerp(m, -0.82F, -0.74F);
 
-        p.leftArmX = Mth.lerp(m, -0.75F, -0.18F);
-        p.leftArmY = Mth.lerp(m, +0.45F, 0.00F);
-        p.leftArmZ = Mth.lerp(m, 0.00F, +0.25F);
+        p.leftArmX = Mth.lerp(m, -1.76F, -1.62F);
+        p.leftArmY = Mth.lerp(m, 1.10F, 1.02F);
+        p.leftArmZ = Mth.lerp(m, -0.80F, -0.72F);
+        p.leftElbowX = Mth.lerp(m, -0.13F, -0.18F);
+        p.elbowWeight = 1.0F;
 
-        p.rightLegX = Mth.lerp(m, -0.08F, -0.06F);
-        p.rightLegZ = Mth.lerp(m, +0.08F, +0.10F);
-        p.leftLegX = Mth.lerp(m, +0.10F, +0.08F);
-        p.leftLegZ = Mth.lerp(m, -0.08F, -0.10F);
+        p.rightLegX = 0.16F;
+        p.rightLegZ = 0.10F;
+        p.leftLegX = -0.18F;
+        p.leftLegZ = -0.10F;
 
         p.rightBladePitchDeg = Mth.rotLerp(m, IDLE_GOLD_P, MORGAN_IDLE_P);
         p.rightBladeRollDeg = Mth.rotLerp(m, IDLE_GOLD_R, MORGAN_IDLE_R);
         p.rightBladeYawDeg = Mth.rotLerp(m, IDLE_GOLD_Y, MORGAN_IDLE_Y);
     }
 
-    private static void fillNobleSprintPose(FullBodyPose p, Player player, float partialTick, float walkSpeed) {
+    private static void fillNobleSprintPose(FullBodyPose p) {
         p.reset();
-        // Noble Knight Sprint: giữ cứng tay cầm kiếm vững chãi phía sau (triệt tiêu 100% rung lắc kiếm lúc chạy!),
-        // chỉ tay trái đánh nhịp tự nhiên theo bước chạy!
-        p.bodyX = 0.25F;
-        p.bodyY = -0.12F;
-        p.headAddX = -0.22F;
+        // Smooth Noble Knight Sprint (0% weapon jitter, smooth subtle blade lean from Idle — zero 180° flip!)
+        p.rootTranslateY = -0.05F;
+        p.rootYawDeg = 0.0F;
+        p.bodyX = 15.0F * Mth.DEG_TO_RAD;
+        p.bodyY = -8.0F * Mth.DEG_TO_RAD;
+        p.headAddX = -12.0F * Mth.DEG_TO_RAD;
+        p.headAddY = 0.0F;
 
-        float stridePhase = player.walkAnimation.position(partialTick) * 0.6662F;
-        float strideAmp = Math.max(0.45F, walkSpeed);
-        p.rightArmX = 0.52F;
-        p.rightArmY = 0.0F;
-        p.rightArmZ = -0.26F;
-        p.leftArmX = Mth.cos(stridePhase) * 0.85F * strideAmp - 0.12F;
+        p.rightArmX = -0.22F;
+        p.rightArmY = -0.14F;
+        p.rightArmZ = 0.34F;
+        p.rightElbowX = -0.64F;
+
+        p.leftArmX = -0.48F;
         p.leftArmY = 0.0F;
-        p.leftArmZ = 0.08F;
+        p.leftArmZ = -0.20F;
+        p.leftElbowX = -0.56F;
+        p.elbowWeight = 1.0F;
 
         p.rightBladePitchDeg = SPRINT_P;
         p.rightBladeRollDeg = SPRINT_R;
@@ -355,87 +386,97 @@ public final class ExcaliburAnimManager {
     private static void fillActionPose(FullBodyPose p, ExcaliburMoveType move, float alpha, float morgan) {
         p.reset();
         p.armWeight = 1.0F;
-        p.legWeight = 0.42F;
+        p.legWeight = 0.45F;
+        p.elbowWeight = 1.0F;
 
         switch (move) {
             case COMBO_1 -> {
-                // Hit 1 (Chém chéo Phải-Trên -> Giữa -> Trái-Dưới): nối mượt từ Idle (0..16%) -> chém dứt khoát (14..58%),
-                // góc kiếm liên tục không xoay ngược 160°!
-                float sweep = smootherstep(Mth.clamp((alpha - 0.14F) / 0.44F, 0.0F, 1.0F));
-                p.bodyX = lerp3(sweep, -0.06F, 0.08F, 0.18F);
-                p.bodyY = lerp3(sweep, 0.24F, -0.04F, -0.32F);
-                p.headAddY = -p.bodyY * 0.72F;
-                p.headAddX = -p.bodyX * 0.65F;
+                // attack_1: Chém chéo 2 tay từ Trên-Phải xuống Dưới-Trái (easeOutExpo, 1-DOF elbows, 0 camera roll wobble!)
+                float sweep = easeOutExpo(Mth.clamp((alpha - 0.10F) / 0.46F, 0.0F, 1.0F));
+                p.rootTranslateY = -0.05F;
+                p.rootYawDeg = Mth.lerp(sweep, -18.0F, 16.0F);
+                p.bodyX = lerp3(sweep, -0.04F, 0.14F, 0.24F);
+                p.bodyY = Mth.lerp(sweep, 0.26F, -0.35F);
+                p.headAddY = p.rootYawDeg * Mth.DEG_TO_RAD;
+                p.headAddX = -0.16F;
 
-                p.rightArmX = lerp3(sweep, -1.96F, -1.24F, -0.58F);
-                p.rightArmY = lerp3(sweep, 0.52F, -0.04F, -0.58F);
-                p.rightArmZ = lerp3(sweep, 0.26F, -0.02F, -0.26F);
+                p.rightArmX = lerp3(sweep, -1.96F, -1.28F, -0.91F);
+                p.rightArmY = lerp3(sweep, 0.48F, -0.10F, -0.59F);
+                p.rightArmZ = lerp3(sweep, 0.24F, 0.04F, -0.21F);
+                p.rightElbowX = lerp3(sweep, -0.54F, -0.32F, -0.42F);
 
-                p.leftArmX = lerp3(sweep, -0.55F, -0.10F, 0.28F);
-                p.leftArmY = lerp3(sweep, 0.34F, 0.05F, -0.20F);
-                p.leftArmZ = lerp3(sweep, 0.16F, 0.22F, 0.26F);
+                p.leftArmX = lerp3(sweep, -2.05F, -1.78F, -1.71F);
+                p.leftArmY = lerp3(sweep, 0.85F, 0.78F, 0.72F);
+                p.leftArmZ = lerp3(sweep, -0.52F, -0.72F, -0.86F);
+                p.leftElbowX = lerp3(sweep, -0.34F, -0.48F, -0.69F);
 
-                p.rightLegX = Mth.lerp(sweep, 0.20F, -0.26F);
-                p.leftLegX = Mth.lerp(sweep, -0.20F, 0.26F);
-                p.rightLegZ = 0.12F;
-                p.leftLegZ = -0.12F;
+                p.rightLegX = Mth.lerp(sweep, 0.22F, -0.42F);
+                p.leftLegX = Mth.lerp(sweep, -0.22F, 0.48F);
+                p.rightLegZ = 0.20F;
+                p.leftLegZ = -0.20F;
 
-                p.rightBladePitchDeg = rotLerp3(sweep, -82.67F, -73.34F, -73.74F);
-                p.rightBladeRollDeg = rotLerp3(sweep, -10.62F, -3.49F, -6.10F);
-                p.rightBladeYawDeg = rotLerp3(sweep, 60.85F, 42.01F, 39.23F);
-                p.firstPersonCameraRollDeg = Mth.sin(sweep * Mth.PI) * -2.2F;
+                p.rightBladePitchDeg = rotLerp3(sweep, -74.0F, -88.0F, -98.55F);
+                p.rightBladeRollDeg = rotLerp3(sweep, -8.0F, -10.5F, -12.64F);
+                p.rightBladeYawDeg = rotLerp3(sweep, 132.0F, 82.0F, 46.43F);
             }
             case COMBO_2 -> {
-                // Hit 2 (Quét ngược liền mạch Trái-Dưới -> Giữa -> Phải-Trên): xuất phát ĐÚNG tại điểm kết Hit 1 (0 giật về tâm!)
-                float sweep = smootherstep(Mth.clamp((alpha - 0.08F) / 0.48F, 0.0F, 1.0F));
-                p.bodyX = lerp3(sweep, 0.16F, 0.10F, 0.04F);
-                p.bodyY = lerp3(sweep, -0.32F, 0.02F, 0.34F);
-                p.headAddY = -p.bodyY * 0.72F;
-                p.headAddX = -p.bodyX * 0.65F;
+                // attack_2: Quét ngang rộng tầm eo từ Trái sang Phải (2 tay IK, 0 camera roll wobble!)
+                float sweep = easeOutExpo(Mth.clamp((alpha - 0.08F) / 0.46F, 0.0F, 1.0F));
+                p.rootTranslateY = -0.06F;
+                p.rootYawDeg = Mth.lerp(sweep, 20.0F, -22.0F);
+                p.bodyX = 0.21F;
+                p.bodyY = Mth.lerp(sweep, -0.34F, 0.38F);
+                p.headAddY = p.rootYawDeg * Mth.DEG_TO_RAD;
+                p.headAddX = -0.14F;
 
-                p.rightArmX = lerp3(sweep, -0.62F, -1.16F, -1.62F);
-                p.rightArmY = lerp3(sweep, -0.58F, 0.04F, 0.62F);
-                p.rightArmZ = lerp3(sweep, -0.26F, 0.02F, 0.32F);
+                p.rightArmX = lerp3(sweep, -1.04F, -1.18F, -1.19F);
+                p.rightArmY = lerp3(sweep, -0.62F, 0.04F, 0.63F);
+                p.rightArmZ = lerp3(sweep, -0.18F, 0.14F, 0.42F);
+                p.rightElbowX = -0.38F;
 
-                p.leftArmX = lerp3(sweep, 0.24F, -0.08F, -0.42F);
-                p.leftArmY = lerp3(sweep, -0.18F, 0.06F, 0.28F);
-                p.leftArmZ = lerp3(sweep, 0.26F, 0.22F, 0.20F);
+                p.leftArmX = lerp3(sweep, -1.72F, -2.14F, -2.52F);
+                p.leftArmY = lerp3(sweep, 0.72F, 0.92F, 1.09F);
+                p.leftArmZ = lerp3(sweep, -0.78F, -0.84F, -0.89F);
+                p.leftElbowX = lerp3(sweep, -0.58F, -0.26F, -0.08F);
 
-                p.rightLegX = Mth.lerp(sweep, -0.24F, 0.24F);
-                p.leftLegX = Mth.lerp(sweep, 0.24F, -0.24F);
-                p.rightLegZ = 0.12F;
-                p.leftLegZ = -0.12F;
+                p.rightLegX = Mth.lerp(sweep, -0.36F, 0.38F);
+                p.leftLegX = Mth.lerp(sweep, 0.36F, -0.42F);
+                p.rightLegZ = 0.24F;
+                p.leftLegZ = -0.24F;
 
-                p.rightBladePitchDeg = rotLerp3(sweep, -64.52F, -64.20F, -79.53F);
-                p.rightBladeRollDeg = rotLerp3(sweep, -4.55F, -0.07F, -5.77F);
-                p.rightBladeYawDeg = rotLerp3(sweep, 55.14F, 68.73F, 78.74F);
-                p.firstPersonCameraRollDeg = Mth.sin(sweep * Mth.PI) * +2.4F;
+                p.rightBladePitchDeg = rotLerp3(sweep, -92.0F, -96.0F, -100.10F);
+                p.rightBladeRollDeg = rotLerp3(sweep, -8.0F, -4.0F, -0.88F);
+                p.rightBladeYawDeg = rotLerp3(sweep, 38.0F, -20.0F, -77.76F);
             }
             case COMBO_3 -> {
-                // Hit 3 (Bổ Thánh Quang 2 Tay Từ Đỉnh Đầu): vươn liền mạch từ Phải-Trên của Hit 2 lên đỉnh -> bổ thẳng dọc xuống đất!
-                float slam = smootherstep(Mth.clamp((alpha - 0.24F) / 0.36F, 0.0F, 1.0F));
-
-                p.bodyX = lerp3(slam, -0.14F, 0.08F, 0.30F);
+                // attack_3: Nhảy nhẹ bổ dọc 2 tay từ trên đầu xuống!
+                float jumpArc = Mth.sin(Mth.clamp(alpha / 0.56F, 0.0F, 1.0F) * Mth.PI);
+                float slam = easeOutExpo(Mth.clamp((alpha - 0.22F) / 0.36F, 0.0F, 1.0F));
+                p.rootTranslateY = 0.16F * jumpArc - 0.06F * slam;
+                p.rootYawDeg = 0.0F;
+                p.bodyX = lerp3(slam, -0.14F, 0.12F, 0.31F);
                 p.bodyY = 0.0F;
-                p.headAddX = -p.bodyX * 0.78F;
+                p.headAddX = -0.24F;
 
-                p.rightArmX = lerp3(slam, -2.42F, -1.35F, -0.26F);
-                p.rightArmY = lerp3(slam, -0.22F, -0.20F, -0.18F);
-                p.rightArmZ = lerp3(slam, -0.06F, -0.02F, 0.0F);
+                p.rightArmX = lerp3(slam, -2.55F, -1.90F, -1.43F);
+                p.rightArmY = lerp3(slam, -0.24F, -0.26F, -0.28F);
+                p.rightArmZ = lerp3(slam, -0.04F, 0.02F, 0.07F);
+                p.rightElbowX = lerp3(slam, -0.42F, -0.34F, -0.31F);
 
-                p.leftArmX = lerp3(slam, -2.34F, -1.30F, -0.26F);
-                p.leftArmY = lerp3(slam, 0.24F, 0.22F, 0.18F);
-                p.leftArmZ = lerp3(slam, 0.06F, 0.02F, 0.0F);
+                p.leftArmX = lerp3(slam, -2.48F, -2.06F, -1.73F);
+                p.leftArmY = lerp3(slam, 0.42F, 0.70F, 0.97F);
+                p.leftArmZ = lerp3(slam, 0.06F, 0.08F, 0.11F);
+                p.leftElbowX = lerp3(slam, -0.32F, -0.18F, -0.08F);
 
-                p.rightLegX = Mth.lerp(slam, -0.08F, -0.24F);
-                p.leftLegX = Mth.lerp(slam, 0.08F, 0.28F);
-                p.rightLegZ = 0.12F;
-                p.leftLegZ = -0.12F;
+                p.rightLegX = Mth.lerp(slam, -0.18F, -0.49F);
+                p.leftLegX = Mth.lerp(slam, 0.18F, 0.59F);
+                p.rightLegZ = 0.20F;
+                p.leftLegZ = -0.20F;
 
-                p.rightBladePitchDeg = rotLerp3(slam, -78.83F, -74.99F, -46.77F);
-                p.rightBladeRollDeg = rotLerp3(slam, -3.39F, -11.40F, -8.78F);
-                p.rightBladeYawDeg = rotLerp3(slam, 167.38F, 178.39F, -174.58F);
-                p.fovOffsetDeg = Mth.sin(slam * Mth.PI) * 5.0F;
+                p.rightBladePitchDeg = rotLerp3(slam, -78.0F, -100.0F, -120.98F);
+                p.rightBladeRollDeg = rotLerp3(slam, -6.0F, -10.0F, -13.59F);
+                p.rightBladeYawDeg = rotLerp3(slam, 168.0F, 88.0F, 9.42F);
+                p.fovOffsetDeg = Mth.sin(slam * Mth.PI) * 4.5F;
             }
             case ULT_EXCALIBUR, ULT_MORGAN -> {
                 // Two-Handed Vertical Beam Ultimate (24 ticks = 1.20s):
@@ -574,5 +615,10 @@ public final class ExcaliburAnimManager {
     private static float easeOutQuart(float t) {
         float u = 1.0F - Mth.clamp(t, 0.0F, 1.0F);
         return 1.0F - u * u * u * u;
+    }
+
+    private static float easeOutExpo(float t) {
+        float x = Mth.clamp(t, 0.0F, 1.0F);
+        return x >= 0.999F ? 1.0F : 1.0F - (float) Math.pow(2.0, -10.0 * x);
     }
 }

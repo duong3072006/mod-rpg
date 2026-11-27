@@ -1,5 +1,6 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.CrimsonPolearmClientState;
 import com.abyssalrpg.client.DualBladeClientState;
 import com.abyssalrpg.client.ExcaliburClientState;
 import com.abyssalrpg.client.MuramasaClientState;
@@ -41,7 +42,8 @@ public abstract class MinecraftAttackMixin {
         boolean isExcalibur = this.player.getMainHandItem().is(ModItems.EXCALIBUR);
         boolean isSeaTrident = this.player.getMainHandItem().is(ModItems.SEA_TRIDENT);
         boolean isMuramasa = this.player.getMainHandItem().is(ModItems.MURAMASA);
-        if (!isDualKnife && !isTogetsu && !isExcalibur && !isSeaTrident && !isMuramasa) {
+        boolean isCrimsonPolearm = this.player.getMainHandItem().is(ModItems.CRIMSON_POLEARM);
+        if (!isDualKnife && !isTogetsu && !isExcalibur && !isSeaTrident && !isMuramasa && !isCrimsonPolearm) {
             return;
         }
         if (this.hitResult == null || this.hitResult.getType() == HitResult.Type.MISS) {
@@ -53,6 +55,8 @@ public abstract class MinecraftAttackMixin {
                 ExcaliburClientState.onClientAirSwing((Minecraft) (Object) this);
             } else if (isSeaTrident) {
                 SeaWeaponsClientState.onClientAirSwing((Minecraft) (Object) this);
+            } else if (isCrimsonPolearm) {
+                CrimsonPolearmClientState.onClientAirSwing((Minecraft) (Object) this);
             } else {
                 MuramasaClientState.onClientAirSwing((Minecraft) (Object) this);
             }

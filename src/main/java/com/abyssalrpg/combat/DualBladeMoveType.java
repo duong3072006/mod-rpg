@@ -14,19 +14,19 @@ package com.abyssalrpg.combat;
  * nhát chém bùng nổ!
  */
 public enum DualBladeMoveType {
-    COMBO_1((byte) 0, 11.5F),
-    COMBO_2((byte) 1, 11.5F),
-    COMBO_3((byte) 2, 12.5F),
+    COMBO_1((byte) 0, 6.4F),
+    COMBO_2((byte) 1, 6.4F),
+    COMBO_3((byte) 2, 8.0F),
     COMBO_4((byte) 3, 14.0F),
     COMBO_5((byte) 4, 13.5F),
-    SPRINT_THRUST((byte) 5, 11.0F),
-    AIR_SLASH((byte) 6, 11.5F),
-    SKILL_DASH((byte) 7, 9.0F),
+    SPRINT_THRUST((byte) 5, 8.0F),
+    AIR_SLASH((byte) 6, 9.5F),
+    SKILL_DASH((byte) 7, 8.0F),
     FLASH_DASH_CHARGE((byte) 8, 6.5F),
     FLASH_DASH_LAUNCH((byte) 9, 6.5F),
     FLASH_DASH_END((byte) 10, 7.0F);
 
-    public static final int MAIN_COMBO_COUNT = 5;
+    public static final int MAIN_COMBO_COUNT = 3;
 
     public final byte id;
     public final float baseDisplayTicks;

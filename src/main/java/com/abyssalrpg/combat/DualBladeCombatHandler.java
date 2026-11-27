@@ -73,7 +73,7 @@ import java.util.UUID;
  */
 public final class DualBladeCombatHandler {
     private static final ResourceLocation OFFHAND_PENALTY_MOD_ID = AbyssalRpgMod.id("dual_knife_offhand_penalty");
-    private static final int COMBO_RESET_TICKS = 42;
+    private static final int COMBO_RESET_TICKS = 24; // 1.2s reset window
     private static final int COMBO_LENGTH = DualBladeMoveType.MAIN_COMBO_COUNT;
     private static final Set<RelativeMovement> KEEP_LOOK_FLAGS =
             EnumSet.of(RelativeMovement.X_ROT, RelativeMovement.Y_ROT);
@@ -1022,7 +1022,7 @@ public final class DualBladeCombatHandler {
     public static float computeComboDurationTicks(double actualAttackSpeed, DualBladeMoveType moveType) {
         double safeSpd = Math.max(1.2, actualAttackSpeed);
         float speedScale = (float) Mth.clamp(2.5 / safeSpd, 0.78, 1.30);
-        return Mth.clamp(moveType.baseDisplayTicks * speedScale, 9.0F, 15.0F);
+        return Mth.clamp(moveType.baseDisplayTicks * speedScale, 6.0F, 14.0F);
     }
 
     private static void emitComboAudioAndSync(ServerLevel level, Player player, DualBladeMoveType moveType,

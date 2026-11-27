@@ -102,8 +102,6 @@ public final class MuramasaGeoRenderer extends GeoItemRenderer<MuramasaItem> {
 
         boolean isLeftHand = (transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
                 || transformType == ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
-        boolean isFirstPerson = (transformType == ItemDisplayContext.FIRST_PERSON_LEFT_HAND
-                || transformType == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND);
 
         int entityId = currentRenderEntityId;
         if (entityId == -1) {
@@ -115,30 +113,9 @@ public final class MuramasaGeoRenderer extends GeoItemRenderer<MuramasaItem> {
         float boost = (entityId != -1) ? MuramasaAnimManager.getGlowBoost(entityId) : 0.0F;
         Variant variant = isLeftHand ? Variant.SCABBARD : Variant.KATANA;
 
-        poseStack.pushPose();
-        poseStack.translate(0.5F, 0.5F, 0.5F);
-        if (isFirstPerson) {
-            if (isLeftHand) {
-                // Vỏ kiếm rồng đỏ (đã lật đúng đầu 180° & hạ thấp ~30% góc dưới-trái!):
-                // Miệng sắt cổ Koiguchi + dây thắt đỏ-đen Sageo hướng lên trên-về trước, thân rồng đỏ xuôi gọn xuống dưới-trái!
-                poseStack.translate(-0.12F, 0.06F, -0.24F);
-                poseStack.mulPose(Axis.YP.rotationDegrees(-42.0F));
-                poseStack.mulPose(Axis.XP.rotationDegrees(-24.0F));
-                poseStack.mulPose(Axis.ZP.rotationDegrees(152.0F));
-                poseStack.scale(0.82F, 0.82F, 0.82F);
-            } else {
-                // Katana góc nhìn thứ 1 (khớp 1:1 vùng viền đỏ người chơi khoanh!):
-                // Chuôi & tsuba neo gọn góc dưới-phải, lưỡi sắc phát sáng vàng vươn chéo lên bầu trời trên-phải!
-                poseStack.translate(0.12F, -0.04F, -0.12F);
-                poseStack.mulPose(Axis.ZP.rotationDegrees(29.0F));
-                poseStack.mulPose(Axis.XP.rotationDegrees(-14.0F));
-                poseStack.mulPose(Axis.YP.rotationDegrees(44.0F));
-                poseStack.scale(0.96F, 0.90F, 0.96F);
-            }
-        }
-        poseStack.translate(-0.5F, -0.5F, -0.5F);
+        // Renderer sạch 100%: toàn bộ transform FIRST_PERSON_* được tách biệt hoàn toàn trong `models/item/muramasa.json`,
+        // tuyệt đối không chồng xoay/dịch chuyển của THIRD_PERSON sang FIRST_PERSON hay ngược lại!
         renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, variant, awakened, boost);
-        poseStack.popPose();
     }
 
     private void renderVariant(ItemStack stack, ItemDisplayContext transformType, PoseStack poseStack,

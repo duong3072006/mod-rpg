@@ -77,17 +77,10 @@ public final class DualBladeGeoRenderer extends GeoItemRenderer<DualBladeItem> {
 
         boolean isLeftHand = (transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
                 || transformType == ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
-        boolean reverseLeftThird = (transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
 
+        // Sạch 100% transform xoay/dịch cứng ở Renderer — chỉ giữ scale (0.92F) để chuôi Y=0 luôn khóa chính giữa lòng bàn tay!
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
-        if (reverseLeftThird) {
-            // GIỮ NGUYÊN 100% Reverse Grip tay trái cho Góc nhìn Thứ 3 (F5) — khớp tuyệt đối thế thủ vắt chéo 2 tầng!
-            poseStack.translate(-0.025F, 0.0F, 0.010F);
-            poseStack.mulPose(Axis.XP.rotationDegrees(112.0F));
-            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(-8.0F));
-        }
         poseStack.scale(knifeScale, knifeScale, knifeScale);
         poseStack.translate(-0.5F, -0.5F, -0.5F);
         renderSingleBlade(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, isLeftHand);

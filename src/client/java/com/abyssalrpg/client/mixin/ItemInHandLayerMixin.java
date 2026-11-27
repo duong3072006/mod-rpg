@@ -1,11 +1,13 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
 import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
+import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
 import com.abyssalrpg.client.renderer.MuramasaGeoRenderer;
 import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
@@ -50,6 +52,8 @@ public abstract class ItemInHandLayerMixin {
                 SeaTridentGeoRenderer.setCurrentRenderEntityId(player.getId());
             } else if (player.getMainHandItem().is(ModItems.MURAMASA)) {
                 MuramasaGeoRenderer.setCurrentRenderEntityId(player.getId());
+            } else if (player.getMainHandItem().is(ModItems.CRIMSON_POLEARM)) {
+                CrimsonPolearmGeoRenderer.setCurrentRenderEntityId(player.getId());
             }
         }
     }
@@ -67,6 +71,7 @@ public abstract class ItemInHandLayerMixin {
             ExcaliburGeoRenderer.setCurrentRenderEntityId(-1);
             SeaTridentGeoRenderer.setCurrentRenderEntityId(-1);
             MuramasaGeoRenderer.setCurrentRenderEntityId(-1);
+            CrimsonPolearmGeoRenderer.setCurrentRenderEntityId(-1);
         }
     }
 
@@ -113,18 +118,23 @@ public abstract class ItemInHandLayerMixin {
                                                        ItemDisplayContext displayContext, HumanoidArm arm,
                                                        PoseStack poseStack, MultiBufferSource buffer,
                                                        int packedLight, CallbackInfo ci) {
+        if (displayContext.firstPerson()) {
+            return;
+        }
         boolean isDualKnife = stack.is(ModItems.DUAL_KNIFE);
         boolean isTogetsu = stack.is(ModItems.TOGETSU);
         boolean isExcalibur = stack.is(ModItems.EXCALIBUR);
         boolean isSeaTrident = stack.is(ModItems.SEA_TRIDENT);
         boolean isMuramasa = stack.is(ModItems.MURAMASA);
-        if ((!isDualKnife && !isTogetsu && !isExcalibur && !isSeaTrident && !isMuramasa) || !(entity instanceof Player player)) {
+        boolean isCrimsonPolearm = stack.is(ModItems.CRIMSON_POLEARM);
+        if ((!isDualKnife && !isTogetsu && !isExcalibur && !isSeaTrident && !isMuramasa && !isCrimsonPolearm)
+                || !(entity instanceof Player player)) {
             return;
         }
         if ((isDualKnife || isTogetsu) && !player.getOffhandItem().isEmpty()) {
             return;
         }
-        if (isExcalibur && arm != HumanoidArm.RIGHT) {
+        if ((isExcalibur || isCrimsonPolearm) && arm != HumanoidArm.RIGHT) {
             return;
         }
         if (isMuramasa && arm == HumanoidArm.LEFT && !player.getOffhandItem().isEmpty()) {
@@ -138,6 +148,8 @@ public abstract class ItemInHandLayerMixin {
             SeaTridentGeoRenderer.setCurrentRenderEntityId(player.getId());
         } else if (isMuramasa) {
             MuramasaGeoRenderer.setCurrentRenderEntityId(player.getId());
+        } else if (isCrimsonPolearm) {
+            CrimsonPolearmGeoRenderer.setCurrentRenderEntityId(player.getId());
         }
         float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
         FullBodyPose pose;
@@ -149,6 +161,8 @@ public abstract class ItemInHandLayerMixin {
             pose = ExcaliburAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
         } else if (isSeaTrident) {
             pose = SeaWeaponsAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+        } else if (isCrimsonPolearm) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
         } else {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
         }

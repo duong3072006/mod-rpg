@@ -175,6 +175,8 @@ public final class TogetsuClientState {
                     SeaWeaponsClientState.onWhirlpoolKeyPressed(player);
                 } else if (player.getMainHandItem().is(ModItems.MURAMASA)) {
                     MuramasaClientState.onBloodOathKeyPressed(player);
+                } else if (player.getMainHandItem().is(ModItems.CRIMSON_POLEARM)) {
+                    CrimsonPolearmClientState.onTransformKeyPressed(player);
                 }
             }
         }

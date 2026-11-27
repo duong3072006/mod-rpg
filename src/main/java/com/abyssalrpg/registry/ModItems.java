@@ -5,6 +5,7 @@ import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.item.CerberusHeartItem;
 import com.abyssalrpg.item.CinderDragonArmorItem;
 import com.abyssalrpg.item.CinderDragonHeartItem;
+import com.abyssalrpg.item.CrimsonPolearmItem;
 import com.abyssalrpg.item.DualBladeItem;
 import com.abyssalrpg.item.ExcaliburItem;
 import com.abyssalrpg.item.MuramasaItem;
@@ -88,12 +89,13 @@ public final class ModItems {
     public static Item CERBERUS_LEGGINGS;
     public static Item CERBERUS_BOOTS;
 
-    // Signature Two-Handed Weapons (`abyssalrpg:dual_knife`, `abyssalrpg:togetsu`, `abyssalrpg:excalibur`, `abyssalrpg:sea_trident`, & `abyssalrpg:muramasa`)
+    // Signature Weapons (`dual_knife`, `togetsu`, `excalibur`, `sea_trident`, `muramasa`, & `crimson_polearm`)
     public static Item DUAL_KNIFE;
     public static Item TOGETSU;
     public static Item EXCALIBUR;
     public static Item SEA_TRIDENT;
     public static Item MURAMASA;
+    public static Item CRIMSON_POLEARM;
 
     // Boss Spawn Eggs (8 Colossal & Mid-Tier GeckoLib Bosses)
     public static Item CINDER_DRAGON_SPAWN_EGG;
@@ -136,6 +138,7 @@ public final class ModItems {
         EXCALIBUR = register("excalibur", new ExcaliburItem());
         SEA_TRIDENT = register("sea_trident", new SeaTridentItem());
         MURAMASA = register("muramasa", new MuramasaItem());
+        CRIMSON_POLEARM = register("crimson_polearm", new CrimsonPolearmItem());
 
         CINDER_DRAGON_SPAWN_EGG = register("cinder_dragon_spawn_egg",
                 new SpawnEggItem(ModEntities.CINDER_DRAGON, 0x3D3530, 0xD43818, new Item.Properties()));

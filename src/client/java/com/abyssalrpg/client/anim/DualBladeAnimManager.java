@@ -32,18 +32,48 @@ import java.util.Map;
  * - Đòn phụ: `SPRINT_THRUST` (11.0t), `AIR_SLASH` (11.5t) + `SKILL_DASH` (9.0t cắt ngang khi tiếp đất).
  */
 public final class DualBladeAnimManager {
-    private static final float STANCE_BLEND_IN = 0.22F;  // ~4.5 ticks vào thế thủ vắt chéo 2 tầng
     private static final float STANCE_BLEND_OUT = 0.20F; // ~5 ticks trả mượt sạch về vanilla
-    private static final float SPRINT_BLEND_IN = 0.25F;  // ~4 ticks vào mượt tư thế chạy Naruto Shinobi
-    private static final float SPRINT_BLEND_OUT = 0.20F; // ~5 ticks thu mượt về thế thủ 2 tầng khi dừng
+    private static final float SPRINT_BLEND_IN = 0.25F;  // ~4 ticks vào mượt tư thế chạy Sát Thủ
+    private static final float SPRINT_BLEND_OUT = 0.20F; // ~5 ticks thu mượt về thế thủ Dual Reverse-V
 
-    // Bộ góc lưỡi giải chính xác 1:1 theo ma trận Minecraft 1.21.1 cho tư thế chạy Naruto (2 lưỡi xuôi thẳng ra sau đối xứng, 0 xuyên tay!)
-    private static final float NARUTO_RIGHT_BLADE_PITCH = -115.96F;
-    private static final float NARUTO_RIGHT_BLADE_ROLL = -11.47F;
-    private static final float NARUTO_RIGHT_BLADE_YAW = -155.77F;
-    private static final float NARUTO_LEFT_BLADE_PITCH = 135.10F;
-    private static final float NARUTO_LEFT_BLADE_ROLL = -23.59F;
-    private static final float NARUTO_LEFT_BLADE_YAW = 5.23F;
+    // =========================================================================
+    // CHỐT CỨNG v13: DUAL BLADE (Dual Reverse-V Warrior, Clean Renderer scale 0.92F,
+    // Local Grip Offset +0.125F, Khóa khuỷu 1 trục elbowY = 0, elbowZ = 0, 0% Jitter!)
+    // =========================================================================
+    private static final float GRIP_OFF_Y = 0.125F;
+
+    private static final float IDLE_R_ARM_X = -32.0F * Mth.DEG_TO_RAD;
+    private static final float IDLE_R_ARM_Y = -28.0F * Mth.DEG_TO_RAD;
+    private static final float IDLE_R_ARM_Z = 24.0F * Mth.DEG_TO_RAD;
+    private static final float IDLE_R_ELB_X = -65.0F * Mth.DEG_TO_RAD;
+    private static final float IDLE_R_BLADE_P = 154.42F;
+    private static final float IDLE_R_BLADE_R = -15.51F;
+    private static final float IDLE_R_BLADE_Y = -171.51F;
+
+    private static final float IDLE_L_ARM_X = -18.0F * Mth.DEG_TO_RAD;
+    private static final float IDLE_L_ARM_Y = 24.0F * Mth.DEG_TO_RAD;
+    private static final float IDLE_L_ARM_Z = -26.0F * Mth.DEG_TO_RAD;
+    private static final float IDLE_L_ELB_X = -55.0F * Mth.DEG_TO_RAD;
+    private static final float IDLE_L_BLADE_P = 173.63F;
+    private static final float IDLE_L_BLADE_R = 9.30F;
+    private static final float IDLE_L_BLADE_Y = 166.41F;
+
+    // ASSASSIN SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`,
+    // `ArmX=+28°, ArmZ=±22°, ElbowX=-22°`, 2 dao xuôi thẳng ra sau theo gió!)
+    private static final float SPRINT_R_ARM_X = 28.0F * Mth.DEG_TO_RAD;
+    private static final float SPRINT_R_ARM_Y = -8.0F * Mth.DEG_TO_RAD;
+    private static final float SPRINT_R_ARM_Z = 22.0F * Mth.DEG_TO_RAD;
+    private static final float SPRINT_L_ARM_X = 28.0F * Mth.DEG_TO_RAD;
+    private static final float SPRINT_L_ARM_Y = 8.0F * Mth.DEG_TO_RAD;
+    private static final float SPRINT_L_ARM_Z = -22.0F * Mth.DEG_TO_RAD;
+    private static final float SPRINT_ELB_X = -22.0F * Mth.DEG_TO_RAD;
+
+    private static final float SPRINT_RIGHT_BLADE_PITCH = -158.02F;
+    private static final float SPRINT_RIGHT_BLADE_ROLL = -0.80F;
+    private static final float SPRINT_RIGHT_BLADE_YAW = 170.99F;
+    private static final float SPRINT_LEFT_BLADE_PITCH = -158.02F;
+    private static final float SPRINT_LEFT_BLADE_ROLL = 0.80F;
+    private static final float SPRINT_LEFT_BLADE_YAW = -170.99F;
 
     private static final Map<Integer, DualBladeAnimState> STATES = new HashMap<>();
     private static long clientTick = 0L;
@@ -73,6 +103,12 @@ public final class DualBladeAnimManager {
         }
         DualBladeAnimState st = STATES.get(player.getId());
         return st != null && st.attacking;
+    }
+
+    @Nullable
+    public static FullBodyPose getLastComputedPose(int playerId) {
+        DualBladeAnimState st = STATES.get(playerId);
+        return st != null ? st.lastComputedPose : null;
     }
 
     public static void clearAll() {
@@ -107,16 +143,18 @@ public final class DualBladeAnimManager {
             st.prevSprintBlend = st.sprintBlend;
 
             if (ready) {
-                st.stanceBlend = Math.min(1.0F, st.stanceBlend + STANCE_BLEND_IN);
+                // Zero-Jitter Standard: khóa tức thì stance = 1.0F ngay trên frame 0!
+                st.stanceBlend = 1.0F;
+                st.prevStanceBlend = 1.0F;
                 boolean movingFast = player.walkAnimation.speed() > 0.22F
                         || player.getDeltaMovement().horizontalDistanceSqr() > 0.008;
                 boolean sprintingNow = !player.isCrouching() && player.isSprinting() && movingFast;
                 if (sprintingNow) {
                     st.sprintGraceUntilTick = clientTick + 6L;
                 }
-                boolean narutoActive = !player.isCrouching() && (sprintingNow
+                boolean sprintActive = !player.isCrouching() && (sprintingNow
                         || (clientTick <= st.sprintGraceUntilTick && movingFast));
-                if (narutoActive) {
+                if (sprintActive) {
                     st.sprintBlend = Math.min(1.0F, st.sprintBlend + SPRINT_BLEND_IN);
                 } else {
                     st.sprintBlend = Math.max(0.0F, st.sprintBlend - SPRINT_BLEND_OUT);
@@ -128,8 +166,19 @@ public final class DualBladeAnimManager {
                             st.animSpeedMult, player.getYRot(), st.powerTier);
                 }
             } else {
-                st.stanceBlend = Math.max(0.0F, st.stanceBlend - STANCE_BLEND_OUT);
-                st.sprintBlend = Math.max(0.0F, st.sprintBlend - SPRINT_BLEND_OUT);
+                var main = player.getMainHandItem();
+                if (main.is(ModItems.TOGETSU) || main.is(ModItems.EXCALIBUR)
+                        || main.is(ModItems.SEA_TRIDENT) || main.is(ModItems.MURAMASA)
+                        || main.is(ModItems.CRIMSON_POLEARM)) {
+                    st.stanceBlend = 0.0F;
+                    st.prevStanceBlend = 0.0F;
+                    st.sprintBlend = 0.0F;
+                    st.prevSprintBlend = 0.0F;
+                    st.lastComputedPose.reset();
+                } else {
+                    st.stanceBlend = Math.max(0.0F, st.stanceBlend - STANCE_BLEND_OUT);
+                    st.sprintBlend = Math.max(0.0F, st.sprintBlend - SPRINT_BLEND_OUT);
+                }
                 st.attacking = false;
                 st.hasTransitionFrom = false;
                 st.pendingAirLandingUntilTick = -1000L;
@@ -243,14 +292,31 @@ public final class DualBladeAnimManager {
         return s * s * (3.0F - 2.0F * s);
     }
 
+    private static float easeOutExpo(float t) {
+        float x = Mth.clamp(t, 0.0F, 1.0F);
+        return x >= 1.0F ? 1.0F : 1.0F - (float) Math.pow(2.0, -10.0 * x);
+    }
+
     @Nullable
     public static FullBodyPose evaluatePose(Player player, float partialTick, float limbSwingAmount, float ageInTicks) {
         DualBladeAnimState st = STATES.get(player.getId());
         if (st == null) {
-            return null;
+            if (!isDualWieldReady(player)) {
+                return null;
+            }
+            st = new DualBladeAnimState();
+            st.wasOnGround = player.onGround();
+            st.stanceBlend = 1.0F;
+            st.prevStanceBlend = 1.0F;
+            st.lastSeenTick = clientTick;
+            STATES.put(player.getId(), st);
+        } else if (isDualWieldReady(player)) {
+            st.stanceBlend = 1.0F;
+            st.prevStanceBlend = 1.0F;
         }
         float stance = st.getStanceBlend(partialTick);
         if (stance <= 0.001F) {
+            st.lastComputedPose.reset();
             return null;
         }
         float smoothStance = stance * stance * (3.0F - 2.0F * stance);
@@ -258,96 +324,93 @@ public final class DualBladeAnimManager {
         FullBodyPose pose = st.reusablePose;
         pose.reset();
 
-        // --- A. TƯ THẾ SÁT THỦ VẮT CHÉO 2 TẦNG RÕ RỆT (`Combat Stance` — 0 RUNG LẮC IDLE!) ---
-        float breath = 0.0F;
-        // Dùng thống nhất `walkAnimation.speed(partialTick)` để cả PlayerRenderer, HumanoidModel & ItemInHandLayer nhận cùng moveWeight!
+        // --- A. CHỐT CỨNG v13 DUAL BLADE (Dual Reverse-V Warrior, scale 0.92F, offY +0.125F, 1-DOF Elbows, 0% Jitter!) ---
         float walkSpeed = player.walkAnimation.speed(partialTick);
         float moveWeight = Mth.clamp(walkSpeed * 1.35F, 0.0F, 1.0F);
-        float walkPhase = player.walkAnimation.position(partialTick);
-        float strideSway = Mth.sin(walkPhase * 0.6662F) * moveWeight;
-        float strideBob = 0.0F;
-
-        // Đầu cúi gằm +18.3° (`+0.32 rad`) gườm mắt sát khí; thân hơi gù (`+0.20 rad`), xoay hông ~12.6° (`+0.22 rad`)!
-        pose.rootPitchDeg = (-6.0F - moveWeight * 3.0F) * smoothStance;
-        pose.rootTranslateY = (-0.060F * (1.0F - moveWeight * 0.55F) + strideBob) * smoothStance;
-        pose.bodyX = (0.20F * (1.0F - moveWeight * 0.25F)) * smoothStance;
-        pose.bodyY = (0.22F + strideSway * 0.10F) * smoothStance;
-        pose.headAddX = (0.32F + moveWeight * 0.03F) * smoothStance;
-        pose.headAddY = (-0.18F - strideSway * 0.05F) * smoothStance;
-
-        // TẦNG TRÊN — Tay Trái + Dao Trái (`Reverse Grip`): giữ nguyên 100% pose F5 2 tầng!
-        pose.leftArmX = (-1.54F + breath * 0.55F + strideBob * 1.4F) * smoothStance;
-        pose.leftArmY = (0.92F + strideSway * 0.05F) * smoothStance;
-        pose.leftArmZ = (-0.15F - breath * 0.25F) * smoothStance;
-
-        // TẦNG DƯỚI — Tay Phải + Dao Phải (`Standard Grip`): giữ nguyên 100% pose F5 2 tầng!
-        pose.rightArmX = (-0.78F - breath * 0.55F - strideBob * 1.6F) * smoothStance;
-        pose.rightArmY = (-0.96F + strideSway * 0.05F) * smoothStance;
-        pose.rightArmZ = (0.26F + breath * 0.25F) * smoothStance;
-
-        // Bộ góc chính xác giải 1:1 theo ma trận Minecraft (`generate_dual_knife_model.py` -> `ItemInHandLayerMixin`):
-        pose.leftBladePitchDeg = 28.36F * smoothStance;
-        pose.leftBladeRollDeg = 7.29F * smoothStance;
-        pose.leftBladeYawDeg = -30.71F * smoothStance;
-
-        pose.rightBladePitchDeg = 137.92F * smoothStance;
-        pose.rightBladeRollDeg = -44.06F * smoothStance;
-        pose.rightBladeYawDeg = -173.09F * smoothStance;
-
-        // 2 chân mở thế tấn sát thủ khi đứng yên; khi di chuyển/chạy trả hoàn toàn về bước chạy vanilla tự nhiên!
+        float crouchScale = player.isCrouching() ? 0.55F : 1.0F;
         float rawSprint = st.getSprintBlend(partialTick);
-        float naruto = rawSprint * rawSprint * (3.0F - 2.0F * rawSprint);
+        float sprint = rawSprint * rawSprint * (3.0F - 2.0F * rawSprint);
 
-        float idleLeg = Mth.clamp(1.0F - moveWeight * 1.20F, 0.0F, 1.0F) * (1.0F - naruto) * smoothStance;
-        pose.rightLegX = 0.30F * idleLeg;
-        pose.rightLegY = -0.22F * idleLeg;
-        pose.rightLegZ = 0.14F * idleLeg;
-        pose.leftLegX = -0.26F * idleLeg;
-        pose.leftLegY = 0.22F * idleLeg;
-        pose.leftLegZ = -0.14F * idleLeg;
+        float rootYaw = -6.0F * (1.0F - moveWeight * 0.45F);
+        pose.rootYawDeg = rootYaw * smoothStance;
+        pose.rootPitchDeg = 0.0F;
+        pose.rootTranslateY = (-0.0875F * crouchScale) * smoothStance;
+        pose.bodyX = (12.0F * Mth.DEG_TO_RAD * crouchScale) * smoothStance;
+        pose.bodyY = (-8.0F * Mth.DEG_TO_RAD * (1.0F - moveWeight * 0.50F)) * smoothStance;
+        pose.headAddX = (-10.0F * Mth.DEG_TO_RAD * crouchScale) * smoothStance;
+        pose.headAddY = (rootYaw * Mth.DEG_TO_RAD) * smoothStance;
 
+        pose.rightArmX = IDLE_R_ARM_X;
+        pose.rightArmY = IDLE_R_ARM_Y;
+        pose.rightArmZ = IDLE_R_ARM_Z;
+        pose.rightElbowX = IDLE_R_ELB_X;
+        pose.rightElbowY = 0.0F;
+        pose.rightElbowZ = 0.0F;
+
+        pose.leftArmX = IDLE_L_ARM_X;
+        pose.leftArmY = IDLE_L_ARM_Y;
+        pose.leftArmZ = IDLE_L_ARM_Z;
+        pose.leftElbowX = IDLE_L_ELB_X;
+        pose.leftElbowY = 0.0F;
+        pose.leftElbowZ = 0.0F;
+
+        pose.elbowWeight = smoothStance;
         pose.armWeight = smoothStance;
-        pose.legWeight = idleLeg * 0.92F;
+        pose.rightBladeOffY = GRIP_OFF_Y * smoothStance;
+        pose.leftBladeOffY = GRIP_OFF_Y * smoothStance;
 
-        // --- A2. TƯ THẾ CHẠY NARUTO SHINOBI (hòa mượt từ Combat Stance 2 tầng khi chạy nước rút!) ---
-        // Đổ thân khí động học -24°, ngẩng mặt nhìn thẳng phía trước, 2 tay & 2 thanh dao duỗi vút đối xứng ra sau lưng!
-        if (naruto > 0.001F) {
-            float n = naruto;
-            float nBob = strideBob * 1.4F;
-            float nSway = strideSway * 0.08F;
+        pose.rightBladePitchDeg = IDLE_R_BLADE_P;
+        pose.rightBladeRollDeg = IDLE_R_BLADE_R;
+        pose.rightBladeYawDeg = IDLE_R_BLADE_Y;
 
-            pose.rootPitchDeg = Mth.lerp(n, pose.rootPitchDeg, -24.0F * smoothStance);
-            pose.rootTranslateY = Mth.lerp(n, pose.rootTranslateY, (-0.08F + strideBob * 0.85F) * smoothStance);
-            pose.bodyX = Mth.lerp(n, pose.bodyX, 0.12F * smoothStance);
-            pose.bodyY = Mth.lerp(n, pose.bodyY, nSway * smoothStance);
-            pose.headAddX = Mth.lerp(n, pose.headAddX, -0.26F * smoothStance);
-            pose.headAddY = Mth.lerp(n, pose.headAddY, -nSway * 0.5F * smoothStance);
+        pose.leftBladePitchDeg = IDLE_L_BLADE_P;
+        pose.leftBladeRollDeg = IDLE_L_BLADE_R;
+        pose.leftBladeYawDeg = IDLE_L_BLADE_Y;
 
-            pose.rightArmX = Mth.lerp(n, pose.rightArmX, (1.28F + nBob + nSway) * smoothStance);
-            pose.rightArmY = Mth.lerp(n, pose.rightArmY, -0.14F * smoothStance);
-            pose.rightArmZ = Mth.lerp(n, pose.rightArmZ, (0.34F + breath * 0.4F) * smoothStance);
+        float idleLeg = Mth.clamp(1.0F - moveWeight * 1.20F, 0.0F, 1.0F) * (1.0F - sprint) * smoothStance;
+        pose.rightLegX = -18.0F * Mth.DEG_TO_RAD * idleLeg;
+        pose.rightLegY = 15.0F * Mth.DEG_TO_RAD * idleLeg;
+        pose.rightLegZ = 14.0F * Mth.DEG_TO_RAD * idleLeg;
+        pose.leftLegX = 16.0F * Mth.DEG_TO_RAD * idleLeg;
+        pose.leftLegY = -15.0F * Mth.DEG_TO_RAD * idleLeg;
+        pose.leftLegZ = -14.0F * Mth.DEG_TO_RAD * idleLeg;
+        pose.legWeight = idleLeg;
 
-            pose.leftArmX = Mth.lerp(n, pose.leftArmX, (1.28F + nBob - nSway) * smoothStance);
-            pose.leftArmY = Mth.lerp(n, pose.leftArmY, 0.14F * smoothStance);
-            pose.leftArmZ = Mth.lerp(n, pose.leftArmZ, (-0.34F - breath * 0.4F) * smoothStance);
+        // --- A2. ASSASSIN SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`, `ArmX=+28°, ArmZ=±22°, ElbX=-22°`) ---
+        if (sprint > 0.001F) {
+            pose.rootYawDeg = Mth.lerp(sprint, pose.rootYawDeg, 0.0F);
+            pose.rootPitchDeg = 0.0F;
+            pose.rootTranslateY = Mth.lerp(sprint, pose.rootTranslateY, -0.10F * smoothStance);
+            pose.bodyX = Mth.lerp(sprint, pose.bodyX, 24.0F * Mth.DEG_TO_RAD * smoothStance);
+            pose.bodyY = Mth.lerp(sprint, pose.bodyY, 0.0F);
+            pose.headAddX = Mth.lerp(sprint, pose.headAddX, -20.0F * Mth.DEG_TO_RAD * smoothStance);
+            pose.headAddY = Mth.lerp(sprint, pose.headAddY, 0.0F);
 
-            pose.rightBladePitchDeg = Mth.rotLerp(n, pose.rightBladePitchDeg, NARUTO_RIGHT_BLADE_PITCH * smoothStance);
-            pose.rightBladeRollDeg = Mth.rotLerp(n, pose.rightBladeRollDeg, NARUTO_RIGHT_BLADE_ROLL * smoothStance);
-            pose.rightBladeYawDeg = Mth.rotLerp(n, pose.rightBladeYawDeg, NARUTO_RIGHT_BLADE_YAW * smoothStance);
+            pose.rightArmX = Mth.lerp(sprint, pose.rightArmX, SPRINT_R_ARM_X);
+            pose.rightArmY = Mth.lerp(sprint, pose.rightArmY, SPRINT_R_ARM_Y);
+            pose.rightArmZ = Mth.lerp(sprint, pose.rightArmZ, SPRINT_R_ARM_Z);
+            pose.rightElbowX = Mth.lerp(sprint, pose.rightElbowX, SPRINT_ELB_X);
 
-            pose.leftBladePitchDeg = Mth.rotLerp(n, pose.leftBladePitchDeg, NARUTO_LEFT_BLADE_PITCH * smoothStance);
-            pose.leftBladeRollDeg = Mth.rotLerp(n, pose.leftBladeRollDeg, NARUTO_LEFT_BLADE_ROLL * smoothStance);
-            pose.leftBladeYawDeg = Mth.rotLerp(n, pose.leftBladeYawDeg, NARUTO_LEFT_BLADE_YAW * smoothStance);
+            pose.leftArmX = Mth.lerp(sprint, pose.leftArmX, SPRINT_L_ARM_X);
+            pose.leftArmY = Mth.lerp(sprint, pose.leftArmY, SPRINT_L_ARM_Y);
+            pose.leftArmZ = Mth.lerp(sprint, pose.leftArmZ, SPRINT_L_ARM_Z);
+            pose.leftElbowX = Mth.lerp(sprint, pose.leftElbowX, SPRINT_ELB_X);
+
+            pose.rightBladePitchDeg = Mth.rotLerp(sprint, pose.rightBladePitchDeg, SPRINT_RIGHT_BLADE_PITCH);
+            pose.rightBladeRollDeg = Mth.rotLerp(sprint, pose.rightBladeRollDeg, SPRINT_RIGHT_BLADE_ROLL);
+            pose.rightBladeYawDeg = Mth.rotLerp(sprint, pose.rightBladeYawDeg, SPRINT_RIGHT_BLADE_YAW);
+
+            pose.leftBladePitchDeg = Mth.rotLerp(sprint, pose.leftBladePitchDeg, SPRINT_LEFT_BLADE_PITCH);
+            pose.leftBladeRollDeg = Mth.rotLerp(sprint, pose.leftBladeRollDeg, SPRINT_LEFT_BLADE_ROLL);
+            pose.leftBladeYawDeg = Mth.rotLerp(sprint, pose.leftBladeYawDeg, SPRINT_LEFT_BLADE_YAW);
         }
 
-        // --- B. CHUỖI 5 NHỊP ĐỒNG BỘ HOÀN HẢO VỚI TƯ THẾ ĐỨNG 2 TẦNG LẪN TƯ THẾ CHẠY NARUTO ---
+        // --- B. ASSASSIN 3-HIT COMBO + ĐÒN PHỤ (1-DOF Elbows, Grip +0.125F, 0% Jitter!) ---
         if (!st.isAttackActive(clientTick, partialTick)) {
             st.lastComputedPose.copyFrom(pose);
             return pose;
         }
 
-        // Lưu khung hiện tại (Combat Stance 2 tầng khi đứng, hoặc Naruto Run Pose khi đang chạy!)
-        // -> Mọi cú chém khi chạy sẽ vung bật tay TỪ SAU LƯNG ra chém rồi vuốt thu TRỰC TIẾP VỀ LẠI NARUTO RUN!
         st.idleStancePose.copyFrom(pose);
 
         float alpha = st.getAttackAlpha(clientTick, partialTick);
@@ -357,8 +420,12 @@ public final class DualBladeAnimManager {
 
         pose.isAttacking = true;
         pose.armWeight = 1.0F;
-        // Tách riêng thân trên & thân dưới khi chạy: khi chạy Naruto 2 chân bơm nhịp chạy tự nhiên 100%!
-        pose.legWeight = w * Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - naruto);
+        pose.elbowWeight = 1.0F;
+        pose.rightElbowY = pose.rightElbowZ = 0.0F;
+        pose.leftElbowY = pose.leftElbowZ = 0.0F;
+        pose.rightBladeOffY = GRIP_OFF_Y;
+        pose.leftBladeOffY = GRIP_OFF_Y;
+        pose.legWeight = w * Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
         pose.rightBladePitchDeg = 0.0F;
         pose.rightBladeRollDeg = 0.0F;
         pose.rightBladeYawDeg = 0.0F;
@@ -367,12 +434,12 @@ public final class DualBladeAnimManager {
         pose.leftBladeYawDeg = 0.0F;
 
         switch (st.moveType) {
-            case COMBO_1 -> applyHit1LungeRightCleave(pose, sweep, w, runDamp, naruto);
-            case COMBO_2 -> applyHit2ReverseLeftRising(pose, sweep, w, runDamp, naruto);
-            case COMBO_3 -> applyHit3TwinOpposingDoubleArc(pose, sweep, w, runDamp, naruto);
-            case COMBO_4 -> applyHit4LowCrouchCyclone360(pose, alpha, w, runDamp, naruto);
-            case COMBO_5 -> applyHit5AirborneTwistXRendSlam(pose, alpha, w, runDamp, moveWeight, naruto);
-            case SPRINT_THRUST -> applySprintTwinFlashThrust(pose, alpha, w, naruto);
+            case COMBO_1 -> applyHit1AssassinRightSweep(pose, alpha, w, runDamp);
+            case COMBO_2 -> applyHit2AssassinLeftRising(pose, alpha, w, runDamp);
+            case COMBO_3 -> applyHit3AssassinDualXFinisher(pose, alpha, w, runDamp);
+            case COMBO_4 -> applyHit4LowCrouchCyclone360(pose, alpha, w, runDamp, sprint);
+            case COMBO_5 -> applyHit5AirborneTwistXRendSlam(pose, alpha, w, runDamp, moveWeight, sprint);
+            case SPRINT_THRUST -> applySprintTwinFlashThrust(pose, alpha, w, sprint);
             case AIR_SLASH -> applyAirCrossCut(pose, alpha, w);
             case SKILL_DASH -> applyLandingHorizontalFollowUp(pose, sweep, w, runDamp);
             case FLASH_DASH_CHARGE -> applyFlashDashCharge(pose, alpha, w);
@@ -380,13 +447,12 @@ public final class DualBladeAnimManager {
             case FLASH_DASH_END -> applyFlashDashEndBrake(pose, alpha, w);
         }
 
-        // Cross-fade 1 lớp mượt: vào đòn trực tiếp từ Naruto Run / Combat Stance và thu mượt thẳng về lại Naruto Run / Combat Stance!
-        if (st.moveType != DualBladeMoveType.COMBO_4 && alpha < 0.16F) {
-            float enterT = DualBladeAnimState.easeOutCubic(alpha / 0.16F);
+        if (st.moveType != DualBladeMoveType.COMBO_4 && alpha < 0.12F) {
+            float enterT = DualBladeAnimState.easeOutCubic(alpha / 0.12F);
             pose.blendFrom(st.hasTransitionFrom ? st.blendFromPose : st.idleStancePose, enterT);
-        } else if (alpha > 0.74F && st.moveType != DualBladeMoveType.FLASH_DASH_CHARGE
+        } else if (alpha > 0.72F && st.moveType != DualBladeMoveType.FLASH_DASH_CHARGE
                 && st.moveType != DualBladeMoveType.FLASH_DASH_LAUNCH) {
-            float backT = DualBladeAnimState.easeInOutCubic((alpha - 0.74F) / 0.26F);
+            float backT = DualBladeAnimState.easeInOutCubic((alpha - 0.72F) / 0.28F);
             pose.blendFrom(st.idleStancePose, 1.0F - backT);
             pose.isAttacking = true;
         }
@@ -396,124 +462,133 @@ public final class DualBladeAnimManager {
     }
 
     /**
-     * Nhịp 1 (`11.5t`): Khi đang chạy Naruto, giữ độ đổ người khí động học `-24°` & tay trái duỗi vút sau lưng kiểu Naruto,
-     * đồng thời tay phải vung bật từ sau lưng chém chéo cực sắc qua phía trước!
+     * attack_1 (0.32s): Vặn hông Phải -> Trái (`torsoYaw: +14° -> -24°`),
+     * tay phải quét chéo ngang tầm ngực (`easeOutExpo`), 1-DOF elbows, 0% camera roll!
      */
-    private static void applyHit1LungeRightCleave(FullBodyPose p, float sweep, float w, float runDamp, float naruto) {
-        float rootYaw = Mth.lerp(sweep, -54.0F, 58.0F) * (0.68F + 0.32F * runDamp);
+    private static void applyHit1AssassinRightSweep(FullBodyPose p, float alpha, float w, float runDamp) {
+        float s = easeOutExpo(Mth.clamp(alpha / 0.62F, 0.0F, 1.0F));
+        float rootYaw = Mth.lerp(s, -12.0F, 14.0F) * (0.76F + 0.24F * runDamp);
         p.rootYawDeg = rootYaw * w;
-        p.rootPitchDeg = Mth.lerp(naruto, -18.0F * runDamp - 6.0F, -24.0F) * w;
-        p.rootRollDeg = (-10.0F * runDamp) * w;
-        p.rootTranslateY = Mth.lerp(naruto, -0.11F * runDamp, -0.08F) * w;
+        p.rootPitchDeg = 0.0F;
+        p.rootRollDeg = 0.0F;
+        p.rootTranslateY = (-0.08F * runDamp) * w;
 
-        p.bodyX = Mth.lerp(naruto, 0.18F * runDamp + 0.06F, 0.14F) * w;
-        p.bodyY = Mth.lerp(sweep, -0.36F, 0.44F) * w;
-        p.bodyZ = (-0.08F * runDamp) * w;
-        p.headAddY = Mth.clamp(-rootYaw * Mth.DEG_TO_RAD * 0.58F, -0.78F, 0.78F) * w;
-        p.headAddX = Mth.lerp(naruto, 0.20F * runDamp + 0.08F, -0.20F) * w;
+        p.bodyX = (14.0F * Mth.DEG_TO_RAD) * w;
+        p.bodyY = (Mth.lerp(s, 14.0F, -24.0F) * Mth.DEG_TO_RAD) * w;
+        p.bodyZ = 0.0F;
+        p.headAddX = (-10.0F * Mth.DEG_TO_RAD) * w;
+        p.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F) * w;
 
-        // Tay phải vung chéo sắc từ trên-phải (-2.38, hoặc bật từ sau lưng khi chạy) xuống sâu dưới-trái (-0.44)
-        p.rightArmX = Mth.lerp(sweep, Mth.lerp(naruto, -2.38F, -1.85F), -0.44F) * w;
-        p.rightArmY = Mth.lerp(sweep, -1.05F, 1.36F) * w;
-        p.rightArmZ = (1.18F + 0.16F) * w;
+        p.rightArmX = Mth.lerp(s, -82.0F, -56.0F) * Mth.DEG_TO_RAD * w;
+        p.rightArmY = Mth.lerp(s, 28.0F, -42.0F) * Mth.DEG_TO_RAD * w;
+        p.rightArmZ = Mth.lerp(s, 34.0F, -14.0F) * Mth.DEG_TO_RAD * w;
+        p.rightElbowX = Mth.lerp(s, -40.0F, -28.0F) * Mth.DEG_TO_RAD * w;
 
-        // Tay trái giữ dáng duỗi vút sau lưng chuẩn Naruto khi đang chạy!
-        p.leftArmX = Mth.lerp(naruto, 0.82F, 1.26F) * w;
-        p.leftArmY = Mth.lerp(naruto, -0.58F, 0.12F) * w;
-        p.leftArmZ = Mth.lerp(naruto, -0.76F, -0.40F) * w;
+        p.leftArmX = (-18.0F * Mth.DEG_TO_RAD) * w;
+        p.leftArmY = (22.0F * Mth.DEG_TO_RAD) * w;
+        p.leftArmZ = (-26.0F * Mth.DEG_TO_RAD) * w;
+        p.leftElbowX = (-52.0F * Mth.DEG_TO_RAD) * w;
 
-        p.rightLegX = -0.62F * w;
-        p.rightLegY = -0.24F * w;
-        p.rightLegZ = 0.18F * w;
-        p.leftLegX = 0.82F * w;
-        p.leftLegY = 0.22F * w;
-        p.leftLegZ = -0.16F * w;
+        p.rightLegX = Mth.lerp(s, 14.0F, -24.0F) * Mth.DEG_TO_RAD * w;
+        p.rightLegY = (10.0F * Mth.DEG_TO_RAD) * w;
+        p.rightLegZ = (12.0F * Mth.DEG_TO_RAD) * w;
+        p.leftLegX = Mth.lerp(s, -14.0F, 26.0F) * Mth.DEG_TO_RAD * w;
+        p.leftLegY = (-10.0F * Mth.DEG_TO_RAD) * w;
+        p.leftLegZ = (-12.0F * Mth.DEG_TO_RAD) * w;
 
-        p.rightBladePitchDeg = -60.0F * w;
-        p.rightBladeRollDeg = 66.0F * w;
-        p.leftBladePitchDeg = Mth.rotLerp(naruto, 26.0F, NARUTO_LEFT_BLADE_PITCH) * w;
-        p.leftBladeRollDeg = Mth.rotLerp(naruto, -22.0F, NARUTO_LEFT_BLADE_ROLL) * w;
-        p.leftBladeYawDeg = Mth.rotLerp(naruto, 0.0F, NARUTO_LEFT_BLADE_YAW) * w;
-        p.firstPersonCameraRollDeg = -2.8F * w;
+        p.rightBladePitchDeg = Mth.rotLerp(s, IDLE_R_BLADE_P, -103.66F);
+        p.rightBladeRollDeg = Mth.rotLerp(s, IDLE_R_BLADE_R, -2.08F);
+        p.rightBladeYawDeg = Mth.rotLerp(s, IDLE_R_BLADE_Y, 62.61F);
+        p.leftBladePitchDeg = -172.93F;
+        p.leftBladeRollDeg = 17.10F;
+        p.leftBladeYawDeg = -177.92F;
+        p.firstPersonCameraRollDeg = 0.0F;
     }
 
     /**
-     * Nhịp 2 (`11.5t` — Reverse-Grip Backhand Left Slash): Khi đang chạy Naruto, tay phải vuốt thẳng về sau lưng kiểu Shinobi,
-     * còn tay trái cầm ngược bật quét backhand rộng ra trước–trái cực mượt!
+     * attack_2 (0.32s): Bật vai trái (`torsoYaw: +22°`), tay trái hất vòng cung
+     * Dưới-Trái -> Trên-Phải (`easeOutExpo`), 1-DOF elbows, 0% camera roll!
      */
-    private static void applyHit2ReverseLeftRising(FullBodyPose p, float sweep, float w, float runDamp, float naruto) {
-        float rootYaw = Mth.lerp(sweep, 52.0F, -60.0F) * (0.68F + 0.32F * runDamp);
+    private static void applyHit2AssassinLeftRising(FullBodyPose p, float alpha, float w, float runDamp) {
+        float s = easeOutExpo(Mth.clamp(alpha / 0.62F, 0.0F, 1.0F));
+        float rootYaw = Mth.lerp(s, 14.0F, -14.0F) * (0.76F + 0.24F * runDamp);
         p.rootYawDeg = rootYaw * w;
-        p.rootPitchDeg = Mth.lerp(naruto, -16.0F * runDamp - 6.0F, -24.0F) * w;
-        p.rootRollDeg = (11.0F * runDamp) * w;
-        p.rootTranslateY = Mth.lerp(naruto, -0.10F * runDamp, -0.08F) * w;
+        p.rootPitchDeg = 0.0F;
+        p.rootRollDeg = 0.0F;
+        p.rootTranslateY = (-0.08F * runDamp) * w;
 
-        p.bodyX = Mth.lerp(naruto, 0.16F * runDamp + 0.06F, 0.14F) * w;
-        p.bodyY = Mth.lerp(sweep, 0.42F, -0.46F) * w;
-        p.bodyZ = (0.09F * runDamp) * w;
-        p.headAddY = Mth.clamp(-rootYaw * Mth.DEG_TO_RAD * 0.58F, -0.78F, 0.78F) * w;
-        p.headAddX = Mth.lerp(naruto, 0.18F * runDamp + 0.06F, -0.20F) * w;
+        p.bodyX = (12.0F * Mth.DEG_TO_RAD) * w;
+        p.bodyY = (Mth.lerp(s, -16.0F, 22.0F) * Mth.DEG_TO_RAD) * w;
+        p.bodyZ = 0.0F;
+        p.headAddX = (-10.0F * Mth.DEG_TO_RAD) * w;
+        p.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F) * w;
 
-        p.leftArmX = Mth.lerp(sweep, -1.52F, -0.82F) * w;
-        p.leftArmY = Mth.lerp(sweep, -1.08F, 1.28F) * w;
-        p.leftArmZ = -1.16F * w;
+        p.leftArmX = Mth.lerp(s, -24.0F, -92.0F) * Mth.DEG_TO_RAD * w;
+        p.leftArmY = Mth.lerp(s, -34.0F, 40.0F) * Mth.DEG_TO_RAD * w;
+        p.leftArmZ = Mth.lerp(s, -36.0F, 12.0F) * Mth.DEG_TO_RAD * w;
+        p.leftElbowX = Mth.lerp(s, -46.0F, -24.0F) * Mth.DEG_TO_RAD * w;
 
-        // Tay phải vuốt ngược về sau lưng giữ dáng Naruto Run liền mạch!
-        p.rightArmX = Mth.lerp(naruto, 0.78F, 1.26F) * w;
-        p.rightArmY = Mth.lerp(naruto, 0.56F, -0.12F) * w;
-        p.rightArmZ = Mth.lerp(naruto, 0.74F, 0.40F) * w;
+        p.rightArmX = (-28.0F * Mth.DEG_TO_RAD) * w;
+        p.rightArmY = (-24.0F * Mth.DEG_TO_RAD) * w;
+        p.rightArmZ = (24.0F * Mth.DEG_TO_RAD) * w;
+        p.rightElbowX = (-58.0F * Mth.DEG_TO_RAD) * w;
 
-        p.leftLegX = -0.60F * w;
-        p.leftLegY = 0.26F * w;
-        p.leftLegZ = -0.18F * w;
-        p.rightLegX = 0.80F * w;
-        p.rightLegY = -0.24F * w;
-        p.rightLegZ = 0.16F * w;
+        p.rightLegX = Mth.lerp(s, -18.0F, 24.0F) * Mth.DEG_TO_RAD * w;
+        p.rightLegY = (10.0F * Mth.DEG_TO_RAD) * w;
+        p.rightLegZ = (12.0F * Mth.DEG_TO_RAD) * w;
+        p.leftLegX = Mth.lerp(s, 18.0F, -26.0F) * Mth.DEG_TO_RAD * w;
+        p.leftLegY = (-10.0F * Mth.DEG_TO_RAD) * w;
+        p.leftLegZ = (-12.0F * Mth.DEG_TO_RAD) * w;
 
-        p.leftBladePitchDeg = 18.0F * w;
-        p.leftBladeRollDeg = -64.0F * w;
-        p.leftBladeYawDeg = 20.0F * w;
-        p.rightBladePitchDeg = Mth.rotLerp(naruto, 24.0F, NARUTO_RIGHT_BLADE_PITCH) * w;
-        p.rightBladeRollDeg = Mth.rotLerp(naruto, 24.0F, NARUTO_RIGHT_BLADE_ROLL) * w;
-        p.rightBladeYawDeg = Mth.rotLerp(naruto, 0.0F, NARUTO_RIGHT_BLADE_YAW) * w;
-        p.firstPersonCameraRollDeg = 3.0F * w;
+        p.leftBladePitchDeg = Mth.rotLerp(s, IDLE_L_BLADE_P, -93.08F);
+        p.leftBladeRollDeg = Mth.rotLerp(s, IDLE_L_BLADE_R, -7.12F);
+        p.leftBladeYawDeg = Mth.rotLerp(s, IDLE_L_BLADE_Y, -0.94F);
+        p.rightBladePitchDeg = 169.53F;
+        p.rightBladeRollDeg = -18.42F;
+        p.rightBladeYawDeg = -179.59F;
+        p.firstPersonCameraRollDeg = 0.0F;
     }
 
     /**
-     * Nhịp 3 (`12.5t` — Twin Opposing Double-Arc): Giữ nguyên góc đổ Naruto Run khi đang chạy để 0 giật người!
+     * attack_3 (0.40s — Dual X-Convergence Finisher): Hạ trọng tâm -2.0px (-0.125F),
+     * lao tới chém chéo chữ X trước ngực (cổ tay tách >= 3.2px!), thu mượt về Idle, 0% camera roll!
      */
-    private static void applyHit3TwinOpposingDoubleArc(FullBodyPose p, float sweep, float w, float runDamp, float naruto) {
-        float rootYaw = Mth.lerp(sweep, -30.0F, 34.0F) * (0.70F + 0.30F * runDamp);
-        p.rootYawDeg = rootYaw * w;
-        p.rootPitchDeg = Mth.lerp(naruto, -20.0F * runDamp - 6.0F, -24.0F) * w;
-        p.rootRollDeg = (-12.0F * runDamp) * w;
-        p.rootTranslateY = Mth.lerp(naruto, -0.12F * runDamp, -0.08F) * w;
+    private static void applyHit3AssassinDualXFinisher(FullBodyPose p, float alpha, float w, float runDamp) {
+        float s = easeOutExpo(Mth.clamp((alpha - 0.14F) / 0.44F, 0.0F, 1.0F));
+        p.rootYawDeg = 0.0F;
+        p.rootPitchDeg = 0.0F;
+        p.rootRollDeg = 0.0F;
+        p.rootTranslateY = (Mth.lerp(s, -0.06F, -0.125F) * runDamp) * w;
 
-        p.bodyX = Mth.lerp(naruto, 0.20F * runDamp + 0.06F, 0.14F) * w;
-        p.bodyY = Mth.lerp(sweep, -0.26F, 0.30F) * w;
-        p.bodyZ = (-0.08F * runDamp) * w;
-        p.headAddX = Mth.lerp(naruto, 0.22F * runDamp + 0.08F, -0.20F) * w;
-        p.headAddY = Mth.clamp(-rootYaw * Mth.DEG_TO_RAD * 0.50F, -0.58F, 0.58F) * w;
+        p.bodyX = (Mth.lerp(s, 8.0F, 18.0F) * Mth.DEG_TO_RAD) * w;
+        p.bodyY = 0.0F;
+        p.bodyZ = 0.0F;
+        p.headAddX = (Mth.lerp(s, -6.0F, -14.0F) * Mth.DEG_TO_RAD) * w;
+        p.headAddY = 0.0F;
 
-        p.leftArmX = Mth.lerp(sweep, -1.48F, -2.18F) * w;
-        p.leftArmY = Mth.lerp(sweep, -0.88F, 1.24F) * w;
-        p.leftArmZ = -1.32F * w;
+        p.rightArmX = Mth.lerp(s, -46.0F, -68.0F) * Mth.DEG_TO_RAD * w;
+        p.rightArmY = Mth.lerp(s, 42.0F, -18.0F) * Mth.DEG_TO_RAD * w;
+        p.rightArmZ = Mth.lerp(s, 36.0F, 8.0F) * Mth.DEG_TO_RAD * w;
+        p.rightElbowX = Mth.lerp(s, -34.0F, -28.0F) * Mth.DEG_TO_RAD * w;
 
-        p.rightArmX = Mth.lerp(sweep, -1.32F, -0.40F) * w;
-        p.rightArmY = Mth.lerp(sweep, 1.08F, -1.28F) * w;
-        p.rightArmZ = 1.32F * w;
+        p.leftArmX = Mth.lerp(s, -46.0F, -68.0F) * Mth.DEG_TO_RAD * w;
+        p.leftArmY = Mth.lerp(s, -42.0F, 18.0F) * Mth.DEG_TO_RAD * w;
+        p.leftArmZ = Mth.lerp(s, -36.0F, -8.0F) * Mth.DEG_TO_RAD * w;
+        p.leftElbowX = Mth.lerp(s, -34.0F, -28.0F) * Mth.DEG_TO_RAD * w;
 
-        p.rightLegX = -0.68F * w;
-        p.rightLegZ = 0.20F * w;
-        p.leftLegX = 0.96F * w;
-        p.leftLegZ = -0.18F * w;
+        p.rightLegX = Mth.lerp(s, -10.0F, -26.0F) * Mth.DEG_TO_RAD * w;
+        p.rightLegZ = (14.0F * Mth.DEG_TO_RAD) * w;
+        p.leftLegX = Mth.lerp(s, 10.0F, 28.0F) * Mth.DEG_TO_RAD * w;
+        p.leftLegZ = (-14.0F * Mth.DEG_TO_RAD) * w;
 
-        p.leftBladePitchDeg = 20.0F * w;
-        p.leftBladeRollDeg = -66.0F * w;
-        p.leftBladeYawDeg = 16.0F * w;
-        p.rightBladePitchDeg = -58.0F * w;
-        p.rightBladeRollDeg = 72.0F * w;
-        p.firstPersonCameraRollDeg = -3.1F * w;
+        p.rightBladePitchDeg = Mth.rotLerp(s, IDLE_R_BLADE_P, -120.47F);
+        p.rightBladeRollDeg = Mth.rotLerp(s, IDLE_R_BLADE_R, 28.08F);
+        p.rightBladeYawDeg = Mth.rotLerp(s, IDLE_R_BLADE_Y, 137.68F);
+
+        p.leftBladePitchDeg = Mth.rotLerp(s, IDLE_L_BLADE_P, -120.47F);
+        p.leftBladeRollDeg = Mth.rotLerp(s, IDLE_L_BLADE_R, -28.08F);
+        p.leftBladeYawDeg = Mth.rotLerp(s, IDLE_L_BLADE_Y, -137.68F);
+        p.firstPersonCameraRollDeg = 0.0F;
     }
 
     /**
@@ -547,14 +622,14 @@ public final class DualBladeAnimManager {
 
         p.rightBladePitchDeg = -70.0F * w;
         p.rightBladeRollDeg = 84.0F * w;
-        p.leftBladePitchDeg = 14.0F * w;
-        p.leftBladeRollDeg = -74.0F * w;
-        p.leftBladeYawDeg = 18.0F * w;
-        p.firstPersonCameraRollDeg = -3.2F * Mth.sin(spin * Mth.TWO_PI) * env * w;
+        p.leftBladePitchDeg = -70.0F * w;
+        p.leftBladeRollDeg = -84.0F * w;
+        p.leftBladeYawDeg = 0.0F;
+        p.firstPersonCameraRollDeg = 0.0F;
     }
 
     /**
-     * Nhịp 5 Finisher (`13.5t` — Airborne Asymmetric X-Rend Slam): đồng bộ liền mạch với đà chạy Naruto!
+     * Nhịp 5 Finisher (`13.5t` — Airborne Asymmetric X-Rend Slam): đồng bộ liền mạch với đà chạy Sát Thủ!
      */
     private static void applyHit5AirborneTwistXRendSlam(FullBodyPose p, float alpha, float w, float runDamp, float moveWeight, float naruto) {
         float leap = Mth.sin(Mth.clamp(alpha / 0.44F, 0.0F, 1.0F) * Mth.PI);
@@ -585,6 +660,8 @@ public final class DualBladeAnimManager {
         p.leftArmZ = -armZ * w;
         p.rightArmY = armY * w;
         p.leftArmY = -armY * w;
+        p.rightElbowX = -24.0F * Mth.DEG_TO_RAD;
+        p.leftElbowX = -24.0F * Mth.DEG_TO_RAD;
 
         p.legWeight = w * Math.max(leap * 0.80F, Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - naruto));
         p.leftLegX = Mth.lerp(slam, -1.18F * leap, 0.68F) * w;
@@ -594,109 +671,108 @@ public final class DualBladeAnimManager {
 
         p.rightBladePitchDeg = (-54.0F * slam) * w;
         p.rightBladeRollDeg = (48.0F * slam) * w;
-        p.leftBladePitchDeg = (22.0F * slam) * w;
-        p.leftBladeRollDeg = (-54.0F * slam) * w;
-        p.leftBladeYawDeg = (14.0F * slam) * w;
-        p.firstPersonCameraRollDeg = 3.0F * Mth.sin(Mth.clamp((alpha - 0.18F) / 0.52F, 0.0F, 1.0F) * Mth.PI) * w;
+        p.leftBladePitchDeg = (-54.0F * slam) * w;
+        p.leftBladeRollDeg = (-48.0F * slam) * w;
+        p.leftBladeYawDeg = 0.0F;
+        p.firstPersonCameraRollDeg = 0.0F;
     }
 
     /**
-     * Sprint Opening Slash (`11.0t` — Naruto Whip-Out Shinobi Cross-Slash!):
-     * Giữ trọn tư thế đổ người khí động học Naruto Run (`-24°`, mắt nhìn thẳng, chân bơm nhịp chạy tự nhiên 100%):
-     * - 2 cánh tay vung bật trực tiếp TỪ PHÍA SAU LƯNG (`+1.28 rad`) lao lên chém chéo lệch pha cực sắc:
-     *   Tay Phải (Đỏ–Đen) quất vắt chéo trước (`0%->36%`), Tay Trái (Đen–Bạc) quất ngược nối tiếp (`14%->52%`),
-     *   rồi vuốt mượt 2 cánh tay trở lại sau lưng về đúng dáng Naruto Run (hoặc nối thẳng sang `COMBO_2..5`)!
+     * Sprint Opening Slash (`11.0t`): Vung bật từ tư thế Assassin Sprint ra chém chéo 2 tay!
      */
     private static void applySprintTwinFlashThrust(FullBodyPose p, float alpha, float w, float naruto) {
         float whipR = DualBladeAnimState.easeOutQuart(Mth.clamp(alpha / 0.36F, 0.0F, 1.0F));
         float whipL = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.14F) / 0.38F, 0.0F, 1.0F));
 
-        // Đồng bộ tuyệt đối thân trên & góc đầu với tư thế chạy Naruto (-24°, bodyX=0.14, headAddX=-0.24)
-        p.rootPitchDeg = -24.0F * w;
-        p.rootYawDeg = (Mth.lerp(whipR, -26.0F, 24.0F) - Mth.lerp(whipL, 0.0F, 36.0F)) * w;
-        p.rootRollDeg = (-7.0F + 14.0F * whipL) * w;
-        p.rootTranslateY = -0.08F * w;
+        p.rootPitchDeg = 0.0F;
+        p.rootYawDeg = (Mth.lerp(whipR, -20.0F, 18.0F) - Mth.lerp(whipL, 0.0F, 26.0F)) * w;
+        p.rootRollDeg = 0.0F;
+        p.rootTranslateY = -0.10F * w;
 
-        p.bodyX = 0.14F * w;
+        p.bodyX = 24.0F * Mth.DEG_TO_RAD * w;
         p.bodyY = (Mth.lerp(whipR, -0.22F, 0.24F) - 0.28F * whipL) * w;
-        p.bodyZ = (-0.05F + 0.10F * whipL) * w;
-        p.headAddX = -0.24F * w;
-        p.headAddY = Mth.clamp(-p.rootYawDeg * Mth.DEG_TO_RAD * 0.58F, -0.62F, 0.62F);
+        p.bodyZ = 0.0F;
+        p.headAddX = -20.0F * Mth.DEG_TO_RAD * w;
+        p.headAddY = Mth.clamp(p.rootYawDeg * Mth.DEG_TO_RAD, -0.62F, 0.62F);
 
-        // Tay Phải bật mạnh từ sau lưng kiểu Naruto (+1.28 -> -1.52 -> -0.58) vắt chéo qua ngực!
-        p.rightArmX = Mth.lerp(whipR, 0.85F * Math.max(0.5F, naruto), -0.64F) * w
-                - 0.95F * Mth.sin(whipR * Mth.PI) * w;
-        p.rightArmY = Mth.lerp(whipR, -0.55F, 1.18F) * w;
-        p.rightArmZ = Mth.lerp(whipR, 0.65F, 0.58F) * w;
+        p.rightArmX = Mth.lerp(whipR, SPRINT_R_ARM_X * Math.max(0.5F, naruto), -56.0F * Mth.DEG_TO_RAD) * w;
+        p.rightArmY = Mth.lerp(whipR, SPRINT_R_ARM_Y, -42.0F * Mth.DEG_TO_RAD) * w;
+        p.rightArmZ = Mth.lerp(whipR, SPRINT_R_ARM_Z, -14.0F * Mth.DEG_TO_RAD) * w;
+        p.rightElbowX = -26.0F * Mth.DEG_TO_RAD;
 
-        // Tay Trái chờ sau lưng Naruto (+1.26) trong 0.14 pha đầu, rồi quất ngược backhand sắc ngang!
-        p.leftArmX = Mth.lerp(whipL, 1.24F, -0.82F) * w - 0.55F * Mth.sin(whipL * Mth.PI) * w;
-        p.leftArmY = Mth.lerp(whipL, 0.14F, 1.20F) * w;
-        p.leftArmZ = Mth.lerp(whipL, -0.36F, -1.20F) * w;
+        p.leftArmX = Mth.lerp(whipL, SPRINT_L_ARM_X, -92.0F * Mth.DEG_TO_RAD) * w;
+        p.leftArmY = Mth.lerp(whipL, SPRINT_L_ARM_Y, 40.0F * Mth.DEG_TO_RAD) * w;
+        p.leftArmZ = Mth.lerp(whipL, SPRINT_L_ARM_Z, 12.0F * Mth.DEG_TO_RAD) * w;
+        p.leftElbowX = -24.0F * Mth.DEG_TO_RAD;
 
         p.rightLegX = -0.52F * w;
         p.leftLegX = 0.68F * w;
 
-        p.rightBladePitchDeg = Mth.rotLerp(whipR, NARUTO_RIGHT_BLADE_PITCH, -62.0F) * w;
-        p.rightBladeRollDeg = Mth.rotLerp(whipR, NARUTO_RIGHT_BLADE_ROLL, 64.0F) * w;
-        p.rightBladeYawDeg = Mth.rotLerp(whipR, NARUTO_RIGHT_BLADE_YAW, 0.0F) * w;
+        p.rightBladePitchDeg = Mth.rotLerp(whipR, SPRINT_RIGHT_BLADE_PITCH, -103.66F) * w;
+        p.rightBladeRollDeg = Mth.rotLerp(whipR, SPRINT_RIGHT_BLADE_ROLL, -2.08F) * w;
+        p.rightBladeYawDeg = Mth.rotLerp(whipR, SPRINT_RIGHT_BLADE_YAW, 62.61F) * w;
 
-        p.leftBladePitchDeg = Mth.rotLerp(whipL, NARUTO_LEFT_BLADE_PITCH, 20.0F) * w;
-        p.leftBladeRollDeg = Mth.rotLerp(whipL, NARUTO_LEFT_BLADE_ROLL, -60.0F) * w;
-        p.leftBladeYawDeg = Mth.rotLerp(whipL, NARUTO_LEFT_BLADE_YAW, 18.0F) * w;
-        p.firstPersonCameraRollDeg = Mth.lerp(whipL, -2.5F, 2.3F) * w;
+        p.leftBladePitchDeg = Mth.rotLerp(whipL, SPRINT_LEFT_BLADE_PITCH, -93.08F) * w;
+        p.leftBladeRollDeg = Mth.rotLerp(whipL, SPRINT_LEFT_BLADE_ROLL, -7.12F) * w;
+        p.leftBladeYawDeg = Mth.rotLerp(whipL, SPRINT_LEFT_BLADE_YAW, -0.94F) * w;
+        p.firstPersonCameraRollDeg = 0.0F;
     }
 
     /** Jump / Air Attack (`11.5t` — Aerial Cross-Cut): xoay trên không `180°` chém hất chéo 2 tay rõ nét! */
     private static void applyAirCrossCut(FullBodyPose p, float alpha, float w) {
         float spin = Mth.clamp(DualBladeAnimState.poseHoldSweep(alpha), 0.0F, 1.0F);
         p.rootYawDeg = (180.0F * spin) * w;
-        p.rootPitchDeg = -22.0F * w;
-        p.rootRollDeg = 18.0F * w;
+        p.rootPitchDeg = -10.0F * w;
+        p.rootRollDeg = 12.0F * w;
 
         p.bodyX = 0.18F * w;
-        p.rightArmX = Mth.lerp(spin, -0.64F, -2.30F) * w;
-        p.leftArmX = Mth.lerp(spin, -0.72F, -2.10F) * w;
-        p.rightArmZ = 1.24F * w;
-        p.leftArmZ = -1.24F * w;
-        p.rightArmY = -0.76F * w;
-        p.leftArmY = 0.76F * w;
+        p.rightArmX = Mth.lerp(spin, -0.64F, -2.10F) * w;
+        p.leftArmX = Mth.lerp(spin, -0.72F, -1.96F) * w;
+        p.rightArmZ = 1.12F * w;
+        p.leftArmZ = -1.12F * w;
+        p.rightArmY = -0.64F * w;
+        p.leftArmY = 0.64F * w;
+        p.rightElbowX = -24.0F * Mth.DEG_TO_RAD;
+        p.leftElbowX = -24.0F * Mth.DEG_TO_RAD;
 
         p.legWeight = w * 0.90F;
         p.rightLegX = -0.82F * w;
         p.leftLegX = 0.58F * w;
 
-        p.rightBladePitchDeg = -62.0F * w;
-        p.rightBladeRollDeg = 60.0F * w;
-        // Sửa góc lưỡi tay trái Reverse Grip (không để -66° xuyên tay!)
-        p.leftBladePitchDeg = 22.0F * w;
-        p.leftBladeRollDeg = -62.0F * w;
-        p.leftBladeYawDeg = 16.0F * w;
-        p.firstPersonCameraRollDeg = 3.0F * w;
+        p.rightBladePitchDeg = -103.66F * w;
+        p.rightBladeRollDeg = -2.08F * w;
+        p.rightBladeYawDeg = 62.61F * w;
+        p.leftBladePitchDeg = -93.08F * w;
+        p.leftBladeRollDeg = -7.12F * w;
+        p.leftBladeYawDeg = -0.94F * w;
+        p.firstPersonCameraRollDeg = 0.0F;
     }
 
     /** Nhịp cắt ngang tự động khi tiếp đất ngay sau AIR_SLASH (`SKILL_DASH`, `9.0t`). */
     private static void applyLandingHorizontalFollowUp(FullBodyPose p, float sweep, float w, float runDamp) {
-        p.rootYawDeg = Mth.lerp(sweep, -52.0F, 52.0F) * (0.70F + 0.30F * runDamp) * w;
-        p.rootPitchDeg = (-18.0F * runDamp - 6.0F) * w;
+        p.rootYawDeg = Mth.lerp(sweep, -36.0F, 36.0F) * (0.70F + 0.30F * runDamp) * w;
+        p.rootPitchDeg = 0.0F;
         p.rootTranslateY = (-0.12F * runDamp) * w;
 
-        p.bodyX = (0.18F * runDamp + 0.06F) * w;
-        p.rightArmX = -1.42F * w;
-        p.leftArmX = -1.36F * w;
-        p.rightArmZ = 1.38F * w;
-        p.leftArmZ = -1.38F * w;
-        p.rightArmY = Mth.lerp(sweep, -0.96F, 1.18F) * w;
-        p.leftArmY = Mth.lerp(sweep, 0.96F, -1.18F) * w;
+        p.bodyX = (0.20F * runDamp + 0.06F) * w;
+        p.rightArmX = -1.24F * w;
+        p.leftArmX = -1.24F * w;
+        p.rightArmZ = 1.18F * w;
+        p.leftArmZ = -1.18F * w;
+        p.rightArmY = Mth.lerp(sweep, -0.76F, 0.96F) * w;
+        p.leftArmY = Mth.lerp(sweep, 0.76F, -0.96F) * w;
+        p.rightElbowX = -28.0F * Mth.DEG_TO_RAD;
+        p.leftElbowX = -28.0F * Mth.DEG_TO_RAD;
 
         p.rightLegX = -0.58F * w;
         p.leftLegX = 0.66F * w;
-        p.rightBladePitchDeg = -66.0F * w;
-        p.rightBladeRollDeg = 78.0F * w;
-        p.leftBladePitchDeg = 18.0F * w;
-        p.leftBladeRollDeg = -74.0F * w;
-        p.leftBladeYawDeg = 18.0F * w;
-        p.firstPersonCameraRollDeg = -2.8F * w;
+        p.rightBladePitchDeg = -120.47F * w;
+        p.rightBladeRollDeg = 28.08F * w;
+        p.rightBladeYawDeg = 137.68F * w;
+        p.leftBladePitchDeg = -120.47F * w;
+        p.leftBladeRollDeg = -28.08F * w;
+        p.leftBladeYawDeg = -137.68F * w;
+        p.firstPersonCameraRollDeg = 0.0F;
     }
 
     /**
@@ -808,9 +884,9 @@ public final class DualBladeAnimManager {
 
         p.rightBladePitchDeg = (-62.0F * env) * w;
         p.rightBladeRollDeg = (68.0F * env) * w;
-        p.leftBladePitchDeg = (18.0F * env) * w;
-        p.leftBladeRollDeg = (-64.0F * env) * w;
-        p.firstPersonCameraRollDeg = -3.4F * env * w;
+        p.leftBladePitchDeg = (-62.0F * env) * w;
+        p.leftBladeRollDeg = (-68.0F * env) * w;
+        p.firstPersonCameraRollDeg = 0.0F;
         p.fovOffsetDeg = (4.5F * (1.0F - snap) * env) * w;
     }
 }

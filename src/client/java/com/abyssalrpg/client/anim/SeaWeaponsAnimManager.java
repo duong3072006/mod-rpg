@@ -174,7 +174,9 @@ public final class SeaWeaponsAnimManager {
             st.prevSprint = st.sprint;
 
             if (holding) {
-                st.stance = Math.min(1.0F, st.stance + STANCE_BLEND_RATE);
+                // Instant stance lock on frame 0 -> zero equip wobble (AGENTS.md Zero-Jitter Standard)
+                st.stance = 1.0F;
+                st.prevStance = 1.0F;
                 boolean sprinting = !player.isCrouching() && player.isSprinting()
                         && (player.walkAnimation.speed() > 0.20F || player.getDeltaMovement().horizontalDistanceSqr() > 0.008);
                 st.sprint = sprinting
@@ -189,8 +191,19 @@ public final class SeaWeaponsAnimManager {
                     st.attacking = false;
                 }
             } else {
-                st.stance = Math.max(0.0F, st.stance - STANCE_BLEND_RATE);
-                st.sprint = Math.max(0.0F, st.sprint - SPRINT_BLEND_RATE);
+                var main = player.getMainHandItem();
+                if (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU)
+                        || main.is(ModItems.EXCALIBUR) || main.is(ModItems.MURAMASA)
+                        || main.is(ModItems.CRIMSON_POLEARM)) {
+                    st.stance = 0.0F;
+                    st.prevStance = 0.0F;
+                    st.sprint = 0.0F;
+                    st.prevSprint = 0.0F;
+                    st.lastComputedPose.reset();
+                } else {
+                    st.stance = Math.max(0.0F, st.stance - STANCE_BLEND_RATE);
+                    st.sprint = Math.max(0.0F, st.sprint - SPRINT_BLEND_RATE);
+                }
                 st.attacking = false;
                 if (st.stance <= 0.001F) {
                     st.lastComputedPose.reset();
@@ -207,8 +220,16 @@ public final class SeaWeaponsAnimManager {
     @Nullable
     public static FullBodyPose evaluatePose(Player player, float partialTick, float limbSwingAmount, float ageInTicks) {
         PlayerState st = STATES.get(player.getId());
-        if (st == null) return null;
-        float stance = smootherstep(st.getStance(partialTick));
+        boolean holding = isHoldingSeaWeapons(player);
+        if (st == null) {
+            if (!holding) return null;
+            st = new PlayerState();
+            st.stance = 1.0F;
+            st.prevStance = 1.0F;
+            st.lastSeenTick = clientTick;
+            STATES.put(player.getId(), st);
+        }
+        float stance = holding ? 1.0F : smootherstep(st.getStance(partialTick));
         if (stance <= 0.002F) {
             st.lastComputedPose.reset();
             return null;
@@ -216,18 +237,16 @@ public final class SeaWeaponsAnimManager {
 
         float sprint = smootherstep(st.getSprint(partialTick));
         float walkSpeed = Mth.clamp(player.walkAnimation.speed(partialTick), 0.0F, 1.0F);
-        float walkPhase = player.walkAnimation.position(partialTick);
         boolean crouching = player.isCrouching();
         boolean hasLantern = player.getOffhandItem().isEmpty();
         FullBodyPose pose = st.reusablePose;
         pose.reset();
 
-        // 1. Tư thế cầm Đinh Ba tự nhiên mềm mại (chuẩn cầm Đinh Ba ngang hông phải với 3 mũi dựng dọc & khuỷu tay gập nhẹ!)
-        //    + Tay trái cầm khoen Đèn Lồng Biển buông rủ tự nhiên có độ lắc trọng lực nhẹ!
-        buildIdlePose(st.idlePose, stance, sprint, walkSpeed, walkPhase, crouching, hasLantern, ageInTicks);
+        // 1. Locked v13 Poseidon Upright Pillar + Low Sea Lantern (strict 1-DOF elbows, 0% jitter)
+        buildIdlePose(st.idlePose, stance, sprint, walkSpeed, crouching, hasLantern);
         pose.copyFrom(st.idlePose);
 
-        // 2. Action Animations (3-Hit Trident Combo + Lantern Tidal Wave + Trident Whirlpool!)
+        // 2. Upgraded 3-Hit Trident Combo + Sea Skills
         if (st.isActive(clientTick, partialTick)) {
             float alpha = st.getAlpha(clientTick, partialTick);
             applyActionPose(pose, st.idlePose, st.move, alpha, hasLantern);
@@ -237,76 +256,58 @@ public final class SeaWeaponsAnimManager {
     }
 
     private static void buildIdlePose(FullBodyPose out, float stance, float sprint, float walkSpeed,
-                                      float walkPhase, boolean crouching, boolean hasLantern, float ageInTicks) {
+                                      boolean crouching, boolean hasLantern) {
         out.reset();
-        // Quy chuẩn Chống Rung 0%: giữ tay & vũ khí đứng im chắc tay khi idle (0 lắc nhịp thở!)
-        float breathe = 0.0F;
-        float forearmLag = 0.0F;
-        float walkBlend = walkSpeed * (1.0F - sprint);
-        float strideR = Mth.cos(walkPhase * 0.6662F + Mth.PI) * 0.17F * walkBlend;
-        float strideL = Mth.cos(walkPhase * 0.6662F) * 0.14F * walkBlend;
-        float sprintStride = Mth.cos(walkPhase * 0.6662F) * 0.20F * sprint;
-        float crouchDrop = crouching ? 0.10F : 0.0F;
-
-        // Thân & đầu thả lỏng nhẹ tự nhiên (không cứng đơ)
-        float rYaw = Mth.lerp(sprint, -6.0F, 0.0F);
-        float rPitch = Mth.lerp(sprint, 0.0F, -8.0F);
+        // Zero-Jitter Standard: NO stride oscillation or lantern pendulum wobble on idle/walk/sprint!
+        float rYaw = Mth.lerp(sprint, -8.0F, 0.0F);
+        out.rootTranslateY = Mth.lerp(sprint, 0.0F, -0.05F) * stance;
         out.rootYawDeg = rYaw * stance;
-        out.rootPitchDeg = rPitch * stance;
-        out.bodyX = Mth.lerp(sprint, 0.04F + breathe * 0.014F, 0.20F) * stance;
-        out.bodyY = Mth.lerp(sprint, -0.08F, 0.0F) * stance;
-        out.headAddY = (rYaw * Mth.DEG_TO_RAD + 0.08F * (1.0F - sprint)) * stance;
-        out.headAddX = (rPitch * Mth.DEG_TO_RAD - breathe * 0.008F) * stance;
+        out.rootPitchDeg = 0.0F;
+        out.bodyX = Mth.lerp(sprint, 0.02F, 15.0F * Mth.DEG_TO_RAD) * stance;
+        out.bodyY = Mth.lerp(sprint, -0.10F, 0.0F) * stance;
+        out.headAddY = (rYaw * Mth.DEG_TO_RAD) * stance; // Exact World Head Yaw = 0°
+        out.headAddX = Mth.lerp(sprint, 0.0F, -12.0F * Mth.DEG_TO_RAD) * stance;
 
-        // Thế chân đứng tự nhiên mềm (tự động hòa mượt về bước chân vanilla khi đi bộ/chạy/ngồi!)
         float idleLeg = stance * Mth.clamp(1.0F - walkSpeed * 2.4F, 0.0F, 1.0F) * (1.0F - sprint) * (crouching ? 0.0F : 1.0F);
         out.legWeight = idleLeg;
-        out.rightLegX = -0.06F;
+        out.rightLegX = 0.12F;
         out.rightLegY = 0.0F;
-        out.rightLegZ = 0.06F;
-        out.leftLegX = 0.07F;
+        out.rightLegZ = 0.09F;
+        out.leftLegX = -0.12F;
         out.leftLegY = 0.0F;
-        out.leftLegZ = -0.06F;
+        out.leftLegZ = -0.09F;
 
-        // Khớp khuỷu 2 khúc mềm mại (TogetsuBentArmRig) cho cả 2 tay & tay áo giáp ngực!
+        // Strict 1-DOF Bent-Elbow Rig (elbowY = 0, elbowZ = 0)
         out.elbowWeight = stance;
 
-        // Tay phải (Hải Thần Đinh Ba): thả lỏng cạnh hông, khuỷu gập tự nhiên ~20°, nắm chặt giữa cán bọc da,
-        // 3 mũi đinh ba xòe DỰNG ĐỨNG hướng về trước và đuôi cán vươn gọn ra sau hông chuẩn Đinh Ba Vanilla!
-        out.rightArmX = Mth.lerp(sprint, -0.14F + breathe * 0.018F + strideR + crouchDrop, 0.22F - sprintStride);
-        out.rightArmY = Mth.lerp(sprint, -0.04F, -0.06F);
-        out.rightArmZ = Mth.lerp(sprint, 0.11F + breathe * 0.012F, 0.18F);
-        out.rightElbowX = Mth.lerp(sprint, -0.34F + forearmLag * 0.024F - Math.max(0.0F, -strideR) * 0.30F, -0.26F);
-        out.rightElbowY = 0.0F;
-        out.rightElbowZ = Mth.lerp(sprint, -0.04F, -0.03F);
-        out.rightBladePitchDeg = Mth.lerp(sprint, -21.48F - strideR * 12.0F, -32.0F);
-        out.rightBladeRollDeg = Mth.lerp(sprint, -0.49F, 4.0F);
-        out.rightBladeYawDeg = Mth.lerp(sprint, 101.21F, 102.0F);
-        out.rightBladeOffX = -0.0054F;
-        out.rightBladeOffY = -0.1542F;
+        // Right Arm (Poseidon Upright Trident -> Smooth Forward-Up Sprint, zero flip!)
+        out.rightArmX = Mth.lerp(sprint, -0.52F, -18.0F * Mth.DEG_TO_RAD);
+        out.rightArmY = Mth.lerp(sprint, 0.08F, 8.0F * Mth.DEG_TO_RAD);
+        out.rightArmZ = Mth.lerp(sprint, 0.34F, 22.0F * Mth.DEG_TO_RAD);
+        out.rightElbowX = Mth.lerp(sprint, -0.96F, -46.0F * Mth.DEG_TO_RAD);
+        out.rightBladePitchDeg = Mth.rotLerp(sprint, -3.60F, -24.42F);
+        out.rightBladeRollDeg = Mth.rotLerp(sprint, -22.48F, -21.10F);
+        out.rightBladeYawDeg = Mth.rotLerp(sprint, 15.20F, 22.48F);
+        out.rightBladeOffX = 0.0F;
+        out.rightBladeOffY = Mth.lerp(sprint, 0.18F, 0.14F);
         out.rightBladeOffZ = 0.0F;
 
-        // Tay trái (Đèn Lồng Biển): nâng khuỷu ~26° thoải mái bên hông trái, khoen treo khóa chuẩn cổ tay & lắc nhẹ theo quán tính!
+        // Left Arm (Low Relaxed Sea Lantern, rock-steady outside left hip)
         if (hasLantern) {
-            float lSwing = strideL + sprintStride;
-            out.leftArmX = Mth.lerp(sprint, -0.22F - breathe * 0.016F + strideL + crouchDrop, -0.34F + sprintStride);
-            out.leftArmY = Mth.lerp(sprint, 0.08F, 0.06F);
-            out.leftArmZ = Mth.lerp(sprint, -0.14F - breathe * 0.012F, -0.20F);
-            out.leftElbowX = Mth.lerp(sprint, -0.44F - forearmLag * 0.022F, -0.38F);
-            out.leftElbowY = 0.0F;
-            out.leftElbowZ = Mth.lerp(sprint, 0.05F, 0.04F);
-            float lanternPendulum = forearmLag * 1.6F - lSwing * Mth.RAD_TO_DEG * 0.62F;
-            out.leftBladePitchDeg = Mth.lerp(sprint, 52.90F, 58.0F) + lanternPendulum;
-            out.leftBladeRollDeg = 5.19F;
-            out.leftBladeYawDeg = 33.67F;
-            out.leftBladeOffX = -0.0651F;
-            out.leftBladeOffY = -0.0690F;
-            out.leftBladeOffZ = 0.0916F;
+            out.leftArmX = Mth.lerp(sprint, -0.16F, -14.0F * Mth.DEG_TO_RAD);
+            out.leftArmY = Mth.lerp(sprint, -0.06F, -4.0F * Mth.DEG_TO_RAD);
+            out.leftArmZ = Mth.lerp(sprint, -0.24F, -20.0F * Mth.DEG_TO_RAD);
+            out.leftElbowX = Mth.lerp(sprint, -0.44F, -28.0F * Mth.DEG_TO_RAD);
+            out.leftBladePitchDeg = Mth.rotLerp(sprint, 54.78F, 46.55F);
+            out.leftBladeRollDeg = Mth.rotLerp(sprint, 13.73F, 19.95F);
+            out.leftBladeYawDeg = Mth.rotLerp(sprint, 4.46F, -4.26F);
+            out.leftBladeOffX = 0.0F;
+            out.leftBladeOffY = 0.0F;
+            out.leftBladeOffZ = 0.0F;
         } else {
-            out.leftArmX = -0.12F + strideL;
+            out.leftArmX = -0.12F;
             out.leftArmZ = -0.10F;
             out.leftElbowX = -0.22F;
-            out.leftElbowZ = 0.03F;
         }
         out.armWeight = stance;
     }
@@ -316,61 +317,108 @@ public final class SeaWeaponsAnimManager {
         float ret = (alpha > 0.78F) ? (1.0F - DualBladeAnimState.easeInOutCubic((alpha - 0.78F) / 0.22F)) : 1.0F;
         out.isAttacking = true;
         out.armWeight = 1.0F;
-        out.legWeight = 0.0F;
-        // Giữ khớp khuỷu gập tự nhiên nhẹ trong suốt đòn đánh để chuyển động uyển chuyển (0 gãy khớp!)
-        out.elbowWeight = 0.65F;
-        out.rightBladeYawDeg = 101.21F;
-        out.rightBladeRollDeg = -0.49F;
-        out.rightBladeOffX = -0.0054F;
-        out.rightBladeOffY = -0.1542F;
+        out.legWeight = 0.45F * ret;
+        out.elbowWeight = 1.0F;
+        out.rightBladeOffX = 0.0F;
         out.rightBladeOffZ = 0.0F;
+        out.leftBladeOffX = out.leftBladeOffY = out.leftBladeOffZ = 0.0F;
 
         switch (move) {
             case THRUST_1 -> {
-                // Đâm trường thương Đinh Ba thẳng tắp về trước!
-                float wind = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.20F, 0.0F, 1.0F));
-                float thrust = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.16F) / 0.34F, 0.0F, 1.0F));
-                out.bodyY = Mth.lerp(thrust, -0.34F * wind, 0.40F) * ret;
-                out.bodyX = Mth.lerp(thrust, 0.02F, 0.18F) * ret;
-                out.rightArmX = Mth.lerp(thrust, -0.10F, -1.38F);
-                out.rightArmY = Mth.lerp(thrust, -0.20F, -0.08F);
-                out.rightArmZ = Mth.lerp(thrust, 0.32F, 0.08F);
-                out.rightElbowX = Mth.lerp(thrust, -0.52F, -0.14F);
-                out.rightBladePitchDeg = Mth.lerp(thrust, -16.0F, 26.0F);
-                out.leftArmX = hasLantern ? Mth.lerp(thrust, -0.52F, -0.26F) : -0.35F;
-                out.leftArmZ = -0.24F;
-                out.leftElbowX = -0.42F;
+                // attack_1: Đâm thẳng tầm trung | Đèn Lồng tay trái giữ ổn định ngoài sườn trái (0 va thân!)
+                float thrust = easeOutExpo(Mth.clamp((alpha - 0.10F) / 0.40F, 0.0F, 1.0F));
+                out.rootTranslateY = -0.06F * ret;
+                out.rootYawDeg = Mth.lerp(thrust, 12.0F, -16.0F) * ret;
+                out.bodyX = Mth.lerp(thrust, 0.04F, 14.0F * Mth.DEG_TO_RAD) * ret;
+                out.bodyY = Mth.lerp(thrust, -16.0F * Mth.DEG_TO_RAD, 16.0F * Mth.DEG_TO_RAD) * ret;
+                out.headAddY = out.rootYawDeg * Mth.DEG_TO_RAD;
+                out.headAddX = -10.0F * Mth.DEG_TO_RAD * ret;
+
+                out.rightArmX = Mth.lerp(thrust, -24.0F, -84.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(thrust, 12.0F, -4.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(thrust, 28.0F, 6.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(thrust, -56.0F, -10.0F) * Mth.DEG_TO_RAD;
+                out.rightBladeOffY = Mth.lerp(thrust, 0.16F, 0.12F);
+                out.rightBladePitchDeg = Mth.rotLerp(thrust, -30.0F, -90.12F);
+                out.rightBladeRollDeg = Mth.rotLerp(thrust, -10.0F, 10.52F);
+                out.rightBladeYawDeg = Mth.rotLerp(thrust, 12.0F, 6.57F);
+
+                out.leftArmX = -10.0F * Mth.DEG_TO_RAD;
+                out.leftArmY = -6.0F * Mth.DEG_TO_RAD;
+                out.leftArmZ = -22.0F * Mth.DEG_TO_RAD;
+                out.leftElbowX = -28.0F * Mth.DEG_TO_RAD;
+                out.leftBladePitchDeg = 49.58F;
+                out.leftBladeRollDeg = 21.87F;
+                out.leftBladeYawDeg = 9.53F;
+                out.rightLegX = 28.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 10.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = -28.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -10.0F * Mth.DEG_TO_RAD;
             }
             case SWEEP_2 -> {
-                // Quét ngang rộng Đinh Ba từ phải sang trái cắt vệt sóng lam!
-                float sweep = DualBladeAnimState.easeInOutCubic(Mth.clamp((alpha - 0.10F) / 0.48F, 0.0F, 1.0F));
-                out.bodyY = Mth.lerp(sweep, -0.52F, 0.58F) * ret;
-                out.rightArmX = Mth.lerp(sweep, -0.95F, -1.08F);
-                out.rightArmY = Mth.lerp(sweep, -0.82F, 0.72F);
-                out.rightArmZ = Mth.lerp(sweep, 0.58F, -0.22F);
-                out.rightElbowX = -0.24F;
-                out.rightBladePitchDeg = 12.0F;
-                out.rightBladeRollDeg = Mth.lerp(sweep, -28.0F, 36.0F);
-                out.leftArmX = hasLantern ? -0.44F : -0.28F;
-                out.leftArmZ = -0.28F;
-                out.leftElbowX = -0.44F;
+                // attack_2: Quét ngang cán thương | Đèn Lồng tay trái tách gọn ngoài sườn trái
+                float sweep = easeOutExpo(Mth.clamp((alpha - 0.08F) / 0.46F, 0.0F, 1.0F));
+                out.rootTranslateY = -0.06F * ret;
+                out.rootYawDeg = Mth.lerp(sweep, -22.0F, 20.0F) * ret;
+                out.bodyX = 12.0F * Mth.DEG_TO_RAD * ret;
+                out.bodyY = Mth.lerp(sweep, 22.0F * Mth.DEG_TO_RAD, -20.0F * Mth.DEG_TO_RAD) * ret;
+                out.headAddY = out.rootYawDeg * Mth.DEG_TO_RAD;
+                out.headAddX = -8.0F * Mth.DEG_TO_RAD * ret;
+
+                out.rightArmX = -62.0F * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(sweep, 46.0F, -40.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(sweep, 34.0F, -8.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = -16.0F * Mth.DEG_TO_RAD;
+                out.rightBladeOffY = 0.14F;
+                out.rightBladePitchDeg = Mth.rotLerp(sweep, -84.0F, -78.08F);
+                out.rightBladeRollDeg = Mth.rotLerp(sweep, 18.0F, -4.07F);
+                out.rightBladeYawDeg = Mth.rotLerp(sweep, 14.0F, -10.26F);
+
+                out.leftArmX = 6.0F * Mth.DEG_TO_RAD;
+                out.leftArmY = -8.0F * Mth.DEG_TO_RAD;
+                out.leftArmZ = -26.0F * Mth.DEG_TO_RAD;
+                out.leftElbowX = -26.0F * Mth.DEG_TO_RAD;
+                out.leftBladePitchDeg = 66.12F;
+                out.leftBladeRollDeg = 25.73F;
+                out.leftBladeYawDeg = -28.89F;
+                out.rightLegX = -22.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 12.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = 24.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -12.0F * Mth.DEG_TO_RAD;
             }
             case TRIDENT_SLAM_3 -> {
-                // Nâng Đinh Ba lên đỉnh đầu bổ giáng mạnh xuống tạo sóng đập AoE!
-                float raise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.26F, 0.0F, 1.0F));
-                float slam = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.24F) / 0.36F, 0.0F, 1.0F));
-                out.bodyX = Mth.lerp(slam, -0.12F * raise, 0.32F) * ret;
-                out.rightArmX = Mth.lerp(slam, -2.35F * raise, -0.35F);
-                out.rightArmY = -0.10F;
-                out.rightArmZ = Mth.lerp(slam, 0.24F, 0.12F);
-                out.rightElbowX = Mth.lerp(slam, -0.36F, -0.20F);
-                out.rightBladePitchDeg = Mth.lerp(slam, -44.0F, 24.0F);
-                out.leftArmX = hasLantern ? Mth.lerp(slam, -0.78F, -0.34F) : -0.32F;
-                out.leftArmZ = -0.24F;
-                out.leftElbowX = -0.44F;
+                // attack_3: Lao người đâm xoáy 360° mũi Đinh Ba | Đèn Lồng tay trái giữ tĩnh ngoài sườn trái!
+                float drill = easeOutExpo(Mth.clamp((alpha - 0.10F) / 0.44F, 0.0F, 1.0F));
+                float spinDeg = 360.0F * Mth.clamp((alpha - 0.10F) / 0.50F, 0.0F, 1.0F);
+                out.rootTranslateY = -0.10F * ret;
+                out.rootYawDeg = Mth.lerp(drill, 18.0F, -22.0F) * ret;
+                out.bodyX = 20.0F * Mth.DEG_TO_RAD * ret;
+                out.bodyY = Mth.lerp(drill, -20.0F * Mth.DEG_TO_RAD, 20.0F * Mth.DEG_TO_RAD) * ret;
+                out.headAddY = out.rootYawDeg * Mth.DEG_TO_RAD;
+                out.headAddX = -16.0F * Mth.DEG_TO_RAD * ret;
+
+                out.rightArmX = Mth.lerp(drill, -20.0F, -92.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = -2.0F * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(drill, 28.0F, 4.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(drill, -64.0F, -6.0F) * Mth.DEG_TO_RAD;
+                out.rightBladeOffY = 0.10F;
+                out.rightBladePitchDeg = -95.19F;
+                out.rightBladeRollDeg = 19.86F;
+                out.rightBladeYawDeg = 49.27F + spinDeg;
+
+                out.leftArmX = 12.0F * Mth.DEG_TO_RAD;
+                out.leftArmY = -8.0F * Mth.DEG_TO_RAD;
+                out.leftArmZ = -28.0F * Mth.DEG_TO_RAD;
+                out.leftElbowX = -26.0F * Mth.DEG_TO_RAD;
+                out.leftBladePitchDeg = 71.77F;
+                out.leftBladeRollDeg = 27.70F;
+                out.leftBladeYawDeg = 12.96F;
+                out.rightLegX = 34.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 12.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = -36.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -12.0F * Mth.DEG_TO_RAD;
             }
             case LANTERN_TIDAL_WAVE -> {
-                // Đèn Lồng Tay Trái giơ cao bùng sáng rồi quét đẩy mạnh về trước triệu hồi SÓNG THẦN khổng lồ!
                 float raise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.28F, 0.0F, 1.0F));
                 float surge = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.26F) / 0.34F, 0.0F, 1.0F));
                 out.bodyY = Mth.lerp(surge, 0.38F * raise, -0.44F) * ret;
@@ -380,36 +428,44 @@ public final class SeaWeaponsAnimManager {
                 out.leftArmZ = Mth.lerp(surge, -0.34F, -0.10F);
                 out.leftElbowX = Mth.lerp(surge, -0.28F, -0.16F);
                 out.leftBladePitchDeg = Mth.lerp(surge, 106.0F * raise, 82.0F);
-                // Tay phải giữ Đinh Ba kéo gọn ra sau giữ thăng bằng oai vệ
                 out.rightArmX = Mth.lerp(surge, 0.22F * raise, 0.40F);
                 out.rightArmZ = 0.30F;
                 out.rightElbowX = -0.30F;
                 out.rightBladePitchDeg = -34.0F;
+                out.rightBladeRollDeg = -20.0F;
+                out.rightBladeYawDeg = 15.0F;
+                out.rightBladeOffY = 0.16F;
             }
             case TRIDENT_WHIRLPOOL -> {
-                // Giơ Đinh Ba Tay Phải THẲNG LÊN TRỜI triệu hồi 5 Đinh Ba 3D bay khóa mục tiêu, rồi vung nhẹ chỉ lệnh!
                 float raise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.24F, 0.0F, 1.0F));
                 float cmd = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.62F) / 0.20F, 0.0F, 1.0F));
-                float tremor = (alpha > 0.20F && alpha < 0.64F) ? (Mth.sin(alpha * 42.0F) * 0.025F) : 0.0F;
                 out.bodyX = Mth.lerp(cmd, -0.18F * raise, 0.14F) * ret;
                 out.bodyY = Mth.lerp(cmd, -0.22F * raise, 0.24F) * ret;
                 out.headAddX = Mth.lerp(cmd, -0.24F * raise, 0.04F) * ret;
-                // Tay phải vươn thẳng đứng lên trời (-3.02 rad ≈ -173°), mũi đinh ba chĩa thẳng thiên đỉnh (-90°)
-                out.rightArmX = Mth.lerp(cmd, Mth.lerp(raise, -0.14F, -3.02F) + tremor, -1.32F);
+                out.rightArmX = Mth.lerp(cmd, Mth.lerp(raise, -0.14F, -3.02F), -1.32F);
                 out.rightArmY = Mth.lerp(cmd, -0.06F * raise, 0.06F);
                 out.rightArmZ = Mth.lerp(cmd, 0.14F * raise, 0.12F);
                 out.rightElbowX = Mth.lerp(cmd, Mth.lerp(raise, -0.34F, -0.10F), -0.18F);
-                out.rightBladePitchDeg = Mth.lerp(cmd, Mth.lerp(raise, -21.48F, -90.0F), -10.0F);
-                out.rightBladeRollDeg = -0.49F;
-                // Tay trái ôm nhẹ Đèn Lồng ngang ngực tạo thế Hải Thần uy nghiêm
+                out.rightBladePitchDeg = Mth.lerp(cmd, Mth.lerp(raise, -3.60F, -90.0F), -10.0F);
+                out.rightBladeRollDeg = -18.0F;
+                out.rightBladeYawDeg = 15.0F;
+                out.rightBladeOffY = 0.16F;
                 out.leftArmX = hasLantern ? Mth.lerp(cmd, -0.58F * raise, -0.36F) : -0.32F;
                 out.leftArmZ = -0.22F;
                 out.leftElbowX = -0.52F;
+                out.leftBladePitchDeg = 54.78F;
+                out.leftBladeRollDeg = 13.73F;
+                out.leftBladeYawDeg = 4.46F;
             }
         }
         if (ret < 0.99F) {
             out.blendFrom(idle, ret);
         }
+    }
+
+    private static float easeOutExpo(float t) {
+        float x = Mth.clamp(t, 0.0F, 1.0F);
+        return x >= 0.999F ? 1.0F : 1.0F - (float) Math.pow(2.0, -10.0 * x);
     }
 
     private static float smootherstep(float t) {

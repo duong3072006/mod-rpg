@@ -11,6 +11,7 @@ import com.abyssalrpg.client.renderer.CerberusGeoRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonArmorRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonGeoRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonHitboxPartRenderer;
+import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
 import com.abyssalrpg.client.renderer.CyclopsWardenGeoRenderer;
 import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
@@ -54,6 +55,7 @@ import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
 import com.abyssalrpg.entity.mythic.cerberus.CerberusForm;
 import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.item.CinderDragonArmorItem;
+import com.abyssalrpg.item.CrimsonPolearmItem;
 import com.abyssalrpg.item.DualBladeItem;
 import com.abyssalrpg.item.MuramasaItem;
 import com.abyssalrpg.item.NightmareArmorItem;
@@ -62,6 +64,7 @@ import com.abyssalrpg.item.SpiritHydraArmorItem;
 import com.abyssalrpg.item.TogetsuItem;
 import com.abyssalrpg.network.CerberusVfxPayload;
 import com.abyssalrpg.network.CinderDragonVfxPayload;
+import com.abyssalrpg.network.CrimsonPolearmSyncPayload;
 import com.abyssalrpg.network.DualBladeComboPayload;
 import com.abyssalrpg.network.DualBladeDashVfxPayload;
 import com.abyssalrpg.network.DualBladeVfxPayload;
@@ -193,6 +196,16 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     }
                     muramasaRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
                 });
+
+        final CrimsonPolearmGeoRenderer[] crimsonPolearmRendererHolder = new CrimsonPolearmGeoRenderer[1];
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CRIMSON_POLEARM,
+                (stack, mode, matrices, vertexConsumers, light, overlay) -> {
+                    if (crimsonPolearmRendererHolder[0] == null) {
+                        crimsonPolearmRendererHolder[0] = new CrimsonPolearmGeoRenderer();
+                    }
+                    crimsonPolearmRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
+                });
+        CrimsonPolearmItem.clientTransformKeyName = TogetsuClientState::getFuseKeyDisplayName;
         DualBladeItem.clientIsOffhandOccupied = () -> {
             LocalPlayer p = Minecraft.getInstance().player;
             return p != null && !p.getOffhandItem().isEmpty();
@@ -309,6 +322,13 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     }
                 }));
 
+        ClientPlayNetworking.registerGlobalReceiver(CrimsonPolearmSyncPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        CrimsonPolearmClientState.handleSyncPayload(context.client().level, payload);
+                    }
+                }));
+
         ClientPlayNetworking.registerGlobalReceiver(DualBladeComboPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
@@ -385,6 +405,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
             ExcaliburClientState.tickClient(client);
             SeaWeaponsClientState.tickClient(client);
             MuramasaClientState.tickClient(client);
+            CrimsonPolearmClientState.tickClient(client);
 
             LocalPlayer player = client.player;
             if (player == null || client.isPaused() || client.level == null)

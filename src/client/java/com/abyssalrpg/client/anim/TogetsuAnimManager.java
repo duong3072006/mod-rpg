@@ -45,101 +45,94 @@ import java.util.Map;
  * block bung FOV `+10.5°`!).
  */
 public final class TogetsuAnimManager {
-    private static final float STANCE_BLEND_IN = 0.16F;
     private static final float STANCE_BLEND_OUT = 0.16F;
     private static final float FUSED_BLEND_RATE = 0.18F;
     private static final float SPRINT_BLEND_IN = 0.22F;
     private static final float SPRINT_BLEND_OUT = 0.18F;
 
-    // Bộ góc lưỡi CHÍNH THỨC dáng thủ Sunraku chĩa thẳng 2 lưỡi ra trước (-Z) với
-    // TogetsuBentArmRig:
-    // 0 clipping giáp/thân (rBlade=0 lBlade=0), cả 2 lưỡi cầm thuận hướng thẳng
-    // ngang về trước (không chúc xuống hay quay ngang!):
-    // - Tay phải (-0.58, -0.06, +0.30, z=-0.3) + khuỷu mềm (-0.60, -0.06, -0.08):
-    // lưỡi Đen chĩa thẳng trước!
-    // - Tay trái (-0.44, +0.08, -0.42, z=-0.3) + khuỷu mềm (-0.66, +0.06, +0.08):
-    // lưỡi Trắng chĩa thẳng trước!
-    private static final float SUNRAKU_LEFT_PITCH = 45.38F;
-    private static final float SUNRAKU_LEFT_ROLL = -3.87F;
-    private static final float SUNRAKU_LEFT_YAW = -145.30F;
-    private static final float SUNRAKU_LEFT_OFF_X = 0.0773F;
-    private static final float SUNRAKU_LEFT_OFF_Y = -0.0763F;
-    private static final float SUNRAKU_LEFT_OFF_Z = -0.0799F;
+    // =========================================================================
+    // CHỐT CỨNG v13: TOGETSU DUAL (Skyward Open-V, Clean Renderer scale 0.65F,
+    // Khóa khuỷu 1 trục elbowY = 0, elbowZ = 0, 0% Weapon Jitter!)
+    // =========================================================================
+    private static final float SUNRAKU_RIGHT_PITCH = -12.34F;
+    private static final float SUNRAKU_RIGHT_ROLL = -24.11F;
+    private static final float SUNRAKU_RIGHT_YAW = -8.56F;
+    private static final float SUNRAKU_RIGHT_OFF_X = 0.067F;
+    private static final float SUNRAKU_RIGHT_OFF_Y = -0.171F;
+    private static final float SUNRAKU_RIGHT_OFF_Z = 0.055F;
 
-    private static final float SUNRAKU_RIGHT_PITCH = -62.26F;
-    private static final float SUNRAKU_RIGHT_ROLL = 1.88F;
-    private static final float SUNRAKU_RIGHT_YAW = 2.45F;
-    private static final float SUNRAKU_RIGHT_OFF_X = 0.0001F;
-    private static final float SUNRAKU_RIGHT_OFF_Y = -0.1003F;
-    private static final float SUNRAKU_RIGHT_OFF_Z = -0.0682F;
+    private static final float SUNRAKU_LEFT_PITCH = -4.82F;
+    private static final float SUNRAKU_LEFT_ROLL = 50.66F;
+    private static final float SUNRAKU_LEFT_YAW = 20.98F;
+    private static final float SUNRAKU_LEFT_OFF_X = -0.125F;
+    private static final float SUNRAKU_LEFT_OFF_Y = -0.125F;
+    private static final float SUNRAKU_LEFT_OFF_Z = 0.041F;
 
-    // Hằng số gốc cho dáng thủ Sunraku chĩa thẳng ra trước TOGETSU_DUAL_IDLE +
-    // TogetsuBentArmRig
-    private static final float SUNRAKU_R_ARM_X = -0.58F;
-    private static final float SUNRAKU_R_ARM_Y = -0.06F;
-    private static final float SUNRAKU_R_ARM_Z = 0.30F;
-    private static final float SUNRAKU_R_ARM_FWD_Z = -0.3F;
-    private static final float SUNRAKU_R_ELB_X = -0.60F;
-    private static final float SUNRAKU_R_ELB_Y = -0.06F;
-    private static final float SUNRAKU_R_ELB_Z = -0.08F;
+    private static final float SUNRAKU_R_ARM_X = -24.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_R_ARM_Y = 18.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_R_ARM_Z = 16.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_R_ELB_X = -46.0F * Mth.DEG_TO_RAD;
 
-    private static final float SUNRAKU_L_ARM_X = -0.44F;
-    private static final float SUNRAKU_L_ARM_Y = 0.08F;
-    private static final float SUNRAKU_L_ARM_Z = -0.42F;
-    private static final float SUNRAKU_L_ARM_FWD_Z = -0.3F;
-    private static final float SUNRAKU_L_ELB_X = -0.66F;
-    private static final float SUNRAKU_L_ELB_Y = 0.06F;
-    private static final float SUNRAKU_L_ELB_Z = 0.08F;
+    private static final float SUNRAKU_L_ARM_X = -10.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_L_ARM_Y = -20.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_L_ARM_Z = -29.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_L_ELB_X = -52.0F * Mth.DEG_TO_RAD;
 
-    // Bộ góc chạy nước rút Sunraku TOGETSU_DUAL_SPRINT + khuỷu mềm ~17.5°
-    // (TogetsuBentArmRig):
-    // 2 cánh tay vẩy ngược (xRot=0.82±0.12, yRot=∓0.10, zRot=±0.28, vai vanilla
-    // ±5,2,0),
-    // 2 lưỡi Reverse Grip lướt ngược twin-wing cực gọn sau cẳng tay (0 clipping
-    // thân/đùi/giáp ở mọi pha chạy!).
-    private static final float DUAL_RUN_R_ELB_X = -0.30F;
-    private static final float DUAL_RUN_R_ELB_Y = 0.0F;
-    private static final float DUAL_RUN_R_ELB_Z = 0.06F;
-    private static final float DUAL_RUN_L_ELB_X = -0.30F;
-    private static final float DUAL_RUN_L_ELB_Y = 0.0F;
-    private static final float DUAL_RUN_L_ELB_Z = -0.06F;
+    // =========================================================================
+    // ASSASSIN SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`,
+    // `ArmX=+28°, ArmZ=±22°, ElbowX=-22°`, 2 lưỡi xuôi thẳng ra sau theo gió!)
+    // =========================================================================
+    private static final float DUAL_RUN_R_ARM_X = 28.0F * Mth.DEG_TO_RAD;
+    private static final float DUAL_RUN_R_ARM_Y = 12.0F * Mth.DEG_TO_RAD;
+    private static final float DUAL_RUN_R_ARM_Z = 22.0F * Mth.DEG_TO_RAD;
+    private static final float DUAL_RUN_L_ARM_X = 28.0F * Mth.DEG_TO_RAD;
+    private static final float DUAL_RUN_L_ARM_Y = -12.0F * Mth.DEG_TO_RAD;
+    private static final float DUAL_RUN_L_ARM_Z = -22.0F * Mth.DEG_TO_RAD;
+    private static final float DUAL_RUN_ELB_X = -22.0F * Mth.DEG_TO_RAD;
 
-    private static final float DUAL_RUN_LEFT_PITCH = 113.07F;
-    private static final float DUAL_RUN_LEFT_ROLL = -37.46F;
-    private static final float DUAL_RUN_LEFT_YAW = 13.23F;
-    private static final float DUAL_RUN_LEFT_OFF_X = -0.0620F;
-    private static final float DUAL_RUN_LEFT_OFF_Y = 0.0368F;
-    private static final float DUAL_RUN_LEFT_OFF_Z = 0.1124F;
+    private static final float DUAL_RUN_RIGHT_PITCH = -158.02F;
+    private static final float DUAL_RUN_RIGHT_ROLL = -20.52F;
+    private static final float DUAL_RUN_RIGHT_YAW = 165.38F;
+    private static final float DUAL_RUN_RIGHT_OFF_X = 0.061F;
+    private static final float DUAL_RUN_RIGHT_OFF_Y = 0.039F;
+    private static final float DUAL_RUN_RIGHT_OFF_Z = 0.122F;
 
-    private static final float DUAL_RUN_RIGHT_PITCH = -136.76F;
-    private static final float DUAL_RUN_RIGHT_ROLL = -9.58F;
-    private static final float DUAL_RUN_RIGHT_YAW = -140.14F;
-    private static final float DUAL_RUN_RIGHT_OFF_X = -0.0727F;
-    private static final float DUAL_RUN_RIGHT_OFF_Y = 0.0674F;
-    private static final float DUAL_RUN_RIGHT_OFF_Z = 0.1088F;
+    private static final float DUAL_RUN_LEFT_PITCH = -158.02F;
+    private static final float DUAL_RUN_LEFT_ROLL = 20.52F;
+    private static final float DUAL_RUN_LEFT_YAW = -165.38F;
+    private static final float DUAL_RUN_LEFT_OFF_X = -0.061F;
+    private static final float DUAL_RUN_LEFT_OFF_Y = 0.039F;
+    private static final float DUAL_RUN_LEFT_OFF_Z = 0.122F;
 
-    // Pose Song Nguyệt 1 Tay (tỉ lệ 0.75F) chuẩn Forward Grip: chuôi tua đỏ gọn sau
-    // cổ tay,
-    // mũi nhọn & cạnh lưỡi trắng cong ngoài vươn thẳng về TRƯỚC (0 móc ngược ra sau
-    // khuỷu tay, bC=0 aC=0 hC=0 yMin=0.45!)
-    private static final float FUSED_BLADE_PITCH = -8.57F;
-    private static final float FUSED_BLADE_ROLL = -6.40F;
-    private static final float FUSED_BLADE_YAW = -166.75F;
+    // =========================================================================
+    // CHỐT CỨNG v13: TOGETSU FUSED 2H IDLE (`scale 0.75F`, 1-DOF Elbows)
+    // =========================================================================
+    private static final float FUSED_R_ARM_X = -34.0F * Mth.DEG_TO_RAD;
+    private static final float FUSED_R_ARM_Y = -20.0F * Mth.DEG_TO_RAD;
+    private static final float FUSED_R_ARM_Z = 14.0F * Mth.DEG_TO_RAD;
+    private static final float FUSED_R_ELB_X = -52.0F * Mth.DEG_TO_RAD;
 
-    // Pose Chạy Song Nguyệt Cắm Lưỡi Kéo Sát Đất (khớp 1:1 Ảnh 2: mũi kiếm cong
-    // chếch xuống-phải kéo sát mặt cỏ yMin=0.03!)
-    private static final float FUSED_RUN_BLADE_PITCH = -85.10F;
-    private static final float FUSED_RUN_BLADE_ROLL = 13.97F;
-    private static final float FUSED_RUN_BLADE_YAW = -88.58F;
+    private static final float FUSED_L_ARM_X = -100.84F * Mth.DEG_TO_RAD;
+    private static final float FUSED_L_ARM_Y = 63.03F * Mth.DEG_TO_RAD;
+    private static final float FUSED_L_ARM_Z = -45.84F * Mth.DEG_TO_RAD;
+    private static final float FUSED_L_ELB_X = -7.45F * Mth.DEG_TO_RAD;
 
-    // Pose Gồng Rút Kiếm Zenitsu (Hekireki Issen / Iaijutsu — áp gọn hông trái vươn
-    // sau, cạnh lưỡi đúng chiều!)
+    private static final float FUSED_BLADE_PITCH = -33.38F;
+    private static final float FUSED_BLADE_ROLL = 0.75F;
+    private static final float FUSED_BLADE_YAW = 163.03F;
+    private static final float FUSED_BLADE_OFF_Y = 0.08F;
+
+    // Chạy Song Nguyệt mượt (không lật 180° gimbal gây rung khi bật/tắt Sprint!)
+    private static final float FUSED_RUN_BLADE_PITCH = -56.0F;
+    private static final float FUSED_RUN_BLADE_ROLL = 8.0F;
+    private static final float FUSED_RUN_BLADE_YAW = 155.0F;
+
+    // Pose Gồng Rút Kiếm Zenitsu (Hekireki Issen / Iaijutsu)
     private static final float CHARGE_BLADE_PITCH = -162.55F;
     private static final float CHARGE_BLADE_ROLL = 44.82F;
     private static final float CHARGE_BLADE_YAW = -16.75F;
 
-    // Pose Bùng Nổ Rút Kiếm Ngang (Hekireki Issen — quét ngang phẳng 180° Trái ->
-    // Phải, góc nắm tự nhiên 0 dính cẳng tay!)
+    // Pose Bùng Nổ Rút Kiếm Ngang (Hekireki Issen)
     private static final float VORPAL_START_PITCH = -62.61F;
     private static final float VORPAL_START_ROLL = 34.84F;
     private static final float VORPAL_START_YAW = 97.14F;
@@ -350,7 +343,9 @@ public final class TogetsuAnimManager {
             st.prevSprintBlend = st.sprintBlend;
 
             if (ready) {
-                st.stanceBlend = Math.min(1.0F, st.stanceBlend + STANCE_BLEND_IN);
+                // Zero-Jitter Standard: khóa tức thì stance = 1.0F để không bao giờ lọt frame bob vanilla!
+                st.stanceBlend = 1.0F;
+                st.prevStanceBlend = 1.0F;
                 boolean targetFused = shouldRenderAsFused(player.getId(), player.getMainHandItem(), 0.0F);
                 st.fusedBlend = targetFused
                         ? Math.min(1.0F, st.fusedBlend + FUSED_BLEND_RATE)
@@ -405,7 +400,10 @@ public final class TogetsuAnimManager {
                             TogetsuMoveType.DUAL_LANDING_DASH.baseDisplayTicks, player.getYRot());
                 }
             } else {
-                if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
+                ItemStack main = player.getMainHandItem();
+                if (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.EXCALIBUR)
+                        || main.is(ModItems.SEA_TRIDENT) || main.is(ModItems.MURAMASA)
+                        || main.is(ModItems.CRIMSON_POLEARM)) {
                     st.stanceBlend = 0.0F;
                     st.prevStanceBlend = 0.0F;
                     st.sprintBlend = 0.0F;
@@ -515,7 +513,21 @@ public final class TogetsuAnimManager {
     public static FullBodyPose evaluatePose(Player player, float partialTick, float limbSwingAmount, float ageInTicks) {
         PlayerState st = STATES.get(player.getId());
         if (st == null) {
-            return null;
+            if (!isHoldingTogetsuReady(player)) {
+                return null;
+            }
+            st = new PlayerState();
+            st.wasOnGround = player.onGround();
+            st.stanceBlend = 1.0F;
+            st.prevStanceBlend = 1.0F;
+            boolean fusedInit = TogetsuItem.isFused(player.getMainHandItem());
+            st.fusedBlend = fusedInit ? 1.0F : 0.0F;
+            st.prevFusedBlend = st.fusedBlend;
+            st.lastSeenTick = clientTick;
+            STATES.put(player.getId(), st);
+        } else if (isHoldingTogetsuReady(player)) {
+            st.stanceBlend = 1.0F;
+            st.prevStanceBlend = 1.0F;
         }
         float stance = st.getStanceBlend(partialTick);
         if (stance <= 0.002F) {
@@ -525,31 +537,21 @@ public final class TogetsuAnimManager {
 
         float fused = st.getFusedBlend(partialTick);
         float sprint = st.getSprintBlend(partialTick);
-        // Đường cong Quintic Smootherstep (vận tốc & gia tốc = 0 ở cả 2 đầu) -> chuyển
-        // dáng cực kỳ mềm mượt, tuyệt đối không khựng!
         float sSmooth = smootherstep(stance);
         float fSmooth = smootherstep(fused);
         float spSmooth = smootherstep(sprint);
-        // Dùng thống nhất `walkAnimation.speed/position` như DualBladeAnimManager để
-        // PlayerRenderer, HumanoidModel & ItemInHandLayer khớp 100%!
         float walkSpeed = player.walkAnimation.speed(partialTick);
         float walkPhase = player.walkAnimation.position(partialTick);
 
         FullBodyPose pose = st.reusablePose;
         pose.reset();
 
-        // 1. Dựng tư thế nghỉ chuẩn (Song Đao gập khuỷu 2 khúc mềm mượt & Shadow Sprint
-        // <->
-        // Đại Đao Song Nguyệt!)
         buildIdlePose(st.idlePose, sSmooth, fSmooth, spSmooth, walkSpeed, walkPhase, ageInTicks, player.isCrouching());
         pose.copyFrom(st.idlePose);
 
-        // 2. Đè Rig Animation tấn công / biến hình nếu đang kích hoạt
         if (st.isActive(clientTick, partialTick)) {
             float alpha = st.getAlpha(clientTick, partialTick);
             if (st.moveType.isDualComboMove()) {
-                // Reset góc lưỡi & thân khớp 1:1 `DualBladeAnimManager.evaluatePose` trước khi
-                // dựng từng nhịp!
                 pose.rootYawDeg = 0.0F;
                 pose.rootPitchDeg = 0.0F;
                 pose.rootRollDeg = 0.0F;
@@ -566,16 +568,12 @@ public final class TogetsuAnimManager {
             }
             applyActionPose(pose, st.idlePose, st.moveType, alpha, walkSpeed, spSmooth);
 
-            // Cross-fade mượt mà khi vào combo (reset ngay khớp vai về vanilla ±5, 2, 0!)
-            // và thu êm về TOGETSU_DUAL_IDLE!
             if (st.moveType.isDualComboMove()) {
                 float enterWin = (st.moveType == TogetsuMoveType.DUAL_5) ? 0.08F : 0.10F;
-                float exitStart = (st.moveType == TogetsuMoveType.DUAL_5) ? 0.80F : 0.76F;
+                float exitStart = (st.moveType == TogetsuMoveType.DUAL_5) ? 0.80F : 0.72F;
                 if (alpha < enterWin) {
                     float enterT = smootherstep(alpha / enterWin);
                     pose.blendFrom(st.hasTransitionFrom ? st.blendFromPose : st.idlePose, enterT);
-                    // Trả sạch offset vai Z về 0.0F ngay khi vung combo để vòng cung chém luôn cân
-                    // tâm!
                     pose.rightArmPosX = pose.rightArmPosZ = 0.0F;
                     pose.leftArmPosX = pose.leftArmPosZ = 0.0F;
                 } else if (alpha > exitStart) {
@@ -603,173 +601,145 @@ public final class TogetsuAnimManager {
         return x * x * x * (x * (x * 6.0F - 15.0F) + 10.0F);
     }
 
+    private static float easeOutExpo(float t) {
+        float x = Mth.clamp(t, 0.0F, 1.0F);
+        return x >= 1.0F ? 1.0F : 1.0F - (float) Math.pow(2.0, -10.0 * x);
+    }
+
     private static void buildIdlePose(FullBodyPose out, float stance, float fused, float sprint,
             float walkSpeed, float walkPhase, float ageInTicks, boolean crouching) {
         out.reset();
-        // Quy chuẩn Chống Rung 0%: giữ thân & vũ khí đứng im chắc tay khi idle (0 nhịp lắc rung!)
-        float breathe = 0.0F;
-        float torsoBreath = 0.0F;
-        float forearmSway = 0.0F;
         float moveWeight = Mth.clamp(walkSpeed * 1.35F, 0.0F, 1.0F);
-        float strideCos = Mth.cos(walkPhase * 0.6662F);
-        float strideSway = Mth.sin(walkPhase * 0.6662F) * moveWeight;
-        float torsoTwist = strideCos * 0.08F * walkSpeed;
-        float strideBob = 0.0F;
         float idleLeg = Mth.clamp(1.0F - moveWeight * 1.20F, 0.0F, 1.0F) * (1.0F - sprint);
         float crouchScale = crouching ? 0.55F : 1.0F;
 
-        // A. Tư thế thủ Sunraku chĩa thẳng 2 lưỡi ra trước (-Z) (TOGETSU_DUAL_IDLE ->
-        // TOGETSU_DUAL_RUN):
-        // - Thân hơi nghiêng năng động (rootYaw=-14°, body.xRot=0.14f,
-        // body.yRot=-0.08f), đầu phản xoay nhìn thẳng 0°!
-        // - Thế chân tấn rộng linh hoạt (rightLeg=(-0.18, 0, +0.12), leftLeg=(+0.20, 0,
-        // -0.12))!
-        float dRootYaw = -14.0F * (1.0F - moveWeight * 0.45F);
-        float dRootPitch = (-1.2F * moveWeight) * crouchScale;
-        float dRootY = (-0.055F * (1.0F - moveWeight * 0.45F) + torsoBreath * 0.30F + strideBob) * crouchScale;
-        float dBodyX = (0.14F + torsoBreath * 0.80F) * crouchScale;
-        float dBodyY = Mth.lerp(moveWeight * 0.55F, -0.08F, 0.0F) + torsoTwist;
-        float dBodyZ = 0.0F;
-        float dHeadX = (-0.03F * (1.0F - moveWeight * 0.50F)) * crouchScale + dRootPitch * Mth.DEG_TO_RAD;
-        float dHeadY = (dRootYaw * Mth.DEG_TO_RAD) * (1.0F - sprint);
-        float dHeadZ = 0.0F;
+        // A. CHỐT CỨNG v13 TOGETSU DUAL (Skyward Open-V, 1-DOF Elbows, World Head Yaw = 0°, 0% Jitter!)
+        float dRootYaw = -10.0F * (1.0F - moveWeight * 0.40F);
+        float dRootPitch = 0.0F;
+        float dRootY = -0.0875F * crouchScale;
+        float dBodyX = (10.0F * Mth.DEG_TO_RAD) * crouchScale;
+        float dBodyY = 0.0F;
+        float dHeadX = (-8.0F * Mth.DEG_TO_RAD) * crouchScale;
+        float dHeadY = dRootYaw * Mth.DEG_TO_RAD;
 
-        float dRArmX = SUNRAKU_R_ARM_X + torsoBreath + strideSway * 0.085F;
-        float dRArmY = SUNRAKU_R_ARM_Y + strideSway * 0.030F;
-        float dRArmZ = SUNRAKU_R_ARM_Z - torsoBreath * 0.35F;
+        float dRArmX = SUNRAKU_R_ARM_X;
+        float dRArmY = SUNRAKU_R_ARM_Y;
+        float dRArmZ = SUNRAKU_R_ARM_Z;
+        float dRElbX = SUNRAKU_R_ELB_X;
 
-        float dLArmX = SUNRAKU_L_ARM_X - torsoBreath * 0.85F - strideSway * 0.095F;
-        float dLArmY = SUNRAKU_L_ARM_Y + strideSway * 0.030F;
-        float dLArmZ = SUNRAKU_L_ARM_Z + torsoBreath * 0.35F;
+        float dLArmX = SUNRAKU_L_ARM_X;
+        float dLArmY = SUNRAKU_L_ARM_Y;
+        float dLArmZ = SUNRAKU_L_ARM_Z;
+        float dLElbX = SUNRAKU_L_ELB_X;
 
-        // TOGETSU_DUAL_SPRINT (Chạy nước rút phong cách Sunraku, 0 clipping
-        // thân/đùi/giáp):
-        // - Thân đổ nhanh về trước (body.xRot=0.28f, rootPitch=-11.5°), xoắn thân nhịp
-        // bước (body.yRot=cos*0.08*walkSpeed),
-        // đầu phản góc (head.xRot=-0.22f -> tầm nhìn khóa thẳng ngang 1.1°)!
-        // - 2 tay vẩy ngược & mở nhẹ tránh đùi (rightArm=(0.82+cos*0.12*walkSpeed,
-        // -0.10, +0.28),
-        // leftArm=(0.82-cos*0.12*walkSpeed, +0.10, -0.28)) + khuỷu gập tự nhiên ~17.5°
-        // qua TogetsuBentArmRig!
+        // ASSASSIN SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`, `ArmX=+28°, ArmZ=±22°, ElbX=-22°`)
         if (sprint > 0.001F) {
-            float armSwing = strideCos * 0.12F * walkSpeed;
             dRootYaw = Mth.lerp(sprint, dRootYaw, 0.0F);
-            dRootPitch = Mth.lerp(sprint, dRootPitch, -11.5F);
-            dRootY = Mth.lerp(sprint, dRootY, -0.055F + strideBob * 0.70F);
-            dBodyX = Mth.lerp(sprint, dBodyX, 0.28F);
-            dBodyY = Mth.lerp(sprint, dBodyY, torsoTwist);
-            dHeadX = Mth.lerp(sprint, dHeadX, -0.22F);
+            dRootY = Mth.lerp(sprint, dRootY, -0.10F);
+            dBodyX = Mth.lerp(sprint, dBodyX, 24.0F * Mth.DEG_TO_RAD);
+            dBodyY = 0.0F;
+            dHeadX = Mth.lerp(sprint, dHeadX, -20.0F * Mth.DEG_TO_RAD);
             dHeadY = Mth.lerp(sprint, dHeadY, 0.0F);
-            dRArmX = Mth.lerp(sprint, dRArmX, 0.82F + armSwing);
-            dRArmY = Mth.lerp(sprint, dRArmY, -0.10F);
-            dRArmZ = Mth.lerp(sprint, dRArmZ, 0.28F);
-            dLArmX = Mth.lerp(sprint, dLArmX, 0.82F - armSwing);
-            dLArmY = Mth.lerp(sprint, dLArmY, 0.10F);
-            dLArmZ = Mth.lerp(sprint, dLArmZ, -0.28F);
+            dRArmX = Mth.lerp(sprint, dRArmX, DUAL_RUN_R_ARM_X);
+            dRArmY = Mth.lerp(sprint, dRArmY, DUAL_RUN_R_ARM_Y);
+            dRArmZ = Mth.lerp(sprint, dRArmZ, DUAL_RUN_R_ARM_Z);
+            dRElbX = Mth.lerp(sprint, dRElbX, DUAL_RUN_ELB_X);
+            dLArmX = Mth.lerp(sprint, dLArmX, DUAL_RUN_L_ARM_X);
+            dLArmY = Mth.lerp(sprint, dLArmY, DUAL_RUN_L_ARM_Y);
+            dLArmZ = Mth.lerp(sprint, dLArmZ, DUAL_RUN_L_ARM_Z);
+            dLElbX = Mth.lerp(sprint, dLElbX, DUAL_RUN_ELB_X);
         }
 
-        // B. Tư thế Đứng & Đi Bộ Kiếm Cong 1 Tay Song Nguyệt (0.75F — Forward Grip,
-        // cạnh trắng sắc hướng thẳng về trước!):
-        // - Thân hơi nghiêng tự nhiên (rootYaw=-12°, bodyY=+0.12 -> cùng chiều chuẩn!),
-        // đầu phản xoay -12° nhìn thẳng 0°!
-        // - Tay phải hạ tự nhiên bên hông (+0.18 rad, mở +0.32 rad), chuôi tua đỏ gọn
-        // sau cổ tay, lưỡi cong trắng hướng trước!
+        // B. CHỐT CỨNG v13 TOGETSU FUSED 2H IDLE (0% Jitter, 1-DOF Elbows!)
         float fRootYaw = -12.0F * (1.0F - moveWeight * 0.35F);
-        float fRootPitch = (-1.5F * moveWeight) * crouchScale;
-        float fRootY = (-0.02F + breathe * 0.006F + strideBob * 0.60F) * crouchScale;
-        float fBodyX = (0.05F + breathe * 0.010F) * crouchScale;
-        float fBodyY = 0.12F + strideSway * 0.08F;
-        float fBodyZ = 0.0F;
-        float fHeadX = fRootPitch * Mth.DEG_TO_RAD;
-        float fHeadY = fRootYaw * Mth.DEG_TO_RAD; // Hủy đúng rootYaw để mắt luôn nhìn thẳng 0.0°!
-        float fRArmX = 0.12F + breathe * 0.020F + strideSway * 0.14F;
-        float fRArmY = -0.06F;
-        float fRArmZ = 0.34F - breathe * 0.014F;
-        float fLArmX = -0.48F - breathe * 0.022F - strideSway * 0.22F;
-        float fLArmY = 0.36F + strideSway * 0.04F;
-        float fLArmZ = 0.10F + breathe * 0.012F;
+        float fRootPitch = 0.0F;
+        float fRootY = -0.06F * crouchScale;
+        float fBodyX = (10.0F * Mth.DEG_TO_RAD) * crouchScale;
+        float fBodyY = (-16.0F * Mth.DEG_TO_RAD) * (1.0F - moveWeight * 0.40F);
+        float fHeadX = (-8.0F * Mth.DEG_TO_RAD) * crouchScale;
+        float fHeadY = fRootYaw * Mth.DEG_TO_RAD;
 
-        // Chạy Song Nguyệt Cắm Lưỡi Kéo Sát Mặt Đất (khớp 1:1 Ảnh 2: tay phải hạ thấp
-        // ngang đùi ngoài,
-        // mũi kiếm cong trắng–đen cắm chếch xuống-phải kéo sát mặt cỏ yMin=0.03, đầu
-        // nhìn thẳng 0°!)
+        float fRArmX = FUSED_R_ARM_X;
+        float fRArmY = FUSED_R_ARM_Y;
+        float fRArmZ = FUSED_R_ARM_Z;
+        float fRElbX = FUSED_R_ELB_X;
+
+        float fLArmX = FUSED_L_ARM_X;
+        float fLArmY = FUSED_L_ARM_Y;
+        float fLArmZ = FUSED_L_ARM_Z;
+        float fLElbX = FUSED_L_ELB_X;
+
         if (sprint > 0.001F) {
-            float dashBob = Mth.sin(walkPhase * 0.6662F * 2.0F) * 0.045F * moveWeight;
             fRootYaw = Mth.lerp(sprint, fRootYaw, 0.0F);
-            fRootPitch = Mth.lerp(sprint, fRootPitch, -14.0F);
-            fRootY = Mth.lerp(sprint, fRootY, -0.06F + strideBob * 0.65F);
-            fBodyX = Mth.lerp(sprint, fBodyX, 0.12F);
-            fBodyY = Mth.lerp(sprint, fBodyY, 0.10F + strideSway * 0.06F);
-            fBodyZ = 0.0F;
-            fHeadX = Mth.lerp(sprint, fHeadX, -14.0F * Mth.DEG_TO_RAD); // Đầu giữ thẳng 0° nhìn phía trước!
-            fHeadY = Mth.lerp(sprint, fHeadY, -strideSway * 0.04F);
-            fRArmX = Mth.lerp(sprint, fRArmX, 0.44F + dashBob); // hạ thấp gọn bên hông/đùi kéo kiếm sát đất!
-            fRArmY = Mth.lerp(sprint, fRArmY, -0.10F);
-            fRArmZ = Mth.lerp(sprint, fRArmZ, 0.38F); // mở nhẹ ngoài đùi phải khớp Ảnh 2!
-            fLArmX = Mth.lerp(sprint, fLArmX, 0.18F - strideSway * 0.55F);
-            fLArmY = Mth.lerp(sprint, fLArmY, 0.06F);
-            fLArmZ = Mth.lerp(sprint, fLArmZ, -0.14F);
+            fRootY = Mth.lerp(sprint, fRootY, -0.08F);
+            fBodyX = Mth.lerp(sprint, fBodyX, 18.0F * Mth.DEG_TO_RAD);
+            fBodyY = Mth.lerp(sprint, fBodyY, -6.0F * Mth.DEG_TO_RAD);
+            fHeadX = Mth.lerp(sprint, fHeadX, -14.0F * Mth.DEG_TO_RAD);
+            fHeadY = Mth.lerp(sprint, fHeadY, 0.0F);
+            fRArmX = Mth.lerp(sprint, fRArmX, 22.0F * Mth.DEG_TO_RAD);
+            fRArmY = Mth.lerp(sprint, fRArmY, -8.0F * Mth.DEG_TO_RAD);
+            fRArmZ = Mth.lerp(sprint, fRArmZ, 22.0F * Mth.DEG_TO_RAD);
+            fRElbX = Mth.lerp(sprint, fRElbX, -24.0F * Mth.DEG_TO_RAD);
+            fLArmX = Mth.lerp(sprint, fLArmX, -24.0F * Mth.DEG_TO_RAD);
+            fLArmY = Mth.lerp(sprint, fLArmY, 0.0F);
+            fLArmZ = Mth.lerp(sprint, fLArmZ, -14.0F * Mth.DEG_TO_RAD);
+            fLElbX = Mth.lerp(sprint, fLElbX, -28.0F * Mth.DEG_TO_RAD);
         }
 
-        // Hòa mượt giữa 2 dạng!
         out.rootYawDeg = Mth.lerp(fused, dRootYaw, fRootYaw) * stance;
         out.rootPitchDeg = Mth.lerp(fused, dRootPitch, fRootPitch) * stance;
         out.rootTranslateY = Mth.lerp(fused, dRootY, fRootY) * stance;
         out.bodyX = Mth.lerp(fused, dBodyX, fBodyX) * stance;
         out.bodyY = Mth.lerp(fused, dBodyY, fBodyY) * stance;
-        out.bodyZ = Mth.lerp(fused, dBodyZ, fBodyZ) * stance;
+        out.bodyZ = 0.0F;
         out.headAddX = Mth.lerp(fused, dHeadX, fHeadX) * stance;
         out.headAddY = Mth.lerp(fused, dHeadY, fHeadY) * stance;
-        out.headAddZ = Mth.lerp(fused, dHeadZ, 0.0F) * stance;
+        out.headAddZ = 0.0F;
 
         out.rightArmX = Mth.lerp(fused, dRArmX, fRArmX);
         out.rightArmY = Mth.lerp(fused, dRArmY, fRArmY);
         out.rightArmZ = Mth.lerp(fused, dRArmZ, fRArmZ);
-
         out.leftArmX = Mth.lerp(fused, dLArmX, fLArmX);
         out.leftArmY = Mth.lerp(fused, dLArmY, fLArmY);
         out.leftArmZ = Mth.lerp(fused, dLArmZ, fLArmZ);
 
-        // Khớp khuỷu mềm TogetsuBentArmRig nội suy mượt giữa Đứng (37°/27°) <-> Chạy
-        // nước rút (~17.5°);
-        // vai hoàn trả tuyệt đối về vanilla (±5.0f, 2.0f, 0.0f) khi chạy nước rút / hợp
-        // nhất / tung combo!
-        float dualBentWeight = (1.0F - fused) * stance;
-        float idlePivotWeight = dualBentWeight * (1.0F - sprint);
-        out.elbowWeight = dualBentWeight;
-        out.rightElbowX = Mth.lerp(sprint, SUNRAKU_R_ELB_X + forearmSway, DUAL_RUN_R_ELB_X);
-        out.rightElbowY = Mth.lerp(sprint, SUNRAKU_R_ELB_Y, DUAL_RUN_R_ELB_Y);
-        out.rightElbowZ = Mth.lerp(sprint, SUNRAKU_R_ELB_Z - forearmSway * 0.35F, DUAL_RUN_R_ELB_Z);
-        out.leftElbowX = Mth.lerp(sprint, SUNRAKU_L_ELB_X - forearmSway * 0.85F, DUAL_RUN_L_ELB_X);
-        out.leftElbowY = Mth.lerp(sprint, SUNRAKU_L_ELB_Y, DUAL_RUN_L_ELB_Y);
-        out.leftElbowZ = Mth.lerp(sprint, SUNRAKU_L_ELB_Z + forearmSway * 0.35F, DUAL_RUN_L_ELB_Z);
+        // Khóa khuỷu tay 1 trục tuyệt đối (`elbowY = 0, elbowZ = 0`) cho cả Song Đao & Hợp Nhất 2 Tay!
+        out.elbowWeight = stance;
+        out.rightElbowX = Mth.lerp(fused, dRElbX, fRElbX);
+        out.rightElbowY = 0.0F;
+        out.rightElbowZ = 0.0F;
+        out.leftElbowX = Mth.lerp(fused, dLElbX, fLElbX);
+        out.leftElbowY = 0.0F;
+        out.leftElbowZ = 0.0F;
 
         out.rightArmPosX = 0.0F;
-        out.rightArmPosZ = SUNRAKU_R_ARM_FWD_Z * idlePivotWeight;
+        out.rightArmPosZ = 0.0F;
         out.leftArmPosX = 0.0F;
-        out.leftArmPosZ = SUNRAKU_L_ARM_FWD_Z * idlePivotWeight;
+        out.leftArmPosZ = 0.0F;
 
-        out.rightBladeOffX = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_X, DUAL_RUN_RIGHT_OFF_X) * dualBentWeight;
-        out.rightBladeOffY = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_Y, DUAL_RUN_RIGHT_OFF_Y) * dualBentWeight;
-        out.rightBladeOffZ = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_Z, DUAL_RUN_RIGHT_OFF_Z) * dualBentWeight;
-        out.leftBladeOffX = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_X, DUAL_RUN_LEFT_OFF_X) * dualBentWeight;
-        out.leftBladeOffY = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_Y, DUAL_RUN_LEFT_OFF_Y) * dualBentWeight;
-        out.leftBladeOffZ = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_Z, DUAL_RUN_LEFT_OFF_Z) * dualBentWeight;
+        float dualROffX = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_X, DUAL_RUN_RIGHT_OFF_X);
+        float dualROffY = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_Y, DUAL_RUN_RIGHT_OFF_Y);
+        float dualROffZ = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_Z, DUAL_RUN_RIGHT_OFF_Z);
+        out.rightBladeOffX = Mth.lerp(fused, dualROffX, 0.0F) * stance;
+        out.rightBladeOffY = Mth.lerp(fused, dualROffY, FUSED_BLADE_OFF_Y) * stance;
+        out.rightBladeOffZ = Mth.lerp(fused, dualROffZ, 0.0F) * stance;
+
+        float dualWeight = (1.0F - fused) * stance;
+        out.leftBladeOffX = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_X, DUAL_RUN_LEFT_OFF_X) * dualWeight;
+        out.leftBladeOffY = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_Y, DUAL_RUN_LEFT_OFF_Y) * dualWeight;
+        out.leftBladeOffZ = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_Z, DUAL_RUN_LEFT_OFF_Z) * dualWeight;
 
         out.armWeight = stance;
 
-        // Thế chân tấn Sunraku linh hoạt (rightLeg=(-0.18, 0, +0.12), leftLeg=(+0.20,
-        // 0, -0.12)),
-        // trả 100% bước đi/chạy tự nhiên khi di chuyển!
-        out.leftLegX = Mth.lerp(fused, 0.20F, -0.12F);
-        out.leftLegY = Mth.lerp(fused, 0.0F, 0.10F);
-        out.leftLegZ = Mth.lerp(fused, -0.12F, -0.08F);
-        out.rightLegX = Mth.lerp(fused, -0.18F, 0.14F);
-        out.rightLegY = Mth.lerp(fused, 0.0F, -0.10F);
-        out.rightLegZ = Mth.lerp(fused, 0.12F, 0.08F);
-        out.legWeight = idleLeg * Mth.lerp(fused, 1.0F, 0.92F) * stance;
+        // Tấn chân rộng v13 (trả 100% bước đi/chạy vanilla khi di chuyển!)
+        out.rightLegX = Mth.lerp(fused, -22.0F, 20.0F) * Mth.DEG_TO_RAD;
+        out.rightLegY = Mth.lerp(fused, 12.0F, 8.0F) * Mth.DEG_TO_RAD;
+        out.rightLegZ = Mth.lerp(fused, 14.0F, 10.0F) * Mth.DEG_TO_RAD;
+        out.leftLegX = Mth.lerp(fused, 18.0F, -20.0F) * Mth.DEG_TO_RAD;
+        out.leftLegY = Mth.lerp(fused, -12.0F, -8.0F) * Mth.DEG_TO_RAD;
+        out.leftLegZ = Mth.lerp(fused, -14.0F, -10.0F) * Mth.DEG_TO_RAD;
+        out.legWeight = idleLeg * stance;
 
-        // Góc lưỡi 1:1 giải chính xác cho cả đứng & chạy Sunraku ở 2 dạng!
         float dualRPitch = Mth.rotLerp(sprint, SUNRAKU_RIGHT_PITCH, DUAL_RUN_RIGHT_PITCH);
         float dualRRoll = Mth.rotLerp(sprint, SUNRAKU_RIGHT_ROLL, DUAL_RUN_RIGHT_ROLL);
         float dualRYaw = Mth.rotLerp(sprint, SUNRAKU_RIGHT_YAW, DUAL_RUN_RIGHT_YAW);
@@ -815,134 +785,151 @@ public final class TogetsuAnimManager {
 
         switch (move) {
             case DUAL_1 -> {
-                // Nhát 1 Song Đao: CHÉM XUỐNG TAY PHẢI (Lưỡi Đen: Phải-Trên -> Giữa ->
-                // Trái-Dưới,
-                // cạnh sắc dẫn hướng chém xuống mượt tự nhiên!), tay trái giữ lưỡi chĩa thẳng
-                // về trước!
-                float s = snappyStrikeSweep(alpha, 0.16F, 0.56F);
-                float rootYaw = Mth.lerp(s, -22.0F, 22.0F) * (0.76F + 0.24F * runDamp);
+                // attack_1 (0.32s): Vặn hông Phải -> Trái (`torsoYaw: +14° -> -24°`),
+                // tay phải quét chéo ngang tầm ngực (`easeOutExpo`), 1-DOF elbows, 0% camera roll!
+                float s = easeOutExpo(Mth.clamp(alpha / 0.62F, 0.0F, 1.0F));
+                float rootYaw = Mth.lerp(s, -12.0F, 14.0F) * (0.76F + 0.24F * runDamp);
                 out.rootYawDeg = rootYaw;
                 out.rootPitchDeg = 0.0F;
-                out.rootRollDeg = Mth.lerp(s, 3.0F, -3.0F) * runDamp;
-                out.rootTranslateY = -0.045F * runDamp;
+                out.rootRollDeg = 0.0F;
+                out.rootTranslateY = -0.08F * runDamp;
 
-                out.bodyX = 0.14F;
-                out.bodyY = Mth.lerp(s, 0.20F, -0.22F);
+                out.bodyX = 14.0F * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(s, 14.0F, -24.0F) * Mth.DEG_TO_RAD;
                 out.bodyZ = 0.0F;
-                out.headAddX = 0.0F;
+                out.headAddX = -10.0F * Mth.DEG_TO_RAD;
                 out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
 
-                // Tay Phải bổ chéo mượt Phải-Trên -> Giữa -> Trái-Dưới!
-                out.rightArmX = lerp3(s, -2.10F, -1.35F, -0.72F);
-                out.rightArmY = lerp3(s, 0.52F, -0.05F, -0.56F);
-                out.rightArmZ = lerp3(s, 0.36F, 0.04F, -0.30F);
+                out.elbowWeight = 1.0F;
+                out.rightArmX = Mth.lerp(s, -82.0F, -56.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 28.0F, -42.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 34.0F, -14.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -38.0F, -26.0F) * Mth.DEG_TO_RAD;
 
-                // Tay Trái giữ gọn lưỡi Trắng chĩa thẳng về trước!
-                out.leftArmX = -0.52F;
-                out.leftArmY = -0.14F;
-                out.leftArmZ = -0.34F;
+                out.leftArmX = -10.0F * Mth.DEG_TO_RAD;
+                out.leftArmY = -18.0F * Mth.DEG_TO_RAD;
+                out.leftArmZ = -28.0F * Mth.DEG_TO_RAD;
+                out.leftElbowX = -48.0F * Mth.DEG_TO_RAD;
 
-                out.rightBladePitchDeg = rotLerp3(s, -91.50F, -79.76F, -80.94F);
-                out.rightBladeRollDeg = rotLerp3(s, 5.61F, -5.08F, -26.44F);
-                out.rightBladeYawDeg = rotLerp3(s, 79.40F, 41.08F, 46.15F);
-                out.leftBladePitchDeg = rotLerp3(s, 78.65F, 81.49F, 81.78F);
-                out.leftBladeRollDeg = rotLerp3(s, 5.37F, 16.23F, 27.59F);
-                out.leftBladeYawDeg = rotLerp3(s, -149.74F, -168.40F, 172.61F);
-                out.firstPersonCameraRollDeg = -2.4F * env;
+                out.rightBladePitchDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_PITCH, -100.40F);
+                out.rightBladeRollDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_ROLL, -2.34F);
+                out.rightBladeYawDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_YAW, 62.52F);
+                out.rightBladeOffX = Mth.lerp(s, SUNRAKU_RIGHT_OFF_X, 0.125F);
+                out.rightBladeOffY = Mth.lerp(s, SUNRAKU_RIGHT_OFF_Y, -0.107F);
+                out.rightBladeOffZ = Mth.lerp(s, SUNRAKU_RIGHT_OFF_Z, -0.062F);
+
+                out.leftBladePitchDeg = -12.41F;
+                out.leftBladeRollDeg = 36.99F;
+                out.leftBladeYawDeg = -6.15F;
+                out.leftBladeOffX = -0.078F;
+                out.leftBladeOffY = -0.151F;
+                out.leftBladeOffZ = 0.074F;
+                out.firstPersonCameraRollDeg = 0.0F;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = Mth.lerp(s, 0.30F, -0.36F);
-                out.rightLegY = -0.12F;
-                out.rightLegZ = 0.14F;
-                out.leftLegX = Mth.lerp(s, -0.30F, 0.36F);
-                out.leftLegY = 0.12F;
-                out.leftLegZ = -0.14F;
+                out.rightLegX = Mth.lerp(s, 14.0F, -24.0F) * Mth.DEG_TO_RAD;
+                out.rightLegY = 8.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 12.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, -14.0F, 26.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = -8.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -12.0F * Mth.DEG_TO_RAD;
             }
             case DUAL_2 -> {
-                // Nhát 2 Song Đao: CHÉM XUỐNG TAY TRÁI (Lưỡi Trắng: Trái-Trên -> Giữa ->
-                // Phải-Dưới,
-                // cạnh sắc dẫn hướng chém xuống mượt đối xứng!), tay phải giữ lưỡi chĩa thẳng
-                // về trước!
-                float s = snappyStrikeSweep(alpha, 0.16F, 0.56F);
-                float rootYaw = Mth.lerp(s, 22.0F, -22.0F) * (0.76F + 0.24F * runDamp);
+                // attack_2 (0.32s): Bật vai trái (`torsoYaw: +22°`), tay trái hất vòng cung
+                // Dưới-Trái -> Trên-Phải (`easeOutExpo`), 1-DOF elbows, 0% camera roll!
+                float s = easeOutExpo(Mth.clamp(alpha / 0.62F, 0.0F, 1.0F));
+                float rootYaw = Mth.lerp(s, 14.0F, -14.0F) * (0.76F + 0.24F * runDamp);
                 out.rootYawDeg = rootYaw;
                 out.rootPitchDeg = 0.0F;
-                out.rootRollDeg = Mth.lerp(s, -3.0F, 3.0F) * runDamp;
-                out.rootTranslateY = -0.045F * runDamp;
+                out.rootRollDeg = 0.0F;
+                out.rootTranslateY = -0.08F * runDamp;
 
-                out.bodyX = 0.14F;
-                out.bodyY = Mth.lerp(s, -0.20F, 0.22F);
+                out.bodyX = 12.0F * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(s, -16.0F, 22.0F) * Mth.DEG_TO_RAD;
                 out.bodyZ = 0.0F;
-                out.headAddX = 0.0F;
+                out.headAddX = -10.0F * Mth.DEG_TO_RAD;
                 out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
 
-                // Tay Trái bổ chéo mượt Trái-Trên -> Giữa -> Phải-Dưới!
-                out.leftArmX = lerp3(s, -2.10F, -1.35F, -0.72F);
-                out.leftArmY = lerp3(s, -0.52F, 0.05F, 0.56F);
-                out.leftArmZ = lerp3(s, -0.36F, -0.04F, 0.30F);
+                out.elbowWeight = 1.0F;
+                out.leftArmX = Mth.lerp(s, -24.0F, -92.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -34.0F, 40.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -36.0F, 12.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -44.0F, -22.0F) * Mth.DEG_TO_RAD;
 
-                // Tay Phải giữ gọn lưỡi Đen chĩa thẳng về trước!
-                out.rightArmX = -0.52F;
-                out.rightArmY = 0.14F;
-                out.rightArmZ = 0.34F;
+                out.rightArmX = -18.0F * Mth.DEG_TO_RAD;
+                out.rightArmY = 22.0F * Mth.DEG_TO_RAD;
+                out.rightArmZ = 24.0F * Mth.DEG_TO_RAD;
+                out.rightElbowX = -44.0F * Mth.DEG_TO_RAD;
 
-                out.leftBladePitchDeg = rotLerp3(s, 50.22F, 40.04F, 51.13F);
-                out.leftBladeRollDeg = rotLerp3(s, 69.02F, 32.34F, 23.65F);
-                out.leftBladeYawDeg = rotLerp3(s, -122.98F, -149.93F, -127.08F);
-                out.rightBladePitchDeg = rotLerp3(s, -36.30F, -30.25F, -21.47F);
-                out.rightBladeRollDeg = rotLerp3(s, -17.84F, 3.28F, 23.50F);
-                out.rightBladeYawDeg = rotLerp3(s, 16.78F, 19.39F, 24.94F);
-                out.firstPersonCameraRollDeg = 2.4F * env;
+                out.leftBladePitchDeg = Mth.rotLerp(s, SUNRAKU_LEFT_PITCH, -92.27F);
+                out.leftBladeRollDeg = Mth.rotLerp(s, SUNRAKU_LEFT_ROLL, -6.02F);
+                out.leftBladeYawDeg = Mth.rotLerp(s, SUNRAKU_LEFT_YAW, -0.95F);
+                out.leftBladeOffX = Mth.lerp(s, SUNRAKU_LEFT_OFF_X, 0.007F);
+                out.leftBladeOffY = Mth.lerp(s, SUNRAKU_LEFT_OFF_Y, -0.125F);
+                out.leftBladeOffZ = Mth.lerp(s, SUNRAKU_LEFT_OFF_Z, -0.129F);
+
+                out.rightBladePitchDeg = -17.41F;
+                out.rightBladeRollDeg = -27.15F;
+                out.rightBladeYawDeg = 6.71F;
+                out.rightBladeOffX = 0.061F;
+                out.rightBladeOffY = -0.168F;
+                out.rightBladeOffZ = 0.060F;
+                out.firstPersonCameraRollDeg = 0.0F;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = Mth.lerp(s, -0.30F, 0.36F);
-                out.rightLegY = -0.12F;
-                out.rightLegZ = 0.14F;
-                out.leftLegX = Mth.lerp(s, 0.30F, -0.36F);
-                out.leftLegY = 0.12F;
-                out.leftLegZ = -0.14F;
+                out.rightLegX = Mth.lerp(s, -18.0F, 24.0F) * Mth.DEG_TO_RAD;
+                out.rightLegY = 8.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 12.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, 18.0F, -26.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = -8.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -12.0F * Mth.DEG_TO_RAD;
             }
             case DUAL_3 -> {
-                // Nhát 3 Song Đao: CHÉM HẤT LÊN TAY PHẢI (Lưỡi Đen: Trái-Dưới -> Giữa ->
-                // Phải-Trên,
-                // lật cạnh sắc hướng LÊN TRÊN đúng chiều chém móc!), tay trái giữ lưỡi hướng
-                // trước!
-                float s = snappyStrikeSweep(alpha, 0.16F, 0.58F);
-                float rootYaw = Mth.lerp(s, 20.0F, -22.0F) * (0.76F + 0.24F * runDamp);
-                out.rootYawDeg = rootYaw;
+                // attack_3 (0.40s — Dual X-Convergence Finisher): Hạ trọng tâm -2.0px (-0.125F),
+                // bung rộng 2 tay rồi lao tới chém chéo chữ X trước ngực (cổ tay tách >= 3.2px!), 0% camera roll!
+                float s = easeOutExpo(Mth.clamp((alpha - 0.14F) / 0.44F, 0.0F, 1.0F));
+                out.rootYawDeg = 0.0F;
                 out.rootPitchDeg = 0.0F;
-                out.rootRollDeg = Mth.lerp(s, -2.5F, 3.0F) * runDamp;
-                out.rootTranslateY = -0.045F * runDamp;
+                out.rootRollDeg = 0.0F;
+                out.rootTranslateY = Mth.lerp(s, -0.06F, -0.125F) * runDamp;
 
-                out.bodyX = 0.10F;
-                out.bodyY = Mth.lerp(s, -0.20F, 0.22F);
+                out.bodyX = Mth.lerp(s, 8.0F, 18.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = 0.0F;
                 out.bodyZ = 0.0F;
-                out.headAddX = 0.0F;
-                out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
+                out.headAddX = Mth.lerp(s, -6.0F, -14.0F) * Mth.DEG_TO_RAD;
+                out.headAddY = 0.0F;
 
-                // Tay Phải hất ngược mượt Trái-Dưới -> Giữa -> Phải-Trên!
-                out.rightArmX = lerp3(s, -0.72F, -1.38F, -2.12F);
-                out.rightArmY = lerp3(s, -0.54F, 0.06F, 0.54F);
-                out.rightArmZ = lerp3(s, -0.28F, 0.06F, 0.36F);
+                out.elbowWeight = 1.0F;
+                out.rightArmX = Mth.lerp(s, -46.0F, -68.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 42.0F, -18.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 36.0F, 8.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -34.0F, -28.0F) * Mth.DEG_TO_RAD;
 
-                // Tay Trái giữ lưỡi Trắng gọn phía trước chờ Nhát 4!
-                out.leftArmX = -0.44F;
-                out.leftArmY = -0.14F;
-                out.leftArmZ = -0.36F;
+                out.leftArmX = Mth.lerp(s, -46.0F, -68.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -42.0F, 18.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -36.0F, -8.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -34.0F, -28.0F) * Mth.DEG_TO_RAD;
 
-                out.rightBladePitchDeg = rotLerp3(s, -78.70F, -75.75F, -91.29F);
-                out.rightBladeRollDeg = rotLerp3(s, -24.79F, 0.92F, 2.99F);
-                out.rightBladeYawDeg = rotLerp3(s, -135.49F, -139.57F, -101.59F);
-                out.leftBladePitchDeg = rotLerp3(s, 86.54F, 85.93F, 82.87F);
-                out.leftBladeRollDeg = rotLerp3(s, 26.95F, 16.84F, 6.06F);
-                out.leftBladeYawDeg = rotLerp3(s, 175.84F, -166.94F, -148.35F);
-                out.firstPersonCameraRollDeg = 2.6F * env;
+                out.rightBladePitchDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_PITCH, -120.47F);
+                out.rightBladeRollDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_ROLL, 28.08F);
+                out.rightBladeYawDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_YAW, 137.68F);
+                out.rightBladeOffX = Mth.lerp(s, SUNRAKU_RIGHT_OFF_X, 0.111F);
+                out.rightBladeOffY = Mth.lerp(s, SUNRAKU_RIGHT_OFF_Y, -0.052F);
+                out.rightBladeOffZ = Mth.lerp(s, SUNRAKU_RIGHT_OFF_Z, 0.109F);
+
+                out.leftBladePitchDeg = Mth.rotLerp(s, SUNRAKU_LEFT_PITCH, -120.47F);
+                out.leftBladeRollDeg = Mth.rotLerp(s, SUNRAKU_LEFT_ROLL, -28.08F);
+                out.leftBladeYawDeg = Mth.rotLerp(s, SUNRAKU_LEFT_YAW, -137.68F);
+                out.leftBladeOffX = Mth.lerp(s, SUNRAKU_LEFT_OFF_X, -0.111F);
+                out.leftBladeOffY = Mth.lerp(s, SUNRAKU_LEFT_OFF_Y, -0.052F);
+                out.leftBladeOffZ = Mth.lerp(s, SUNRAKU_LEFT_OFF_Z, 0.109F);
+                out.firstPersonCameraRollDeg = 0.0F;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = Mth.lerp(s, -0.32F, 0.34F);
-                out.leftLegX = Mth.lerp(s, 0.32F, -0.34F);
-                out.rightLegZ = 0.14F;
-                out.leftLegZ = -0.14F;
+                out.rightLegX = Mth.lerp(s, -10.0F, -26.0F) * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, 10.0F, 28.0F) * Mth.DEG_TO_RAD;
+                out.rightLegZ = 14.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -14.0F * Mth.DEG_TO_RAD;
             }
             case DUAL_4 -> {
                 // Nhát 4 Song Đao: CHÉM HẤT LÊN TAY TRÁI (Lưỡi Trắng: Phải-Dưới -> Giữa ->
@@ -978,7 +965,7 @@ public final class TogetsuAnimManager {
                 out.rightBladePitchDeg = rotLerp3(s, -18.15F, -26.16F, -32.61F);
                 out.rightBladeRollDeg = rotLerp3(s, 20.56F, 2.22F, -18.79F);
                 out.rightBladeYawDeg = rotLerp3(s, 25.02F, 20.48F, 18.06F);
-                out.firstPersonCameraRollDeg = -2.6F * env;
+                out.firstPersonCameraRollDeg = 0.0F;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
                 out.rightLegX = Mth.lerp(s, 0.32F, -0.34F);
@@ -1028,7 +1015,7 @@ public final class TogetsuAnimManager {
                 out.leftBladeRollDeg = SUNRAKU_LEFT_ROLL;
                 out.leftBladeYawDeg = SUNRAKU_LEFT_YAW;
 
-                out.firstPersonCameraRollDeg = Mth.lerp(cleave, -2.5F, 3.8F) * env;
+                out.firstPersonCameraRollDeg = 0.0F;
                 out.fovOffsetDeg = Mth.lerp(cleave, -3.0F * leap, 5.5F) * env;
 
                 out.legWeight = Math.max(leap * 0.85F,
@@ -1069,14 +1056,14 @@ public final class TogetsuAnimManager {
                 out.rightLegX = -0.42F;
                 out.leftLegX = 0.48F;
 
-                out.rightBladePitchDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_PITCH, -83.81F);
-                out.rightBladeRollDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_ROLL, 17.26F);
-                out.rightBladeYawDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_YAW, 75.96F);
+                out.rightBladePitchDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_PITCH, -100.40F);
+                out.rightBladeRollDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_ROLL, -2.34F);
+                out.rightBladeYawDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_YAW, 62.52F);
 
-                out.leftBladePitchDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_PITCH, -172.66F);
-                out.leftBladeRollDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_ROLL, 28.86F);
-                out.leftBladeYawDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_YAW, 5.97F);
-                out.firstPersonCameraRollDeg = Mth.lerp(whipL, -2.4F, 2.2F);
+                out.leftBladePitchDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_PITCH, -92.27F);
+                out.leftBladeRollDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_ROLL, -6.02F);
+                out.leftBladeYawDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_YAW, -0.95F);
+                out.firstPersonCameraRollDeg = 0.0F;
             }
             case DUAL_AIR_SLASH -> {
                 // Đòn nhảy chém trên không: xoay 180° phẳng rộng ngoài thân, thân thẳng đứng &
@@ -1100,13 +1087,13 @@ public final class TogetsuAnimManager {
                 out.rightLegX = -0.58F;
                 out.leftLegX = 0.44F;
 
-                out.rightBladePitchDeg = -139.32F;
-                out.rightBladeRollDeg = -8.42F;
-                out.rightBladeYawDeg = 160.89F;
-                out.leftBladePitchDeg = -29.17F;
-                out.leftBladeRollDeg = -23.79F;
-                out.leftBladeYawDeg = -171.59F;
-                out.firstPersonCameraRollDeg = 2.8F;
+                out.rightBladePitchDeg = -100.40F;
+                out.rightBladeRollDeg = -2.34F;
+                out.rightBladeYawDeg = 62.52F;
+                out.leftBladePitchDeg = -92.27F;
+                out.leftBladeRollDeg = -6.02F;
+                out.leftBladeYawDeg = -0.95F;
+                out.firstPersonCameraRollDeg = 0.0F;
             }
             case DUAL_LANDING_DASH -> {
                 // Nhịp cắt ngang tự động khi tiếp đất ngay sau DUAL_AIR_SLASH (2 tay mở rộng
@@ -1130,32 +1117,26 @@ public final class TogetsuAnimManager {
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
                 out.rightLegX = -0.44F;
                 out.leftLegX = 0.50F;
-                out.rightBladePitchDeg = -139.32F;
-                out.rightBladeRollDeg = -8.42F;
-                out.rightBladeYawDeg = 160.89F;
-                out.leftBladePitchDeg = -29.17F;
-                out.leftBladeRollDeg = -23.79F;
-                out.leftBladeYawDeg = -171.59F;
-                out.firstPersonCameraRollDeg = -2.6F;
+                out.rightBladePitchDeg = -120.47F;
+                out.rightBladeRollDeg = 28.08F;
+                out.rightBladeYawDeg = 137.68F;
+                out.leftBladePitchDeg = -120.47F;
+                out.leftBladeRollDeg = -28.08F;
+                out.leftBladeYawDeg = -137.68F;
+                out.firstPersonCameraRollDeg = 0.0F;
             }
             case FUSE_TRANSFORM -> {
-                // Animation Hợp Nhất khi bấm [R] (18 ticks):
-                // 0..50%: Kéo mượt 2 cây đao Trắng–Đen từ dáng Sunraku xoắn áp chặt trước ngực
-                // -> 50%
-                // LÓE SÁNG GHÉP KHỚP -> 50..100%: Hạ gọn về 1H Sword Idle!
                 if (alpha < 0.50F) {
                     float t = smootherstep(alpha / 0.50F);
                     float invT = 1.0F - t;
-                    out.rootPitchDeg = Mth.lerp(t, 0.0F, -4.0F);
-                    out.rootTranslateY = Mth.lerp(t, -0.02F, -0.04F);
-                    out.rootYawDeg = 0.0F;
-                    out.bodyX = Mth.lerp(t, 0.14F, 0.12F);
-                    out.bodyY = Mth.lerp(t, -0.20F, 0.0F);
-                    out.bodyX = Mth.lerp(t, 0.05F, 0.12F);
-                    out.bodyY = Mth.lerp(t, -0.15F, 0.0F);
+                    out.rootPitchDeg = 0.0F;
+                    out.rootTranslateY = Mth.lerp(t, -0.0875F, -0.04F);
+                    out.rootYawDeg = Mth.lerp(t, -10.0F, 0.0F);
+                    out.bodyX = Mth.lerp(t, 10.0F * Mth.DEG_TO_RAD, 0.12F);
+                    out.bodyY = 0.0F;
                     out.bodyZ = 0.0F;
-                    out.headAddX = Mth.lerp(t, -0.05F, out.rootPitchDeg * Mth.DEG_TO_RAD);
-                    out.headAddY = Mth.lerp(t, 0.22F, 0.0F);
+                    out.headAddX = Mth.lerp(t, -8.0F * Mth.DEG_TO_RAD, -0.04F);
+                    out.headAddY = out.rootYawDeg * Mth.DEG_TO_RAD;
                     out.headAddZ = 0.0F;
                     out.rightArmX = Mth.lerp(t, SUNRAKU_R_ARM_X, -1.55F);
                     out.rightArmY = Mth.lerp(t, SUNRAKU_R_ARM_Y, 0.42F);
@@ -1165,13 +1146,7 @@ public final class TogetsuAnimManager {
                     out.leftArmZ = Mth.lerp(t, SUNRAKU_L_ARM_Z, -0.12F);
                     out.elbowWeight = invT;
                     out.rightElbowX = SUNRAKU_R_ELB_X;
-                    out.rightElbowY = SUNRAKU_R_ELB_Y;
-                    out.rightElbowZ = SUNRAKU_R_ELB_Z;
                     out.leftElbowX = SUNRAKU_L_ELB_X;
-                    out.leftElbowY = SUNRAKU_L_ELB_Y;
-                    out.leftElbowZ = SUNRAKU_L_ELB_Z;
-                    out.rightArmPosZ = SUNRAKU_R_ARM_FWD_Z * invT;
-                    out.leftArmPosZ = SUNRAKU_L_ARM_FWD_Z * invT;
                     out.rightBladeOffX = SUNRAKU_RIGHT_OFF_X * invT;
                     out.rightBladeOffY = SUNRAKU_RIGHT_OFF_Y * invT;
                     out.rightBladeOffZ = SUNRAKU_RIGHT_OFF_Z * invT;
@@ -1188,21 +1163,23 @@ public final class TogetsuAnimManager {
                 } else {
                     float settle = smootherstep((alpha - 0.50F) / 0.50F);
                     out.rootYawDeg = Mth.lerp(settle, 0.0F, -12.0F);
-                    out.rootPitchDeg = Mth.lerp(settle, -4.0F, 0.0F);
-                    out.rootTranslateY = Mth.lerp(settle, -0.04F, -0.02F);
-                    out.bodyX = Mth.lerp(settle, 0.14F, 0.05F);
-                    out.bodyY = Mth.lerp(settle, -0.18F, 0.12F);
+                    out.rootPitchDeg = 0.0F;
+                    out.rootTranslateY = Mth.lerp(settle, -0.04F, -0.06F);
+                    out.bodyX = Mth.lerp(settle, 0.14F, 10.0F * Mth.DEG_TO_RAD);
+                    out.bodyY = Mth.lerp(settle, 0.0F, -16.0F * Mth.DEG_TO_RAD);
                     out.bodyZ = 0.0F;
-                    out.headAddX = out.rootPitchDeg * Mth.DEG_TO_RAD;
+                    out.headAddX = -8.0F * Mth.DEG_TO_RAD;
                     out.headAddY = out.rootYawDeg * Mth.DEG_TO_RAD;
-                    // Hạ gọn thanh kiếm cong 1 tay về Combat Idle Stance (0 clip, chuẩn Forward
-                    // Grip!)
-                    out.rightArmX = Mth.lerp(settle, -1.55F, 0.12F);
-                    out.rightArmY = Mth.lerp(settle, 0.45F, -0.06F);
-                    out.rightArmZ = Mth.lerp(settle, -0.12F, 0.34F);
-                    out.leftArmX = Mth.lerp(settle, -1.55F, -0.48F);
-                    out.leftArmY = Mth.lerp(settle, -0.45F, 0.36F);
-                    out.leftArmZ = Mth.lerp(settle, 0.12F, 0.10F);
+                    out.rightArmX = Mth.lerp(settle, -1.55F, FUSED_R_ARM_X);
+                    out.rightArmY = Mth.lerp(settle, 0.45F, FUSED_R_ARM_Y);
+                    out.rightArmZ = Mth.lerp(settle, -0.12F, FUSED_R_ARM_Z);
+                    out.leftArmX = Mth.lerp(settle, -1.55F, FUSED_L_ARM_X);
+                    out.leftArmY = Mth.lerp(settle, -0.45F, FUSED_L_ARM_Y);
+                    out.leftArmZ = Mth.lerp(settle, 0.12F, FUSED_L_ARM_Z);
+                    out.elbowWeight = settle;
+                    out.rightElbowX = FUSED_R_ELB_X;
+                    out.leftElbowX = FUSED_L_ELB_X;
+                    out.rightBladeOffY = FUSED_BLADE_OFF_Y * settle;
                     out.rightBladePitchDeg = Mth.rotLerp(settle, -12.0F, FUSED_BLADE_PITCH);
                     out.rightBladeRollDeg = Mth.rotLerp(settle, 15.0F, FUSED_BLADE_ROLL);
                     out.rightBladeYawDeg = Mth.rotLerp(settle, 165.0F, FUSED_BLADE_YAW);
@@ -1211,28 +1188,31 @@ public final class TogetsuAnimManager {
                 applyAttackLegs(out, idle, standLegWeight * 0.90F, 0.14F, -0.12F, 0.08F);
             }
             case UNFUSE_SPLIT -> {
-                // Animation Tách Song Nguyệt -> Song Đao (12 ticks), thu êm về dáng thủ mềm
-                // mượt!
                 if (alpha < 0.40F) {
                     float t = smootherstep(alpha / 0.40F);
-                    out.rightArmX = Mth.lerp(t, 0.12F, -1.52F);
-                    out.rightArmY = Mth.lerp(t, -0.06F, 0.45F);
-                    out.rightArmZ = Mth.lerp(t, 0.34F, -0.10F);
-                    out.leftArmX = Mth.lerp(t, -0.48F, -1.52F);
-                    out.leftArmY = Mth.lerp(t, 0.36F, -0.45F);
-                    out.leftArmZ = Mth.lerp(t, 0.10F, 0.10F);
+                    float invT = 1.0F - t;
+                    out.rightArmX = Mth.lerp(t, FUSED_R_ARM_X, -1.52F);
+                    out.rightArmY = Mth.lerp(t, FUSED_R_ARM_Y, 0.45F);
+                    out.rightArmZ = Mth.lerp(t, FUSED_R_ARM_Z, -0.10F);
+                    out.leftArmX = Mth.lerp(t, FUSED_L_ARM_X, -1.52F);
+                    out.leftArmY = Mth.lerp(t, FUSED_L_ARM_Y, -0.45F);
+                    out.leftArmZ = Mth.lerp(t, FUSED_L_ARM_Z, 0.10F);
+                    out.elbowWeight = invT;
+                    out.rightElbowX = FUSED_R_ELB_X;
+                    out.leftElbowX = FUSED_L_ELB_X;
+                    out.rightBladeOffY = FUSED_BLADE_OFF_Y * invT;
                     out.rightBladePitchDeg = Mth.rotLerp(t, FUSED_BLADE_PITCH, 0.0F);
                     out.rightBladeRollDeg = Mth.rotLerp(t, FUSED_BLADE_ROLL, 0.0F);
                     out.rightBladeYawDeg = Mth.rotLerp(t, FUSED_BLADE_YAW, 0.0F);
                 } else {
                     float t = smootherstep((alpha - 0.40F) / 0.60F);
-                    out.rootYawDeg = 0.0F;
-                    out.rootTranslateY = Mth.lerp(t, 0.0F, -0.032F);
-                    out.bodyX = Mth.lerp(t, 0.0F, 0.10F);
-                    out.bodyY = Mth.lerp(t, 0.0F, -0.22F);
+                    out.rootYawDeg = Mth.lerp(t, 0.0F, -10.0F);
+                    out.rootTranslateY = Mth.lerp(t, 0.0F, -0.0875F);
+                    out.bodyX = Mth.lerp(t, 0.0F, 10.0F * Mth.DEG_TO_RAD);
+                    out.bodyY = 0.0F;
                     out.bodyZ = 0.0F;
-                    out.headAddX = Mth.lerp(t, 0.0F, -0.05F);
-                    out.headAddY = Mth.lerp(t, 0.0F, 0.22F);
+                    out.headAddX = Mth.lerp(t, 0.0F, -8.0F * Mth.DEG_TO_RAD);
+                    out.headAddY = out.rootYawDeg * Mth.DEG_TO_RAD;
                     out.headAddZ = 0.0F;
                     out.rightArmX = Mth.lerp(t, -1.25F, SUNRAKU_R_ARM_X);
                     out.rightArmY = Mth.lerp(t, -0.25F, SUNRAKU_R_ARM_Y);
@@ -1242,13 +1222,7 @@ public final class TogetsuAnimManager {
                     out.leftArmZ = Mth.lerp(t, -0.30F, SUNRAKU_L_ARM_Z);
                     out.elbowWeight = t;
                     out.rightElbowX = SUNRAKU_R_ELB_X;
-                    out.rightElbowY = SUNRAKU_R_ELB_Y;
-                    out.rightElbowZ = SUNRAKU_R_ELB_Z;
                     out.leftElbowX = SUNRAKU_L_ELB_X;
-                    out.leftElbowY = SUNRAKU_L_ELB_Y;
-                    out.leftElbowZ = SUNRAKU_L_ELB_Z;
-                    out.rightArmPosZ = SUNRAKU_R_ARM_FWD_Z * t;
-                    out.leftArmPosZ = SUNRAKU_L_ARM_FWD_Z * t;
                     out.rightBladeOffX = SUNRAKU_RIGHT_OFF_X * t;
                     out.rightBladeOffY = SUNRAKU_RIGHT_OFF_Y * t;
                     out.rightBladeOffZ = SUNRAKU_RIGHT_OFF_Z * t;
@@ -1292,7 +1266,7 @@ public final class TogetsuAnimManager {
                         rotLerp3(s, -104.29F, -105.26F, -82.16F));
                 out.rightBladeRollDeg = Mth.rotLerp(e, idle.rightBladeRollDeg, rotLerp3(s, 5.13F, 35.50F, 35.24F));
                 out.rightBladeYawDeg = Mth.rotLerp(e, idle.rightBladeYawDeg, rotLerp3(s, -103.17F, -141.26F, -130.15F));
-                out.firstPersonCameraRollDeg = -2.4F * e;
+                out.firstPersonCameraRollDeg = 0.0F;
                 applyAttackLegs(out, idle, e * standLegWeight, Mth.lerp(s, 0.32F, -0.44F), Mth.lerp(s, -0.28F, 0.48F),
                         0.20F);
             }
@@ -1325,7 +1299,7 @@ public final class TogetsuAnimManager {
                         rotLerp3(s, -103.13F, -116.33F, -103.16F));
                 out.rightBladeRollDeg = Mth.rotLerp(e, idle.rightBladeRollDeg, rotLerp3(s, -30.42F, 4.14F, 8.60F));
                 out.rightBladeYawDeg = Mth.rotLerp(e, idle.rightBladeYawDeg, rotLerp3(s, 169.81F, 173.33F, 134.95F));
-                out.firstPersonCameraRollDeg = 2.4F * e;
+                out.firstPersonCameraRollDeg = 0.0F;
                 applyAttackLegs(out, idle, e * standLegWeight, Mth.lerp(s, -0.28F, 0.44F), Mth.lerp(s, 0.32F, -0.42F),
                         0.20F);
             }
@@ -1359,7 +1333,7 @@ public final class TogetsuAnimManager {
                         rotLerp3(s, -58.44F, -70.86F, -77.37F));
                 out.rightBladeRollDeg = Mth.rotLerp(e, idle.rightBladeRollDeg, rotLerp3(s, -16.44F, -25.81F, -24.69F));
                 out.rightBladeYawDeg = Mth.rotLerp(e, idle.rightBladeYawDeg, rotLerp3(s, 89.10F, 95.57F, 84.23F));
-                out.firstPersonCameraRollDeg = 2.6F * e;
+                out.firstPersonCameraRollDeg = 0.0F;
                 out.fovOffsetDeg = Mth.lerp(s, -1.5F, 3.0F) * e;
                 applyAttackLegs(out, idle, e * standLegWeight, Mth.lerp(s, -0.32F, 0.42F),
                         Mth.lerp(s, 0.34F, -0.44F), 0.20F);

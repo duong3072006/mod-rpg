@@ -43,10 +43,22 @@ public final class GeoArmorElbowSync {
         float lZ = 0.0F;
 
         if (entity instanceof Player player) {
-            FullBodyPose pose = TogetsuAnimManager.isHoldingTogetsuReady(player)
-                    ? TogetsuAnimManager.getLastComputedPose(player.getId()) : null;
+            FullBodyPose pose = MuramasaAnimManager.isHoldingMuramasa(player)
+                    ? MuramasaAnimManager.getLastComputedPose(player.getId()) : null;
+            if ((pose == null || pose.elbowWeight <= 0.003F) && TogetsuAnimManager.isHoldingTogetsuReady(player)) {
+                pose = TogetsuAnimManager.getLastComputedPose(player.getId());
+            }
             if ((pose == null || pose.elbowWeight <= 0.003F) && SeaWeaponsAnimManager.isHoldingSeaWeapons(player)) {
                 pose = SeaWeaponsAnimManager.getLastComputedPose(player.getId());
+            }
+            if ((pose == null || pose.elbowWeight <= 0.003F) && ExcaliburAnimManager.isHoldingExcalibur(player)) {
+                pose = ExcaliburAnimManager.getLastComputedPose(player.getId());
+            }
+            if ((pose == null || pose.elbowWeight <= 0.003F) && DualBladeAnimManager.isDualWieldReady(player)) {
+                pose = DualBladeAnimManager.getLastComputedPose(player.getId());
+            }
+            if ((pose == null || pose.elbowWeight <= 0.003F) && CrimsonPolearmAnimManager.isHoldingCrimsonPolearm(player)) {
+                pose = CrimsonPolearmAnimManager.getLastComputedPose(player.getId());
             }
             if (pose != null && pose.elbowWeight > 0.003F) {
                 float ew = pose.elbowWeight;

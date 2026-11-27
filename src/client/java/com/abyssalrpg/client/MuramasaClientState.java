@@ -35,6 +35,7 @@ public final class MuramasaClientState {
 
     private static long lastAirSwingTick = -100L;
     private static int localPredictedStep = 0;
+    private static MuramasaMoveType localLastMove = MuramasaMoveType.COMBO_1;
     private static boolean wasAttackDown = false;
 
     // Trạng thái hiệu ứng Mù Lòa Flash Trắng Toàn Màn Hình 10s (200 tick) khi chém Chuột Phải Muramasa!
@@ -116,7 +117,8 @@ public final class MuramasaClientState {
             return;
         }
         long tick = MuramasaAnimManager.getClientTick();
-        if (tick - lastAirSwingTick < 6L) {
+        int cancelGap = Math.max(4, localLastMove.cancelWindowTicks);
+        if (tick - lastAirSwingTick < cancelGap) {
             return;
         }
         if (tick - lastAirSwingTick > 42L) {
@@ -125,7 +127,8 @@ public final class MuramasaClientState {
         lastAirSwingTick = tick;
 
         MuramasaMoveType move = MuramasaMoveType.comboByStep(localPredictedStep);
-        localPredictedStep = (localPredictedStep + 1) % 3;
+        localPredictedStep = (localPredictedStep + 1) % 4;
+        localLastMove = move;
         MuramasaAnimManager.triggerMove(player.getId(), move, move.baseDisplayTicks);
         MuramasaVfxRenderer.spawnSlashArc(player.getId(),
                 player.position().add(0.0, player.getBbHeight() * 0.62, 0.0),
@@ -201,20 +204,16 @@ public final class MuramasaClientState {
             if (!swinging && (tick & 1L) != 0L) {
                 continue;
             }
+            boolean drawn = MuramasaAnimManager.isDrawn(player.getId());
+            if (!drawn && !swinging && !awakened) {
+                continue;
+            }
             float yawRad = (swinging ? player.getYRot() : player.yBodyRot) * Mth.DEG_TO_RAD;
             double fwdX = -Mth.sin(yawRad), fwdZ = Mth.cos(yawRad);
             double rightX = -Mth.cos(yawRad), rightZ = -Mth.sin(yawRad);
 
-            Vec3 base, tip;
-            if (player.isSprinting() && !swinging) {
-                // Raised rock-solid sprint anchor matching MuramasaAnimManager (forward-outward carry, zero blade flip!)
-                base = player.position().add(rightX * 0.68 + fwdX * 0.24, 0.84, rightZ * 0.68 + fwdZ * 0.24);
-                tip = player.position().add(rightX * 1.06 + fwdX * 1.38, 0.86, rightZ * 1.06 + fwdZ * 1.38);
-            } else {
-                // Verified SimMuramasaV2Preview raised IDLE anchor (lưỡi nâng cao gọn gàng trên cỏ!)
-                base = player.position().add(rightX * 0.66 + fwdX * 0.28, 0.88, rightZ * 0.66 + fwdZ * 0.28);
-                tip = player.position().add(rightX * 1.04 + fwdX * 1.42, 0.94, rightZ * 1.04 + fwdZ * 1.42);
-            }
+            Vec3 base = player.position().add(rightX * 0.37 + fwdX * 0.52, 1.05, rightZ * 0.37 + fwdZ * 0.52);
+            Vec3 tip = player.position().add(rightX * 0.72 + fwdX * 1.61, 1.79, rightZ * 0.72 + fwdZ * 1.61);
 
             if (awakened || (tick % 4L == 0L)) {
                 double u = 0.20 + rng.nextDouble() * 0.78;

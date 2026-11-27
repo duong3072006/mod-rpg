@@ -185,19 +185,11 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
             return;
         }
 
-        // Dạng Song Đao (khớp 1:1 ma trận Reverse Grip tay trái F5 của
-        // DualBladeGeoRenderer để 0 gimbal-twist & mượt tuyệt đối!)
+        // Dạng Song Đao: sạch 100% transform cứng — giữ duy nhất scale (0.65F F5 / 0.74F FP) để chuôi Y=0 luôn nằm giữa lòng bàn tay!
         Variant variant = isLeftHand ? Variant.WAXING : Variant.WANING;
-        float scale = isFirstPerson ? 0.74F : 0.78F;
-        boolean reverseLeftThird = (transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
+        float scale = isFirstPerson ? 0.74F : 0.65F;
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
-        if (reverseLeftThird) {
-            poseStack.translate(-0.025F, 0.0F, 0.010F);
-            poseStack.mulPose(Axis.XP.rotationDegrees(112.0F));
-            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(-8.0F));
-        }
         poseStack.scale(scale, scale, scale);
         poseStack.translate(-0.5F, -0.5F, -0.5F);
         renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, variant, empowered);
@@ -282,7 +274,8 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
             this.activeCustomPrimaryRgb = TogetsuItem.getCustomPrimaryRgb(stack);
             this.activeCustomSecondaryRgb = TogetsuItem.getCustomSecondaryRgb(stack);
         }
-        // Giữ lưỡi Trăng Non (Trắng Bạc) luôn sáng bạc rực rỡ ngay cả trong đêm tối để tương phản Âm–Dương sắc nét với lưỡi Đen!
+        // Giữ lưỡi Trăng Non (Trắng Bạc) luôn sáng bạc rực rỡ ngay cả trong đêm tối để
+        // tương phản Âm–Dương sắc nét với lưỡi Đen!
         int effectiveLight = packedLight;
         if (variant == Variant.WAXING) {
             int blk = Math.max(LightTexture.block(packedLight), 12);

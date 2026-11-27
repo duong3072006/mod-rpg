@@ -170,13 +170,23 @@ public final class MuramasaVfxRenderer {
             return;
         }
         float boost = awakened ? 1.16F : 1.0F;
+        // Smear-Frame sắc nét: chỉ lóe rực đúng 2–3 frame pha chém chính (Action) rồi tắt dứt khoát!
         switch (move) {
-            case COMBO_1 -> ARCS.add(new SlashArc(playerId, anchor, yawDeg, pitchDeg, -34.0F,
-                    0.55F, 2.05F * boost, -82.0F, 84.0F, 0.10F, awakened, tick, 9.5F));
-            case COMBO_2 -> ARCS.add(new SlashArc(playerId, anchor, yawDeg, pitchDeg, +30.0F,
-                    0.55F, 2.10F * boost, 84.0F, -84.0F, 0.08F, awakened, tick, 9.5F));
-            case COMBO_3 -> ARCS.add(new SlashArc(playerId, anchor, yawDeg, pitchDeg, -6.0F,
-                    0.60F, 2.35F * boost, -108.0F, 110.0F, 0.12F, awakened, tick, 11.5F));
+            // Hit 1: Rút chém ngang hơi chếch lên (Trái -> Phải)
+            case COMBO_1 -> ARCS.add(new SlashArc(playerId, anchor, yawDeg, pitchDeg, -10.0F,
+                    0.56F, 2.12F * boost, 84.0F, -88.0F, 0.24F, awakened, tick, 6.2F));
+            // Hit 2: Chém chéo 2 tay 45° (Trên Phải -> Dưới Trái)
+            case COMBO_2 -> ARCS.add(new SlashArc(playerId, anchor, yawDeg, pitchDeg, -45.0F,
+                    0.56F, 2.18F * boost, -82.0F, 86.0F, 0.22F, awakened, tick, 5.6F));
+            // Hit 3: Hất ngược 2 tay 45° (Dưới Trái -> Trên Phải)
+            case COMBO_3 -> ARCS.add(new SlashArc(playerId, anchor, yawDeg, pitchDeg, +45.0F,
+                    0.56F, 2.18F * boost, 84.0F, -84.0F, 0.20F, awakened, tick, 5.6F));
+            // Hit 4: Bổ dọc dứt điểm toàn lực (Trên Đỉnh -> Thẳng Xuống)
+            case COMBO_4 -> ARCS.add(new SlashArc(playerId, anchor, yawDeg, pitchDeg, -90.0F,
+                    0.62F, 2.42F * boost, -86.0F, 82.0F, 0.28F, true, tick, 7.2F));
+            // Draw flash nhẹ khi rút kiếm rời vỏ ở mốc 0.22s
+            case DRAW_STANCE -> ARCS.add(new SlashArc(playerId, anchor, yawDeg, pitchDeg, -8.0F,
+                    0.78F, 1.72F * boost, 60.0F, -58.0F, 0.28F, awakened, tick, 5.2F));
             default -> {}
         }
     }

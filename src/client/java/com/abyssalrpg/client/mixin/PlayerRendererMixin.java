@@ -1,5 +1,6 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
@@ -35,6 +36,8 @@ public abstract class PlayerRendererMixin {
         FullBodyPose pose = null;
         if (heldMain.is(ModItems.MURAMASA)) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
+        } else if (heldMain.is(ModItems.CRIMSON_POLEARM)) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         } else if (heldMain.is(ModItems.SEA_TRIDENT)) {
             pose = SeaWeaponsAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         } else if (heldMain.is(ModItems.EXCALIBUR)) {
@@ -58,6 +61,9 @@ public abstract class PlayerRendererMixin {
         }
         if (pose == null) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
+        }
+        if (pose == null) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         }
         if (pose == null) {
             return;

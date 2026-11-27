@@ -78,7 +78,7 @@ import java.util.UUID;
  *    - Sau khi tung chiêu: **tách ngay về dạng Song Kiếm** (`fusion_charge = 0`, hết Song Nguyệt) và áp hiệu ứng **Mệt Mỏi (`Weakness I`, `3` giây)** lên người chơi!
  */
 public final class TogetsuCombatHandler {
-    private static final int COMBO_RESET_TICKS = 48;
+    private static final int COMBO_RESET_TICKS = 24; // 1.2s reset window
     public static final long TRANSFORM_COOLDOWN_TICKS = 120L;  // 6.0 giây mỗi lần đổi form
     public static final int FUSION_DURATION_TICKS = 300;       // 15.0 giây duy trì trạng thái Song Nguyệt
     public static final int VORPAL_COOLDOWN_TICKS = 140;       // 7.0 giây hồi chiêu Crescent Vorpal
@@ -151,7 +151,7 @@ public final class TogetsuCombatHandler {
         }
         double safeSpd = Math.max(1.2, actualAttackSpeed);
         float speedScale = (float) Mth.clamp(2.4 / safeSpd, 0.84, 1.25);
-        return Mth.clamp(move.baseDisplayTicks * speedScale, 7.0F, 12.0F);
+        return Mth.clamp(move.baseDisplayTicks * speedScale, 6.0F, 12.0F);
     }
 
     private static final class PendingVorpalCast {
