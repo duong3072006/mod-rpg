@@ -95,6 +95,7 @@ public final class ModSounds {
     public static final SoundEvent EXCALIBUR_SLASH = register("item.excalibur.slash");
     public static final SoundEvent EXCALIBUR_CHARGE = register("item.excalibur.charge");
     public static final SoundEvent EXCALIBUR_BEAM = register("item.excalibur.beam");
+    public static final SoundEvent MORGAN_TRANSFORM = register("item.excalibur.morgan_transform");
 
     // Sci-Fi Katana SoundEvents (defined in assets/abyssalrpg/sounds.json)
     public static final SoundEvent KATANA_SLASH = register("item.katana.slash");

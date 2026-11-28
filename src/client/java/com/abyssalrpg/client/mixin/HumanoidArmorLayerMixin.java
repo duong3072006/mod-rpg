@@ -48,7 +48,7 @@ public abstract class HumanoidArmorLayerMixin<T extends LivingEntity, M extends 
         this.abyssalrpg$bentLegsIsBoots = false;
         this.abyssalrpg$bentArmorPose = null;
         if (entity instanceof Player player) {
-            FullBodyPose pose = TogetsuBentArmRig.getActiveArticulatedPose(player.getId());
+            FullBodyPose pose = TogetsuBentArmRig.getActiveArticulatedPose(player);
             if (pose != null) {
                 if (slot == EquipmentSlot.CHEST && pose.elbowWeight > 0.003F) {
                     this.abyssalrpg$bentChestActive = true;

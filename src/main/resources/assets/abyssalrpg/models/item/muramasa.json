@@ -1,0 +1,44 @@
+{
+  "parent": "builtin/entity",
+  "gui_light": "front",
+  "textures": {
+    "particle": "abyssalrpg:item/muramasa"
+  },
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [0, 0, 0],
+      "translation": [0.0, 0.8, 0.0],
+      "scale": [0.88, 0.84, 0.88]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [0, 0, 0],
+      "translation": [0.0, 0.8, 0.0],
+      "scale": [0.88, 0.84, 0.88]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 0, 0],
+      "translation": [4.6, -1.2, -1.4],
+      "scale": [0.90, 0.86, 0.90]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 0, 0],
+      "translation": [1.0, 1.6, -0.4],
+      "scale": [0.84, 0.84, 0.84]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 3.0, 0],
+      "scale": [0.74, 0.70, 0.74]
+    },
+    "fixed": {
+      "rotation": [0, 90, 0],
+      "translation": [0, -1.8, 0],
+      "scale": [0.82, 0.76, 0.82]
+    },
+    "gui": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 0, 0],
+      "scale": [1.0, 1.0, 1.0]
+    }
+  }
+}

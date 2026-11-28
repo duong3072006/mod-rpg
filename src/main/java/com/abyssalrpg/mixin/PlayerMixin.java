@@ -3,6 +3,8 @@ package com.abyssalrpg.mixin;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
+import com.abyssalrpg.combat.MuramasaCombatHandler;
+import com.abyssalrpg.combat.SeaWeaponsCombatHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -28,6 +30,12 @@ public abstract class PlayerMixin {
     private ExcaliburCombatHandler.ActiveHitContext abyssalrpg$activeExcaliburHit;
 
     @Unique
+    private SeaWeaponsCombatHandler.ActiveHitContext abyssalrpg$activeSeaHit;
+
+    @Unique
+    private MuramasaCombatHandler.ActiveHitContext abyssalrpg$activeMuramasaHit;
+
+    @Unique
     private KatanaCombatHandler.ActiveHitContext abyssalrpg$activeKatanaHit;
 
     @Inject(method = "attack", at = @At("HEAD"))
@@ -36,6 +44,8 @@ public abstract class PlayerMixin {
         this.abyssalrpg$activeDualBladeHit = DualBladeCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeTogetsuHit = TogetsuCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeExcaliburHit = ExcaliburCombatHandler.beginPlayerAttack(self, target);
+        this.abyssalrpg$activeSeaHit = SeaWeaponsCombatHandler.beginPlayerAttack(self, target);
+        this.abyssalrpg$activeMuramasaHit = MuramasaCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeKatanaHit = KatanaCombatHandler.beginPlayerAttack(self, target);
     }
 
@@ -56,6 +66,12 @@ public abstract class PlayerMixin {
         }
         if (this.abyssalrpg$activeExcaliburHit != null) {
             return ExcaliburCombatHandler.modifyAttackDamage(amount);
+        }
+        if (this.abyssalrpg$activeSeaHit != null) {
+            return SeaWeaponsCombatHandler.modifyAttackDamage(amount);
+        }
+        if (this.abyssalrpg$activeMuramasaHit != null) {
+            return MuramasaCombatHandler.modifyAttackDamage(amount);
         }
         if (this.abyssalrpg$activeKatanaHit != null) {
             return KatanaCombatHandler.modifyAttackDamage(amount);
@@ -79,6 +95,16 @@ public abstract class PlayerMixin {
             ExcaliburCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeExcaliburHit;
             this.abyssalrpg$activeExcaliburHit = null;
             ExcaliburCombatHandler.finishPlayerAttack(ctx);
+        }
+        if (this.abyssalrpg$activeSeaHit != null) {
+            SeaWeaponsCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeSeaHit;
+            this.abyssalrpg$activeSeaHit = null;
+            SeaWeaponsCombatHandler.finishPlayerAttack(ctx);
+        }
+        if (this.abyssalrpg$activeMuramasaHit != null) {
+            MuramasaCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeMuramasaHit;
+            this.abyssalrpg$activeMuramasaHit = null;
+            MuramasaCombatHandler.finishPlayerAttack(ctx);
         }
         if (this.abyssalrpg$activeKatanaHit != null) {
             KatanaCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeKatanaHit;

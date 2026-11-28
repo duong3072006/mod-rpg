@@ -1080,10 +1080,11 @@ public final class TogetsuAnimManager {
     private static void buildIdlePose(FullBodyPose out, float stance, float fused, float sprint,
                                       float walkSpeed, float walkPhase, float ageInTicks, boolean crouching) {
         out.reset();
-        float breath = Mth.sin(ageInTicks * 0.09F);
+        // Quy chuẩn Chống Rung 0%: giữ thân & vũ khí chắc tay khi đứng yên
+        float breath = 0.0F;
         float moveWeight = Mth.clamp(walkSpeed * 1.4F, 0.0F, 1.0F);
         float strideSin = Mth.sin(walkPhase * 0.6662F) * moveWeight;
-        float strideBob = Math.abs(Mth.cos(walkPhase * 0.6662F)) * 0.024F * moveWeight;
+        float strideBob = 0.0F;
         float crouchScale = crouching ? 0.55F : 1.0F;
 
         // Nạp tư thế Đứng Song Kiếm (Predator Crouch) <-> Hợp Thể (Twin Moon Stance)

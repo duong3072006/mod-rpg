@@ -886,6 +886,26 @@
       }
     ]
   },
+  "item.excalibur.morgan_transform": {
+    "subtitle": "subtitles.abyssalrpg.excalibur.morgan_transform",
+    "sounds": [
+      {
+        "name": "mob/enderdragon/growl1",
+        "pitch": 0.62,
+        "volume": 1.45
+      },
+      {
+        "name": "random/explode1",
+        "pitch": 0.58,
+        "volume": 1.35
+      },
+      {
+        "name": "mob/wither/spawn",
+        "pitch": 0.72,
+        "volume": 1.2
+      }
+    ]
+  },
   "item.katana.slash": {
     "subtitle": "subtitles.abyssalrpg.katana.slash",
     "sounds": [

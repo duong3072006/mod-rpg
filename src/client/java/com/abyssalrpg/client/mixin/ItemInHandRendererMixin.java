@@ -3,13 +3,19 @@ package com.abyssalrpg.client.mixin;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState;
 import com.abyssalrpg.client.anim.KatanaAnimManager;
+import com.abyssalrpg.client.anim.MuramasaAnimManager;
+import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburFirstPersonRigRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
 import com.abyssalrpg.client.renderer.KatanaItemRenderer;
+import com.abyssalrpg.client.renderer.MuramasaGeoRenderer;
+import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
 import com.abyssalrpg.combat.DualBladeMoveType;
+import com.abyssalrpg.combat.MuramasaMoveType;
+import com.abyssalrpg.combat.SeaWeaponsMoveType;
 import com.abyssalrpg.combat.TogetsuMoveType;
 import com.abyssalrpg.registry.ModItems;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -44,19 +50,47 @@ public abstract class ItemInHandRendererMixin {
     private float oMainHandHeight;
 
     @Shadow
-    private ItemStack mainHandItem;
-
-    @Shadow
     private float offHandHeight;
 
     @Shadow
     private float oOffHandHeight;
 
     @Shadow
+    private ItemStack mainHandItem;
+
+    @Shadow
     private ItemStack offHandItem;
 
     @Unique
+    private boolean abyssalrpg$wasHoldingCustomWeapon;
+
+    @Unique
     private boolean abyssalrpg$wasHoldingExcalibur;
+
+    @Unique
+    private boolean abyssalrpg$savedBob;
+
+    @Unique
+    private float abyssalrpg$savedXBobO;
+
+    @Unique
+    private float abyssalrpg$savedXBob;
+
+    @Unique
+    private float abyssalrpg$savedYBobO;
+
+    @Unique
+    private float abyssalrpg$savedYBob;
+
+    @Unique
+    private static boolean abyssalrpg$isCustomWeapon(ItemStack stack) {
+        return stack.is(ModItems.DUAL_KNIFE)
+                || stack.is(ModItems.TOGETSU)
+                || stack.is(ModItems.EXCALIBUR)
+                || stack.is(ModItems.KATANA)
+                || stack.is(ModItems.SEA_TRIDENT)
+                || stack.is(ModItems.MURAMASA);
+    }
 
     @Unique
     private boolean abyssalrpg$wasOffhandExcalibur;
@@ -81,6 +115,7 @@ public abstract class ItemInHandRendererMixin {
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "tick", at = @At("HEAD"))
     private void abyssalrpg$captureExcaliburBeforeTick(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        this.abyssalrpg$wasHoldingCustomWeapon = abyssalrpg$isCustomWeapon(this.mainHandItem);
         this.abyssalrpg$wasHoldingExcalibur = this.mainHandItem.is(ModItems.EXCALIBUR);
         this.abyssalrpg$wasOffhandExcalibur = this.offHandItem.is(ModItems.EXCALIBUR);
         this.abyssalrpg$wasHoldingKatana = this.mainHandItem.is(ModItems.KATANA);
@@ -131,32 +166,20 @@ public abstract class ItemInHandRendererMixin {
         ItemStack held = lp.getMainHandItem();
         ItemStack offHeld = lp.getOffhandItem();
 
-        if (sameSlot && this.abyssalrpg$wasHoldingExcalibur && held.is(ModItems.EXCALIBUR)) {
-            // Giữ Excalibur ĐỨNG IM 100% khi năng lượng/trạng thái đổi (0 tụt tay, 0 giật kiếm!)
+        if (sameSlot && this.abyssalrpg$wasHoldingCustomWeapon
+                && abyssalrpg$isCustomWeapon(held)
+                && held.getItem() == this.mainHandItem.getItem()) {
+            // QUY TẮC CHỐNG RUNG 0%: Khóa cứng cả tay phải & tay phụ (0 tụt tay, 0 giật khi cập nhật cooldown/NBT/đỡ đòn!)
             this.mainHandItem = held;
             this.mainHandHeight = 1.0F;
             this.oMainHandHeight = 1.0F;
-            this.abyssalrpg$lockKatanaEquip = false;
-        } else if (sameSlot && this.abyssalrpg$wasHoldingKatana && held.is(ModItems.KATANA)) {
-            // Giữ Katana ổn định tuyệt đối khi rút/tra vỏ & vào tư thế đỡ (0 tụt tay vanilla!)
-            this.mainHandItem = held;
-            this.mainHandHeight = 1.0F;
-            this.oMainHandHeight = 1.0F;
-            this.abyssalrpg$lockKatanaEquip = true;
+            if (offHeld.isEmpty()) {
+                this.offHandHeight = 1.0F;
+                this.oOffHandHeight = 1.0F;
+            }
+            this.abyssalrpg$lockKatanaEquip = held.is(ModItems.KATANA);
         } else {
             this.abyssalrpg$lockKatanaEquip = false;
-            if (sameSlot && this.abyssalrpg$wasHoldingTogetsu && held.is(ModItems.TOGETSU)
-                    && this.abyssalrpg$wasTogetsuFused == com.abyssalrpg.item.TogetsuItem.isFused(held)) {
-                // Giữ Togetsu ĐỨNG IM 100% khi thanh nội tại fusion_charge tăng hoặc giảm (0 tụt tay, 0 giật kiếm!)
-                this.mainHandItem = held;
-                this.mainHandHeight = 1.0F;
-                this.oMainHandHeight = 1.0F;
-            } else if (sameSlot && this.abyssalrpg$wasHoldingDualKnife && held.is(ModItems.DUAL_KNIFE)) {
-                // Giữ Dual Knife đứng yên tuyệt đối khi giữ chuột phải đỡ đòn (0 tụt tay, 0 giật/nhún Vanilla!)
-                this.mainHandItem = held;
-                this.mainHandHeight = 1.0F;
-                this.oMainHandHeight = 1.0F;
-            }
         }
 
         if (this.abyssalrpg$wasOffhandExcalibur && offHeld.is(ModItems.EXCALIBUR)) {
@@ -173,10 +196,53 @@ public abstract class ItemInHandRendererMixin {
                 && (this.mainHandItem.is(ModItems.EXCALIBUR)
                 || this.mainHandItem.is(ModItems.TOGETSU)
                 || this.mainHandItem.is(ModItems.KATANA)
-                || this.mainHandItem.is(ModItems.DUAL_KNIFE))) {
+                || this.mainHandItem.is(ModItems.DUAL_KNIFE)
+                || this.mainHandItem.is(ModItems.SEA_TRIDENT)
+                || this.mainHandItem.is(ModItems.MURAMASA))) {
             ci.cancel();
         } else if (hand == InteractionHand.OFF_HAND && this.offHandItem.is(ModItems.EXCALIBUR)) {
             ci.cancel();
+        }
+    }
+
+    /**
+     * QUY TẮC CHỐNG RUNG 0%: Triệt tiêu hoàn toàn độ trễ lắc chuột (`xBob/yBob`) của Vanilla trong
+     * `renderHandsWithItems` khi đang cầm vũ khí custom -> vũ khí đứng im chắc tay khi xoay góc nhìn!
+     */
+    @org.spongepowered.asm.mixin.injection.Inject(method = "renderHandsWithItems", at = @At("HEAD"))
+    private void abyssalrpg$lockCameraSwayBeforeHands(
+            float partialTicks, PoseStack poseStack,
+            net.minecraft.client.renderer.MultiBufferSource.BufferSource buffer,
+            net.minecraft.client.player.LocalPlayer player, int combinedLight,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        this.abyssalrpg$savedBob = false;
+        if (player != null && abyssalrpg$isCustomWeapon(player.getMainHandItem())) {
+            this.abyssalrpg$savedXBobO = player.xBobO;
+            this.abyssalrpg$savedXBob = player.xBob;
+            this.abyssalrpg$savedYBobO = player.yBobO;
+            this.abyssalrpg$savedYBob = player.yBob;
+            float vx = player.getViewXRot(partialTicks);
+            float vy = player.getViewYRot(partialTicks);
+            player.xBobO = vx;
+            player.xBob = vx;
+            player.yBobO = vy;
+            player.yBob = vy;
+            this.abyssalrpg$savedBob = true;
+        }
+    }
+
+    @org.spongepowered.asm.mixin.injection.Inject(method = "renderHandsWithItems", at = @At("RETURN"))
+    private void abyssalrpg$restoreCameraSwayAfterHands(
+            float partialTicks, PoseStack poseStack,
+            net.minecraft.client.renderer.MultiBufferSource.BufferSource buffer,
+            net.minecraft.client.player.LocalPlayer player, int combinedLight,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (this.abyssalrpg$savedBob && player != null) {
+            player.xBobO = this.abyssalrpg$savedXBobO;
+            player.xBob = this.abyssalrpg$savedXBob;
+            player.yBobO = this.abyssalrpg$savedYBobO;
+            player.yBob = this.abyssalrpg$savedYBob;
+            this.abyssalrpg$savedBob = false;
         }
     }
 
@@ -199,6 +265,218 @@ public abstract class ItemInHandRendererMixin {
         boolean togetsuActive = mainStack.is(ModItems.TOGETSU) && player.getOffhandItem().isEmpty();
         boolean excaliburActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.EXCALIBUR);
         boolean katanaActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.KATANA);
+        boolean seaActive = mainStack.is(ModItems.SEA_TRIDENT)
+                && (hand == InteractionHand.MAIN_HAND || player.getOffhandItem().isEmpty());
+        boolean muramasaActive = mainStack.is(ModItems.MURAMASA)
+                && (hand == InteractionHand.MAIN_HAND || player.getOffhandItem().isEmpty());
+
+        if (muramasaActive) {
+            boolean isOffhand = (hand == InteractionHand.OFF_HAND);
+            ItemStack effectiveStack = isOffhand ? mainStack : stack;
+            float effectiveEquip = isOffhand
+                    ? (1.0F - Mth.lerp(partialTicks, this.oMainHandHeight, this.mainHandHeight))
+                    : equippedProgress;
+            float alpha = MuramasaAnimManager.getActionProgress(player.getId(), partialTicks);
+            MuramasaMoveType move = MuramasaAnimManager.getMoveType(player.getId());
+            float sprint = MuramasaAnimManager.getSprintBlend(player.getId(), partialTicks);
+
+            poseStack.pushPose();
+            if (alpha > 0.001F) {
+                float ret = (alpha > 0.78F) ? (1.0F - DualBladeAnimState.easeInOutCubic((alpha - 0.78F) / 0.22F)) : 1.0F;
+                switch (move) {
+                    case COMBO_1 -> {
+                        if (!isOffhand) {
+                            float rise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.16F, 0.0F, 1.0F));
+                            float sweep = DualBladeAnimState.easeInOutCubic(Mth.clamp((alpha - 0.12F) / 0.44F, 0.0F, 1.0F));
+                            poseStack.translate(
+                                    Mth.lerp(sweep, 0.24F * rise, -0.74F) * ret,
+                                    Mth.lerp(sweep, 0.24F * rise, -0.26F) * ret,
+                                    Mth.lerp(sweep, -0.06F * rise, -0.34F) * ret);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, -28.0F * rise, 80.0F) * ret));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(sweep, 16.0F * rise, -64.0F) * ret));
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, -18.0F * rise, 52.0F) * ret));
+                        } else {
+                            poseStack.translate(-0.08F * ret, -0.05F * ret, 0.08F * ret);
+                        }
+                    }
+                    case COMBO_2 -> {
+                        if (!isOffhand) {
+                            float enter = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.10F, 0.0F, 1.0F));
+                            float sweep = DualBladeAnimState.easeInOutCubic(Mth.clamp((alpha - 0.08F) / 0.46F, 0.0F, 1.0F));
+                            float startScale = Mth.lerp(enter, 0.85F, 1.0F);
+                            poseStack.translate(
+                                    Mth.lerp(sweep, -0.74F * startScale, 0.38F) * ret,
+                                    Mth.lerp(sweep, -0.26F * startScale, 0.22F) * ret,
+                                    Mth.lerp(sweep, -0.34F * startScale, -0.24F) * ret);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, 80.0F * startScale, -54.0F) * ret));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(sweep, -64.0F * startScale, -22.0F) * ret));
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, 52.0F * startScale, -62.0F) * ret));
+                        } else {
+                            poseStack.translate(-0.06F * ret, -0.04F * ret, 0.06F * ret);
+                        }
+                    }
+                    case COMBO_3 -> {
+                        if (!isOffhand) {
+                            float wind = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.16F, 0.0F, 1.0F));
+                            float sweep = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.14F) / 0.44F, 0.0F, 1.0F));
+                            poseStack.translate(
+                                    Mth.lerp(sweep, 0.34F * wind, -0.82F) * ret,
+                                    Mth.lerp(sweep, 0.06F * wind, -0.10F) * ret,
+                                    Mth.lerp(sweep, -0.10F * wind, -0.38F) * ret);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, -46.0F * wind, 92.0F) * ret));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(-74.0F * ret));
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(sweep, -36.0F * wind, 78.0F) * ret));
+                        } else {
+                            poseStack.translate(-0.10F * ret, -0.08F * ret, 0.10F * ret);
+                        }
+                    }
+                    case IAIJUTSU_DRAW -> {
+                        if (alpha < 0.30F) {
+                            float c = DualBladeAnimState.easeOutCubic(alpha / 0.30F);
+                            if (!isOffhand) {
+                                poseStack.translate(-0.56F * c, -0.18F * c, -0.18F * c);
+                                poseStack.mulPose(Axis.YP.rotationDegrees(62.0F * c));
+                                poseStack.mulPose(Axis.XP.rotationDegrees(-46.0F * c));
+                                poseStack.mulPose(Axis.ZP.rotationDegrees(48.0F * c));
+                            } else {
+                                poseStack.translate(0.24F * c, 0.06F * c, -0.18F * c);
+                                poseStack.mulPose(Axis.YP.rotationDegrees(-24.0F * c));
+                            }
+                        } else {
+                            float draw = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.30F) / 0.26F, 0.0F, 1.0F));
+                            if (!isOffhand) {
+                                poseStack.translate(
+                                        Mth.lerp(draw, -0.68F, 0.44F) * ret,
+                                        Mth.lerp(draw, -0.18F, 0.08F) * ret,
+                                        Mth.lerp(draw, -0.18F, -0.36F) * ret);
+                                poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(draw, 72.0F, -78.0F) * ret));
+                                poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(draw, -46.0F, -64.0F) * ret));
+                                poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(draw, 48.0F, -76.0F) * ret));
+                            } else {
+                                poseStack.translate(
+                                        Mth.lerp(draw, 0.24F, -0.12F) * ret,
+                                        Mth.lerp(draw, 0.06F, -0.10F) * ret,
+                                        Mth.lerp(draw, -0.18F, 0.12F) * ret);
+                            }
+                        }
+                    }
+                    case BLOOD_OATH_AWAKEN -> {
+                        float b = DualBladeAnimState.easeOutQuart(Mth.clamp(alpha / 0.38F, 0.0F, 1.0F));
+                        float side = isOffhand ? -1.0F : 1.0F;
+                        poseStack.translate(side * 0.18F * b * ret, -0.10F * b * ret, -0.08F * ret);
+                        poseStack.mulPose(Axis.ZP.rotationDegrees(side * -22.0F * b * ret));
+                    }
+                }
+            } else if (sprint > 0.001F) {
+                if (!isOffhand) {
+                    poseStack.translate(0.06F * sprint, -0.06F * sprint, 0.06F * sprint);
+                    poseStack.mulPose(Axis.XP.rotationDegrees(14.0F * sprint));
+                } else {
+                    poseStack.translate(-0.04F * sprint, -0.04F * sprint, 0.04F * sprint);
+                }
+            }
+            // Tắt hoàn toàn vanilla swingProgress & equip bob cho Muramasa -> 0 giật khung cuối đòn chém!
+            float effectiveSwing = 0.0F;
+            float finalEquip = (alpha > 0.001F) ? 0.0F : effectiveEquip;
+            MuramasaGeoRenderer.setCurrentRenderEntityId(player.getId());
+            try {
+                original.call(instance, player, partialTicks, pitch, hand, effectiveSwing, effectiveStack,
+                        finalEquip, poseStack, buffer, combinedLight);
+            } finally {
+                MuramasaGeoRenderer.setCurrentRenderEntityId(-1);
+                poseStack.popPose();
+            }
+            return;
+        }
+
+        if (seaActive) {
+            boolean isOffhand = (hand == InteractionHand.OFF_HAND);
+            ItemStack effectiveStack = isOffhand ? mainStack : stack;
+            float effectiveEquip = isOffhand
+                    ? (1.0F - Mth.lerp(partialTicks, this.oMainHandHeight, this.mainHandHeight))
+                    : equippedProgress;
+            float alpha = SeaWeaponsAnimManager.getActionProgress(player.getId(), partialTicks);
+            SeaWeaponsMoveType move = SeaWeaponsAnimManager.getMoveType(player.getId());
+            float sprint = SeaWeaponsAnimManager.getSprintBlend(player.getId(), partialTicks);
+
+            poseStack.pushPose();
+            if (alpha > 0.001F) {
+                float ret = (alpha > 0.78F) ? (1.0F - DualBladeAnimState.easeInOutCubic((alpha - 0.78F) / 0.22F)) : 1.0F;
+                switch (move) {
+                    case THRUST_1 -> {
+                        if (!isOffhand) {
+                            float thrust = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.14F) / 0.36F, 0.0F, 1.0F));
+                            poseStack.translate(Mth.lerp(thrust, 0.12F, -0.18F) * ret, Mth.lerp(thrust, -0.06F, 0.06F) * ret,
+                                    Mth.lerp(thrust, 0.16F, -0.62F) * ret);
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(thrust, 10.0F, -68.0F) * ret));
+                        }
+                    }
+                    case SWEEP_2 -> {
+                        if (!isOffhand) {
+                            float sweep = DualBladeAnimState.easeInOutCubic(Mth.clamp((alpha - 0.10F) / 0.48F, 0.0F, 1.0F));
+                            poseStack.translate(Mth.lerp(sweep, 0.28F, -0.78F) * ret, -0.14F * ret, -0.34F * ret);
+                            poseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(sweep, -36.0F, 86.0F) * ret));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(-62.0F * ret));
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(62.0F * ret));
+                        }
+                    }
+                    case TRIDENT_SLAM_3 -> {
+                        if (!isOffhand) {
+                            float raise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.26F, 0.0F, 1.0F));
+                            float slam = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.24F) / 0.36F, 0.0F, 1.0F));
+                            poseStack.translate(-0.18F * ret, Mth.lerp(slam, 0.36F * raise, -0.44F) * ret, -0.38F * ret);
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(slam, 28.0F * raise, -84.0F) * ret));
+                        }
+                    }
+                    case LANTERN_TIDAL_WAVE -> {
+                        // Đèn Lồng tay trái nâng cao rực sáng rồi đẩy mạnh về trước gọi SÓNG THẦN!
+                        float raise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.28F, 0.0F, 1.0F));
+                        float surge = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.26F) / 0.34F, 0.0F, 1.0F));
+                        if (isOffhand) {
+                            poseStack.translate(Mth.lerp(surge, 0.20F * raise, 0.42F) * ret,
+                                    Mth.lerp(surge, 0.36F * raise, 0.12F) * ret,
+                                    Mth.lerp(surge, -0.14F * raise, -0.52F) * ret);
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(surge, -16.0F * raise, -38.0F) * ret));
+                        } else {
+                            poseStack.translate(0.14F * raise * ret, -0.12F * ret, 0.14F * ret);
+                        }
+                    }
+                    case TRIDENT_WHIRLPOOL -> {
+                        // Giơ Đinh Ba tay phải THẲNG LÊN TRỜI triệu hồi 5 Đinh Ba 3D rồi vung nhẹ chỉ lệnh!
+                        float raise = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.24F, 0.0F, 1.0F));
+                        float cmd = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.62F) / 0.20F, 0.0F, 1.0F));
+                        if (!isOffhand) {
+                            poseStack.translate(
+                                    Mth.lerp(cmd, -0.16F * raise, -0.22F) * ret,
+                                    Mth.lerp(cmd, 0.44F * raise, -0.10F) * ret,
+                                    Mth.lerp(cmd, -0.16F * raise, -0.44F) * ret);
+                            poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(cmd, -22.0F * raise, -8.0F) * ret));
+                            poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(cmd, 24.0F * raise, -44.0F) * ret));
+                        } else {
+                            poseStack.translate(-0.08F * ret, 0.08F * raise * ret, -0.10F * ret);
+                        }
+                    }
+                }
+            } else if (sprint > 0.001F) {
+                if (!isOffhand) {
+                    poseStack.translate(0.08F * sprint, -0.08F * sprint, 0.08F * sprint);
+                    poseStack.mulPose(Axis.XP.rotationDegrees(18.0F * sprint));
+                } else {
+                    poseStack.translate(-0.05F * sprint, -0.04F * sprint, -0.04F * sprint);
+                }
+            }
+            float effectiveSwing = 0.0F;
+            float finalEquip = (alpha > 0.001F) ? 0.0F : effectiveEquip;
+            SeaTridentGeoRenderer.setCurrentRenderEntityId(player.getId());
+            try {
+                original.call(instance, player, partialTicks, pitch, hand, effectiveSwing, effectiveStack,
+                        finalEquip, poseStack, buffer, combinedLight);
+            } finally {
+                SeaTridentGeoRenderer.setCurrentRenderEntityId(-1);
+                poseStack.popPose();
+            }
+            return;
+        }
 
         if (katanaActive) {
             // Toàn bộ dáng Đỡ Chéo Cao, Tra Vỏ Iaido, Rút Kiếm, Combo 3 nhịp & Gạt Đòn góc nhìn thứ 1
@@ -304,14 +582,12 @@ public abstract class ItemInHandRendererMixin {
                     abyssalrpg$applyFirstPersonNarutoSprintTuck(poseStack, isOffhand, sprint);
                 }
             }
-            float effectiveSwing = (alpha > 0.001F || guard > 0.05F) ? 0.0F : (isOffhand ? 0.0F : swingProgress);
-            if (guard > 0.05F) {
-                effectiveEquip = 0.0F;
-            }
+            float effectiveSwing = 0.0F;
+            float finalEquip = (alpha > 0.001F || guard > 0.05F) ? 0.0F : effectiveEquip;
             TogetsuGeoRenderer.setCurrentRenderEntityId(player.getId());
             try {
                 original.call(instance, player, partialTicks, pitch, hand, effectiveSwing, effectiveStack,
-                        effectiveEquip, poseStack, buffer, combinedLight);
+                        finalEquip, poseStack, buffer, combinedLight);
             } finally {
                 TogetsuGeoRenderer.setCurrentRenderEntityId(-1);
                 poseStack.popPose();
@@ -350,14 +626,12 @@ public abstract class ItemInHandRendererMixin {
         } else if (sprint > 0.001F) {
             abyssalrpg$applyFirstPersonNarutoSprintTuck(poseStack, isOffhand, sprint);
         }
-        float effectiveSwing = (comboAlpha > 0.001F || blockingNow || guard > 0.05F) ? 0.0F : (isOffhand ? 0.0F : swingProgress);
-        if (blockingNow || guard > 0.05F) {
-            effectiveEquip = 0.0F;
-        }
+        float effectiveSwing = 0.0F;
+        float finalEquip = (comboAlpha > 0.001F || blockingNow || guard > 0.05F) ? 0.0F : effectiveEquip;
         DualBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
         try {
             original.call(instance, player, partialTicks, pitch, hand, effectiveSwing, effectiveStack,
-                    effectiveEquip, poseStack, buffer, combinedLight);
+                    finalEquip, poseStack, buffer, combinedLight);
         } finally {
             DualBladeGeoRenderer.setCurrentRenderEntityId(-1);
             poseStack.popPose();

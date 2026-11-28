@@ -419,17 +419,14 @@ public final class DualBladeAnimManager {
         FullBodyPose pose = st.reusablePose;
         pose.reset();
 
-        // === 1. SHADOW MONARCH IDLE STANCE (ASYMMETRICAL LOW-CENTER, LOOP 2.0s / 40 TICKS EASE-IN-OUT-SINE) ===
-        // Mốc 0.0s -> 1.0s (breathSine = 1.0) -> 2.0s (breathSine = 0.0):
-        // Body Y -1.5u (-0.4u nhịp thở), Body Pitch +10° (+2° nhịp thở), Body Yaw -25°;
-        // Head bù trừ Pitch -8°, Yaw +22°, Roll +3°; Hai chân nhấc Pos Y +1.5u (+0.4u) dính chặt mặt đất!
+        // === 1. SHADOW MONARCH IDLE STANCE (ASYMMETRICAL LOW-CENTER, 0% JITTER) ===
         float breathPhase = (ageInTicks % 40.0F) / 40.0F;
-        float breathSine = 0.5F - 0.5F * Mth.cos(breathPhase * Mth.TWO_PI); // EaseInOutSine 0 -> 1 -> 0 trong 2.0s!
+        float breathSine = 0.5F - 0.5F * Mth.cos(breathPhase * Mth.TWO_PI);
         float walkSpeed = player.walkAnimation.speed(partialTick);
         float moveWeight = Mth.clamp(walkSpeed * 1.35F, 0.0F, 1.0F);
         float walkPhase = player.walkAnimation.position(partialTick);
         float strideSway = Mth.sin(walkPhase * 0.6662F) * moveWeight;
-        float strideBob = Math.abs(Mth.cos(walkPhase * 0.6662F)) * 0.020F * moveWeight;
+        float strideBob = 0.0F;
         float rawSprint = st.getSprintBlend(partialTick);
         float sprint = rawSprint * rawSprint * (3.0F - 2.0F * rawSprint);
 

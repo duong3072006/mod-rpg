@@ -1,8 +1,11 @@
 package com.abyssalrpg.network;
 
+import com.abyssalrpg.combat.CerberusArmorHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
+import com.abyssalrpg.combat.MuramasaCombatHandler;
+import com.abyssalrpg.combat.SeaWeaponsCombatHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -31,6 +34,9 @@ public final class ModNetworking {
         PayloadTypeRegistry.playS2C().register(ExcaliburSyncPayload.TYPE, ExcaliburSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ExcaliburPassiveSyncPayload.TYPE, ExcaliburPassiveSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(KatanaSyncPayload.TYPE, KatanaSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(SeaWeaponsSyncPayload.TYPE, SeaWeaponsSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(MuramasaSyncPayload.TYPE, MuramasaSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(CerberusArmorSyncPayload.TYPE, CerberusArmorSyncPayload.CODEC);
 
         PayloadTypeRegistry.playC2S().register(DualBladeSlashC2SPayload.TYPE, DualBladeSlashC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(DualBladeSlashC2SPayload.TYPE, (payload, context) ->
@@ -51,6 +57,18 @@ public final class ModNetworking {
         PayloadTypeRegistry.playC2S().register(KatanaActionC2SPayload.TYPE, KatanaActionC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(KatanaActionC2SPayload.TYPE, (payload, context) ->
                 context.server().execute(() -> KatanaCombatHandler.handleActionPacket(context.player(), payload)));
+
+        PayloadTypeRegistry.playC2S().register(SeaWeaponsActionC2SPayload.TYPE, SeaWeaponsActionC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(SeaWeaponsActionC2SPayload.TYPE, (payload, context) ->
+                context.server().execute(() -> SeaWeaponsCombatHandler.handleActionPacket(context.player(), payload)));
+
+        PayloadTypeRegistry.playC2S().register(MuramasaActionC2SPayload.TYPE, MuramasaActionC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(MuramasaActionC2SPayload.TYPE, (payload, context) ->
+                context.server().execute(() -> MuramasaCombatHandler.handleActionPacket(context.player(), payload)));
+
+        PayloadTypeRegistry.playC2S().register(CerberusArmorActionC2SPayload.TYPE, CerberusArmorActionC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(CerberusArmorActionC2SPayload.TYPE, (payload, context) ->
+                context.server().execute(() -> CerberusArmorHandler.handleActionPacket(context.player(), payload)));
     }
 
     public static void sendShakeNearby(ServerLevel level, Vec3 center, double radius, float intensity, int ticks) {
@@ -238,6 +256,49 @@ public final class ModNetworking {
         }
     }
 
+    /** Gửi gói tin đồng bộ animation, Sóng Triều (Đèn Lồng) & Xoáy Nước (Đinh Ba) trong bán kính 72 block. */
+    public static void sendSeaWeaponsSyncNearby(ServerLevel level, Vec3 center, SeaWeaponsSyncPayload payload) {
+        double syncDist = 72.0;
+        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
+                center.x + syncDist, center.y + 32.0, center.z + syncDist);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Gửi gói tin đồng bộ animation, vệt chém vàng-đỏ, sóng Iaijutsu & Huyết Thệ Muramasa trong bán kính 64 block. */
+    public static void sendMuramasaSyncNearby(ServerLevel level, Vec3 center, MuramasaSyncPayload payload) {
+        double syncDist = 64.0;
+        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
+                center.x + syncDist, center.y + 32.0, center.z + syncDist);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Gửi trạng thái co/bung 2 thanh đao cánh tay Giáp Cerberus tới chủ nhân & người chơi xung quanh (72 block). */
+    public static void sendCerberusArmorSyncNearby(ServerLevel level, ServerPlayer owner, CerberusArmorSyncPayload payload) {
+        double syncDist = 72.0;
+        Vec3 center = owner.position();
+        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
+                center.x + syncDist, center.y + 32.0, center.z + syncDist);
+        boolean sentToOwner = false;
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+                if (p == owner) {
+                    sentToOwner = true;
+                }
+            }
+        }
+        if (!sentToOwner) {
+            ServerPlayNetworking.send(owner, payload);
+        }
+    }
     /** Gửi gói đồng bộ nội tại Excalibur (Ma lực, 13 Phong Ấn, Invisible Air, Hành Tinh, Avalon) tới người chơi xung quanh. */
     public static void sendExcaliburPassiveNearby(ServerLevel level, Vec3 center, ExcaliburPassiveSyncPayload payload) {
         double syncDist = 64.0;
@@ -259,7 +320,6 @@ public final class ModNetworking {
     public static void sendTogetsuSyncToPlayer(ServerPlayer player, TogetsuSyncPayload payload) {
         ServerPlayNetworking.send(player, payload);
     }
-
     /** Gửi gói tin đồng bộ rút/tra kiếm, chém & gạt đòn phản công Katana trong bán kính 64 block. */
     public static void sendKatanaSyncNearby(ServerLevel level, Vec3 center, KatanaSyncPayload payload) {
         double syncDist = 64.0;

@@ -170,7 +170,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
         if (!(entity instanceof Player player)) {
             return;
         }
-        FullBodyPose pose = TogetsuBentArmRig.getActiveArticulatedPose(player.getId());
+        FullBodyPose pose = TogetsuBentArmRig.getActiveArticulatedPose(player);
         if (pose == null) {
             return;
         }

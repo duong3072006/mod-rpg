@@ -6,7 +6,9 @@ import com.abyssalrpg.combat.CinderDragonArmorHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
+import com.abyssalrpg.combat.MuramasaCombatHandler;
 import com.abyssalrpg.combat.NightmareArmorHandler;
+import com.abyssalrpg.combat.SeaWeaponsCombatHandler;
 import com.abyssalrpg.combat.SpiritHydraArmorHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import com.abyssalrpg.command.AbyssCommands;
@@ -76,6 +78,8 @@ public class AbyssalRpgMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(TogetsuCombatHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(ExcaliburCombatHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(KatanaCombatHandler::tickServer);
+        ServerTickEvents.END_SERVER_TICK.register(SeaWeaponsCombatHandler::tickServer);
+        ServerTickEvents.END_SERVER_TICK.register(MuramasaCombatHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(NightmareArmorHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(CinderDragonArmorHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(SpiritHydraArmorHandler::tickServer);
@@ -93,13 +97,15 @@ public class AbyssalRpgMod implements ModInitializer {
             NightmareArmorHandler.syncPlayerImmediate(handler.getPlayer());
             CinderDragonArmorHandler.syncPlayerImmediate(handler.getPlayer());
             SpiritHydraArmorHandler.syncPlayerImmediate(handler.getPlayer());
-            CerberusArmorHandler.syncPlayerImmediate(handler.getPlayer());
+            CerberusArmorHandler.onPlayerJoin(handler.getPlayer());
         });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                CerberusArmorHandler.onPlayerDisconnect(handler.getPlayer()));
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             NightmareArmorHandler.syncPlayerImmediate(newPlayer);
             CinderDragonArmorHandler.syncPlayerImmediate(newPlayer);
             SpiritHydraArmorHandler.syncPlayerImmediate(newPlayer);
-            CerberusArmorHandler.syncPlayerImmediate(newPlayer);
+            CerberusArmorHandler.onPlayerRespawn(newPlayer);
         });
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
             NightmareArmorHandler.syncPlayerImmediate(player);

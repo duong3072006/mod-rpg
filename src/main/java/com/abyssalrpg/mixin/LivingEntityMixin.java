@@ -8,6 +8,7 @@ import com.abyssalrpg.combat.CinderDragonArmorHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
+import com.abyssalrpg.combat.MuramasaCombatHandler;
 import com.abyssalrpg.combat.SpiritHydraArmorHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
@@ -63,6 +64,7 @@ public abstract class LivingEntityMixin {
         if (!self.level().isClientSide && (DualBladeCombatHandler.isDashInvulnerable(self, source)
                 || DualBladeCombatHandler.tryGuardOrParryIncomingDamage(self, source, amount)
                 || TogetsuCombatHandler.tryDeflectVortexOrDashDamage(self, source, amount)
+                || MuramasaCombatHandler.isDashInvulnerable(self, source)
                 || KatanaCombatHandler.isIaidoOrAirSlamInvulnerable(self, source)
                 || ExcaliburCombatHandler.isFallingStarFallImmune(self, source)
                 || KatanaCombatHandler.tryParryIncomingDamage(self, source, amount)
@@ -112,7 +114,9 @@ public abstract class LivingEntityMixin {
                         DualBladeCombatHandler.getActiveArmorPierceFraction(self, source),
                         TogetsuCombatHandler.getActiveArmorPierceFraction(self, source)),
                 Math.max(
-                        BossCombatEnhancer.getBossArmorPierceFraction(self, source),
+                        Math.max(
+                                MuramasaCombatHandler.getActiveArmorPierceFraction(self, source),
+                                BossCombatEnhancer.getBossArmorPierceFraction(self, source)),
                         Math.max(
                                 ExcaliburCombatHandler.getActiveArmorPierceFraction(self, source),
                                 KatanaCombatHandler.getActiveArmorPierceFraction(self, source))));

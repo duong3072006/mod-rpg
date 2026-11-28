@@ -204,7 +204,7 @@ public final class TogetsuClientState {
             return;
         }
 
-        // 1. Phím [R] Hợp Thể Togetsu / Tuyệt kỹ Mutilation Dual Knife / Nhất Kiếm Tất Sát (Iaido Blink) Katana / Tuyệt kỹ Excalibur
+        // 1. Phím [R] Hợp Thể Togetsu / Tuyệt kỹ Mutilation Dual Knife / Nhất Kiếm Tất Sát Katana / Tuyệt kỹ Excalibur / Sea Trident / Muramasa
         while (fuseKey != null && fuseKey.consumeClick()) {
             if (mc.screen == null && !player.isSpectator()) {
                 if (player.getMainHandItem().is(ModItems.TOGETSU)) {
@@ -215,6 +215,10 @@ public final class TogetsuClientState {
                     KatanaClientState.onIaidoBlinkKeyPressed(mc);
                 } else if (player.getMainHandItem().is(ModItems.EXCALIBUR)) {
                     ExcaliburClientState.onUltimateKeyPressed(mc);
+                } else if (player.getMainHandItem().is(ModItems.SEA_TRIDENT)) {
+                    SeaWeaponsClientState.onWhirlpoolKeyPressed(player);
+                } else if (player.getMainHandItem().is(ModItems.MURAMASA)) {
+                    MuramasaClientState.onBloodOathKeyPressed(player);
                 }
             }
         }
