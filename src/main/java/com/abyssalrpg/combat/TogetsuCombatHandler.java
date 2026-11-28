@@ -1152,7 +1152,7 @@ public final class TogetsuCombatHandler {
         TogetsuMoveType moveType = fused
                 ? TogetsuMoveType.fusedByStep(step)
                 : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), step, st.leftHandVariant);
+                        player.fallDistance, player.isSprinting(), player.isCrouching(), step, st.leftHandVariant);
         float underdogDmgBonus = computeUnderdogDamageBonus(player, realTarget);
         float gapRatio = underdogDmgBonus; // 0.0..1.0
 
@@ -1250,7 +1250,7 @@ public final class TogetsuCombatHandler {
         if (!ctx.fused) {
             st.leftHandVariant = (st.leftHandVariant + 1) & 1;
         }
-        if (!ctx.fused && (ctx.moveType == TogetsuMoveType.DUAL_SPRINT_THRUST || ctx.moveType == TogetsuMoveType.DUAL_AIR_SLASH)) {
+        if (!ctx.fused && ctx.moveType.isContextualDualMove()) {
             st.nextComboStep = 1;
         } else {
             st.nextComboStep = (ctx.comboStep + 1) % (ctx.fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
@@ -1293,13 +1293,17 @@ public final class TogetsuCombatHandler {
                     st.nextCritIsWaxing = false;
                 }
 
-                // Combo 5 nhịp Song Đao (1-4 chém luân phiên mỗi bên 1 nhát -> Nhát 5 ĐÒN ĐÁNH ĐẶC BIỆT!):
-                // - Hit 4 (Chém ngược Tay Trái Trăng Non): gắn ấn Moon Mark sáng vòng tròn trên mục tiêu!
-                // - Hit 5 (Đòn Đặc Biệt — Auto-Fuse Eclipse Morphing Finisher): hất tung mục tiêu + chém lan 3.5 block + rung màn hình + hit-stop 0.08s!
+                // Combo 5 nhịp Song Đao v14 + Crouch Uppercut (0 rung camera khi đánh thường chuẩn Zero-Jitter!):
+                // - Hit 4 (Inverse Reverse-Grip Flurry): gắn ấn Moon Mark sáng vòng tròn trên mục tiêu!
+                // - Hit 5 (Vorpal Twin-Moon X-Cross Finisher): hất tung mục tiêu + chém lan 3.5 block + hit-stop 0.08s!
+                // - Crouch Uppercut (New Moon Rising Fang): hất nhẹ mục tiêu lên không!
                 if (ctx.moveType == TogetsuMoveType.DUAL_4) {
                     vfxKind = TogetsuSyncPayload.VFX_MOON_MARK;
                     level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
                             SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.95F, 1.65F);
+                } else if (ctx.moveType == TogetsuMoveType.DUAL_CROUCH_UPPERCUT) {
+                    ctx.realTarget.push(0.0, 0.30, 0.0);
+                    ctx.realTarget.hurtMarked = true;
                 } else if (ctx.moveType == TogetsuMoveType.DUAL_5) {
                     vfxKind = TogetsuSyncPayload.VFX_MORPH_FINISHER_IMPACT;
                     ctx.realTarget.push(0.0, 0.46, 0.0);
@@ -1307,7 +1311,6 @@ public final class TogetsuCombatHandler {
                     triggerDualSpinCleave(level, player, ctx.realTarget, ctx.finalRawDamage * 0.72F, ctx.armorPierce, 3.50);
                     level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
                             ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.18F, 0.72F);
-                    ModNetworking.sendShakeNearby(level, vfxPos, 18.0, 0.56F, 5);
                 }
             } else {
                 // Dạng Song Nguyệt: giữ chuẩn tốc đánh 1.5 + Chém Lan (Sweeping Edge) diện rộng 4.5 block!
@@ -1457,12 +1460,12 @@ public final class TogetsuCombatHandler {
         TogetsuMoveType moveType = fused
                 ? TogetsuMoveType.fusedByStep(step)
                 : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), step, st.leftHandVariant);
+                        player.fallDistance, player.isSprinting(), player.isCrouching(), step, st.leftHandVariant);
         st.lastSwingGameTime = now;
         if (!fused) {
             st.leftHandVariant = (st.leftHandVariant + 1) & 1;
         }
-        if (!fused && (moveType == TogetsuMoveType.DUAL_SPRINT_THRUST || moveType == TogetsuMoveType.DUAL_AIR_SLASH)) {
+        if (!fused && moveType.isContextualDualMove()) {
             st.nextComboStep = 1;
         } else {
             st.nextComboStep = (step + 1) % (fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
@@ -1502,11 +1505,11 @@ public final class TogetsuCombatHandler {
         int step = st.nextComboStep;
         TogetsuMoveType moveType = TogetsuMoveType.resolveDualHandMove(
                 true, player.onGround(), player.isInWater(), player.fallDistance,
-                player.isSprinting(), step, st.rightHandVariant);
+                player.isSprinting(), player.isCrouching(), step, st.rightHandVariant);
         st.lastRightSwingGameTime = now;
         st.lastSwingGameTime = now;
         st.rightHandVariant = (st.rightHandVariant + 1) & 1;
-        if (moveType == TogetsuMoveType.DUAL_SPRINT_THRUST || moveType == TogetsuMoveType.DUAL_AIR_SLASH) {
+        if (moveType.isContextualDualMove()) {
             st.nextComboStep = 1;
         } else {
             st.nextComboStep = (step + 1) % TogetsuMoveType.DUAL_COMBO_COUNT;
@@ -1605,14 +1608,20 @@ public final class TogetsuCombatHandler {
                     st.nextCritIsWaxing = true;
                 }
 
-                if (moveType == TogetsuMoveType.DUAL_5) {
+                if (moveType == TogetsuMoveType.DUAL_4) {
+                    vfxKind = TogetsuSyncPayload.VFX_MOON_MARK;
+                    level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
+                            SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.95F, 1.65F);
+                } else if (moveType == TogetsuMoveType.DUAL_CROUCH_UPPERCUT) {
+                    realTarget.push(0.0, 0.30, 0.0);
+                    realTarget.hurtMarked = true;
+                } else if (moveType == TogetsuMoveType.DUAL_5) {
                     vfxKind = TogetsuSyncPayload.VFX_MORPH_FINISHER_IMPACT;
                     realTarget.push(0.0, 0.46, 0.0);
                     realTarget.hurtMarked = true;
                     triggerDualSpinCleave(level, player, realTarget, dmg * 0.72F, armorPierce, 3.50);
                     level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
                             ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.18F, 0.72F);
-                    ModNetworking.sendShakeNearby(level, vfxPos, 18.0, 0.56F, 5);
                 }
             }
         }

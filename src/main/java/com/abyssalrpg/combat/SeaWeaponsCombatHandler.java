@@ -67,7 +67,7 @@ public final class SeaWeaponsCombatHandler {
     public static final float VOLLEY_MAX_RANGE = 26.0F;
     public static final int VOLLEY_COUNT = 5;
     public static final int[] VOLLEY_LAUNCH_TICKS = {8, 10, 13, 15, 18};
-    private static final int COMBO_RESET_TICKS = 44;
+    public static final int COMBO_RESET_TICKS = 30; // 1.5s combo window
 
     private static final DustParticleOptions OCEAN_FOAM =
             new DustParticleOptions(new Vector3f(0.84F, 0.98F, 1.00F), 1.65F);
@@ -193,8 +193,11 @@ public final class SeaWeaponsCombatHandler {
         }
         st.lastSwingTick = now;
 
-        SeaWeaponsMoveType move = SeaWeaponsMoveType.comboByStep(st.nextComboStep);
-        st.nextComboStep = (st.nextComboStep + 1) % 3;
+        SeaWeaponsMoveType move = SeaWeaponsMoveType.selectAttack(
+                sp.onGround(), sp.isCrouching(), sp.isSprinting(), st.nextComboStep);
+        if (!move.contextualMove) {
+            st.nextComboStep = (st.nextComboStep + 1) % SeaWeaponsMoveType.GROUND_COMBO_COUNT;
+        }
 
         float baseDmg = resolveBaseDamage(sp);
         broadcastSlash(sp, sl, move);
@@ -208,13 +211,7 @@ public final class SeaWeaponsCombatHandler {
         if (ctx == null) {
             return amount;
         }
-        float mult = switch (ctx.move) {
-            case THRUST_1 -> 1.00F;
-            case SWEEP_2 -> 1.12F;
-            case TRIDENT_SLAM_3 -> 1.30F;
-            default -> 1.00F;
-        };
-        return amount * mult;
+        return amount * ctx.move.damageMultiplier;
     }
 
     public static void finishPlayerAttack(ActiveHitContext ctx) {
@@ -228,37 +225,77 @@ public final class SeaWeaponsCombatHandler {
         Vec3 horiz = new Vec3(look.x, 0.0, look.z);
         Vec3 dir = horiz.lengthSqr() > 1e-4 ? horiz.normalize() : Vec3.directionFromRotation(0.0F, sp.getYRot());
 
-        if (ctx.move == SeaWeaponsMoveType.SWEEP_2) {
-            // Quét sóng lan diện rộng 3.8 block trước mặt!
-            Vec3 sweepCenter = sp.position().add(dir.scale(2.1)).add(0.0, 1.0, 0.0);
-            AABB box = AABB.ofSize(sweepCenter, 4.6, 2.6, 4.6);
-            float cleaveDmg = ctx.baseDamage * 0.72F;
-            for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class, box, e -> isValidTarget(sp, e))) {
-                if (mob == ctx.target) continue;
-                mob.hurt(sl.damageSources().playerAttack(sp), cleaveDmg);
-                mob.push(dir.x * 0.36, 0.14, dir.z * 0.36);
-            }
-            sl.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 0.85F, 1.25F);
-        } else if (ctx.move == SeaWeaponsMoveType.TRIDENT_SLAM_3) {
-            // Đòn giáng kết liễu tạo sóng nước AoE 4.4 block + hit-stop nhẹ!
-            Vec3 impact = (ctx.target != null && ctx.target.isAlive())
-                    ? ctx.target.position().add(0.0, 0.35, 0.0)
-                    : sp.position().add(dir.scale(2.6)).add(0.0, 0.35, 0.0);
-            AABB box = AABB.ofSize(impact, 5.4, 3.2, 5.4);
-            float splashDmg = ctx.baseDamage * 0.85F;
-            for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class, box, e -> isValidTarget(sp, e))) {
-                if (mob != ctx.target) {
-                    mob.hurt(sl.damageSources().playerAttack(sp), splashDmg);
+        switch (ctx.move) {
+            case ATTACK_2 -> {
+                // Quét Ngang Sóng Ngầm (Riptide Horizontal Sweep): quét lan 3.8 block trước mặt!
+                Vec3 sweepCenter = sp.position().add(dir.scale(2.1)).add(0.0, 1.0, 0.0);
+                AABB box = AABB.ofSize(sweepCenter, 4.6, 2.6, 4.6);
+                float cleaveDmg = ctx.baseDamage * 0.74F;
+                for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class, box, e -> isValidTarget(sp, e))) {
+                    if (mob == ctx.target) continue;
+                    mob.hurt(sl.damageSources().playerAttack(sp), cleaveDmg);
+                    mob.push(dir.x * 0.36, 0.14, dir.z * 0.36);
                 }
-                mob.push(0.0, 0.32, 0.0);
-                mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
+                sl.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 0.85F, 1.25F);
             }
-            sl.sendParticles(ParticleTypes.SPLASH, impact.x, impact.y + 0.4, impact.z, 24, 1.4, 0.5, 1.4, 0.18);
-            sl.playSound(null, impact.x, impact.y, impact.z, SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 0.65F, 1.45F);
-            ModNetworking.sendShakeNearby(sl, impact, 10.0, 0.45F, 5);
-            ModNetworking.sendSeaWeaponsSyncNearby(sl, impact, new SeaWeaponsSyncPayload(
-                    SeaWeaponsSyncPayload.EVENT_HIT_STOP, sp.getId(), ctx.move.id, 1.5F,
-                    impact.x, impact.y, impact.z, sp.getYRot(), sp.getXRot(), 0.0F, 0.0F));
+            case ATTACK_3, CROUCH_UPPERCUT -> {
+                // Móc Ngược Đáy Vực / Ngồi Hất Ngược: hất tung mục tiêu lên không!
+                boolean uppercut = (ctx.move == SeaWeaponsMoveType.CROUCH_UPPERCUT);
+                double liftY = uppercut ? 0.44 : 0.26;
+                Vec3 hookCenter = sp.position().add(dir.scale(2.0)).add(0.0, 1.0, 0.0);
+                AABB box = AABB.ofSize(hookCenter, 3.8, 2.8, 3.8);
+                float hookDmg = ctx.baseDamage * (uppercut ? 0.76F : 0.68F);
+                for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class, box, e -> isValidTarget(sp, e))) {
+                    if (mob != ctx.target) {
+                        mob.hurt(sl.damageSources().playerAttack(sp), hookDmg);
+                    }
+                    mob.push(dir.x * 0.24, liftY, dir.z * 0.24);
+                }
+                sl.sendParticles(ParticleTypes.SPLASH, hookCenter.x, hookCenter.y, hookCenter.z, 14, 0.8, 0.6, 0.8, 0.16);
+                sl.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 0.80F, 1.35F);
+            }
+            case ATTACK_4, DASH_THRUST -> {
+                // Đâm Xoáy Lốc Xoáy / Chạy Đâm: xung lực xuyên phá dọc trục đinh ba!
+                Vec3 tipPos = (ctx.target != null && ctx.target.isAlive())
+                        ? ctx.target.position().add(0.0, 0.8, 0.0)
+                        : sp.position().add(dir.scale(2.8)).add(0.0, 0.9, 0.0);
+                AABB box = AABB.ofSize(tipPos, 3.2, 2.2, 3.2);
+                float drillDmg = ctx.baseDamage * 0.72F;
+                for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class, box, e -> isValidTarget(sp, e))) {
+                    if (mob != ctx.target) {
+                        mob.hurt(sl.damageSources().playerAttack(sp), drillDmg);
+                    }
+                    mob.push(dir.x * 0.42, 0.10, dir.z * 0.42);
+                }
+                sl.sendParticles(ParticleTypes.SPLASH, tipPos.x, tipPos.y, tipPos.z, 18, 0.7, 0.5, 0.7, 0.18);
+                sl.playSound(null, tipPos.x, tipPos.y, tipPos.z, SoundEvents.TRIDENT_HIT, SoundSource.PLAYERS, 0.95F, 1.22F);
+            }
+            case ATTACK_5, AIR_SLASH -> {
+                // Đại Xoáy Giáng Thế (Hit 5 Finisher) / Diving Harpoon Plunge: sóng nước AoE + Hit-Stop 0.06s (0 rung màn hình đòn thường!)
+                boolean finisher = (ctx.move == SeaWeaponsMoveType.ATTACK_5);
+                Vec3 impact = (ctx.target != null && ctx.target.isAlive())
+                        ? ctx.target.position().add(0.0, 0.35, 0.0)
+                        : sp.position().add(dir.scale(2.6)).add(0.0, 0.35, 0.0);
+                double size = finisher ? 5.4 : 4.4;
+                AABB box = AABB.ofSize(impact, size, 3.2, size);
+                float splashDmg = ctx.baseDamage * (finisher ? 0.85F : 0.76F);
+                for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class, box, e -> isValidTarget(sp, e))) {
+                    if (mob != ctx.target) {
+                        mob.hurt(sl.damageSources().playerAttack(sp), splashDmg);
+                    }
+                    mob.push(0.0, finisher ? 0.34 : 0.22, 0.0);
+                    mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
+                }
+                sl.sendParticles(ParticleTypes.SPLASH, impact.x, impact.y + 0.4, impact.z, finisher ? 26 : 18, 1.4, 0.5, 1.4, 0.18);
+                sl.playSound(null, impact.x, impact.y, impact.z, SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS,
+                        finisher ? 0.70F : 0.55F, finisher ? 1.42F : 1.52F);
+                if (finisher) {
+                    ModNetworking.sendSeaWeaponsSyncNearby(sl, impact, new SeaWeaponsSyncPayload(
+                            SeaWeaponsSyncPayload.EVENT_HIT_STOP, sp.getId(), ctx.move.id, 1.2F,
+                            impact.x, impact.y, impact.z, sp.getYRot(), sp.getXRot(), 0.0F, 0.0F));
+                }
+            }
+            default -> {}
         }
     }
 
@@ -274,15 +311,18 @@ public final class SeaWeaponsCombatHandler {
             case SeaWeaponsActionC2SPayload.ACTION_AIR_SLASH -> {
                 PlayerSeaState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), k -> new PlayerSeaState());
                 long now = sl.getGameTime();
-                if (now - st.lastSwingTick < 6L) {
+                if (now - st.lastSwingTick < 5L) {
                     return;
                 }
                 if (now - st.lastSwingTick > COMBO_RESET_TICKS) {
                     st.nextComboStep = 0;
                 }
                 st.lastSwingTick = now;
-                SeaWeaponsMoveType move = SeaWeaponsMoveType.comboByStep(st.nextComboStep);
-                st.nextComboStep = (st.nextComboStep + 1) % 3;
+                SeaWeaponsMoveType move = SeaWeaponsMoveType.selectAttack(
+                        player.onGround(), player.isCrouching(), player.isSprinting(), st.nextComboStep);
+                if (!move.contextualMove) {
+                    st.nextComboStep = (st.nextComboStep + 1) % SeaWeaponsMoveType.GROUND_COMBO_COUNT;
+                }
                 broadcastSlash(player, sl, move);
             }
             case SeaWeaponsActionC2SPayload.ACTION_CAST_TIDAL_WAVE -> tryCastTidalWave(player, sl, stack);
@@ -291,13 +331,8 @@ public final class SeaWeaponsCombatHandler {
         }
     }
 
-    /** Đèn Lồng Tay Trái — Triệu Hồi Sóng Thần Khổng Lồ (Tsunami, RMB)! */
+    /** Tuyệt kỹ 1 (`weapon_art_1` — *Abyssal Whirlpool Waltz*): quét vòng xoáy diện rộng + Sóng Thần Tsunami (khi cầm Đèn Lồng tay phụ)! */
     public static boolean tryCastTidalWave(ServerPlayer player, ServerLevel sl, ItemStack stack) {
-        if (!player.getOffhandItem().isEmpty()) {
-            player.displayClientMessage(Component.translatable("message.abyssalrpg.sea_trident.need_offhand")
-                    .withStyle(ChatFormatting.RED), true);
-            return false;
-        }
         long now = sl.getGameTime();
         long cdUntil = SeaTridentItem.getWaveCooldownUntil(stack);
         if (!player.getAbilities().instabuild && now < cdUntil) {
@@ -315,26 +350,51 @@ public final class SeaWeaponsCombatHandler {
         Vec3 flat = new Vec3(look.x, 0.0, look.z);
         Vec3 forward = flat.lengthSqr() > 1e-4 ? flat.normalize() : Vec3.directionFromRotation(0.0F, player.getYRot());
         Vec3 origin = player.position().add(forward.scale(1.4));
-        float waveDamage = resolveBaseDamage(player) * 1.75F;
+        float base = resolveBaseDamage(player);
+        boolean hasLantern = player.getOffhandItem().isEmpty();
 
-        ACTIVE_WAVES.add(new ActiveTidalWave(player, sl, origin, forward, player.getYRot(), waveDamage));
-        sl.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 1.55F, 0.62F);
-        sl.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.GENERIC_SPLASH, SoundSource.PLAYERS, 1.45F, 0.58F);
-        sl.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.CONDUIT_ACTIVATE, SoundSource.PLAYERS, 1.15F, 0.72F);
-        ModNetworking.sendShakeNearby(sl, origin, 20.0, 0.95F, 12);
-        ModNetworking.sendSeaWeaponsSyncNearby(sl, origin, new SeaWeaponsSyncPayload(
-                SeaWeaponsSyncPayload.EVENT_TIDAL_WAVE, player.getId(), SeaWeaponsMoveType.LANTERN_TIDAL_WAVE.id,
-                TIDAL_WAVE_DURATION_TICKS, origin.x, origin.y, origin.z,
-                player.getYRot(), 0.0F, TIDAL_WAVE_RANGE, TIDAL_WAVE_WIDTH));
-        player.displayClientMessage(Component.translatable("message.abyssalrpg.sea_trident.cast_wave")
-                .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD), true);
+        // Đòn quét Whirlpool Waltz 360° quanh người chơi hoạt động trên CẢ TRIDENT_ONLY & TRIDENT_WITH_LANTERN!
+        AABB waltzBox = player.getBoundingBox().inflate(4.4, 1.8, 4.4);
+        float waltzDmg = base * (hasLantern ? 1.25F : 1.45F);
+        for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class, waltzBox, e -> isValidTarget(player, e))) {
+            mob.hurt(sl.damageSources().playerAttack(player), waltzDmg);
+            Vec3 away = mob.position().subtract(player.position());
+            Vec3 pushDir = away.horizontalDistanceSqr() > 1e-4 ? new Vec3(away.x, 0.0, away.z).normalize() : forward;
+            mob.push(pushDir.x * 0.65, 0.28, pushDir.z * 0.65);
+            mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0));
+        }
+
+        if (hasLantern) {
+            float waveDamage = base * 1.75F;
+            ACTIVE_WAVES.add(new ActiveTidalWave(player, sl, origin, forward, player.getYRot(), waveDamage));
+            sl.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 1.55F, 0.62F);
+            sl.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.GENERIC_SPLASH, SoundSource.PLAYERS, 1.45F, 0.58F);
+            sl.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.CONDUIT_ACTIVATE, SoundSource.PLAYERS, 1.15F, 0.72F);
+            ModNetworking.sendShakeNearby(sl, origin, 20.0, 0.95F, 12);
+            ModNetworking.sendSeaWeaponsSyncNearby(sl, origin, new SeaWeaponsSyncPayload(
+                    SeaWeaponsSyncPayload.EVENT_TIDAL_WAVE, player.getId(), SeaWeaponsMoveType.WEAPON_ART_1.id,
+                    TIDAL_WAVE_DURATION_TICKS, origin.x, origin.y, origin.z,
+                    player.getYRot(), 0.0F, TIDAL_WAVE_RANGE, TIDAL_WAVE_WIDTH));
+            player.displayClientMessage(Component.translatable("message.abyssalrpg.sea_trident.cast_wave")
+                    .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD), true);
+        } else {
+            sl.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 1.35F, 0.78F);
+            sl.sendParticles(ParticleTypes.SPLASH, player.getX(), player.getY() + 1.0, player.getZ(), 28, 2.2, 0.6, 2.2, 0.20);
+            ModNetworking.sendSeaWeaponsSyncNearby(sl, origin, new SeaWeaponsSyncPayload(
+                    SeaWeaponsSyncPayload.EVENT_SLASH, player.getId(), SeaWeaponsMoveType.WEAPON_ART_1.id,
+                    SeaWeaponsMoveType.WEAPON_ART_1.baseDisplayTicks, origin.x, origin.y + 0.8, origin.z,
+                    player.getYRot(), 0.0F, 0.0F, 0.0F));
+            player.displayClientMessage(Component.translatable("message.abyssalrpg.sea_trident.need_offhand")
+                    .withStyle(ChatFormatting.AQUA), true);
+        }
         return true;
     }
 
-    /** Đinh Ba Tay Phải — Giơ Đinh Ba Lên Trời triệu hồi 5 Đinh Ba 3D phóng liên hoàn vào mục tiêu (`[R]` / `Shift+RMB`)! */
+    /** Tuyệt kỹ 2 (`weapon_art_2` — *Leviathan Judgment Impale*): giáng đòn cực mạnh + triệu hồi 5 Đinh Ba 3D phóng liên hoàn (`[R]` / `Shift+RMB`)! */
     public static boolean tryCastWhirlpool(ServerPlayer player, ServerLevel sl, ItemStack stack) {
         long now = sl.getGameTime();
         long cdUntil = SeaTridentItem.getWhirlpoolCooldownUntil(stack);
@@ -355,7 +415,17 @@ public final class SeaWeaponsCombatHandler {
         float base = resolveBaseDamage(player);
         ACTIVE_VOLLEYS.add(new ActiveTridentVolley(player, sl, target.entityId, target.pos, base, flightTicks));
 
-        // Âm thanh giơ đinh ba lên trời triệu hồi 5 mũi thương thần!
+        // Đòn giáng xung kích cận chiến ngay trước mặt khi hạ đinh ba!
+        Vec3 look = player.getLookAngle();
+        Vec3 flat = new Vec3(look.x, 0.0, look.z);
+        Vec3 forward = flat.lengthSqr() > 1e-4 ? flat.normalize() : Vec3.directionFromRotation(0.0F, player.getYRot());
+        Vec3 slamSpot = player.position().add(forward.scale(2.8));
+        AABB slamBox = AABB.ofSize(slamSpot.add(0.0, 0.9, 0.0), 5.2, 3.2, 5.2);
+        for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class, slamBox, e -> isValidTarget(player, e))) {
+            mob.hurt(sl.damageSources().playerAttack(player), base * 1.35F);
+            mob.push(forward.x * 0.45, 0.42, forward.z * 0.45);
+        }
+
         sl.playSound(null, player.getX(), player.getY() + 1.8, player.getZ(),
                 SoundEvents.CONDUIT_ACTIVATE, SoundSource.PLAYERS, 1.45F, 1.12F);
         sl.playSound(null, player.getX(), player.getY() + 1.8, player.getZ(),
@@ -363,7 +433,7 @@ public final class SeaWeaponsCombatHandler {
         sl.sendParticles(ParticleTypes.SPLASH, player.getX(), player.getY() + 2.4, player.getZ(), 26, 1.4, 0.5, 1.4, 0.16);
         ModNetworking.sendShakeNearby(sl, player.position(), 16.0, 0.55F, 8);
         ModNetworking.sendSeaWeaponsSyncNearby(sl, player.position(), new SeaWeaponsSyncPayload(
-                SeaWeaponsSyncPayload.EVENT_TRIDENT_VOLLEY, player.getId(), SeaWeaponsMoveType.TRIDENT_WHIRLPOOL.id,
+                SeaWeaponsSyncPayload.EVENT_TRIDENT_VOLLEY, player.getId(), SeaWeaponsMoveType.WEAPON_ART_2.id,
                 (float) flightTicks, target.pos.x, target.pos.y, target.pos.z,
                 player.getYRot(), player.getXRot(), (float) target.entityId, (float) VOLLEY_COUNT));
         player.displayClientMessage(Component.translatable("message.abyssalrpg.sea_trident.cast_whirlpool")
@@ -419,7 +489,7 @@ public final class SeaWeaponsCombatHandler {
                 anchor.x, anchor.y, anchor.z, player.getYRot(), player.getXRot(), 0.0F, 0.0F));
         sl.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 0.78F,
-                move == SeaWeaponsMoveType.TRIDENT_SLAM_3 ? 0.85F : 1.18F);
+                move == SeaWeaponsMoveType.ATTACK_5 ? 0.82F : 1.16F);
     }
 
     public static void tickServer(MinecraftServer server) {
@@ -558,7 +628,7 @@ public final class SeaWeaponsCombatHandler {
                     if (finisher) {
                         ModNetworking.sendShakeNearby(v.level, v.targetPos, 18.0, 0.82F, 9);
                         ModNetworking.sendSeaWeaponsSyncNearby(v.level, v.targetPos, new SeaWeaponsSyncPayload(
-                                SeaWeaponsSyncPayload.EVENT_MAELSTROM_BURST, v.ownerEntityId, SeaWeaponsMoveType.TRIDENT_WHIRLPOOL.id,
+                                SeaWeaponsSyncPayload.EVENT_MAELSTROM_BURST, v.ownerEntityId, SeaWeaponsMoveType.WEAPON_ART_2.id,
                                 18.0F, v.targetPos.x, v.targetPos.y - 0.5, v.targetPos.z, 0.0F, 0.0F, 5.4F, 0.0F));
                         // Đặt vùng Ấn Hải Thần 4s để cộng hưởng nổ tung khi Sóng Thần quét qua!
                         MARK_ZONES.add(new AbyssalMarkZone(v.ownerId, v.ownerEntityId, v.level, v.targetPos, v.baseDamage * 1.35F, 80));
@@ -601,7 +671,7 @@ public final class SeaWeaponsCombatHandler {
                 SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 1.50F, 0.92F);
         ModNetworking.sendShakeNearby(zone.level, zone.center, 24.0, 1.25F, 14);
         ModNetworking.sendSeaWeaponsSyncNearby(zone.level, zone.center, new SeaWeaponsSyncPayload(
-                SeaWeaponsSyncPayload.EVENT_MAELSTROM_BURST, zone.ownerEntityId, SeaWeaponsMoveType.LANTERN_TIDAL_WAVE.id,
+                SeaWeaponsSyncPayload.EVENT_MAELSTROM_BURST, zone.ownerEntityId, SeaWeaponsMoveType.WEAPON_ART_1.id,
                 24.0F, zone.center.x, zone.center.y - 0.5, zone.center.z, 0.0F, 0.0F, 8.5F, 1.0F));
         if (owner != null) {
             owner.displayClientMessage(Component.translatable("message.abyssalrpg.sea_trident.maelstrom_synergy")

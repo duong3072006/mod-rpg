@@ -495,24 +495,32 @@ public final class TogetsuVfxRenderer {
                         LunarPalette.WAXING_WHITE));
             }
             case DUAL_3 -> {
-                // Nhát 3 Song Đao: 1 dải Đen duy nhất (Tay Phải chém hất: Trái-Dưới ->
-                // Phải-Trên)
-                list.add(new ArcStrip(28, 80.0F, -80.0F, 0.62F, 1.88F, -0.44F, 0.60F, 0.12F, 0.10F, 0.34F,
+                // Hit 3 v14 (Twin Scissor Whirl): 2 dải Đen–Trắng cắt kéo hội tụ chữ X sắc nét!
+                list.add(new ArcStrip(28, -80.0F, 68.0F, 0.62F, 1.88F, 0.34F, -0.28F, 0.10F, 0.08F, 0.34F,
                         LunarPalette.WANING_BLACK));
+                list.add(new ArcStrip(28, 80.0F, -68.0F, 0.62F, 1.88F, 0.28F, -0.34F, 0.10F, 0.10F, 0.34F,
+                        LunarPalette.WAXING_WHITE));
             }
             case DUAL_4 -> {
-                // Nhát 4 Song Đao: 1 dải Trắng duy nhất (Tay Trái chém ngược: Phải-Dưới ->
-                // Trái-Trên + Moon Mark)
-                list.add(new ArcStrip(28, -80.0F, 80.0F, 0.62F, 1.88F, -0.44F, 0.60F, 0.12F, 0.10F, 0.34F,
+                // Hit 4 v14 (Inverse Reverse-Grip Flurry + Moon Mark): 2 dải chém ngược song sát từ thấp lên cao!
+                list.add(new ArcStrip(28, -76.0F, 76.0F, 0.60F, 1.86F, -0.44F, 0.56F, 0.14F, 0.08F, 0.34F,
                         LunarPalette.WAXING_WHITE));
+                list.add(new ArcStrip(28, 76.0F, -76.0F, 0.64F, 1.90F, -0.48F, 0.52F, 0.12F, 0.12F, 0.34F,
+                        LunarPalette.WANING_BLACK));
             }
             case DUAL_5 -> {
-                // NHÁT 5 ĐÒN ĐÁNH ĐẶC BIỆT (Auto-Fuse Eclipse Morphing Finisher): vòng bổ 180°
-                // Trắng–Đen siêu rộng từ đỉnh đầu xuống chéo!
-                list.add(new ArcStrip(36, 86.0F, -86.0F, 0.64F, 1.98F, 1.22F, -0.58F, 0.26F, 0.28F, 0.30F,
-                        LunarPalette.WAXING_WHITE));
-                list.add(new ArcStrip(36, 86.0F, -86.0F, 0.74F, 2.04F, 1.16F, -0.64F, 0.22F, 0.30F, 0.32F,
+                // Hit 5 v14 (Vorpal Twin-Moon X-Cross Finisher): chữ X song nguyệt cực rộng Trắng–Đen bùng nổ!
+                list.add(new ArcStrip(36, -88.0F, 88.0F, 0.64F, 2.02F, 0.92F, -0.62F, 0.22F, 0.20F, 0.32F,
                         LunarPalette.WANING_BLACK));
+                list.add(new ArcStrip(36, 88.0F, -88.0F, 0.64F, 2.02F, 0.92F, -0.62F, 0.22F, 0.22F, 0.32F,
+                        LunarPalette.WAXING_WHITE));
+            }
+            case DUAL_CROUCH_UPPERCUT -> {
+                // Contextual Crouch v14 (New Moon Rising Fang): 2 dải hất móc song nguyệt thẳng từ dưới lên đỉnh đầu!
+                list.add(new ArcStrip(28, -56.0F, 48.0F, 0.58F, 1.88F, -0.64F, 1.02F, 0.18F, 0.10F, 0.34F,
+                        LunarPalette.WANING_BLACK));
+                list.add(new ArcStrip(28, 56.0F, -48.0F, 0.58F, 1.88F, -0.64F, 1.02F, 0.18F, 0.12F, 0.34F,
+                        LunarPalette.WAXING_WHITE));
             }
             case DUAL_SPRINT_THRUST -> {
                 list.add(new ArcStrip(26, -82.0F, 82.0F, 0.62F, 1.85F, 0.28F, -0.22F, 0.12F, 0.0F, 0.36F,

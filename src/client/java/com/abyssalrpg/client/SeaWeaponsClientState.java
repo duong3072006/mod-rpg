@@ -1,6 +1,7 @@
 package com.abyssalrpg.client;
 
 import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
+import com.abyssalrpg.client.anim.abyssal.AbyssalComboState;
 import com.abyssalrpg.client.renderer.vfx.SeaWeaponsVfxRenderer;
 import com.abyssalrpg.combat.SeaWeaponsMoveType;
 import com.abyssalrpg.config.WeaponsConfig;
@@ -21,47 +22,80 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Cầu nối Client cho **Hải Thần Đinh Ba (Tay Phải) & Đèn Lồng Biển (Tay Trái)**:
- * - LMB chém gió / Hold-to-Slash 3 nhịp Đinh Ba.
- * - Phím `[R]` (hoặc `Shift + RMB`) triệu hồi **Xoáy Nước Đại Dương** từ Đinh Ba tay phải.
- * - `RMB` triệu hồi **Sóng Triều** từ Đèn Lồng tay trái.
- * - Sinh đốm sao biển xanh ngọc & hạt sương sáng bám quanh Đinh Ba và Đèn Lồng!
+ * Cầu nối Client cho **Hải Thần Đinh Ba (52.6px, Tay Phải) & Đèn Lồng Biển (Tay Trái)**:
+ * - LMB: Combo 5 nhịp mặt đất (cửa sổ 1.5s) + 3 đòn ngữ cảnh (`air_slash`, `dash_thrust`, `crouch_uppercut`).
+ * - RMB / `[G]`: Tuyệt kỹ 1 (*Abyssal Whirlpool Waltz* + Sóng Thần Tsunami).
+ * - `[R]` / `Shift+RMB` / `Shift+[G]`: Tuyệt kỹ 2 (*Leviathan Judgment Impale* + 5 Đinh Ba Phóng Mục Tiêu).
  */
 public final class SeaWeaponsClientState {
     private static long lastAirSwingTick = -100L;
+    private static long lastLocalOptimisticTick = -100L;
     private static int localPredictedStep = 0;
     private static boolean wasAttackDown = false;
 
     private SeaWeaponsClientState() {}
 
     public static void onClientAirSwing(Minecraft mc) {
+        triggerLocalSwing(mc, true);
+    }
+
+    public static void onClientEntitySwing(Minecraft mc) {
+        triggerLocalSwing(mc, false);
+    }
+
+    private static void triggerLocalSwing(Minecraft mc, boolean sendAirPacket) {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.isPaused() || mc.screen != null
                 || player.isSpectator() || player.isHandsBusy()) {
             return;
         }
-        if (!player.getMainHandItem().is(ModItems.SEA_TRIDENT)) return;
+        if (!player.getMainHandItem().is(ModItems.SEA_TRIDENT)) {
+            return;
+        }
         SeaWeaponsMoveType cur = SeaWeaponsAnimManager.getMoveType(player.getId());
-        if (SeaWeaponsAnimManager.getActionProgress(player.getId(), 0.0F) > 0.001F && cur.lockedSkill) {
+        float curAlpha = SeaWeaponsAnimManager.getActionProgress(player.getId(), 0.0F);
+        if (curAlpha > 0.001F && cur.lockedSkill && curAlpha < 0.85F) {
             return;
         }
         long tick = SeaWeaponsAnimManager.getClientTick();
-        if (tick - lastAirSwingTick < 7L) return;
-        if (tick - lastAirSwingTick > 44L) localPredictedStep = 0;
+        if (tick - lastAirSwingTick < 5L) {
+            return;
+        }
+        if (tick - lastAirSwingTick > AbyssalComboState.COMBO_WINDOW_TICKS) {
+            localPredictedStep = 0;
+        }
         lastAirSwingTick = tick;
+        lastLocalOptimisticTick = tick;
 
-        SeaWeaponsMoveType move = SeaWeaponsMoveType.comboByStep(localPredictedStep);
-        localPredictedStep = (localPredictedStep + 1) % 3;
+        SeaWeaponsMoveType move = SeaWeaponsMoveType.selectAttack(
+                player.onGround(), player.isCrouching(), player.isSprinting(), localPredictedStep);
+        if (!move.contextualMove) {
+            localPredictedStep = (localPredictedStep + 1) % SeaWeaponsMoveType.GROUND_COMBO_COUNT;
+        }
         SeaWeaponsAnimManager.triggerMove(player.getId(), move, move.baseDisplayTicks);
         SeaWeaponsVfxRenderer.spawnSlash(player.getId(),
                 player.position().add(0.0, player.getBbHeight() * 0.60, 0.0),
                 player.getYRot(), move, tick);
-        ClientPlayNetworking.send(new SeaWeaponsActionC2SPayload(SeaWeaponsActionC2SPayload.ACTION_AIR_SLASH));
+        if (sendAirPacket) {
+            ClientPlayNetworking.send(new SeaWeaponsActionC2SPayload(SeaWeaponsActionC2SPayload.ACTION_AIR_SLASH));
+        }
     }
 
     public static void onWhirlpoolKeyPressed(LocalPlayer player) {
-        if (!player.getMainHandItem().is(ModItems.SEA_TRIDENT) || player.isSpectator()) return;
+        if (!player.getMainHandItem().is(ModItems.SEA_TRIDENT) || player.isSpectator()) {
+            return;
+        }
         ClientPlayNetworking.send(new SeaWeaponsActionC2SPayload(SeaWeaponsActionC2SPayload.ACTION_CAST_WHIRLPOOL));
+    }
+
+    public static void onWeaponArtKeyPressed(LocalPlayer player) {
+        if (!player.getMainHandItem().is(ModItems.SEA_TRIDENT) || player.isSpectator()) {
+            return;
+        }
+        byte action = player.isShiftKeyDown()
+                ? SeaWeaponsActionC2SPayload.ACTION_CAST_WHIRLPOOL
+                : SeaWeaponsActionC2SPayload.ACTION_CAST_TIDAL_WAVE;
+        ClientPlayNetworking.send(new SeaWeaponsActionC2SPayload(action));
     }
 
     public static void tickClient(Minecraft mc) {
@@ -89,8 +123,10 @@ public final class SeaWeaponsClientState {
         boolean justPressed = attackDown && !wasAttackDown;
         wasAttackDown = attackDown;
         HitResult hit = mc.hitResult;
-        if (attackDown && !justPressed && WeaponsConfig.get().enableHoldToSlash
-                && (hit == null || hit.getType() == HitResult.Type.MISS)) {
+        boolean canHoldAirSlash = (hit == null
+                || hit.getType() == HitResult.Type.MISS
+                || (player.isCreative() && hit.getType() == HitResult.Type.BLOCK));
+        if (attackDown && !justPressed && WeaponsConfig.get().enableHoldToSlash && canHoldAirSlash) {
             onClientAirSwing(mc);
         }
     }
@@ -99,25 +135,26 @@ public final class SeaWeaponsClientState {
         RandomSource rng = level.random;
         boolean fp = mc.options.getCameraType().isFirstPerson();
         for (Player p : level.players()) {
-            if (!p.getMainHandItem().is(ModItems.SEA_TRIDENT) || p.isInvisible() || p.isSpectator()) continue;
-            if (p == mc.player && fp) continue;
-
+            if (!p.getMainHandItem().is(ModItems.SEA_TRIDENT) || p.isInvisible() || p.isSpectator()) {
+                continue;
+            }
+            if (p == mc.player && fp) {
+                continue;
+            }
             float yaw = p.yBodyRot * Mth.DEG_TO_RAD;
             double fwdX = -Mth.sin(yaw), fwdZ = Mth.cos(yaw);
             double rightX = -Mth.cos(yaw), rightZ = -Mth.sin(yaw);
 
-            // Hạt sao nước 4 cánh thanh mảnh quanh mũi Đinh Ba hướng về trước bên phải
-            double tx = p.getX() + rightX * 0.44 + fwdX * (0.48 + rng.nextDouble() * 0.48) + (rng.nextDouble() - 0.5) * 0.18;
-            double ty = p.getY() + 0.84 + rng.nextDouble() * 0.34;
-            double tz = p.getZ() + rightZ * 0.44 + fwdZ * (0.48 + rng.nextDouble() * 0.48) + (rng.nextDouble() - 0.5) * 0.18;
+            double tx = p.getX() + rightX * 0.54 + fwdX * (0.58 + rng.nextDouble() * 0.48) + (rng.nextDouble() - 0.5) * 0.18;
+            double ty = p.getY() + 1.45 + rng.nextDouble() * 0.65;
+            double tz = p.getZ() + rightZ * 0.54 + fwdZ * (0.58 + rng.nextDouble() * 0.48) + (rng.nextDouble() - 0.5) * 0.18;
             SeaWeaponsVfxRenderer.spawnSparkle(tx, ty, tz, 0.0F, 0.015F, 0.0F,
                     0.068F + rng.nextFloat() * 0.032F, 128, 236, 255, tick, 9.5F);
 
-            // Hạt ánh sáng lam dịu quanh Đèn Lồng (tay trái nếu ô phụ trống!)
             if (p.getOffhandItem().isEmpty()) {
-                double lx = p.getX() - rightX * 0.44 + fwdX * 0.34 + (rng.nextDouble() - 0.5) * 0.18;
-                double ly = p.getY() + 0.58 + rng.nextDouble() * 0.34;
-                double lz = p.getZ() - rightZ * 0.44 + fwdZ * 0.34 + (rng.nextDouble() - 0.5) * 0.18;
+                double lx = p.getX() - rightX * 0.46 + fwdX * 0.30 + (rng.nextDouble() - 0.5) * 0.16;
+                double ly = p.getY() + 0.62 + rng.nextDouble() * 0.32;
+                double lz = p.getZ() - rightZ * 0.46 + fwdZ * 0.30 + (rng.nextDouble() - 0.5) * 0.16;
                 SeaWeaponsVfxRenderer.spawnSparkle(lx, ly, lz, 0.0F, 0.014F, 0.0F,
                         0.060F + rng.nextFloat() * 0.028F, 96, 214, 255, tick, 10.5F);
             }
@@ -134,14 +171,28 @@ public final class SeaWeaponsClientState {
 
         switch (p.eventType()) {
             case SeaWeaponsSyncPayload.EVENT_SLASH -> {
-                if (!isLocal || SeaWeaponsAnimManager.getActionProgress(p.playerId(), 0.0F) <= 0.01F) {
+                boolean duplicateEcho = isLocal && (tick - lastLocalOptimisticTick) <= 4L;
+                if (!duplicateEcho) {
                     SeaWeaponsAnimManager.triggerMove(p.playerId(), move, p.durationTicks());
+                    SeaWeaponsVfxRenderer.spawnSlash(p.playerId(), pos, p.yawDeg(), move, tick);
                 }
-                SeaWeaponsVfxRenderer.spawnSlash(p.playerId(), pos, p.yawDeg(), move, tick);
+                if (isLocal) {
+                    int idx = move.comboStepIndex();
+                    if (idx >= 0) {
+                        localPredictedStep = (idx + 1) % SeaWeaponsMoveType.GROUND_COMBO_COUNT;
+                    }
+                    lastAirSwingTick = tick;
+                }
             }
             case SeaWeaponsSyncPayload.EVENT_TIDAL_WAVE -> {
-                SeaWeaponsAnimManager.triggerMove(p.playerId(), SeaWeaponsMoveType.LANTERN_TIDAL_WAVE, 22.0F);
+                SeaWeaponsAnimManager.triggerMove(p.playerId(), SeaWeaponsMoveType.WEAPON_ART_1,
+                        SeaWeaponsMoveType.WEAPON_ART_1.baseDisplayTicks);
+                SeaWeaponsVfxRenderer.spawnSlash(p.playerId(), pos.add(0.0, 1.0, 0.0), p.yawDeg(),
+                        SeaWeaponsMoveType.WEAPON_ART_1, tick);
                 SeaWeaponsVfxRenderer.spawnTidalWave(pos, p.yawDeg(), p.param1(), p.param2(), tick, p.durationTicks());
+                if (isLocal) {
+                    localPredictedStep = 0;
+                }
                 for (int i = 0; i < 28; i++) {
                     SeaWeaponsVfxRenderer.spawnSparkle(
                             pos.x + (rng.nextDouble() - 0.5) * 5.2,
@@ -152,11 +203,17 @@ public final class SeaWeaponsClientState {
                 }
             }
             case SeaWeaponsSyncPayload.EVENT_TRIDENT_VOLLEY -> {
-                SeaWeaponsAnimManager.triggerMove(p.playerId(), SeaWeaponsMoveType.TRIDENT_WHIRLPOOL, 28.0F);
-                int targetId = Math.round(p.param1());
-                SeaWeaponsVfxRenderer.spawnTridentVolley(p.playerId(), pos, targetId, p.yawDeg(), p.durationTicks(), tick);
+                SeaWeaponsAnimManager.triggerMove(p.playerId(), SeaWeaponsMoveType.WEAPON_ART_2,
+                        SeaWeaponsMoveType.WEAPON_ART_2.baseDisplayTicks);
                 Entity caster = level.getEntity(p.playerId());
                 Vec3 origin = (caster != null) ? caster.position() : pos;
+                SeaWeaponsVfxRenderer.spawnSlash(p.playerId(), origin.add(0.0, 1.05, 0.0), p.yawDeg(),
+                        SeaWeaponsMoveType.WEAPON_ART_2, tick);
+                int targetId = Math.round(p.param1());
+                SeaWeaponsVfxRenderer.spawnTridentVolley(p.playerId(), pos, targetId, p.yawDeg(), p.durationTicks(), tick);
+                if (isLocal) {
+                    localPredictedStep = 0;
+                }
                 for (int i = 0; i < 24; i++) {
                     double ang = rng.nextDouble() * Mth.TWO_PI;
                     double rad = 0.6 + rng.nextDouble() * 2.4;
@@ -167,7 +224,8 @@ public final class SeaWeaponsClientState {
                 }
             }
             case SeaWeaponsSyncPayload.EVENT_WHIRLPOOL -> {
-                SeaWeaponsAnimManager.triggerMove(p.playerId(), SeaWeaponsMoveType.TRIDENT_WHIRLPOOL, 20.0F);
+                SeaWeaponsAnimManager.triggerMove(p.playerId(), SeaWeaponsMoveType.WEAPON_ART_2,
+                        SeaWeaponsMoveType.WEAPON_ART_2.baseDisplayTicks);
                 SeaWeaponsVfxRenderer.spawnWhirlpool(pos, p.param1(), p.param2(), tick, p.durationTicks());
                 for (int i = 0; i < 20; i++) {
                     double ang = rng.nextDouble() * Mth.TWO_PI;

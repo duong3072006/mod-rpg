@@ -6,8 +6,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
- * Gói S2C đồng bộ animation biến hình (`transform_to_scythe` / `transform_to_spear`),
- * 3 nhịp combo Thương & Lưỡi Hái, và hiệu ứng Huyết Nguyệt cho **Crimson Moon's Semblance**.
+ * Gói S2C đồng bộ animation & VFX tối giản (Đường chém/đâm nhạt + Vòng tròn ma pháp 2D Fairy Tail)
+ * cho **Crimson Moon's Semblance (`crimson_polearm`)**.
  */
 public record CrimsonPolearmSyncPayload(
         byte eventType,
@@ -22,7 +22,9 @@ public record CrimsonPolearmSyncPayload(
 ) implements CustomPacketPayload {
     public static final byte EVENT_SLASH = 0;
     public static final byte EVENT_TRANSFORM = 1;
-    public static final byte EVENT_BLOOD_IMPACT = 2;
+    public static final byte EVENT_SKILL = 2;
+    public static final byte EVENT_PARRY = 3;
+    public static final byte EVENT_SKILL_CUTS = 4;
 
     public static final Type<CrimsonPolearmSyncPayload> TYPE =
             new Type<>(AbyssalRpgMod.id("crimson_polearm_sync_s2c"));

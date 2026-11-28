@@ -51,7 +51,7 @@ public final class MuramasaCombatHandler {
     public static final int BLOOD_OATH_COOLDOWN_TICKS = 560; // 28.0s
     public static final int IAI_DRAW_FIRE_TICK = 5;         // 0.25s crouch-coil -> explosive draw dash!
     public static final int IAI_TOTAL_TICKS = 16;
-    private static final int COMBO_RESET_TICKS = 42;
+    private static final int COMBO_RESET_TICKS = 32;
 
     private static final DustParticleOptions MURAMASA_YELLOW =
             new DustParticleOptions(new Vector3f(1.00F, 0.94F, 0.18F), 1.35F);

@@ -230,9 +230,16 @@ public final class SeaWeaponsVfxRenderer {
         if (!WeaponsConfig.get().enableSlashVfx) return;
         if (SLASHES.size() >= 24) SLASHES.remove(0);
         switch (move) {
-            case THRUST_1 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, -14.0F, 0.55F, 2.35F, -32.0F, 36.0F, 0.14F, tick, 9.0F));
-            case SWEEP_2 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, 8.0F, 0.60F, 2.45F, -92.0F, 92.0F, 0.10F, tick, 10.5F));
-            default -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, 88.0F, 0.55F, 2.55F, -82.0F, 78.0F, 0.22F, tick, 12.5F));
+            case ATTACK_1 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, -10.0F, 0.55F, 2.55F, +28.0F, -28.0F, 0.16F, tick, 7.5F));
+            case ATTACK_2 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, 6.0F, 0.65F, 2.75F, +88.0F, -88.0F, 0.14F, tick, 8.2F));
+            case ATTACK_3 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, -42.0F, 0.60F, 2.65F, -82.0F, +84.0F, 0.14F, tick, 8.2F));
+            case ATTACK_4 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, +26.0F, 0.50F, 2.85F, -36.0F, +38.0F, 0.16F, tick, 8.6F));
+            case ATTACK_5 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, -80.0F, 0.60F, 2.95F, +88.0F, -84.0F, 0.18F, tick, 10.5F));
+            case AIR_SLASH -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, -76.0F, 0.55F, 2.75F, +84.0F, -80.0F, 0.16F, tick, 9.2F));
+            case DASH_THRUST -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, 0.0F, 0.50F, 2.95F, -30.0F, +30.0F, 0.14F, tick, 7.8F));
+            case CROUCH_UPPERCUT -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, -62.0F, 0.55F, 2.70F, -84.0F, +86.0F, 0.14F, tick, 8.6F));
+            case WEAPON_ART_1 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, 4.0F, 0.65F, 3.25F, +120.0F, -245.0F, 0.12F, tick, 12.5F));
+            case WEAPON_ART_2 -> SLASHES.add(new WaterSlash(attackerId, anchor, yawDeg, -82.0F, 0.65F, 3.35F, +90.0F, -88.0F, 0.20F, tick, 13.5F));
         }
     }
 

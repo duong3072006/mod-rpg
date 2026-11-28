@@ -6,8 +6,8 @@ import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
 import com.abyssalrpg.client.anim.KatanaAnimManager;
 import com.abyssalrpg.client.anim.MuramasaAnimManager;
-import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
+import com.abyssalrpg.client.anim.abyssal.AbyssalMixinBridge;
 import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
 import com.abyssalrpg.client.renderer.KatanaItemRenderer;
@@ -82,6 +82,15 @@ public abstract class ItemInHandLayerMixin {
                 float offZ = KatanaAnimManager.getHipScabbardOffsetZ(player.getId(), partialTicks);
                 KatanaItemRenderer.renderHipScabbard(poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY, pitchDelta, offZ);
                 poseStack.popPose();
+            } else if (MuramasaAnimManager.shouldDockScabbardAtHip(player, partialTicks)
+                    && ((ItemInHandLayer<?, ?>) (Object) this).getParentModel() instanceof HumanoidModel<?> hm) {
+                poseStack.pushPose();
+                hm.body.translateAndRotate(poseStack);
+                float pitchDelta = MuramasaAnimManager.getHipScabbardPitchDeltaDeg(player.getId(), partialTicks);
+                float offZ = MuramasaAnimManager.getHipScabbardOffsetZ(player.getId(), partialTicks);
+                MuramasaGeoRenderer.renderHipScabbard(player.getMainHandItem(), poseStack, buffer,
+                        packedLight, OverlayTexture.NO_OVERLAY, pitchDelta, offZ);
+                poseStack.popPose();
             } else if (ExcaliburAnimManager.shouldDockHipAvalon(player)
                     && ((ItemInHandLayer<?, ?>) (Object) this).getParentModel() instanceof HumanoidModel<?> hm) {
                 poseStack.pushPose();
@@ -121,11 +130,7 @@ public abstract class ItemInHandLayerMixin {
                 }
             }
             if (main.is(ModItems.SEA_TRIDENT) && entity instanceof Player player
-                    && SeaWeaponsAnimManager.shouldMirrorLanternOffhand(player)) {
-                return main;
-            }
-            if (main.is(ModItems.MURAMASA) && entity instanceof Player player
-                    && MuramasaAnimManager.shouldMirrorScabbardOffhand(player)) {
+                    && AbyssalMixinBridge.shouldMirrorLanternOffhand(player)) {
                 return main;
             }
         }
@@ -160,10 +165,7 @@ public abstract class ItemInHandLayerMixin {
         if ((isDualKnife || isTogetsu) && !player.getOffhandItem().isEmpty()) {
             return;
         }
-        if ((isExcalibur || isKatana || isCrimsonPolearm) && arm != HumanoidArm.RIGHT) {
-            return;
-        }
-        if (isMuramasa && arm == HumanoidArm.LEFT && !player.getOffhandItem().isEmpty()) {
+        if ((isExcalibur || isKatana || isMuramasa || isCrimsonPolearm) && arm != HumanoidArm.RIGHT) {
             return;
         }
         if (isTogetsu) {
@@ -196,11 +198,20 @@ public abstract class ItemInHandLayerMixin {
                 pose = KatanaAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
             }
         } else if (isSeaTrident) {
-            pose = SeaWeaponsAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            pose = AbyssalMixinBridge.getLastComputedPose(player.getId());
+            if (pose == null) {
+                pose = AbyssalMixinBridge.applyPlayerPose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            }
         } else if (isCrimsonPolearm) {
-            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            pose = CrimsonPolearmAnimManager.getLastComputedPose(player.getId());
+            if (pose == null) {
+                pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            }
         } else {
-            pose = MuramasaAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            pose = MuramasaAnimManager.getLastComputedPose(player.getId());
+            if (pose == null) {
+                pose = MuramasaAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            }
         }
         if (pose == null) {
             return;

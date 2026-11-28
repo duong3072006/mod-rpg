@@ -5,6 +5,7 @@ import com.abyssalrpg.api.BossHealthHolder;
 import com.abyssalrpg.combat.BossCombatEnhancer;
 import com.abyssalrpg.combat.CerberusArmorHandler;
 import com.abyssalrpg.combat.CinderDragonArmorHandler;
+import com.abyssalrpg.combat.CrimsonPolearmCombatHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
@@ -66,8 +67,10 @@ public abstract class LivingEntityMixin {
                 || MuramasaCombatHandler.isDashInvulnerable(self, source)
                 || KatanaCombatHandler.isIaidoOrAirSlamInvulnerable(self, source)
                 || ExcaliburCombatHandler.isFallingStarFallImmune(self, source)
+                || CrimsonPolearmCombatHandler.isSkillInvulnerable(self, source)
                 || KatanaCombatHandler.tryParryIncomingDamage(self, source, amount)
-                || ExcaliburCombatHandler.tryRoyalParryIncomingDamage(self, source, amount))) {
+                || ExcaliburCombatHandler.tryRoyalParryIncomingDamage(self, source, amount)
+                || CrimsonPolearmCombatHandler.tryParryIncomingDamage(self, source, amount))) {
             cir.setReturnValue(false);
         }
     }

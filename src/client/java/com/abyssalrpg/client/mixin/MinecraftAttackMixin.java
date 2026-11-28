@@ -50,6 +50,27 @@ public abstract class MinecraftAttackMixin {
         if (!isDualKnife && !isTogetsu && !isExcalibur && !isKatana && !isSeaTrident && !isMuramasa && !isCrimsonPolearm) {
             return;
         }
+        if (isCrimsonPolearm) {
+            if (this.hitResult == null
+                    || this.hitResult.getType() == HitResult.Type.MISS
+                    || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
+                CrimsonPolearmClientState.onClientAirSwing((Minecraft) (Object) this);
+            } else {
+                // Kích hoạt animation 3D mượt ngay lập tức cả khi chém mục tiêu (ENTITY) lẫn chạm cỏ/block trong Survival!
+                CrimsonPolearmClientState.onClientEntitySwing((Minecraft) (Object) this);
+            }
+            return;
+        }
+        if (isSeaTrident) {
+            if (this.hitResult == null
+                    || this.hitResult.getType() == HitResult.Type.MISS
+                    || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
+                SeaWeaponsClientState.onClientAirSwing((Minecraft) (Object) this);
+            } else {
+                SeaWeaponsClientState.onClientEntitySwing((Minecraft) (Object) this);
+            }
+            return;
+        }
         if (this.hitResult == null || this.hitResult.getType() == HitResult.Type.MISS) {
             if (isDualKnife) {
                 DualBladeClientState.onClientAirSwing((Minecraft) (Object) this);
@@ -59,10 +80,6 @@ public abstract class MinecraftAttackMixin {
                 ExcaliburClientState.onClientAirSwing((Minecraft) (Object) this);
             } else if (isKatana) {
                 KatanaClientState.onClientAirSwing((Minecraft) (Object) this);
-            } else if (isSeaTrident) {
-                SeaWeaponsClientState.onClientAirSwing((Minecraft) (Object) this);
-            } else if (isCrimsonPolearm) {
-                CrimsonPolearmClientState.onClientAirSwing((Minecraft) (Object) this);
             } else {
                 MuramasaClientState.onClientAirSwing((Minecraft) (Object) this);
             }

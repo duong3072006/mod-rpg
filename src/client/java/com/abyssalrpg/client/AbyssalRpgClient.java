@@ -29,6 +29,7 @@ import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraArmorRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
 import com.abyssalrpg.client.anim.KatanaAnimManager;
@@ -36,6 +37,7 @@ import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.renderer.vfx.AbyssalOrbRenderer;
+import com.abyssalrpg.client.renderer.vfx.CrimsonPolearmVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.DualBladeTrailRenderer;
 import com.abyssalrpg.client.renderer.vfx.EnergySlashRenderer;
 import com.abyssalrpg.client.renderer.vfx.ExcaliburVfxRenderer;
@@ -215,6 +217,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     crimsonPolearmRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
                 });
         CrimsonPolearmItem.clientTransformKeyName = TogetsuClientState::getFuseKeyDisplayName;
+        CrimsonPolearmItem.clientSkillKeyName = KatanaClientState::getSheathKeyDisplayName;
 
         final KatanaItemRenderer katanaRenderer = new KatanaItemRenderer();
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.KATANA,
@@ -311,6 +314,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
             KatanaVfxRenderer.renderWorld(context, KatanaAnimManager.getClientTick());
             SeaWeaponsVfxRenderer.renderWorld(context, SeaWeaponsAnimManager.getClientTick());
             MuramasaVfxRenderer.renderWorld(context, MuramasaAnimManager.getClientTick());
+            CrimsonPolearmVfxRenderer.renderWorld(context, CrimsonPolearmAnimManager.getClientTick());
         });
 
         ClientPlayNetworking.registerGlobalReceiver(TogetsuSyncPayload.TYPE,

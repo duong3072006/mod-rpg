@@ -1,6 +1,7 @@
 package com.abyssalrpg.client;
 
 import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
+import com.abyssalrpg.client.renderer.vfx.CrimsonPolearmVfxRenderer;
 import com.abyssalrpg.combat.CrimsonPolearmCombatHandler;
 import com.abyssalrpg.combat.CrimsonPolearmMoveType;
 import com.abyssalrpg.config.WeaponsConfig;
@@ -12,55 +13,76 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
-import org.joml.Vector3f;
+import net.minecraft.world.phys.Vec3;
 
 /**
- * Cầu nối Client cho **Crimson Moon's Semblance (`crimson_polearm` — Arlecchino)**:
- * - LMB đánh gió / Hold-to-Slash combo 3 nhịp cho cả Dạng Thương & Dạng Lưỡi Hái (`reset 1.2s`).
- * - Phím `[R]` đổi dạng tức thì Thương <-> Lưỡi Hái (bên cạnh `[RMB]`).
- * - Sinh hạt năng lượng Huyết Nguyệt đỏ thẫm khi biến hình và khi chém trúng ở Dạng Lưỡi Hái!
+ * Cầu nối Client cho **Crimson Moon's Semblance (`crimson_polearm`)** (Bộ Combo & Animation Thiết Kế Mới):
+ * - **LMB:** Combo 5 nhịp Dạng Thương Quý Tộc (`SPEAR_1..5`) / Combo 6 nhịp Dạng Lưỡi Hái Xích Nguyệt (`SCYTHE_1..6`).
+ * - **`[R]`:** Đổi mượt giữa Dạng Thương Quý Tộc ↔ Dạng Lưỡi Hái Xích Nguyệt.
+ * - **`[G]` / `Mouse4`:** Kích hoạt Skill Đặc Trưng (*Xuyên Phá Huyết Nguyệt* / *Ách Nguyệt Thăng Thiên*).
+ * - **Giữ `[RMB]`:** Đỡ Đòn & Parry (0 hiệu ứng khi đỡ thường; "Klang!" + phản đòn khi Parry chuẩn nhịp!).
+ * - **VFX Tối Giản:** Chỉ sinh đường chém/đâm nhạt màu đỏ thẫm & Vòng tròn ma pháp 2D Fairy Tail qua {@link CrimsonPolearmVfxRenderer}!
  */
 public final class CrimsonPolearmClientState {
-    private static final DustParticleOptions CRIMSON_ENERGY =
-            new DustParticleOptions(new Vector3f(0.96F, 0.14F, 0.18F), 1.15F);
-    private static final DustParticleOptions CRIMSON_CORE =
-            new DustParticleOptions(new Vector3f(1.00F, 0.56F, 0.34F), 0.85F);
-
     private static long lastAirSwingTick = -100L;
+    private static long lastLocalOptimisticTick = -100L;
     private static int localPredictedStep = 0;
     private static boolean wasAttackDown = false;
 
     private CrimsonPolearmClientState() {}
 
     public static void onClientAirSwing(Minecraft mc) {
+        triggerLocalSwing(mc, true);
+    }
+
+    public static void onClientEntitySwing(Minecraft mc) {
+        triggerLocalSwing(mc, false);
+    }
+
+    private static void triggerLocalSwing(Minecraft mc, boolean sendAirPacket) {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.isPaused() || mc.screen != null
-                || player.isSpectator() || player.isHandsBusy()) {
+                || player.isSpectator() || player.isHandsBusy() || player.isUsingItem()) {
             return;
         }
         ItemStack stack = player.getMainHandItem();
         if (!stack.is(ModItems.CRIMSON_POLEARM)) {
             return;
         }
+        // Không cắt ngang Skill Đặc Trưng hoặc Parry đang diễn ra
+        float curAlpha = CrimsonPolearmAnimManager.getActionProgress(player.getId(), 0.0F);
+        CrimsonPolearmMoveType curMove = CrimsonPolearmAnimManager.getMoveType(player.getId());
+        if (curAlpha > 0.001F && curMove.isLockedAction() && curAlpha < 0.85F) {
+            return;
+        }
+
         long tick = CrimsonPolearmAnimManager.getClientTick();
-        if (tick - lastAirSwingTick < 6L) {
+        if (tick - lastAirSwingTick < 5L) {
             return;
         }
         if (tick - lastAirSwingTick > CrimsonPolearmCombatHandler.COMBO_RESET_TICKS) {
             localPredictedStep = 0;
         }
         lastAirSwingTick = tick;
+        lastLocalOptimisticTick = tick;
 
         boolean scythe = CrimsonPolearmItem.isScytheForm(stack);
-        CrimsonPolearmMoveType move = CrimsonPolearmMoveType.comboByStep(scythe, localPredictedStep);
-        localPredictedStep = (localPredictedStep + 1) % 3;
+        CrimsonPolearmMoveType move = scythe
+                ? CrimsonPolearmMoveType.selectScytheAttack(player.onGround(), player.isCrouching(), player.isSprinting(), localPredictedStep)
+                : CrimsonPolearmMoveType.comboByStep(false, localPredictedStep);
+        if (!move.contextualMove) {
+            localPredictedStep = (localPredictedStep + 1) % CrimsonPolearmMoveType.comboCount(scythe);
+        }
+
         CrimsonPolearmAnimManager.triggerMove(player.getId(), move, move.baseDisplayTicks);
-        ClientPlayNetworking.send(new CrimsonPolearmActionC2SPayload(CrimsonPolearmActionC2SPayload.ACTION_AIR_SLASH, -1));
+        Vec3 vfxPos = player.position().add(0.0, player.getBbHeight() * 0.62, 0.0);
+        CrimsonPolearmVfxRenderer.spawnMoveVfx(player.getId(), vfxPos, player.getYRot(), move, tick);
+
+        if (sendAirPacket) {
+            ClientPlayNetworking.send(new CrimsonPolearmActionC2SPayload(CrimsonPolearmActionC2SPayload.ACTION_AIR_SLASH, -1));
+        }
     }
 
     public static void onTransformKeyPressed(LocalPlayer player) {
@@ -70,17 +92,29 @@ public final class CrimsonPolearmClientState {
         ClientPlayNetworking.send(new CrimsonPolearmActionC2SPayload(CrimsonPolearmActionC2SPayload.ACTION_TOGGLE_FORM, -1));
     }
 
+    public static void onSkillKeyPressed(LocalPlayer player) {
+        if (!player.getMainHandItem().is(ModItems.CRIMSON_POLEARM) || player.isSpectator() || player.isPassenger()) {
+            return;
+        }
+        // Dạng Lưỡi Hái: `[G]` = Tuyệt kỹ 1 (Masque of Red Death), `Shift+[G]` = Tuyệt kỹ 2 (Balemoon Rising Burst)
+        int variant = player.isShiftKeyDown() ? 1 : 0;
+        ClientPlayNetworking.send(new CrimsonPolearmActionC2SPayload(CrimsonPolearmActionC2SPayload.ACTION_CAST_SKILL, variant));
+    }
+
     public static void tickClient(Minecraft mc) {
         CrimsonPolearmAnimManager.tickClient(mc);
         LocalPlayer player = mc.player;
         ClientLevel level = mc.level;
         if (player == null || level == null || mc.isPaused()) {
             wasAttackDown = false;
+            if (level == null) {
+                CrimsonPolearmVfxRenderer.clear();
+            }
             return;
         }
 
         ItemStack stack = player.getMainHandItem();
-        if (!stack.is(ModItems.CRIMSON_POLEARM) || mc.screen != null || player.isSpectator()) {
+        if (!stack.is(ModItems.CRIMSON_POLEARM) || mc.screen != null || player.isSpectator() || player.isUsingItem()) {
             wasAttackDown = false;
             return;
         }
@@ -89,47 +123,57 @@ public final class CrimsonPolearmClientState {
         boolean justPressed = attackDown && !wasAttackDown;
         wasAttackDown = attackDown;
         HitResult hit = mc.hitResult;
-        if (attackDown && !justPressed && WeaponsConfig.get().enableHoldToSlash
-                && (hit == null || hit.getType() == HitResult.Type.MISS)) {
+        boolean canHoldAirSlash = (hit == null
+                || hit.getType() == HitResult.Type.MISS
+                || (player.isCreative() && hit.getType() == HitResult.Type.BLOCK));
+        if (attackDown && !justPressed && WeaponsConfig.get().enableHoldToSlash && canHoldAirSlash) {
             onClientAirSwing(mc);
         }
     }
 
     public static void handleSyncPayload(ClientLevel level, CrimsonPolearmSyncPayload p) {
         CrimsonPolearmMoveType move = CrimsonPolearmMoveType.byId(p.moveId());
-        if (p.eventType() == CrimsonPolearmSyncPayload.EVENT_SLASH
-                || p.eventType() == CrimsonPolearmSyncPayload.EVENT_TRANSFORM) {
-            CrimsonPolearmAnimManager.triggerMove(p.playerId(), move, p.durationTicks());
-        }
+        long now = CrimsonPolearmAnimManager.getClientTick();
+        LocalPlayer lp = Minecraft.getInstance().player;
+        boolean isSelf = (lp != null && lp.getId() == p.playerId());
 
-        if (!WeaponsConfig.get().enableSlashVfx) {
-            return;
-        }
-        RandomSource rng = level.random;
-        if (p.eventType() == CrimsonPolearmSyncPayload.EVENT_TRANSFORM) {
-            int count = p.scytheForm() ? 18 : 10;
-            for (int i = 0; i < count; i++) {
-                double ang = (Math.PI * 2.0 * i) / count;
-                double r = 0.55 + rng.nextDouble() * 0.45;
-                level.addParticle((i % 3 == 0) ? CRIMSON_CORE : CRIMSON_ENERGY,
-                        p.x() + Math.cos(ang) * r,
-                        p.y() + (rng.nextDouble() - 0.3) * 0.65,
-                        p.z() + Math.sin(ang) * r,
-                        Math.cos(ang) * 0.08, 0.04, Math.sin(ang) * 0.08);
+        switch (p.eventType()) {
+            case CrimsonPolearmSyncPayload.EVENT_SLASH -> {
+                boolean duplicateEcho = isSelf && (now - lastLocalOptimisticTick) <= 4L;
+                if (!duplicateEcho) {
+                    CrimsonPolearmAnimManager.triggerMove(p.playerId(), move, p.durationTicks());
+                    CrimsonPolearmVfxRenderer.spawnMoveVfx(p.playerId(), new Vec3(p.x(), p.y(), p.z()), p.yawDeg(), move, now);
+                }
+                if (isSelf) {
+                    int idx = move.comboStepIndex();
+                    localPredictedStep = (idx >= 0) ? (idx + 1) % CrimsonPolearmMoveType.comboCount(p.scytheForm()) : 0;
+                    lastAirSwingTick = now;
+                }
             }
-        } else if (p.eventType() == CrimsonPolearmSyncPayload.EVENT_BLOOD_IMPACT) {
-            int count = p.scytheForm() ? 14 : 7;
-            if (p.scytheForm()) {
-                level.addParticle(ParticleTypes.SWEEP_ATTACK, p.x(), p.y(), p.z(), 0.0, 0.0, 0.0);
+            case CrimsonPolearmSyncPayload.EVENT_TRANSFORM -> {
+                CrimsonPolearmAnimManager.triggerMove(p.playerId(), move, p.durationTicks());
+                if (isSelf) {
+                    localPredictedStep = 0;
+                }
             }
-            for (int i = 0; i < count; i++) {
-                double ang = rng.nextDouble() * Math.PI * 2.0;
-                double spd = 0.08 + rng.nextDouble() * 0.10;
-                level.addParticle((i % 3 == 0) ? CRIMSON_CORE : CRIMSON_ENERGY,
-                        p.x() + (rng.nextDouble() - 0.5) * 0.5,
-                        p.y() + (rng.nextDouble() - 0.5) * 0.5,
-                        p.z() + (rng.nextDouble() - 0.5) * 0.5,
-                        Math.cos(ang) * spd, 0.05 + rng.nextDouble() * 0.06, Math.sin(ang) * spd);
+            case CrimsonPolearmSyncPayload.EVENT_SKILL -> {
+                CrimsonPolearmAnimManager.triggerMove(p.playerId(), move, p.durationTicks());
+                CrimsonPolearmVfxRenderer.spawnSkillVfx(p.playerId(), new Vec3(p.x(), p.y(), p.z()), p.yawDeg(), move, now);
+                if (isSelf) {
+                    localPredictedStep = 0;
+                }
+            }
+            case CrimsonPolearmSyncPayload.EVENT_PARRY -> {
+                CrimsonPolearmAnimManager.triggerMove(p.playerId(), move, p.durationTicks());
+                CrimsonPolearmVfxRenderer.spawnMoveVfx(p.playerId(), new Vec3(p.x(), p.y(), p.z()), p.yawDeg(), move, now);
+                if (isSelf) {
+                    localPredictedStep = 0;
+                }
+            }
+            case CrimsonPolearmSyncPayload.EVENT_SKILL_CUTS -> {
+                CrimsonPolearmVfxRenderer.spawnBalemoonTripleCuts(new Vec3(p.x(), p.y(), p.z()), p.yawDeg(), now);
+            }
+            default -> {
             }
         }
     }

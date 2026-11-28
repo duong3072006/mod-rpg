@@ -24,6 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.Tool;
@@ -42,12 +43,10 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * **Crimson Moon's Semblance (`abyssalrpg:crimson_polearm` — Arlecchino)** — Vũ khí biến hình 2 trạng thái trên 1 model duy nhất:
- * - **Dạng Thương (Spear Form):** `28.0` ATK, tốc đánh `2.2`, tầm đánh `+1.25` block (`4.25` block), tư thế dựng chéo `25°` uy nghi.
- * - **Dạng Lưỡi Hái (Scythe Form — bấm `[R]` hoặc `[RMB]`):** Bung bản lề `scythe_hinge` (`0.32s easeOutBack`) hiện lưỡi trăng đỏ phát sáng (`AutoGlowingGeoLayer`),
- *   `38.0` ATK, tầm đánh `+1.75` block (`4.75` block), quét lan diện rộng + hút `10%` máu mỗi đòn gặt Huyết Nguyệt!
- * - **Chuẩn 0% Rung Vũ Khí:** Khóa `allowComponentsUpdateAnimation = false` khi cùng item, `PlayState.STOP` trên GeckoLib controller (bản lề `scythe_hinge`
- *   điều khiển trực tiếp mượt theo `CrimsonPolearmAnimManager` để không bao giờ giật hay lệch ID trong Multiplayer!).
+ * **Crimson Moon's Semblance (`abyssalrpg:crimson_polearm`)**:
+ * - **Dạng 1 — Thương Quý Tộc (`SPEAR FORM`):** Combo 5 nhịp, Skill *Xuyên Phá Huyết Nguyệt* (`[G]`/`Mouse4`), Đỡ dựng thẳng & Parry (`[RMB]`).
+ * - **Dạng 2 — Lưỡi Hái Xích Nguyệt (`SCYTHE FORM` — đổi bằng `[R]`):** Combo 6 nhịp, Skill *Ách Nguyệt Thăng Thiên* (`[G]`/`Mouse4`), Đỡ chéo 45° & Parry (`[RMB]`).
+ * - Chuẩn 0% Rung Vũ Khí: `allowComponentsUpdateAnimation = false`, `UseAnim.NONE`, static GeckoLib controller (`PlayState.STOP`).
  */
 public final class CrimsonPolearmItem extends Item implements GeoItem {
     public static final double SPEAR_DAMAGE = 28.0;
@@ -59,6 +58,7 @@ public final class CrimsonPolearmItem extends Item implements GeoItem {
     public static final int NETHERITE_DURABILITY = 2031;
 
     public static Supplier<String> clientTransformKeyName = () -> "R";
+    public static Supplier<String> clientSkillKeyName = () -> "G";
 
     private static final ResourceLocation REACH_MODIFIER_ID = AbyssalRpgMod.id("crimson_polearm_reach");
     private static final String TAG_SCYTHE_FORM = "CrimsonScytheForm";
@@ -140,9 +140,6 @@ public final class CrimsonPolearmItem extends Item implements GeoItem {
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_TRANSFORM_CD_UNTIL, untilTick));
     }
 
-    /**
-     * Chuẩn 0% Rung Vũ Khí: không bao giờ tụt tay khi đổi trạng thái Thương <-> Lưỡi Hái hoặc cập nhật DataComponents!
-     */
     @Override
     public boolean allowComponentsUpdateAnimation(Player player, InteractionHand hand, ItemStack oldStack, ItemStack newStack) {
         return !oldStack.is(ModItems.CRIMSON_POLEARM) || !newStack.is(ModItems.CRIMSON_POLEARM);
@@ -164,15 +161,31 @@ public final class CrimsonPolearmItem extends Item implements GeoItem {
     }
 
     @Override
+    public int getUseDuration(ItemStack stack, LivingEntity entity) {
+        return 72000;
+    }
+
+    @Override
+    public UseAnim getUseAnimation(ItemStack stack) {
+        return UseAnim.NONE;
+    }
+
+    /**
+     * Giữ `[Chuột Phải]` để vào tư thế **Đỡ Đòn & Parry** (Dạng Thương: dựng thẳng trước mặt; Dạng Lưỡi Hái: dựng chéo 45°)!
+     */
+    @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResultHolder.pass(stack);
         }
         if (!level.isClientSide && player instanceof ServerPlayer sp) {
-            CrimsonPolearmCombatHandler.toggleForm(sp, stack);
+            if (!CrimsonPolearmCombatHandler.onStartGuard(sp)) {
+                return InteractionResultHolder.pass(stack);
+            }
         }
-        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        player.startUsingItem(hand);
+        return InteractionResultHolder.consume(stack);
     }
 
     @Override
@@ -204,7 +217,8 @@ public final class CrimsonPolearmItem extends Item implements GeoItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         boolean scythe = isScytheForm(stack);
-        String keyName = clientTransformKeyName.get();
+        String transformKey = clientTransformKeyName.get();
+        String skillKey = clientSkillKeyName.get();
         if (scythe) {
             tooltip.add(Component.translatable("tooltip.abyssalrpg.crimson_polearm.mode_scythe")
                     .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
@@ -216,14 +230,13 @@ public final class CrimsonPolearmItem extends Item implements GeoItem {
             tooltip.add(Component.translatable("tooltip.abyssalrpg.crimson_polearm.spear_perk")
                     .withStyle(ChatFormatting.WHITE));
         }
-        tooltip.add(Component.translatable("tooltip.abyssalrpg.crimson_polearm.controls", keyName)
+        tooltip.add(Component.translatable("tooltip.abyssalrpg.crimson_polearm.controls", transformKey, skillKey)
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
         super.appendHoverText(stack, context, tooltip, flag);
     }
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // Giữ PlayState.STOP để 0 bone drift trên cán thương; khớp `scythe_hinge` được đồng bộ mượt 100% trong CrimsonPolearmGeoRenderer!
         controllers.add(new AnimationController<>(this, "static_controller", 0, state -> PlayState.STOP));
     }
 

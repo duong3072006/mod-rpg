@@ -134,7 +134,7 @@ public final class TogetsuClientState {
         TogetsuMoveType move = fused
                 ? TogetsuMoveType.fusedByStep(localPredictedStep)
                 : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), localPredictedStep, localLeftVariant);
+                        player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep, localLeftVariant);
         float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
         TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
         if (!fused) {
@@ -145,7 +145,7 @@ public final class TogetsuClientState {
     }
 
     private static void advanceLocalStep(TogetsuMoveType move, boolean fused) {
-        if (!fused && (move == TogetsuMoveType.DUAL_SPRINT_THRUST || move == TogetsuMoveType.DUAL_AIR_SLASH)) {
+        if (!fused && move.isContextualDualMove()) {
             localPredictedStep = 1;
         } else {
             localPredictedStep = (localPredictedStep + 1) % (fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
@@ -183,12 +183,18 @@ public final class TogetsuClientState {
             }
         }
 
-        // 1b. Xử lý phím [V] Kỹ Năng Đặc Biệt (Song Đao: Lao Tới Địch 15 block / Shift+V: Crescent Wave | Song Nguyệt: Vorpal / Shift+V: Wave)!
+        // 1b. Xử lý phím Kỹ Năng Đặc Biệt (Togetsu & Crimson Moon's Semblance!)
         while (skillKey != null && skillKey.consumeClick()) {
-            if (mc.screen == null && !player.isSpectator() && player.getMainHandItem().is(ModItems.TOGETSU)) {
-                ClientPlayNetworking.send(new TogetsuActionC2SPayload(
-                        TogetsuActionC2SPayload.ACTION_CAST_SKILL,
-                        player.isShiftKeyDown() ? 1 : 0));
+            if (mc.screen == null && !player.isSpectator()) {
+                if (player.getMainHandItem().is(ModItems.TOGETSU)) {
+                    ClientPlayNetworking.send(new TogetsuActionC2SPayload(
+                            TogetsuActionC2SPayload.ACTION_CAST_SKILL,
+                            player.isShiftKeyDown() ? 1 : 0));
+                } else if (player.getMainHandItem().is(ModItems.CRIMSON_POLEARM)) {
+                    CrimsonPolearmClientState.onSkillKeyPressed(player);
+                } else if (player.getMainHandItem().is(ModItems.SEA_TRIDENT)) {
+                    SeaWeaponsClientState.onWeaponArtKeyPressed(player);
+                }
             }
         }
 
@@ -248,7 +254,7 @@ public final class TogetsuClientState {
                         : -1;
                 TogetsuMoveType rMove = TogetsuMoveType.resolveDualHandMove(
                         true, player.onGround(), player.isInWater(), player.fallDistance,
-                        player.isSprinting(), localPredictedStep, localRightVariant);
+                        player.isSprinting(), player.isCrouching(), localPredictedStep, localRightVariant);
                 float rDur = TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, rMove);
                 TogetsuAnimManager.triggerLocalOptimistic(player, rMove, rDur);
                 localRightVariant = (localRightVariant + 1) & 1;
@@ -283,7 +289,7 @@ public final class TogetsuClientState {
             TogetsuMoveType move = fused
                     ? TogetsuMoveType.fusedByStep(localPredictedStep)
                     : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                            player.fallDistance, player.isSprinting(), localPredictedStep, localLeftVariant);
+                            player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep, localLeftVariant);
             float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
             TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
             if (!fused) {
@@ -313,7 +319,7 @@ public final class TogetsuClientState {
         TogetsuMoveType move = fused
                 ? TogetsuMoveType.fusedByStep(localPredictedStep)
                 : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), localPredictedStep, localLeftVariant);
+                        player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep, localLeftVariant);
         float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
         TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
         if (!fused) {
@@ -333,16 +339,20 @@ public final class TogetsuClientState {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.player.getId() == p.playerId()) {
             TogetsuMoveType m = TogetsuMoveType.byId(p.moveId());
-            if (m == TogetsuMoveType.DUAL_SPRINT_THRUST || m == TogetsuMoveType.DUAL_AIR_SLASH) {
+            if (m.isContextualDualMove()) {
                 localPredictedStep = 1;
             } else if (m == TogetsuMoveType.DUAL_1) {
                 localRightVariant = 1;
-            } else if (m == TogetsuMoveType.DUAL_3) {
-                localRightVariant = 0;
+                localPredictedStep = 1;
             } else if (m == TogetsuMoveType.DUAL_2) {
                 localLeftVariant = 1;
+                localPredictedStep = 2;
+            } else if (m == TogetsuMoveType.DUAL_3) {
+                localRightVariant = 0;
+                localPredictedStep = 3;
             } else if (m == TogetsuMoveType.DUAL_4) {
                 localLeftVariant = 0;
+                localPredictedStep = 4;
             } else if (m == TogetsuMoveType.DUAL_5) {
                 localPredictedStep = 0;
             } else if (m.id >= TogetsuMoveType.FUSED_1.id && m.id <= TogetsuMoveType.FUSED_3.id) {

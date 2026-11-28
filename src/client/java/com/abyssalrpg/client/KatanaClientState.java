@@ -314,8 +314,16 @@ public final class KatanaClientState {
             attackHoldTicks = 0;
             thrustTriggeredThisHold = false;
             while (sheathKey != null && sheathKey.consumeClick()) {
-                if (stack.is(ModItems.EXCALIBUR) && mc.screen == null && !player.isSpectator()) {
-                    ExcaliburClientState.onSheatheKeyPressed(mc);
+                if (mc.screen == null && !player.isSpectator()) {
+                    if (stack.is(ModItems.EXCALIBUR)) {
+                        ExcaliburClientState.onSheatheKeyPressed(mc);
+                    } else if (stack.is(ModItems.MURAMASA)) {
+                        MuramasaClientState.onSheatheKeyPressed(mc);
+                    } else if (stack.is(ModItems.CRIMSON_POLEARM)) {
+                        CrimsonPolearmClientState.onSkillKeyPressed(player);
+                    } else if (stack.is(ModItems.SEA_TRIDENT)) {
+                        SeaWeaponsClientState.onWeaponArtKeyPressed(player);
+                    }
                 }
             }
             return;
@@ -325,8 +333,16 @@ public final class KatanaClientState {
             attackHoldTicks = 0;
             thrustTriggeredThisHold = false;
             while (sheathKey != null && sheathKey.consumeClick()) {
-                if (stack.is(ModItems.EXCALIBUR) && mc.screen == null && !player.isSpectator()) {
-                    ExcaliburClientState.onSheatheKeyPressed(mc);
+                if (mc.screen == null && !player.isSpectator()) {
+                    if (stack.is(ModItems.EXCALIBUR)) {
+                        ExcaliburClientState.onSheatheKeyPressed(mc);
+                    } else if (stack.is(ModItems.MURAMASA)) {
+                        MuramasaClientState.onSheatheKeyPressed(mc);
+                    } else if (stack.is(ModItems.CRIMSON_POLEARM)) {
+                        CrimsonPolearmClientState.onSkillKeyPressed(player);
+                    } else if (stack.is(ModItems.SEA_TRIDENT)) {
+                        SeaWeaponsClientState.onWeaponArtKeyPressed(player);
+                    }
                 }
             }
             return;

@@ -121,7 +121,8 @@ public final class MuramasaClientState {
         if (tick - lastAirSwingTick < cancelGap) {
             return;
         }
-        if (tick - lastAirSwingTick > 42L) {
+        boolean wasSheathed = !MuramasaAnimManager.isDrawn(player.getId());
+        if (wasSheathed || tick - lastAirSwingTick > 32L) {
             localPredictedStep = 0;
         }
         lastAirSwingTick = tick;
@@ -129,11 +130,31 @@ public final class MuramasaClientState {
         MuramasaMoveType move = MuramasaMoveType.comboByStep(localPredictedStep);
         localPredictedStep = (localPredictedStep + 1) % 4;
         localLastMove = move;
-        MuramasaAnimManager.triggerMove(player.getId(), move, move.baseDisplayTicks);
+        MuramasaAnimManager.triggerMove(player.getId(), move, move.baseDisplayTicks, wasSheathed && move == MuramasaMoveType.COMBO_1);
         MuramasaVfxRenderer.spawnSlashArc(player.getId(),
                 player.position().add(0.0, player.getBbHeight() * 0.62, 0.0),
                 player.getYRot(), player.getXRot(), move, MuramasaItem.isAwakened(stack), tick);
         ClientPlayNetworking.send(new MuramasaActionC2SPayload(MuramasaActionC2SPayload.ACTION_AIR_SLASH, -1));
+    }
+
+    /** Phím `[G]` chủ động rút kiếm (`Nukitsuke`) hoặc vẩy máu & tra kiếm về vỏ (`Chiburi & Noto`) giống Damascus Katana! */
+    public static void onSheatheKeyPressed(Minecraft mc) {
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null || mc.isPaused() || mc.screen != null
+                || player.isSpectator() || player.isHandsBusy()) {
+            return;
+        }
+        if (!player.getMainHandItem().is(ModItems.MURAMASA)) {
+            return;
+        }
+        MuramasaAnimManager.toggleSheathManual(player);
+        if (MuramasaAnimManager.isDrawn(player.getId())) {
+            lastAirSwingTick = MuramasaAnimManager.getClientTick();
+            localLastMove = MuramasaMoveType.COMBO_1;
+            localPredictedStep = 1;
+        } else {
+            localPredictedStep = 0;
+        }
     }
 
     public static void onBloodOathKeyPressed(LocalPlayer player) {
@@ -204,22 +225,20 @@ public final class MuramasaClientState {
             if (!swinging && (tick & 1L) != 0L) {
                 continue;
             }
-            boolean drawn = MuramasaAnimManager.isDrawn(player.getId());
-            if (!drawn && !swinging && !awakened) {
+            float draw = MuramasaAnimManager.getDrawBlend(player.getId(), 0.0F);
+            if (draw < 0.5F && !swinging && !awakened) {
                 continue;
             }
             float yawRad = (swinging ? player.getYRot() : player.yBodyRot) * Mth.DEG_TO_RAD;
             double fwdX = -Mth.sin(yawRad), fwdZ = Mth.cos(yawRad);
-            double rightX = -Mth.cos(yawRad), rightZ = -Mth.sin(yawRad);
 
-            Vec3 base = player.position().add(rightX * 0.37 + fwdX * 0.52, 1.05, rightZ * 0.37 + fwdZ * 0.52);
-            Vec3 tip = player.position().add(rightX * 0.72 + fwdX * 1.61, 1.79, rightZ * 0.72 + fwdZ * 1.61);
-
+            // Chudan-no-kamae blade line (1:1 Damascus Katana!)
             if (awakened || (tick % 4L == 0L)) {
-                double u = 0.20 + rng.nextDouble() * 0.78;
-                double px = Mth.lerp(u, base.x, tip.x) + (rng.nextDouble() - 0.5) * 0.12;
-                double py = Mth.lerp(u, base.y, tip.y) + (rng.nextDouble() - 0.5) * 0.12;
-                double pz = Mth.lerp(u, base.z, tip.z) + (rng.nextDouble() - 0.5) * 0.12;
+                double u = 0.22 + rng.nextDouble() * 0.78;
+                Vec3 p = player.position().add(fwdX * (0.46 + u * 1.12), 1.06 + u * 1.12, fwdZ * (0.46 + u * 1.12));
+                double px = p.x + (rng.nextDouble() - 0.5) * 0.08;
+                double py = p.y + (rng.nextDouble() - 0.5) * 0.08;
+                double pz = p.z + (rng.nextDouble() - 0.5) * 0.08;
                 level.addParticle(awakened ? CRIMSON_MIST : YELLOW_SPARK, px, py, pz, 0.0, 0.015, 0.0);
                 if (awakened) {
                     MuramasaVfxRenderer.spawnSparkle(px, py, pz, 0.0F, 0.016F, 0.0F,
@@ -238,10 +257,24 @@ public final class MuramasaClientState {
 
         switch (p.eventType()) {
             case MuramasaSyncPayload.EVENT_SLASH -> {
-                if (!isLocal || MuramasaAnimManager.getActionProgress(p.playerId(), 0.0F) <= 0.01F) {
-                    MuramasaAnimManager.triggerMove(p.playerId(), move, p.durationTicks());
+                boolean alreadyPredicted = isLocal && MuramasaAnimManager.isMoveActive(p.playerId(), move)
+                        && MuramasaAnimManager.getActionProgress(p.playerId(), 0.0F) > 0.01F
+                        && MuramasaAnimManager.getActionProgress(p.playerId(), 0.0F) < 0.65F;
+                if (!alreadyPredicted) {
+                    boolean fromSheathed = !MuramasaAnimManager.isDrawn(p.playerId()) && move == MuramasaMoveType.COMBO_1;
+                    if (isLocal) {
+                        lastAirSwingTick = tick;
+                        localLastMove = move;
+                        localPredictedStep = switch (move) {
+                            case COMBO_1 -> 1;
+                            case COMBO_2 -> 2;
+                            case COMBO_3 -> 3;
+                            default -> 0;
+                        };
+                    }
+                    MuramasaAnimManager.triggerMove(p.playerId(), move, p.durationTicks(), fromSheathed);
+                    MuramasaVfxRenderer.spawnSlashArc(p.playerId(), pos, p.yawDeg(), p.pitchDeg(), move, p.awakened(), tick);
                 }
-                MuramasaVfxRenderer.spawnSlashArc(p.playerId(), pos, p.yawDeg(), p.pitchDeg(), move, p.awakened(), tick);
             }
             case MuramasaSyncPayload.EVENT_IAI_START -> {
                 MuramasaAnimManager.triggerMove(p.playerId(), MuramasaMoveType.IAIJUTSU_DRAW, p.durationTicks());

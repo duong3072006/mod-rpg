@@ -147,42 +147,60 @@ public class BuildSeaWeaponsAssets {
         List<Cube> mainCubes = new ArrayList<>();
         List<Cube> waveCubes = new ArrayList<>();
 
-        // Shift Y by -5.5 so the hand grip center (dark-navy ribbed wrap between the two silver collars) sits right at Y = 0!
-        double yShift = -5.5;
+        // Lengthened Sleek Polearm Proportions (~52.6 px total, matching Crimson Moon's Semblance Spear 51.2 px!)
+        // Natural spear/halberd grip wrap sits right at Y = 0.0 (-2.8 .. +2.8), with lower butt at Y = -20.6
+        // (guaranteed buttY >= +0.25 above ground in Idle/Sprint!) and long majestic upper shaft + 3 prongs up to Y = +32.0!
+        double headShift = +7.50;
 
-        // 1. Ice-silver diamond pommel cap at bottom
-        mainCubes.add(Cube.rot(0, -13.6 + yShift, 0, 2.35, 1.05, 2.35, 0, 45, 0, 0x89BCE0)
+        // 1. Sleek Ice-Silver Diamond Pommel + Spear Butt Finial at bottom (Y = -20.62 .. -18.4)
+        mainCubes.add(Cube.rot(0, -20.20, 0, 1.15, 0.85, 1.15, 0, 45, 0, 0xDCF6FF)
+                .faces(0xF0FCFF, 0x4C7396, 0x9AD8F4).emit(0.45f, 0xB8F2FF));
+        mainCubes.add(Cube.rot(0, -19.30, 0, 2.05, 1.10, 2.05, 0, 45, 0, 0x89BCE0)
                 .faces(0xDCF6FF, 0x2F445C, 0x76AACF).emit(0.32f, 0x9BE8FF));
-        mainCubes.add(Cube.rot(0, -13.15 + yShift, 0, 1.55, 0.35, 1.55, 0, 45, 0, 0x33475E));
+        mainCubes.add(Cube.rot(0, -18.65, 0, 1.42, 0.36, 1.42, 0, 45, 0, 0x33475E));
 
-        // 2. Banded dark-charcoal/slate polearm shaft
+        // 2. Lengthened Sleek Banded Dark-Charcoal/Slate Lower Polearm Shaft (Y = -18.45 .. -3.35)
+        for (int i = 0; i < 18; i++) {
+            double y0 = lerp(-18.45, -3.35, i / 18.0);
+            double y1 = lerp(-18.45, -3.35, (i + 1) / 18.0);
+            mainCubes.add(Cube.box(0, 0.5 * (y0 + y1), 0, 0.94, (y1 - y0) + 0.03, 0.94, (i % 2 == 0) ? 0x262E39 : 0x45505E));
+        }
+        // Decorative mid-lower ice-steel trim ring for royal polearm silhouette
+        mainCubes.add(Cube.box(0, -11.00, 0, 1.38, 0.56, 1.38, 0x7AA6C4)
+                .faces(0xCBEAFF, 0x3A4E64, 0x7AA6C4).emit(0.18f, 0x8AE4FF));
+
+        // Lower raised ice-steel grip collar ring
+        mainCubes.add(Cube.box(0, -3.15, 0, 1.56, 0.72, 1.56, 0x7AA6C4)
+                .faces(0xCBEAFF, 0x3A4E64, 0x7AA6C4).emit(0.16f, 0x8AE4FF));
+        mainCubes.add(Cube.box(0, -3.60, 0, 1.24, 0.32, 1.24, 0x243140));
+
+        // Ribbed dark-navy leather grip wrap (6.0 px centered at Y = 0.0 for natural hand wrap!)
+        for (int i = 0; i < 7; i++) {
+            double y0 = lerp(-2.80, +2.80, i / 7.0);
+            double y1 = lerp(-2.80, +2.80, (i + 1) / 7.0);
+            mainCubes.add(Cube.box(0, 0.5 * (y0 + y1), 0, 1.04, (y1 - y0) + 0.03, 1.04, (i % 2 == 0) ? 0x102034 : 0x1E3A58));
+        }
+
+        // Upper raised ice-steel grip collar ring
+        mainCubes.add(Cube.box(0, +3.15, 0, 1.56, 0.72, 1.56, 0x7AA6C4)
+                .faces(0xCBEAFF, 0x3A4E64, 0x7AA6C4).emit(0.16f, 0x8AE4FF));
+        mainCubes.add(Cube.box(0, +3.60, 0, 1.24, 0.32, 1.24, 0x243140));
+
+        // Lengthened Sleek Upper Polearm Shaft (Y = +3.60 .. +19.10 — long commanding Dragoon spear neck like Crimson!)
         for (int i = 0; i < 16; i++) {
-            double y0 = lerp(-13.0, 2.4, i / 16.0) + yShift;
-            double y1 = lerp(-13.0, 2.4, (i + 1) / 16.0) + yShift;
-            mainCubes.add(Cube.box(0, 0.5 * (y0 + y1), 0, 1.24, (y1 - y0) + 0.03, 1.24, (i % 2 == 0) ? 0x262E39 : 0x45505E));
+            double y0 = lerp(3.60, 19.10, i / 16.0);
+            double y1 = lerp(3.60, 19.10, (i + 1) / 16.0);
+            double w = lerp(0.96, 1.12, i / 15.0);
+            mainCubes.add(Cube.box(0, 0.5 * (y0 + y1), 0, w, (y1 - y0) + 0.04, w, (i % 2 == 0) ? 0x26313E : 0x3A4656));
         }
-        // Lower raised ice-steel collar ring
-        mainCubes.add(Cube.box(0, 2.75 + yShift, 0, 1.95, 0.88, 1.95, 0x7AA6C4)
-                .faces(0xCBEAFF, 0x3A4E64, 0x7AA6C4).emit(0.16f, 0x8AE4FF));
-        mainCubes.add(Cube.box(0, 2.25 + yShift, 0, 1.56, 0.36, 1.56, 0x243140));
-        // Ribbed dark-navy leather grip wrap (centered at Y = 0!)
-        for (int i = 0; i < 6; i++) {
-            double y0 = lerp(3.2, 7.8, i / 6.0) + yShift;
-            double y1 = lerp(3.2, 7.8, (i + 1) / 6.0) + yShift;
-            mainCubes.add(Cube.box(0, 0.5 * (y0 + y1), 0, 1.34, (y1 - y0) + 0.03, 1.34, (i % 2 == 0) ? 0x102034 : 0x1E3A58));
-        }
-        // Upper raised ice-steel collar ring
-        mainCubes.add(Cube.box(0, 8.15 + yShift, 0, 1.95, 0.88, 1.95, 0x7AA6C4)
-                .faces(0xCBEAFF, 0x3A4E64, 0x7AA6C4).emit(0.16f, 0x8AE4FF));
-        // Upper neck shaft
-        for (int i = 0; i < 4; i++) {
-            double y0 = lerp(8.6, 11.8, i / 4.0) + yShift;
-            double y1 = lerp(8.6, 11.8, (i + 1) / 4.0) + yShift;
-            mainCubes.add(Cube.box(0, 0.5 * (y0 + y1), 0, 1.36, (y1 - y0) + 0.04, 1.36, (i % 2 == 0) ? 0x26313E : 0x3A4656));
-        }
+        // Decorative upper-shaft ice-steel collar bands & crown socket bolster
+        mainCubes.add(Cube.box(0, +11.40, 0, 1.40, 0.58, 1.40, 0x7AA6C4)
+                .faces(0xCBEAFF, 0x3A4E64, 0x7AA6C4).emit(0.18f, 0x8AE4FF));
+        mainCubes.add(Cube.box(0, +19.25, 0, 1.52, 0.64, 1.52, 0x7AA6C4)
+                .faces(0xCBEAFF, 0x3A4E64, 0x7AA6C4).emit(0.22f, 0x8AE4FF));
 
-        // 3. Closed Diamond Crossguard Crown + Faceted Sapphire Gem
-        double dCy = 14.20 + yShift, dOff = 1.48;
+        // 3. Closed Diamond Crossguard Crown + Faceted Sapphire Gem (centered at Y = +17.40, matching Crimson's +17.80!)
+        double dCy = 14.20 + headShift, dOff = 1.48;
         mainCubes.add(Cube.rot(-dOff, dCy + dOff, 0, 3.65, 0.92, 1.44, 0, 0, -45, 0xBCE8FC)
                 .faces(0xF0FCFF, 0x5A7C9A, 0xA8DAF4).emit(0.30f, 0xB0F0FF));
         mainCubes.add(Cube.rot(+dOff, dCy + dOff, 0, 3.65, 0.92, 1.44, 0, 0, +45, 0xBCE8FC)
@@ -198,77 +216,79 @@ public class BuildSeaWeaponsAssets {
         mainCubes.add(Cube.rot(0, dCy + 0.62, 0, 1.24, 0.92, 1.92, 0, 0, 45, 0xECFCFF).emit(0.90f, 0xC6F8FF));
 
         for (int sgn : new int[]{-1, +1}) {
-            mainCubes.add(Cube.rot(sgn * 2.65, 13.55 + yShift, 0, 2.75, 1.38, 1.36, 0, 0, sgn * 26, 0x90BCD8)
+            mainCubes.add(Cube.rot(sgn * 2.65, 13.55 + headShift, 0, 2.75, 1.38, 1.36, 0, 0, sgn * 26, 0x90BCD8)
                     .faces(0xCEF0FF, 0x354B62, 0x7BA6C4).emit(0.18f, 0x92EAFF));
-            mainCubes.add(Cube.rot(sgn * 2.45, 12.78 + yShift, 0, 2.35, 0.72, 1.18, 0, 0, sgn * 26, 0x384E66));
+            mainCubes.add(Cube.rot(sgn * 2.45, 12.78 + headShift, 0, 2.35, 0.72, 1.18, 0, 0, sgn * 26, 0x384E66));
         }
 
-        // 4. Three Sharp Crystalline Trident Prongs
+        // 4. Three Sharp Crystalline Trident Prongs (reaching Y = +27.70!)
         for (int i = 0; i < 6; i++) {
-            double ya = lerp(16.4, 22.8, i / 6.0) + yShift;
-            double yb = lerp(16.4, 22.8, (i + 1) / 6.0) + yShift;
+            double ya = lerp(16.4, 22.8, i / 6.0) + headShift;
+            double yb = lerp(16.4, 22.8, (i + 1) / 6.0) + headShift;
             double ym = 0.5 * (ya + yb);
             mainCubes.add(Cube.box(-0.22, ym, 0, 0.92, (yb - ya) + 0.04, 1.02, (i % 2 == 0) ? 0x1C45A4 : 0x2E7BF0)
                     .emit(0.42f, 0x3894FF));
             mainCubes.add(Cube.box(+0.44, ym, 0, 0.54, (yb - ya) + 0.04, 0.86, (i >= 3) ? 0xCCF5FF : 0x82D2FF)
                     .emit(0.68f, 0x92EEFF));
         }
-        mainCubes.add(Cube.rot(0, 23.35 + yShift, 0, 1.24, 1.24, 0.94, 0, 0, 45, 0x88DAFF).emit(0.65f, 0x88EEFF));
-        mainCubes.add(Cube.rot(0, 24.05 + yShift, 0, 0.88, 0.88, 0.82, 0, 0, 45, 0xECFDFF).emit(0.95f, 0xC8FAFF));
+        mainCubes.add(Cube.rot(0, 23.35 + headShift, 0, 1.24, 1.24, 0.94, 0, 0, 45, 0x88DAFF).emit(0.65f, 0x88EEFF));
+        mainCubes.add(Cube.rot(0, 24.05 + headShift, 0, 0.88, 0.88, 0.82, 0, 0, 45, 0xECFDFF).emit(0.95f, 0xC8FAFF));
 
         for (int sgn : new int[]{-1, +1}) {
             double px = sgn * 2.35;
             for (int i = 0; i < 5; i++) {
-                double ya = lerp(14.8, 20.1, i / 5.0) + yShift;
-                double yb = lerp(14.8, 20.1, (i + 1) / 5.0) + yShift;
+                double ya = lerp(14.8, 20.1, i / 5.0) + headShift;
+                double yb = lerp(14.8, 20.1, (i + 1) / 5.0) + headShift;
                 double ym = 0.5 * (ya + yb);
                 mainCubes.add(Cube.box(px - sgn * 0.22, ym, 0, 0.62, (yb - ya) + 0.04, 0.86, (i % 2 == 0) ? 0x183280 : 0x2E74EB)
                         .emit(0.42f, 0x3A8CFF));
                 mainCubes.add(Cube.box(px + sgn * 0.24, ym, 0, 0.50, (yb - ya) + 0.04, 0.76, (i >= 2) ? 0xD2F8FF : 0x72C4FA)
                         .emit(0.72f, 0x9CEEFF));
             }
-            mainCubes.add(Cube.rot(px + sgn * 0.04, 20.65 + yShift, 0, 0.90, 0.98, 0.78, 0, 0, sgn * 34, 0xE8FCFF)
+            mainCubes.add(Cube.rot(px + sgn * 0.04, 20.65 + headShift, 0, 0.90, 0.98, 0.78, 0, 0, sgn * 34, 0xE8FCFF)
                     .emit(0.95f, 0xC6FAFF));
         }
 
-        // 5. Bioluminescent Sea-Coral / Guardian Fin Tendrils
+        // 5. Bioluminescent Sea-Coral / Guardian Fin Tendrils (flowing along upper shaft above hand grip!)
         for (int sgn : new int[]{-1, +1}) {
             double[][] darkPts = {{3.4, 16.3}, {4.1, 16.9}, {3.9, 15.4}, {4.7, 15.8}, {4.5, 14.3}, {5.2, 14.6}};
             for (double[] pt : darkPts) {
-                mainCubes.add(Cube.box(sgn * pt[0], pt[1] + yShift, -0.22, 0.76, 0.76, 0.42, 0x142254).emit(0.22f, 0x2648B8));
+                mainCubes.add(Cube.box(sgn * pt[0], pt[1] + headShift, -0.22, 0.76, 0.76, 0.42, 0x142254).emit(0.22f, 0x2648B8));
             }
             double[][] t1 = {{3.9, 14.8}, {4.6, 14.0}, {5.3, 13.3}, {5.9, 12.5}};
             int[] c1 = {0x2256CC, 0x429EFF, 0x98E8FF, 0xF0FFFF};
             for (int i = 0; i < t1.length; i++) {
-                mainCubes.add(Cube.box(sgn * t1[i][0], t1[i][1] + yShift, 0.05, 0.80, 0.80, 0.50, c1[i]).emit(0.50f + i * 0.16f, c1[i]));
+                mainCubes.add(Cube.box(sgn * t1[i][0], t1[i][1] + headShift, 0.05, 0.80, 0.80, 0.50, c1[i]).emit(0.50f + i * 0.16f, c1[i]));
             }
             double[][] t2 = {{3.5, 13.1}, {4.1, 12.2}, {4.6, 11.2}, {5.1, 10.1}, {5.4, 9.1}};
             int[] c2 = {0x1E4CC0, 0x3892F8, 0x76D6FF, 0xC6F6FF, 0xF4FFFF};
             for (int i = 0; i < t2.length; i++) {
-                mainCubes.add(Cube.box(sgn * t2[i][0], t2[i][1] + yShift, 0.14, 0.78, 0.86, 0.46, c2[i]).emit(0.46f + i * 0.13f, c2[i]));
+                mainCubes.add(Cube.box(sgn * t2[i][0], t2[i][1] + headShift, 0.14, 0.78, 0.86, 0.46, c2[i]).emit(0.46f + i * 0.13f, c2[i]));
             }
             double[][] t3 = {{2.5, 11.8}, {3.0, 10.8}, {3.4, 9.7}, {3.8, 8.6}, {4.2, 7.5}, {4.5, 6.4}, {4.7, 5.4}};
             int[] c3 = {0x1D48B8, 0x2D76E8, 0x52B8FF, 0x8CE2FF, 0xCEF6FF, 0xECFFFF, 0xFFFFFF};
             for (int i = 0; i < t3.length; i++) {
                 double w = (i == t3.length - 1) ? 0.54 : 0.76;
-                mainCubes.add(Cube.box(sgn * t3[i][0], t3[i][1] + yShift, 0.24, w, 0.90, 0.44, c3[i]).emit(0.42f + i * 0.09f, c3[i]));
+                mainCubes.add(Cube.box(sgn * t3[i][0], t3[i][1] + headShift, 0.24, w, 0.90, 0.44, c3[i]).emit(0.42f + i * 0.09f, c3[i]));
             }
         }
 
-        // 6. 360° 3D Spiraling Ocean Water Wave Ribbon (separate child bone `water_ribbon` for subtle GeckoLib pulse!)
-        int waveSteps = 48;
+        // 6. 360° 3D Spiraling Ocean Water Wave Ribbon along the lengthened upper & mid polearm shaft (Y = +19.2 .. -14.5)
+        int waveSteps = 60;
         for (int i = 0; i < waveSteps; i++) {
             double t = i / (double) (waveSteps - 1);
-            double y = lerp(11.6, -12.4, t) + yShift;
-            double ang = Math.toRadians(lerp(-18.0, 295.0, Math.pow(t, 0.98)));
-            double crestTop = Math.exp(-Math.pow((t - 0.18) / 0.15, 2.0)) * 3.45;
-            double flareLow = Math.exp(-Math.pow((t - 0.74) / 0.14, 2.0)) * 2.85;
-            double rad = lerp(2.1, 1.35, t) + crestTop + flareLow;
+            double y = lerp(+19.2, -14.5, t);
+            double ang = Math.toRadians(lerp(-18.0, 365.0, Math.pow(t, 0.98)));
+            double crestTop = Math.exp(-Math.pow((t - 0.14) / 0.12, 2.0)) * 2.95;
+            double flareLow = Math.exp(-Math.pow((t - 0.74) / 0.13, 2.0)) * 2.30;
+            // Tuck ribbon cleanly away from hand grip region (Y ≈ 0) so the hand wraps cleanly around the shaft!
+            double gripClear = Math.exp(-Math.pow(y / 3.8, 2.0)) * 0.72;
+            double rad = lerp(1.85, 1.15, t) + crestTop + flareLow + gripClear;
             double wx = Math.cos(ang) * rad;
             double wz = Math.sin(ang) * rad * 0.78;
 
-            double bandThick = 0.64 + crestTop * 0.36 + flareLow * 0.18;
-            if (t > 0.84) bandThick *= lerp(1.0, 0.35, (t - 0.84) / 0.16);
+            double bandThick = 0.58 + crestTop * 0.34 + flareLow * 0.18;
+            if (t > 0.85) bandThick *= lerp(1.0, 0.35, (t - 0.85) / 0.15);
 
             int foamCol;
             float foamGlow;
@@ -283,8 +303,8 @@ public class BuildSeaWeaponsAssets {
                 int bodyCol = (t < 0.34) ? 0x3490EA : 0x1D4CA2;
                 waveCubes.add(Cube.box(wx * inScale, y - 0.12, wz * inScale, bandThick * 0.86, 0.88, bandThick * 0.68, bodyCol)
                         .emit(0.42f, 0x3A98FF));
-                if (t > 0.04 && t < 0.35) {
-                    waveCubes.add(Cube.box(wx * 0.56, y - 0.24, wz * 0.56, 1.05, 0.96, 0.72, 0x1A3D82).emit(0.24f, 0x2662CC));
+                if (t > 0.04 && t < 0.32) {
+                    waveCubes.add(Cube.box(wx * 0.56, y - 0.24, wz * 0.56, 1.00, 0.92, 0.70, 0x1A3D82).emit(0.24f, 0x2662CC));
                 }
             }
         }
@@ -293,7 +313,7 @@ public class BuildSeaWeaponsAssets {
         sb.append("{\n  \"format_version\": \"1.12.0\",\n  \"minecraft:geometry\": [\n    {\n")
           .append("      \"description\": {\n        \"identifier\": \"geometry.sea_trident\",\n")
           .append("        \"texture_width\": ").append(TEX_W).append(",\n        \"texture_height\": ").append(TEX_H).append(",\n")
-          .append("        \"visible_bounds_width\": 3.0,\n        \"visible_bounds_height\": 4.0,\n        \"visible_bounds_offset\": [0, 0.5, 0]\n      },\n")
+          .append("        \"visible_bounds_width\": 3.5,\n        \"visible_bounds_height\": 4.8,\n        \"visible_bounds_offset\": [0, 0.35, 0]\n      },\n")
           .append("      \"bones\": [\n")
           .append("        {\n          \"name\": \"root\",\n          \"pivot\": [0, 0, 0]\n        },\n")
           .append("        {\n          \"name\": \"trident_body\",\n          \"parent\": \"root\",\n          \"pivot\": [0, 0, 0],\n          \"cubes\": [\n");
@@ -404,25 +424,16 @@ public class BuildSeaWeaponsAssets {
     }
 
     static void buildAnimationAndItemModel() throws Exception {
-        // Gentle pendulum sway on lantern_body + zero bob on root (100% twitch-free!)
+        // Static empty-bones idle clip for GeckoLib controller (Zero-Jitter Standard: 0% bone drift!).
+        // Full 11-clip root-bone animations live in abyssal.animation.json & abyssal_lantern.animation.json.
         String animJson = """
                 {
                   "format_version": "1.8.0",
                   "animations": {
                     "animation.sea_weapons.idle": {
                       "loop": true,
-                      "animation_length": 3.2,
-                      "bones": {
-                        "lantern_body": {
-                          "rotation": {
-                            "0.0": [2.5, 0, 3.5],
-                            "0.8": [-1.5, 0, -2.8],
-                            "1.6": [-2.5, 0, -3.5],
-                            "2.4": [1.5, 0, 2.8],
-                            "3.2": [2.5, 0, 3.5]
-                          }
-                        }
-                      }
+                      "animation_length": 1.0,
+                      "bones": {}
                     }
                   }
                 }
@@ -450,23 +461,23 @@ public class BuildSeaWeaponsAssets {
                     },
                     "firstperson_righthand": {
                       "rotation": [0, 0, 0],
-                      "translation": [2.8, -0.5, -2.6],
-                      "scale": [0.82, 0.82, 0.82]
+                      "translation": [0.0, 0.0, 0.0],
+                      "scale": [1.0, 1.0, 1.0]
                     },
                     "firstperson_lefthand": {
-                      "rotation": [0, 14, 0],
-                      "translation": [0.0, 4.2, -1.6],
-                      "scale": [0.80, 0.80, 0.80]
+                      "rotation": [0, 0, 0],
+                      "translation": [0.0, 0.0, 0.0],
+                      "scale": [1.0, 1.0, 1.0]
                     },
                     "ground": {
                       "rotation": [0, 0, 0],
                       "translation": [0, 3.5, 0],
-                      "scale": [0.72, 0.72, 0.72]
+                      "scale": [0.64, 0.64, 0.64]
                     },
                     "fixed": {
                       "rotation": [0, 0, 0],
                       "translation": [0, -1.0, 0],
-                      "scale": [0.78, 0.78, 0.78]
+                      "scale": [0.68, 0.68, 0.68]
                     },
                     "gui": {
                       "rotation": [0, 0, 0],

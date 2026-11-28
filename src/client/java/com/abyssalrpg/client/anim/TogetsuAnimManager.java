@@ -49,34 +49,47 @@ public final class TogetsuAnimManager {
     private static final float FUSED_BLEND_RATE = 0.18F;
     private static final float SPRINT_BLEND_IN = 0.22F;
     private static final float SPRINT_BLEND_OUT = 0.18F;
+    private static final float SNEAK_BLEND_IN = 0.28F;
+    private static final float SNEAK_BLEND_OUT = 0.24F;
+    private static final float AIR_BLEND_IN = 0.26F;
+    private static final float AIR_BLEND_OUT = 0.30F;
+    private static final float AIR_ASCEND_RATE = 0.28F;
 
     // =========================================================================
-    // CHỐT CỨNG v13: TOGETSU DUAL (Skyward Open-V, Clean Renderer scale 0.65F,
-    // Khóa khuỷu 1 trục elbowY = 0, elbowZ = 0, 0% Weapon Jitter!)
+    // CHỐT CỨNG v14: TOGETSU DUAL — Asymmetric Crescent Guard (Sát Thủ Bất Đối Xứng)
+    // Scale 0.65F | bladeRoll = 0° | Khóa khuỷu 1 trục (elbowY = 0, elbowZ = 0) | Đầu 0° | 0% Jitter!
     // =========================================================================
-    private static final float SUNRAKU_RIGHT_PITCH = -12.34F;
-    private static final float SUNRAKU_RIGHT_ROLL = -24.11F;
-    private static final float SUNRAKU_RIGHT_YAW = -8.56F;
-    private static final float SUNRAKU_RIGHT_OFF_X = 0.067F;
-    private static final float SUNRAKU_RIGHT_OFF_Y = -0.171F;
-    private static final float SUNRAKU_RIGHT_OFF_Z = 0.055F;
+    private static final float SUNRAKU_RIGHT_PITCH = -43.0F;
+    private static final float SUNRAKU_RIGHT_ROLL = 0.0F;
+    private static final float SUNRAKU_RIGHT_YAW = -18.0F;
+    private static final float SUNRAKU_RIGHT_OFF_X = -0.005F;
+    private static final float SUNRAKU_RIGHT_OFF_Y = -0.196F;
+    private static final float SUNRAKU_RIGHT_OFF_Z = -0.016F;
 
-    private static final float SUNRAKU_LEFT_PITCH = -4.82F;
-    private static final float SUNRAKU_LEFT_ROLL = 50.66F;
-    private static final float SUNRAKU_LEFT_YAW = 20.98F;
-    private static final float SUNRAKU_LEFT_OFF_X = -0.125F;
-    private static final float SUNRAKU_LEFT_OFF_Y = -0.125F;
-    private static final float SUNRAKU_LEFT_OFF_Z = 0.041F;
+    private static final float SUNRAKU_LEFT_PITCH = -4.0F;
+    private static final float SUNRAKU_LEFT_ROLL = 0.0F;
+    private static final float SUNRAKU_LEFT_YAW = 24.0F;
+    private static final float SUNRAKU_LEFT_OFF_X = -0.034F;
+    private static final float SUNRAKU_LEFT_OFF_Y = -0.172F;
+    private static final float SUNRAKU_LEFT_OFF_Z = 0.077F;
 
-    private static final float SUNRAKU_R_ARM_X = -24.0F * Mth.DEG_TO_RAD;
-    private static final float SUNRAKU_R_ARM_Y = 18.0F * Mth.DEG_TO_RAD;
-    private static final float SUNRAKU_R_ARM_Z = 16.0F * Mth.DEG_TO_RAD;
-    private static final float SUNRAKU_R_ELB_X = -46.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_R_ARM_X = -34.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_R_ARM_Y = 22.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_R_ARM_Z = 26.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_R_ELB_X = -34.0F * Mth.DEG_TO_RAD;
 
-    private static final float SUNRAKU_L_ARM_X = -10.0F * Mth.DEG_TO_RAD;
-    private static final float SUNRAKU_L_ARM_Y = -20.0F * Mth.DEG_TO_RAD;
-    private static final float SUNRAKU_L_ARM_Z = -29.0F * Mth.DEG_TO_RAD;
-    private static final float SUNRAKU_L_ELB_X = -52.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_L_ARM_X = 22.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_L_ARM_Y = -72.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_L_ARM_Z = -30.0F * Mth.DEG_TO_RAD;
+    private static final float SUNRAKU_L_ELB_X = -36.0F * Mth.DEG_TO_RAD;
+
+    // Bù khớp vai bám khít vào thân contrapposto (+15°, -18°, +3.5°)
+    private static final float DUAL_V14_R_POS_X = -0.02F;
+    private static final float DUAL_V14_R_POS_Y = -0.37F;
+    private static final float DUAL_V14_R_POS_Z = -1.05F;
+    private static final float DUAL_V14_L_POS_X = -0.53F;
+    private static final float DUAL_V14_L_POS_Y = 0.21F;
+    private static final float DUAL_V14_L_POS_Z = 2.04F;
 
     // =========================================================================
     // ASSASSIN SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`,
@@ -147,6 +160,12 @@ public final class TogetsuAnimManager {
         float fusedBlend = 0.0F;
         float prevSprintBlend = 0.0F;
         float sprintBlend = 0.0F;
+        float prevSneakBlend = 0.0F;
+        float sneakBlend = 0.0F;
+        float prevAirBlend = 0.0F;
+        float airBlend = 0.0F;
+        float prevAirAscend = 0.5F;
+        float airAscend = 0.5F;
         long sprintGraceUntilTick = -1000L;
 
         boolean attacking = false;
@@ -177,6 +196,18 @@ public final class TogetsuAnimManager {
 
         float getSprintBlend(float pt) {
             return Mth.clamp(Mth.lerp(pt, prevSprintBlend, sprintBlend), 0.0F, 1.0F);
+        }
+
+        float getSneakBlend(float pt) {
+            return Mth.clamp(Mth.lerp(pt, prevSneakBlend, sneakBlend), 0.0F, 1.0F);
+        }
+
+        float getAirBlend(float pt) {
+            return Mth.clamp(Mth.lerp(pt, prevAirBlend, airBlend), 0.0F, 1.0F);
+        }
+
+        float getAirAscend(float pt) {
+            return Mth.clamp(Mth.lerp(pt, prevAirAscend, airAscend), 0.0F, 1.0F);
         }
 
         float getEffectiveElapsed(long tick, float pt) {
@@ -257,9 +288,6 @@ public final class TogetsuAnimManager {
         PlayerState st = STATES.get(playerId);
         if (st != null && st.isActive(clientTick, partialTick)) {
             float alpha = st.getAlpha(clientTick, partialTick);
-            if (st.moveType == TogetsuMoveType.DUAL_5) {
-                return alpha >= 0.08F && alpha < 0.94F;
-            }
             if (st.moveType == TogetsuMoveType.CRESCENT_WAVE_SLASH) {
                 return alpha < 0.85F || TogetsuItem.isFused(stack);
             }
@@ -341,6 +369,9 @@ public final class TogetsuAnimManager {
             st.prevStanceBlend = st.stanceBlend;
             st.prevFusedBlend = st.fusedBlend;
             st.prevSprintBlend = st.sprintBlend;
+            st.prevSneakBlend = st.sneakBlend;
+            st.prevAirBlend = st.airBlend;
+            st.prevAirAscend = st.airAscend;
 
             if (ready) {
                 // Zero-Jitter Standard: khóa tức thì stance = 1.0F để không bao giờ lọt frame bob vanilla!
@@ -363,17 +394,33 @@ public final class TogetsuAnimManager {
                         ? Math.min(1.0F, st.sprintBlend + SPRINT_BLEND_IN)
                         : Math.max(0.0F, st.sprintBlend - SPRINT_BLEND_OUT);
 
-                // Cập nhật hit-stop 0.08s (~1.6 ticks) cho cú chém kết liễu Hit 4!
+                // Sneak Low Guard (v14) & Airborne Falcon Glide (v14 — tách mượt pha nhảy lên / rơi xuống)
+                boolean sneakActive = player.isCrouching() && player.onGround();
+                st.sneakBlend = sneakActive
+                        ? Math.min(1.0F, st.sneakBlend + SNEAK_BLEND_IN)
+                        : Math.max(0.0F, st.sneakBlend - SNEAK_BLEND_OUT);
+
+                boolean airActive = !player.onGround() && !player.isInWater()
+                        && !player.onClimbable() && !player.isPassenger();
+                st.airBlend = airActive
+                        ? Math.min(1.0F, st.airBlend + AIR_BLEND_IN)
+                        : Math.max(0.0F, st.airBlend - AIR_BLEND_OUT);
+                if (airActive) {
+                    float targetAsc = player.getDeltaMovement().y >= -0.02 ? 1.0F : 0.0F;
+                    st.airAscend = Mth.approach(st.airAscend, targetAsc, AIR_ASCEND_RATE);
+                }
+
+                // Cập nhật hit-stop 0.08s (~1.6 ticks) cho cú chém kết liễu Hit 5!
                 if (st.attacking && st.hitStopTicksLeft > 0.0F) {
                     float step = Math.min(1.0F, st.hitStopTicksLeft);
                     st.hitStopAccumulated += step;
                     st.hitStopTicksLeft = Math.max(0.0F, st.hitStopTicksLeft - step);
                 }
 
-                // Tự động lóe vòng sáng 3D + vòng tròn hạt chớp đen–trắng trước ngực (1.2
-                // block) ở mốc 0.05s Hit 5 Đòn Đánh Đặc Biệt (DUAL_5)!
+                // Lóe vòng sáng X-Cross 3D + vòng tròn hạt chớp đen–trắng trước ngực (1.2 block)
+                // đúng thời điểm va chạm của Hit 5 Vorpal Twin-Moon X-Cross Finisher (DUAL_5)!
                 if (st.attacking && st.moveType == TogetsuMoveType.DUAL_5 && !st.morphFlashSpawned
-                        && st.getAlpha(clientTick, 0.5F) >= 0.08F) {
+                        && st.getAlpha(clientTick, 0.5F) >= 0.40F) {
                     st.morphFlashSpawned = true;
                     float yawRad = player.getYRot() * Mth.DEG_TO_RAD;
                     TogetsuVfxRenderer.spawnFusionShockwave(
@@ -408,10 +455,16 @@ public final class TogetsuAnimManager {
                     st.prevStanceBlend = 0.0F;
                     st.sprintBlend = 0.0F;
                     st.prevSprintBlend = 0.0F;
+                    st.sneakBlend = 0.0F;
+                    st.prevSneakBlend = 0.0F;
+                    st.airBlend = 0.0F;
+                    st.prevAirBlend = 0.0F;
                     st.lastComputedPose.reset();
                 } else {
                     st.stanceBlend = Math.max(0.0F, st.stanceBlend - STANCE_BLEND_OUT);
                     st.sprintBlend = Math.max(0.0F, st.sprintBlend - SPRINT_BLEND_OUT);
+                    st.sneakBlend = Math.max(0.0F, st.sneakBlend - SNEAK_BLEND_OUT);
+                    st.airBlend = Math.max(0.0F, st.airBlend - AIR_BLEND_OUT);
                 }
                 st.attacking = false;
                 st.hasTransitionFrom = false;
@@ -537,16 +590,22 @@ public final class TogetsuAnimManager {
 
         float fused = st.getFusedBlend(partialTick);
         float sprint = st.getSprintBlend(partialTick);
+        float sneak = st.getSneakBlend(partialTick);
+        float air = st.getAirBlend(partialTick);
+        float airAscend = st.getAirAscend(partialTick);
         float sSmooth = smootherstep(stance);
         float fSmooth = smootherstep(fused);
         float spSmooth = smootherstep(sprint);
+        float snSmooth = smootherstep(sneak);
+        float airSmooth = smootherstep(air);
         float walkSpeed = player.walkAnimation.speed(partialTick);
         float walkPhase = player.walkAnimation.position(partialTick);
 
         FullBodyPose pose = st.reusablePose;
         pose.reset();
 
-        buildIdlePose(st.idlePose, sSmooth, fSmooth, spSmooth, walkSpeed, walkPhase, ageInTicks, player.isCrouching());
+        buildIdlePose(st.idlePose, sSmooth, fSmooth, spSmooth, snSmooth, airSmooth, airAscend,
+                walkSpeed, walkPhase, ageInTicks, player.isCrouching());
         pose.copyFrom(st.idlePose);
 
         if (st.isActive(clientTick, partialTick)) {
@@ -574,8 +633,8 @@ public final class TogetsuAnimManager {
                 if (alpha < enterWin) {
                     float enterT = smootherstep(alpha / enterWin);
                     pose.blendFrom(st.hasTransitionFrom ? st.blendFromPose : st.idlePose, enterT);
-                    pose.rightArmPosX = pose.rightArmPosZ = 0.0F;
-                    pose.leftArmPosX = pose.leftArmPosZ = 0.0F;
+                    pose.rightArmPosX = pose.rightArmPosY = pose.rightArmPosZ = 0.0F;
+                    pose.leftArmPosX = pose.leftArmPosY = pose.leftArmPosZ = 0.0F;
                 } else if (alpha > exitStart) {
                     float backT = smootherstep((alpha - exitStart) / (1.0F - exitStart));
                     pose.blendFrom(st.idlePose, 1.0F - backT);
@@ -584,8 +643,8 @@ public final class TogetsuAnimManager {
             } else if (st.hasTransitionFrom && alpha < 0.16F) {
                 float chainT = smootherstep(alpha / 0.16F);
                 pose.blendFrom(st.blendFromPose, chainT);
-                pose.rightArmPosX = pose.rightArmPosZ = 0.0F;
-                pose.leftArmPosX = pose.leftArmPosZ = 0.0F;
+                pose.rightArmPosX = pose.rightArmPosY = pose.rightArmPosZ = 0.0F;
+                pose.leftArmPosX = pose.leftArmPosY = pose.leftArmPosZ = 0.0F;
             }
             if (sSmooth < 0.99F) {
                 scalePose(pose, sSmooth);
@@ -607,20 +666,24 @@ public final class TogetsuAnimManager {
     }
 
     private static void buildIdlePose(FullBodyPose out, float stance, float fused, float sprint,
+            float sneak, float air, float airAscend,
             float walkSpeed, float walkPhase, float ageInTicks, boolean crouching) {
         out.reset();
         float moveWeight = Mth.clamp(walkSpeed * 1.35F, 0.0F, 1.0F);
         float idleLeg = Mth.clamp(1.0F - moveWeight * 1.20F, 0.0F, 1.0F) * (1.0F - sprint);
         float crouchScale = crouching ? 0.55F : 1.0F;
 
-        // A. CHỐT CỨNG v13 TOGETSU DUAL (Skyward Open-V, 1-DOF Elbows, World Head Yaw = 0°, 0% Jitter!)
-        float dRootYaw = -10.0F * (1.0F - moveWeight * 0.40F);
+        // A. CHỐT CỨNG v14 TOGETSU DUAL — Asymmetric Crescent Guard (Contrapposto -1.8px, Roll=0°, 1-DOF Elbows, Đầu 0°, 0% Jitter!)
+        float contraWeight = (1.0F - moveWeight * 0.35F) * (1.0F - sprint) * (1.0F - air) * (1.0F - sneak * 0.35F);
+        float dRootYaw = 0.0F;
         float dRootPitch = 0.0F;
-        float dRootY = -0.0875F * crouchScale;
-        float dBodyX = (10.0F * Mth.DEG_TO_RAD) * crouchScale;
-        float dBodyY = 0.0F;
-        float dHeadX = (-8.0F * Mth.DEG_TO_RAD) * crouchScale;
-        float dHeadY = dRootYaw * Mth.DEG_TO_RAD;
+        float dRootY = -0.1125F * crouchScale;
+        float dBodyX = (15.0F * Mth.DEG_TO_RAD) * crouchScale;
+        float dBodyY = (-18.0F * Mth.DEG_TO_RAD) * contraWeight;
+        float dBodyZ = (3.5F * Mth.DEG_TO_RAD) * crouchScale * contraWeight;
+        float dHeadX = (-11.0F * Mth.DEG_TO_RAD) * crouchScale;
+        float dHeadY = 0.0F;
+        float dHeadZ = (-2.0F * Mth.DEG_TO_RAD) * crouchScale * contraWeight;
 
         float dRArmX = SUNRAKU_R_ARM_X;
         float dRArmY = SUNRAKU_R_ARM_Y;
@@ -632,14 +695,61 @@ public final class TogetsuAnimManager {
         float dLArmZ = SUNRAKU_L_ARM_Z;
         float dLElbX = SUNRAKU_L_ELB_X;
 
-        // ASSASSIN SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`, `ArmX=+28°, ArmZ=±22°, ElbX=-22°`)
+        float dRLegX = -24.0F * Mth.DEG_TO_RAD;
+        float dRLegY = -6.0F * Mth.DEG_TO_RAD;
+        float dRLegZ = 7.0F * Mth.DEG_TO_RAD;
+        float dLLegX = 20.0F * Mth.DEG_TO_RAD;
+        float dLLegY = -14.0F * Mth.DEG_TO_RAD;
+        float dLLegZ = -7.0F * Mth.DEG_TO_RAD;
+
+        float dualRPitch = SUNRAKU_RIGHT_PITCH;
+        float dualRRoll = SUNRAKU_RIGHT_ROLL;
+        float dualRYaw = SUNRAKU_RIGHT_YAW;
+        float dualROffX = SUNRAKU_RIGHT_OFF_X;
+        float dualROffY = SUNRAKU_RIGHT_OFF_Y;
+        float dualROffZ = SUNRAKU_RIGHT_OFF_Z;
+
+        float dualLPitch = SUNRAKU_LEFT_PITCH;
+        float dualLRoll = SUNRAKU_LEFT_ROLL;
+        float dualLYaw = SUNRAKU_LEFT_YAW;
+        float dualLOffX = SUNRAKU_LEFT_OFF_X;
+        float dualLOffY = SUNRAKU_LEFT_OFF_Y;
+        float dualLOffZ = SUNRAKU_LEFT_OFF_Z;
+
+        // A1. v14 SNEAK LOW GUARD (thu gọn 2 tay gập khuỷu sâu -62°/-66°, lưỡi hạ thấp sát sườn, 0% jitter!)
+        if (sneak > 0.001F) {
+            dRootY = Mth.lerp(sneak, dRootY, -0.05F);
+            dBodyY = Mth.lerp(sneak, dBodyY, -14.0F * Mth.DEG_TO_RAD * (1.0F - moveWeight * 0.35F));
+            dBodyZ = Mth.lerp(sneak, dBodyZ, 2.5F * Mth.DEG_TO_RAD);
+            dHeadX = Mth.lerp(sneak, dHeadX, -15.0F * Mth.DEG_TO_RAD);
+            dHeadZ = Mth.lerp(sneak, dHeadZ, -1.5F * Mth.DEG_TO_RAD);
+
+            dRArmX = Mth.lerp(sneak, dRArmX, -20.0F * Mth.DEG_TO_RAD);
+            dRArmY = Mth.lerp(sneak, dRArmY, 18.0F * Mth.DEG_TO_RAD);
+            dRArmZ = Mth.lerp(sneak, dRArmZ, 20.0F * Mth.DEG_TO_RAD);
+            dRElbX = Mth.lerp(sneak, dRElbX, -62.0F * Mth.DEG_TO_RAD);
+
+            dLArmX = Mth.lerp(sneak, dLArmX, 10.0F * Mth.DEG_TO_RAD);
+            dLArmY = Mth.lerp(sneak, dLArmY, -58.0F * Mth.DEG_TO_RAD);
+            dLArmZ = Mth.lerp(sneak, dLArmZ, -24.0F * Mth.DEG_TO_RAD);
+            dLElbX = Mth.lerp(sneak, dLElbX, -66.0F * Mth.DEG_TO_RAD);
+
+            dualRPitch = Mth.rotLerp(sneak, dualRPitch, -30.0F);
+            dualRYaw = Mth.rotLerp(sneak, dualRYaw, -16.0F);
+            dualLPitch = Mth.rotLerp(sneak, dualLPitch, 8.0F);
+            dualLYaw = Mth.rotLerp(sneak, dualLYaw, 20.0F);
+        }
+
+        // A2. v14 PREDATORY DASH SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`, `ArmX=+28°, ArmZ=±22°, ElbX=-22°`, 0% stride wobble!)
         if (sprint > 0.001F) {
             dRootYaw = Mth.lerp(sprint, dRootYaw, 0.0F);
             dRootY = Mth.lerp(sprint, dRootY, -0.10F);
             dBodyX = Mth.lerp(sprint, dBodyX, 24.0F * Mth.DEG_TO_RAD);
-            dBodyY = 0.0F;
+            dBodyY = Mth.lerp(sprint, dBodyY, 0.0F);
+            dBodyZ = Mth.lerp(sprint, dBodyZ, 0.0F);
             dHeadX = Mth.lerp(sprint, dHeadX, -20.0F * Mth.DEG_TO_RAD);
             dHeadY = Mth.lerp(sprint, dHeadY, 0.0F);
+            dHeadZ = Mth.lerp(sprint, dHeadZ, 0.0F);
             dRArmX = Mth.lerp(sprint, dRArmX, DUAL_RUN_R_ARM_X);
             dRArmY = Mth.lerp(sprint, dRArmY, DUAL_RUN_R_ARM_Y);
             dRArmZ = Mth.lerp(sprint, dRArmZ, DUAL_RUN_R_ARM_Z);
@@ -648,6 +758,81 @@ public final class TogetsuAnimManager {
             dLArmY = Mth.lerp(sprint, dLArmY, DUAL_RUN_L_ARM_Y);
             dLArmZ = Mth.lerp(sprint, dLArmZ, DUAL_RUN_L_ARM_Z);
             dLElbX = Mth.lerp(sprint, dLElbX, DUAL_RUN_ELB_X);
+
+            dualRPitch = Mth.rotLerp(sprint, dualRPitch, DUAL_RUN_RIGHT_PITCH);
+            dualRRoll = Mth.rotLerp(sprint, dualRRoll, DUAL_RUN_RIGHT_ROLL);
+            dualRYaw = Mth.rotLerp(sprint, dualRYaw, DUAL_RUN_RIGHT_YAW);
+            dualROffX = Mth.lerp(sprint, dualROffX, DUAL_RUN_RIGHT_OFF_X);
+            dualROffY = Mth.lerp(sprint, dualROffY, DUAL_RUN_RIGHT_OFF_Y);
+            dualROffZ = Mth.lerp(sprint, dualROffZ, DUAL_RUN_RIGHT_OFF_Z);
+
+            dualLPitch = Mth.rotLerp(sprint, dualLPitch, DUAL_RUN_LEFT_PITCH);
+            dualLRoll = Mth.rotLerp(sprint, dualLRoll, DUAL_RUN_LEFT_ROLL);
+            dualLYaw = Mth.rotLerp(sprint, dualLYaw, DUAL_RUN_LEFT_YAW);
+            dualLOffX = Mth.lerp(sprint, dualLOffX, DUAL_RUN_LEFT_OFF_X);
+            dualLOffY = Mth.lerp(sprint, dualLOffY, DUAL_RUN_LEFT_OFF_Y);
+            dualLOffZ = Mth.lerp(sprint, dualLOffZ, DUAL_RUN_LEFT_OFF_Z);
+        }
+
+        // A3. v14 AIRBORNE FALCON GLIDE (pha nhảy lên cuộn lực `airAscend=1` -> pha rơi xuống dang cánh ưng `airAscend=0`, 0% jitter!)
+        if (air > 0.001F) {
+            float asc = smootherstep(airAscend);
+            float aRootY = Mth.lerp(asc, -0.05F, -0.025F);
+            float aBodyX = Mth.lerp(asc, 16.0F, 14.0F) * Mth.DEG_TO_RAD;
+            float aBodyY = Mth.lerp(asc, 0.0F, -10.0F) * Mth.DEG_TO_RAD;
+            float aHeadX = Mth.lerp(asc, -12.0F, -10.0F) * Mth.DEG_TO_RAD;
+
+            float aRArmX = Mth.lerp(asc, -16.0F, -38.0F) * Mth.DEG_TO_RAD;
+            float aRArmY = Mth.lerp(asc, 18.0F, 22.0F) * Mth.DEG_TO_RAD;
+            float aRArmZ = Mth.lerp(asc, 38.0F, 28.0F) * Mth.DEG_TO_RAD;
+            float aRElbX = Mth.lerp(asc, -32.0F, -56.0F) * Mth.DEG_TO_RAD;
+
+            float aLArmX = Mth.lerp(asc, -16.0F, 16.0F) * Mth.DEG_TO_RAD;
+            float aLArmY = Mth.lerp(asc, -18.0F, -66.0F) * Mth.DEG_TO_RAD;
+            float aLArmZ = Mth.lerp(asc, -38.0F, -34.0F) * Mth.DEG_TO_RAD;
+            float aLElbX = Mth.lerp(asc, -32.0F, -58.0F) * Mth.DEG_TO_RAD;
+
+            float aRLegX = Mth.lerp(asc, -18.0F, -32.0F) * Mth.DEG_TO_RAD;
+            float aRLegY = Mth.lerp(asc, 0.0F, -6.0F) * Mth.DEG_TO_RAD;
+            float aRLegZ = Mth.lerp(asc, 10.0F, 8.0F) * Mth.DEG_TO_RAD;
+            float aLLegX = Mth.lerp(asc, 24.0F, 18.0F) * Mth.DEG_TO_RAD;
+            float aLLegY = Mth.lerp(asc, 0.0F, -10.0F) * Mth.DEG_TO_RAD;
+            float aLLegZ = Mth.lerp(asc, -10.0F, -8.0F) * Mth.DEG_TO_RAD;
+
+            float aRPitch = Mth.rotLerp(asc, -26.0F, -52.0F);
+            float aRYaw = Mth.rotLerp(asc, -22.0F, -18.0F);
+            float aLPitch = Mth.rotLerp(asc, -26.0F, -14.0F);
+            float aLYaw = Mth.rotLerp(asc, 22.0F, 24.0F);
+
+            dRootY = Mth.lerp(air, dRootY, aRootY);
+            dBodyX = Mth.lerp(air, dBodyX, aBodyX);
+            dBodyY = Mth.lerp(air, dBodyY, aBodyY);
+            dBodyZ = Mth.lerp(air, dBodyZ, 0.0F);
+            dHeadX = Mth.lerp(air, dHeadX, aHeadX);
+            dHeadZ = Mth.lerp(air, dHeadZ, 0.0F);
+
+            dRArmX = Mth.lerp(air, dRArmX, aRArmX);
+            dRArmY = Mth.lerp(air, dRArmY, aRArmY);
+            dRArmZ = Mth.lerp(air, dRArmZ, aRArmZ);
+            dRElbX = Mth.lerp(air, dRElbX, aRElbX);
+            dLArmX = Mth.lerp(air, dLArmX, aLArmX);
+            dLArmY = Mth.lerp(air, dLArmY, aLArmY);
+            dLArmZ = Mth.lerp(air, dLArmZ, aLArmZ);
+            dLElbX = Mth.lerp(air, dLElbX, aLElbX);
+
+            dRLegX = Mth.lerp(air, dRLegX, aRLegX);
+            dRLegY = Mth.lerp(air, dRLegY, aRLegY);
+            dRLegZ = Mth.lerp(air, dRLegZ, aRLegZ);
+            dLLegX = Mth.lerp(air, dLLegX, aLLegX);
+            dLLegY = Mth.lerp(air, dLLegY, aLLegY);
+            dLLegZ = Mth.lerp(air, dLLegZ, aLLegZ);
+
+            dualRPitch = Mth.rotLerp(air, dualRPitch, aRPitch);
+            dualRRoll = Mth.rotLerp(air, dualRRoll, 0.0F);
+            dualRYaw = Mth.rotLerp(air, dualRYaw, aRYaw);
+            dualLPitch = Mth.rotLerp(air, dualLPitch, aLPitch);
+            dualLRoll = Mth.rotLerp(air, dualLRoll, 0.0F);
+            dualLYaw = Mth.rotLerp(air, dualLYaw, aLYaw);
         }
 
         // B. CHỐT CỨNG v13 TOGETSU FUSED 2H IDLE (0% Jitter, 1-DOF Elbows!)
@@ -691,10 +876,10 @@ public final class TogetsuAnimManager {
         out.rootTranslateY = Mth.lerp(fused, dRootY, fRootY) * stance;
         out.bodyX = Mth.lerp(fused, dBodyX, fBodyX) * stance;
         out.bodyY = Mth.lerp(fused, dBodyY, fBodyY) * stance;
-        out.bodyZ = 0.0F;
+        out.bodyZ = Mth.lerp(fused, dBodyZ, 0.0F) * stance;
         out.headAddX = Mth.lerp(fused, dHeadX, fHeadX) * stance;
         out.headAddY = Mth.lerp(fused, dHeadY, fHeadY) * stance;
-        out.headAddZ = 0.0F;
+        out.headAddZ = Mth.lerp(fused, dHeadZ, 0.0F) * stance;
 
         out.rightArmX = Mth.lerp(fused, dRArmX, fRArmX);
         out.rightArmY = Mth.lerp(fused, dRArmY, fRArmY);
@@ -712,41 +897,34 @@ public final class TogetsuAnimManager {
         out.leftElbowY = 0.0F;
         out.leftElbowZ = 0.0F;
 
-        out.rightArmPosX = 0.0F;
-        out.rightArmPosZ = 0.0F;
-        out.leftArmPosX = 0.0F;
-        out.leftArmPosZ = 0.0F;
+        float dualShoulderW = (1.0F - fused) * contraWeight * stance;
+        out.rightArmPosX = DUAL_V14_R_POS_X * dualShoulderW;
+        out.rightArmPosY = DUAL_V14_R_POS_Y * dualShoulderW;
+        out.rightArmPosZ = DUAL_V14_R_POS_Z * dualShoulderW;
+        out.leftArmPosX = DUAL_V14_L_POS_X * dualShoulderW;
+        out.leftArmPosY = DUAL_V14_L_POS_Y * dualShoulderW;
+        out.leftArmPosZ = DUAL_V14_L_POS_Z * dualShoulderW;
 
-        float dualROffX = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_X, DUAL_RUN_RIGHT_OFF_X);
-        float dualROffY = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_Y, DUAL_RUN_RIGHT_OFF_Y);
-        float dualROffZ = Mth.lerp(sprint, SUNRAKU_RIGHT_OFF_Z, DUAL_RUN_RIGHT_OFF_Z);
         out.rightBladeOffX = Mth.lerp(fused, dualROffX, 0.0F) * stance;
         out.rightBladeOffY = Mth.lerp(fused, dualROffY, FUSED_BLADE_OFF_Y) * stance;
         out.rightBladeOffZ = Mth.lerp(fused, dualROffZ, 0.0F) * stance;
 
         float dualWeight = (1.0F - fused) * stance;
-        out.leftBladeOffX = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_X, DUAL_RUN_LEFT_OFF_X) * dualWeight;
-        out.leftBladeOffY = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_Y, DUAL_RUN_LEFT_OFF_Y) * dualWeight;
-        out.leftBladeOffZ = Mth.lerp(sprint, SUNRAKU_LEFT_OFF_Z, DUAL_RUN_LEFT_OFF_Z) * dualWeight;
+        out.leftBladeOffX = dualLOffX * dualWeight;
+        out.leftBladeOffY = dualLOffY * dualWeight;
+        out.leftBladeOffZ = dualLOffZ * dualWeight;
 
         out.armWeight = stance;
 
-        // Tấn chân rộng v13 (trả 100% bước đi/chạy vanilla khi di chuyển!)
-        out.rightLegX = Mth.lerp(fused, -22.0F, 20.0F) * Mth.DEG_TO_RAD;
-        out.rightLegY = Mth.lerp(fused, 12.0F, 8.0F) * Mth.DEG_TO_RAD;
-        out.rightLegZ = Mth.lerp(fused, 14.0F, 10.0F) * Mth.DEG_TO_RAD;
-        out.leftLegX = Mth.lerp(fused, 18.0F, -20.0F) * Mth.DEG_TO_RAD;
-        out.leftLegY = Mth.lerp(fused, -12.0F, -8.0F) * Mth.DEG_TO_RAD;
-        out.leftLegZ = Mth.lerp(fused, -14.0F, -10.0F) * Mth.DEG_TO_RAD;
-        out.legWeight = idleLeg * stance;
-
-        float dualRPitch = Mth.rotLerp(sprint, SUNRAKU_RIGHT_PITCH, DUAL_RUN_RIGHT_PITCH);
-        float dualRRoll = Mth.rotLerp(sprint, SUNRAKU_RIGHT_ROLL, DUAL_RUN_RIGHT_ROLL);
-        float dualRYaw = Mth.rotLerp(sprint, SUNRAKU_RIGHT_YAW, DUAL_RUN_RIGHT_YAW);
-
-        float dualLPitch = Mth.rotLerp(sprint, SUNRAKU_LEFT_PITCH, DUAL_RUN_LEFT_PITCH);
-        float dualLRoll = Mth.rotLerp(sprint, SUNRAKU_LEFT_ROLL, DUAL_RUN_LEFT_ROLL);
-        float dualLYaw = Mth.rotLerp(sprint, SUNRAKU_LEFT_YAW, DUAL_RUN_LEFT_YAW);
+        // Tấn chân bất đối xứng v14 đồng bộ hông contrapposto (-18°) & dáng chân Falcon Glide khi nhảy!
+        out.rightLegX = Mth.lerp(fused, dRLegX, 20.0F * Mth.DEG_TO_RAD);
+        out.rightLegY = Mth.lerp(fused, dRLegY, 8.0F * Mth.DEG_TO_RAD);
+        out.rightLegZ = Mth.lerp(fused, dRLegZ, 10.0F * Mth.DEG_TO_RAD);
+        out.leftLegX = Mth.lerp(fused, dLLegX, -20.0F * Mth.DEG_TO_RAD);
+        out.leftLegY = Mth.lerp(fused, dLLegY, -8.0F * Mth.DEG_TO_RAD);
+        out.leftLegZ = Mth.lerp(fused, dLLegZ, -10.0F * Mth.DEG_TO_RAD);
+        float effectiveLegW = Math.max(idleLeg, air * (1.0F - fused) * 0.90F);
+        out.legWeight = effectiveLegW * stance;
 
         float fusedRPitch = Mth.rotLerp(sprint, FUSED_BLADE_PITCH, FUSED_RUN_BLADE_PITCH);
         float fusedRRoll = Mth.rotLerp(sprint, FUSED_BLADE_ROLL, FUSED_RUN_BLADE_ROLL);
@@ -774,8 +952,10 @@ public final class TogetsuAnimManager {
         out.armWeight = 1.0F;
         out.headAddZ = 0.0F;
         out.rightArmPosX = 0.0F;
+        out.rightArmPosY = 0.0F;
         out.rightArmPosZ = 0.0F;
         out.leftArmPosX = 0.0F;
+        out.leftArmPosY = 0.0F;
         out.leftArmPosZ = 0.0F;
         out.rightBladeOffX = out.rightBladeOffY = out.rightBladeOffZ = 0.0F;
         out.leftBladeOffX = out.leftBladeOffY = out.leftBladeOffZ = 0.0F;
@@ -785,31 +965,32 @@ public final class TogetsuAnimManager {
 
         switch (move) {
             case DUAL_1 -> {
-                // attack_1 (0.32s): Vặn hông Phải -> Trái (`torsoYaw: +14° -> -24°`),
-                // tay phải quét chéo ngang tầm ngực (`easeOutExpo`), 1-DOF elbows, 0% camera roll!
-                float s = easeOutExpo(Mth.clamp(alpha / 0.62F, 0.0F, 1.0F));
+                // Hit 1 v14 (0.28s — Crescent Fang Right): Vặn hông Phải -> Trái (+16° -> -26°),
+                // tay phải chém chéo ngực bùng nổ (`easeOutExpo`), tay trái mở sườn giữ thăng bằng, 1-DOF elbows, 0% roll!
+                float s = easeOutExpo(Mth.clamp((alpha - 0.14F) / 0.42F, 0.0F, 1.0F));
                 float rootYaw = Mth.lerp(s, -12.0F, 14.0F) * (0.76F + 0.24F * runDamp);
                 out.rootYawDeg = rootYaw;
                 out.rootPitchDeg = 0.0F;
                 out.rootRollDeg = 0.0F;
-                out.rootTranslateY = -0.08F * runDamp;
+                out.rootTranslateY = Mth.lerp(s, -0.095F, -0.130F) * runDamp;
 
-                out.bodyX = 14.0F * Mth.DEG_TO_RAD;
-                out.bodyY = Mth.lerp(s, 14.0F, -24.0F) * Mth.DEG_TO_RAD;
-                out.bodyZ = 0.0F;
-                out.headAddX = -10.0F * Mth.DEG_TO_RAD;
+                out.bodyX = Mth.lerp(s, 10.0F, 18.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(s, 16.0F, -26.0F) * Mth.DEG_TO_RAD;
+                out.bodyZ = Mth.lerp(s, -3.5F, 5.0F) * Mth.DEG_TO_RAD;
+                out.headAddX = Mth.lerp(s, -7.0F, -14.0F) * Mth.DEG_TO_RAD;
                 out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
+                out.headAddZ = -out.bodyZ * 0.55F;
 
                 out.elbowWeight = 1.0F;
-                out.rightArmX = Mth.lerp(s, -82.0F, -56.0F) * Mth.DEG_TO_RAD;
-                out.rightArmY = Mth.lerp(s, 28.0F, -42.0F) * Mth.DEG_TO_RAD;
-                out.rightArmZ = Mth.lerp(s, 34.0F, -14.0F) * Mth.DEG_TO_RAD;
-                out.rightElbowX = Mth.lerp(s, -38.0F, -26.0F) * Mth.DEG_TO_RAD;
+                out.rightArmX = Mth.lerp(s, -78.0F, -26.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 30.0F, -38.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 34.0F, -10.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -58.0F, -22.0F) * Mth.DEG_TO_RAD;
 
-                out.leftArmX = -10.0F * Mth.DEG_TO_RAD;
-                out.leftArmY = -18.0F * Mth.DEG_TO_RAD;
-                out.leftArmZ = -28.0F * Mth.DEG_TO_RAD;
-                out.leftElbowX = -48.0F * Mth.DEG_TO_RAD;
+                out.leftArmX = Mth.lerp(s, 16.0F, 28.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -54.0F, -42.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -30.0F, -34.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -38.0F, -28.0F) * Mth.DEG_TO_RAD;
 
                 out.rightBladePitchDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_PITCH, -100.40F);
                 out.rightBladeRollDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_ROLL, -2.34F);
@@ -818,48 +999,49 @@ public final class TogetsuAnimManager {
                 out.rightBladeOffY = Mth.lerp(s, SUNRAKU_RIGHT_OFF_Y, -0.107F);
                 out.rightBladeOffZ = Mth.lerp(s, SUNRAKU_RIGHT_OFF_Z, -0.062F);
 
-                out.leftBladePitchDeg = -12.41F;
-                out.leftBladeRollDeg = 36.99F;
-                out.leftBladeYawDeg = -6.15F;
-                out.leftBladeOffX = -0.078F;
-                out.leftBladeOffY = -0.151F;
-                out.leftBladeOffZ = 0.074F;
+                out.leftBladePitchDeg = SUNRAKU_LEFT_PITCH;
+                out.leftBladeRollDeg = SUNRAKU_LEFT_ROLL;
+                out.leftBladeYawDeg = SUNRAKU_LEFT_YAW;
+                out.leftBladeOffX = SUNRAKU_LEFT_OFF_X;
+                out.leftBladeOffY = SUNRAKU_LEFT_OFF_Y;
+                out.leftBladeOffZ = SUNRAKU_LEFT_OFF_Z;
                 out.firstPersonCameraRollDeg = 0.0F;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = Mth.lerp(s, 14.0F, -24.0F) * Mth.DEG_TO_RAD;
-                out.rightLegY = 8.0F * Mth.DEG_TO_RAD;
-                out.rightLegZ = 12.0F * Mth.DEG_TO_RAD;
-                out.leftLegX = Mth.lerp(s, -14.0F, 26.0F) * Mth.DEG_TO_RAD;
-                out.leftLegY = -8.0F * Mth.DEG_TO_RAD;
-                out.leftLegZ = -12.0F * Mth.DEG_TO_RAD;
+                out.rightLegX = Mth.lerp(s, -16.0F, -26.0F) * Mth.DEG_TO_RAD;
+                out.rightLegY = -6.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, 18.0F, 24.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = -12.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
             }
             case DUAL_2 -> {
-                // attack_2 (0.32s): Bật vai trái (`torsoYaw: +22°`), tay trái hất vòng cung
-                // Dưới-Trái -> Trên-Phải (`easeOutExpo`), 1-DOF elbows, 0% camera roll!
-                float s = easeOutExpo(Mth.clamp(alpha / 0.62F, 0.0F, 1.0F));
+                // Hit 2 v14 (0.28s — Rising Waxing Hook): Bật vai Trái -> Phải (-24° -> +26°),
+                // tay trái hất vòng cung Dưới-Trái -> Trên-Phải (`easeOutExpo`), 1-DOF elbows, 0% roll!
+                float s = easeOutExpo(Mth.clamp((alpha - 0.14F) / 0.42F, 0.0F, 1.0F));
                 float rootYaw = Mth.lerp(s, 14.0F, -14.0F) * (0.76F + 0.24F * runDamp);
                 out.rootYawDeg = rootYaw;
                 out.rootPitchDeg = 0.0F;
                 out.rootRollDeg = 0.0F;
-                out.rootTranslateY = -0.08F * runDamp;
+                out.rootTranslateY = Mth.lerp(s, -0.115F, -0.095F) * runDamp;
 
-                out.bodyX = 12.0F * Mth.DEG_TO_RAD;
-                out.bodyY = Mth.lerp(s, -16.0F, 22.0F) * Mth.DEG_TO_RAD;
-                out.bodyZ = 0.0F;
-                out.headAddX = -10.0F * Mth.DEG_TO_RAD;
+                out.bodyX = Mth.lerp(s, 16.0F, 10.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(s, -24.0F, 26.0F) * Mth.DEG_TO_RAD;
+                out.bodyZ = Mth.lerp(s, 4.5F, -5.0F) * Mth.DEG_TO_RAD;
+                out.headAddX = Mth.lerp(s, -12.0F, -8.0F) * Mth.DEG_TO_RAD;
                 out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
+                out.headAddZ = -out.bodyZ * 0.55F;
 
                 out.elbowWeight = 1.0F;
-                out.leftArmX = Mth.lerp(s, -24.0F, -92.0F) * Mth.DEG_TO_RAD;
-                out.leftArmY = Mth.lerp(s, -34.0F, 40.0F) * Mth.DEG_TO_RAD;
-                out.leftArmZ = Mth.lerp(s, -36.0F, 12.0F) * Mth.DEG_TO_RAD;
-                out.leftElbowX = Mth.lerp(s, -44.0F, -22.0F) * Mth.DEG_TO_RAD;
+                out.leftArmX = Mth.lerp(s, 18.0F, -78.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -34.0F, 34.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -36.0F, 10.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -34.0F, -28.0F) * Mth.DEG_TO_RAD;
 
-                out.rightArmX = -18.0F * Mth.DEG_TO_RAD;
-                out.rightArmY = 22.0F * Mth.DEG_TO_RAD;
-                out.rightArmZ = 24.0F * Mth.DEG_TO_RAD;
-                out.rightElbowX = -44.0F * Mth.DEG_TO_RAD;
+                out.rightArmX = Mth.lerp(s, 12.0F, 22.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 22.0F, 26.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 28.0F, 32.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -36.0F, -28.0F) * Mth.DEG_TO_RAD;
 
                 out.leftBladePitchDeg = Mth.rotLerp(s, SUNRAKU_LEFT_PITCH, -92.27F);
                 out.leftBladeRollDeg = Mth.rotLerp(s, SUNRAKU_LEFT_ROLL, -6.02F);
@@ -877,38 +1059,40 @@ public final class TogetsuAnimManager {
                 out.firstPersonCameraRollDeg = 0.0F;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = Mth.lerp(s, -18.0F, 24.0F) * Mth.DEG_TO_RAD;
+                out.rightLegX = Mth.lerp(s, -18.0F, 20.0F) * Mth.DEG_TO_RAD;
                 out.rightLegY = 8.0F * Mth.DEG_TO_RAD;
-                out.rightLegZ = 12.0F * Mth.DEG_TO_RAD;
-                out.leftLegX = Mth.lerp(s, 18.0F, -26.0F) * Mth.DEG_TO_RAD;
-                out.leftLegY = -8.0F * Mth.DEG_TO_RAD;
-                out.leftLegZ = -12.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, 18.0F, -24.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = 6.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
             }
             case DUAL_3 -> {
-                // attack_3 (0.40s — Dual X-Convergence Finisher): Hạ trọng tâm -2.0px (-0.125F),
-                // bung rộng 2 tay rồi lao tới chém chéo chữ X trước ngực (cổ tay tách >= 3.2px!), 0% camera roll!
+                // Hit 3 v14 (0.32s — Twin Scissor Whirl): Bung rộng 2 tay rồi vặn hông cắt kéo kép chữ X
+                // trước ngực (cổ tay tách an toàn >= 3.2px, 1-DOF elbows, 0% roll)!
                 float s = easeOutExpo(Mth.clamp((alpha - 0.14F) / 0.44F, 0.0F, 1.0F));
-                out.rootYawDeg = 0.0F;
+                float rootYaw = Mth.lerp(s, -16.0F, 16.0F) * (0.76F + 0.24F * runDamp);
+                out.rootYawDeg = rootYaw;
                 out.rootPitchDeg = 0.0F;
                 out.rootRollDeg = 0.0F;
-                out.rootTranslateY = Mth.lerp(s, -0.06F, -0.125F) * runDamp;
+                out.rootTranslateY = Mth.lerp(s, -0.115F, -0.130F) * runDamp;
 
-                out.bodyX = Mth.lerp(s, 8.0F, 18.0F) * Mth.DEG_TO_RAD;
-                out.bodyY = 0.0F;
-                out.bodyZ = 0.0F;
-                out.headAddX = Mth.lerp(s, -6.0F, -14.0F) * Mth.DEG_TO_RAD;
-                out.headAddY = 0.0F;
+                out.bodyX = Mth.lerp(s, 12.0F, 18.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(s, 24.0F, -28.0F) * Mth.DEG_TO_RAD;
+                out.bodyZ = Mth.lerp(s, -4.5F, 5.5F) * Mth.DEG_TO_RAD;
+                out.headAddX = Mth.lerp(s, -9.0F, -14.0F) * Mth.DEG_TO_RAD;
+                out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
+                out.headAddZ = -out.bodyZ * 0.55F;
 
                 out.elbowWeight = 1.0F;
-                out.rightArmX = Mth.lerp(s, -46.0F, -68.0F) * Mth.DEG_TO_RAD;
-                out.rightArmY = Mth.lerp(s, 42.0F, -18.0F) * Mth.DEG_TO_RAD;
-                out.rightArmZ = Mth.lerp(s, 36.0F, 8.0F) * Mth.DEG_TO_RAD;
-                out.rightElbowX = Mth.lerp(s, -34.0F, -28.0F) * Mth.DEG_TO_RAD;
+                out.rightArmX = Mth.lerp(s, -42.0F, -52.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 38.0F, -22.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 42.0F, 6.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -44.0F, -28.0F) * Mth.DEG_TO_RAD;
 
-                out.leftArmX = Mth.lerp(s, -46.0F, -68.0F) * Mth.DEG_TO_RAD;
-                out.leftArmY = Mth.lerp(s, -42.0F, 18.0F) * Mth.DEG_TO_RAD;
-                out.leftArmZ = Mth.lerp(s, -36.0F, -8.0F) * Mth.DEG_TO_RAD;
-                out.leftElbowX = Mth.lerp(s, -34.0F, -28.0F) * Mth.DEG_TO_RAD;
+                out.leftArmX = Mth.lerp(s, -34.0F, -48.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -38.0F, 22.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -42.0F, -6.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -46.0F, -28.0F) * Mth.DEG_TO_RAD;
 
                 out.rightBladePitchDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_PITCH, -120.47F);
                 out.rightBladeRollDeg = Mth.rotLerp(s, SUNRAKU_RIGHT_ROLL, 28.08F);
@@ -926,197 +1110,317 @@ public final class TogetsuAnimManager {
                 out.firstPersonCameraRollDeg = 0.0F;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = Mth.lerp(s, -10.0F, -26.0F) * Mth.DEG_TO_RAD;
-                out.leftLegX = Mth.lerp(s, 10.0F, 28.0F) * Mth.DEG_TO_RAD;
-                out.rightLegZ = 14.0F * Mth.DEG_TO_RAD;
-                out.leftLegZ = -14.0F * Mth.DEG_TO_RAD;
+                out.rightLegX = Mth.lerp(s, -18.0F, -26.0F) * Mth.DEG_TO_RAD;
+                out.rightLegY = -8.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, 18.0F, 24.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = -10.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
             }
             case DUAL_4 -> {
-                // Nhát 4 Song Đao: CHÉM HẤT LÊN TAY TRÁI (Lưỡi Trắng: Phải-Dưới -> Giữa ->
-                // Trái-Trên
-                // + gắn Moon Mark, lật cạnh sắc hướng LÊN TRÊN đúng chiều chém móc!), tay phải
-                // giữ lưỡi hướng trước!
-                float s = snappyStrikeSweep(alpha, 0.16F, 0.58F);
-                float rootYaw = Mth.lerp(s, -20.0F, 22.0F) * (0.76F + 0.24F * runDamp);
+                // Hit 4 v14 (0.34s — Inverse Reverse-Grip Flurry + Moon Mark):
+                // Cả 2 cổ tay xoay ngược cán (Reverse Grip) chém quét song sát tầm thấp -> cao (`easeOutExpo`), 1-DOF elbows, 0% roll!
+                float s = easeOutExpo(Mth.clamp((alpha - 0.14F) / 0.44F, 0.0F, 1.0F));
+                float rootYaw = Mth.lerp(s, 12.0F, -12.0F) * (0.76F + 0.24F * runDamp);
                 out.rootYawDeg = rootYaw;
                 out.rootPitchDeg = 0.0F;
-                out.rootRollDeg = Mth.lerp(s, 2.5F, -3.0F) * runDamp;
-                out.rootTranslateY = -0.045F * runDamp;
+                out.rootRollDeg = 0.0F;
+                out.rootTranslateY = Mth.lerp(s, -0.125F, -0.140F) * runDamp;
 
-                out.bodyX = 0.10F;
-                out.bodyY = Mth.lerp(s, 0.20F, -0.22F);
-                out.bodyZ = 0.0F;
-                out.headAddX = 0.0F;
+                out.bodyX = Mth.lerp(s, 14.0F, 22.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(s, -18.0F, 16.0F) * Mth.DEG_TO_RAD;
+                out.bodyZ = Mth.lerp(s, 3.5F, -3.5F) * Mth.DEG_TO_RAD;
+                out.headAddX = Mth.lerp(s, -10.0F, -17.0F) * Mth.DEG_TO_RAD;
                 out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
+                out.headAddZ = -out.bodyZ * 0.55F;
 
-                // Tay Trái hất ngược mượt Phải-Dưới -> Giữa -> Trái-Trên!
-                out.leftArmX = lerp3(s, -0.72F, -1.38F, -2.12F);
-                out.leftArmY = lerp3(s, 0.54F, -0.06F, -0.54F);
-                out.leftArmZ = lerp3(s, 0.28F, -0.06F, -0.36F);
+                out.elbowWeight = 1.0F;
+                out.rightArmX = Mth.lerp(s, -24.0F, -62.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 26.0F, -18.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 30.0F, 8.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -66.0F, -24.0F) * Mth.DEG_TO_RAD;
 
-                // Tay Phải giữ lưỡi Đen gọn phía trước sẵn sàng nối Nhát 5!
-                out.rightArmX = -0.44F;
-                out.rightArmY = 0.14F;
-                out.rightArmZ = 0.36F;
+                out.leftArmX = Mth.lerp(s, -28.0F, -54.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -26.0F, 18.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -32.0F, -8.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -64.0F, -26.0F) * Mth.DEG_TO_RAD;
 
-                out.leftBladePitchDeg = rotLerp3(s, -175.23F, 167.06F, 118.33F);
-                out.leftBladeRollDeg = rotLerp3(s, -45.39F, -33.75F, -61.31F);
-                out.leftBladeYawDeg = rotLerp3(s, -5.14F, 25.34F, 66.51F);
-                out.rightBladePitchDeg = rotLerp3(s, -18.15F, -26.16F, -32.61F);
-                out.rightBladeRollDeg = rotLerp3(s, 20.56F, 2.22F, -18.79F);
-                out.rightBladeYawDeg = rotLerp3(s, 25.02F, 20.48F, 18.06F);
+                // Reverse-Grip (lật ngược mũi đao dọc theo cẳng tay vung quét ngược + gắn Moon Mark!)
+                out.rightBladePitchDeg = Mth.rotLerp(s, 72.0F, 106.0F);
+                out.rightBladeRollDeg = Mth.rotLerp(s, -14.0F, 16.0F);
+                out.rightBladeYawDeg = Mth.rotLerp(s, -162.0F, -148.0F);
+                out.rightBladeOffX = 0.045F;
+                out.rightBladeOffY = 0.035F;
+                out.rightBladeOffZ = 0.095F;
+
+                out.leftBladePitchDeg = Mth.rotLerp(s, 76.0F, 110.0F);
+                out.leftBladeRollDeg = Mth.rotLerp(s, 14.0F, -16.0F);
+                out.leftBladeYawDeg = Mth.rotLerp(s, 162.0F, 148.0F);
+                out.leftBladeOffX = -0.045F;
+                out.leftBladeOffY = 0.035F;
+                out.leftBladeOffZ = 0.095F;
                 out.firstPersonCameraRollDeg = 0.0F;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = Mth.lerp(s, 0.32F, -0.34F);
-                out.leftLegX = Mth.lerp(s, -0.32F, 0.34F);
-                out.rightLegZ = 0.14F;
-                out.leftLegZ = -0.14F;
+                out.rightLegX = Mth.lerp(s, -22.0F, -28.0F) * Mth.DEG_TO_RAD;
+                out.rightLegY = 4.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, 20.0F, 26.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = 4.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
             }
             case DUAL_5 -> {
-                // NHÁT 5 — ĐÒN ĐÁNH ĐẶC BIỆT (Eclipse Morphing Finisher — Auto-Fuse Kiếm Cong
-                // 0.75F, 0.52s + 0.08s Hit-Stop):
-                // - 0.00s..0.15s: Chớp vòng hạt đen–trắng trước ngực (1.2 block), tự ghép sang
-                // Kiếm Cong 0.75F, giơ cao đỉnh đầu (-2.4, -0.3, -0.2), tay trái kéo ngực
-                // (-1.2, +0.6), ngả thân (-0.15)!
-                // - 0.15s..0.34s: Bổ chém 180° uy lực từ đỉnh đầu cắm chéo xuống (-0.35,
-                // +0.75), dồn thân (+0.25, +0.35), đầu khóa 0.0°, ×1.60 dame + hất tung + AoE
-                // 3.5 block!
-                // - 0.34s..0.52s: Giữ dáng follow-through + hit-stop rồi tự tách mượt về Song
-                // Đao Sunraku!
-                float windUp = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.22F, 0.0F, 1.0F));
-                float cleave = snappyStrikeSweep(alpha, 0.30F, 0.64F);
-                float leap = Mth.sin(Mth.clamp(alpha / 0.42F, 0.0F, 1.0F) * Mth.PI);
-                float rootYaw = Mth.lerp(cleave, 14.0F * windUp, -22.0F);
+                // Hit 5 v14 (0.46s — Vorpal Twin-Moon X-Cross Finisher + Hit-Stop + Asymmetric Wide Recoil):
+                // - 0..22%: Nén trọng tâm -2.4px bung rộng cả 2 thanh Trắng–Đen ra 2 bên sườn.
+                // - 22..46%: Lao chém chữ X cực gắt (`easeOutExpo`) hội tụ trước ngực (×1.60 dame + AoE 3.5 block + hit-stop!).
+                // - 46..58%: Giữ sắc nét khung va chạm X-Cross.
+                // - 58..78%: Bật phản lực bung rộng bất đối xứng (Asymmetric Wide Recoil) -> 78..100% thu mượt về v14 Guard!
+                float windT = smootherstep(Mth.clamp(alpha / 0.22F, 0.0F, 1.0F));
+                float strikeT = easeOutExpo(Mth.clamp((alpha - 0.22F) / 0.24F, 0.0F, 1.0F));
+                float recoilT = smootherstep(Mth.clamp((alpha - 0.58F) / 0.20F, 0.0F, 1.0F));
 
-                out.rootYawDeg = rootYaw;
+                out.rootYawDeg = 0.0F;
                 out.rootPitchDeg = 0.0F;
-                out.rootRollDeg = Mth.lerp(cleave, -3.0F * windUp, 4.0F);
-                out.rootTranslateY = 0.16F * leap - 0.06F * cleave;
+                out.rootRollDeg = 0.0F;
 
-                out.bodyX = lerp3(cleave, -0.15F * windUp, 0.12F, 0.25F);
-                out.bodyY = lerp3(cleave, -0.18F * windUp, 0.08F, 0.35F);
-                out.bodyZ = 0.0F;
-                out.headAddX = 0.0F;
-                out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
+                float rY = Mth.lerp(strikeT, -0.145F * windT - 0.1125F * (1.0F - windT), -0.140F);
+                out.rootTranslateY = Mth.lerp(recoilT, rY, -0.120F) * runDamp;
 
-                out.rightArmX = lerp3(cleave, -2.40F, -1.30F, -0.35F);
-                out.rightArmY = lerp3(cleave, -0.30F, 0.22F, 0.75F);
-                out.rightArmZ = lerp3(cleave, -0.20F, 0.36F, 0.44F);
+                float bX = Mth.lerp(strikeT, 8.0F, 22.0F);
+                float bY = Mth.lerp(strikeT, -8.0F, -4.0F);
+                float bZ = Mth.lerp(strikeT, 0.0F, 0.0F);
+                out.bodyX = Mth.lerp(recoilT, bX, 16.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(recoilT, bY, -14.0F) * Mth.DEG_TO_RAD;
+                out.bodyZ = Mth.lerp(recoilT, bZ, 2.5F) * Mth.DEG_TO_RAD;
+                out.headAddX = Mth.lerp(recoilT, Mth.lerp(strikeT, -6.0F, -18.0F), -12.0F) * Mth.DEG_TO_RAD;
+                out.headAddY = 0.0F;
+                out.headAddZ = -out.bodyZ * 0.55F;
 
-                out.leftArmX = lerp3(cleave, -1.20F, 0.18F, 0.52F);
-                out.leftArmY = lerp3(cleave, 0.60F, -0.12F, -0.22F);
-                out.leftArmZ = lerp3(cleave, -0.10F, -0.42F, -0.50F);
+                out.elbowWeight = 1.0F;
+                float rAX = Mth.lerp(recoilT, Mth.lerp(strikeT, -54.0F, -48.0F), -24.0F);
+                float rAY = Mth.lerp(recoilT, Mth.lerp(strikeT, 34.0F, -24.0F), 28.0F);
+                float rAZ = Mth.lerp(recoilT, Mth.lerp(strikeT, 46.0F, 4.0F), 32.0F);
+                float rEX = Mth.lerp(recoilT, Mth.lerp(strikeT, -50.0F, -32.0F), -30.0F);
 
-                out.rightBladePitchDeg = rotLerp3(cleave, -99.52F, -110.41F, -77.18F);
-                out.rightBladeRollDeg = rotLerp3(cleave, -17.90F, 0.08F, 6.18F);
-                out.rightBladeYawDeg = rotLerp3(cleave, 127.58F, 164.62F, 155.97F);
-                out.leftBladePitchDeg = SUNRAKU_LEFT_PITCH;
-                out.leftBladeRollDeg = SUNRAKU_LEFT_ROLL;
-                out.leftBladeYawDeg = SUNRAKU_LEFT_YAW;
+                float lAX = Mth.lerp(recoilT, Mth.lerp(strikeT, -50.0F, -44.0F), 8.0F);
+                float lAY = Mth.lerp(recoilT, Mth.lerp(strikeT, -34.0F, 24.0F), -52.0F);
+                float lAZ = Mth.lerp(recoilT, Mth.lerp(strikeT, -46.0F, -4.0F), -36.0F);
+                float lEX = Mth.lerp(recoilT, Mth.lerp(strikeT, -50.0F, -36.0F), -34.0F);
+
+                out.rightArmX = rAX * Mth.DEG_TO_RAD;
+                out.rightArmY = rAY * Mth.DEG_TO_RAD;
+                out.rightArmZ = rAZ * Mth.DEG_TO_RAD;
+                out.rightElbowX = rEX * Mth.DEG_TO_RAD;
+
+                out.leftArmX = lAX * Mth.DEG_TO_RAD;
+                out.leftArmY = lAY * Mth.DEG_TO_RAD;
+                out.leftArmZ = lAZ * Mth.DEG_TO_RAD;
+                out.leftElbowX = lEX * Mth.DEG_TO_RAD;
+
+                out.rightBladePitchDeg = Mth.rotLerp(recoilT, Mth.rotLerp(strikeT, SUNRAKU_RIGHT_PITCH, -120.47F), -56.0F);
+                out.rightBladeRollDeg = Mth.rotLerp(recoilT, Mth.rotLerp(strikeT, 0.0F, 28.08F), 0.0F);
+                out.rightBladeYawDeg = Mth.rotLerp(recoilT, Mth.rotLerp(strikeT, SUNRAKU_RIGHT_YAW, 137.68F), -14.0F);
+                out.rightBladeOffX = Mth.lerp(recoilT, Mth.lerp(strikeT, SUNRAKU_RIGHT_OFF_X, 0.111F), SUNRAKU_RIGHT_OFF_X);
+                out.rightBladeOffY = Mth.lerp(recoilT, Mth.lerp(strikeT, SUNRAKU_RIGHT_OFF_Y, -0.052F), SUNRAKU_RIGHT_OFF_Y);
+                out.rightBladeOffZ = Mth.lerp(recoilT, Mth.lerp(strikeT, SUNRAKU_RIGHT_OFF_Z, 0.109F), SUNRAKU_RIGHT_OFF_Z);
+
+                out.leftBladePitchDeg = Mth.rotLerp(recoilT, Mth.rotLerp(strikeT, SUNRAKU_LEFT_PITCH, -120.47F), -12.0F);
+                out.leftBladeRollDeg = Mth.rotLerp(recoilT, Mth.rotLerp(strikeT, 0.0F, -28.08F), 0.0F);
+                out.leftBladeYawDeg = Mth.rotLerp(recoilT, Mth.rotLerp(strikeT, SUNRAKU_LEFT_YAW, -137.68F), 20.0F);
+                out.leftBladeOffX = Mth.lerp(recoilT, Mth.lerp(strikeT, SUNRAKU_LEFT_OFF_X, -0.111F), SUNRAKU_LEFT_OFF_X);
+                out.leftBladeOffY = Mth.lerp(recoilT, Mth.lerp(strikeT, SUNRAKU_LEFT_OFF_Y, -0.052F), SUNRAKU_LEFT_OFF_Y);
+                out.leftBladeOffZ = Mth.lerp(recoilT, Mth.lerp(strikeT, SUNRAKU_LEFT_OFF_Z, 0.109F), SUNRAKU_LEFT_OFF_Z);
 
                 out.firstPersonCameraRollDeg = 0.0F;
-                out.fovOffsetDeg = Mth.lerp(cleave, -3.0F * leap, 5.5F) * env;
-
-                out.legWeight = Math.max(leap * 0.85F,
-                        Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint));
-                out.rightLegX = Mth.lerp(cleave, -0.42F, -0.48F);
-                out.leftLegX = Mth.lerp(cleave, 0.34F, 0.52F);
-                out.rightLegZ = 0.20F;
-                out.leftLegZ = -0.20F;
-            }
-            case DUAL_SPRINT_THRUST -> {
-                // Đòn mở màn trực tiếp từ Shadow Sprint: 2 tay rút bật mượt từ sau hông (+0.68
-                // rad) quét vút tới trước (-1.42..-0.78 rad), đầu thẳng 0°!
-                float whipR = DualBladeAnimState.easeOutQuart(Mth.clamp(alpha / 0.36F, 0.0F, 1.0F));
-                float whipL = DualBladeAnimState.easeOutQuart(Mth.clamp((alpha - 0.14F) / 0.38F, 0.0F, 1.0F));
-
-                float rootYaw = Mth.lerp(whipR, -22.0F, 22.0F) + Mth.lerp(whipL, 0.0F, -24.0F);
-                out.rootPitchDeg = -5.0F;
-                out.rootYawDeg = rootYaw;
-                out.rootRollDeg = 3.0F - 6.0F * whipL;
-                out.rootTranslateY = -0.06F;
-
-                out.bodyX = 0.20F;
-                out.bodyY = Mth.lerp(whipR, 0.20F, -0.20F) + 0.22F * whipL;
-                out.bodyZ = 0.0F;
-                out.headAddX = -5.0F * Mth.DEG_TO_RAD;
-                out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
-
-                out.rightArmX = Mth.lerp(whipR, 0.68F * Math.max(0.55F, sprint), -0.82F)
-                        - 0.72F * Mth.sin(whipR * Mth.PI);
-                out.rightArmY = Mth.lerp(whipR, 0.32F, -0.42F);
-                out.rightArmZ = Mth.lerp(whipR, 0.28F, 0.48F);
-
-                out.leftArmX = Mth.lerp(whipL, 0.68F, -0.88F) - 0.62F * Mth.sin(whipL * Mth.PI);
-                out.leftArmY = Mth.lerp(whipL, -0.32F, 0.42F);
-                out.leftArmZ = Mth.lerp(whipL, -0.28F, -0.48F);
+                out.fovOffsetDeg = Mth.lerp(recoilT, Mth.lerp(strikeT, -2.5F * windT, 4.5F), 0.0F) * env;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = -0.42F;
-                out.leftLegX = 0.48F;
+                out.rightLegX = Mth.lerp(recoilT, -28.0F, -24.0F) * Mth.DEG_TO_RAD;
+                out.rightLegY = -6.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(recoilT, 26.0F, 20.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = -12.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
+            }
+            case DUAL_SPRINT_THRUST -> {
+                // Contextual Sprint v14 (0.35s — Eclipse Piercing Lunge):
+                // Rút bật trực tiếp từ Predatory Dash Sprint -> đâm xé gió tay phải cực mạnh (`rElb -12°`),
+                // tay trái mở dài ra sau giữ thăng bằng, 1-DOF elbows, 0% roll!
+                float s = easeOutExpo(Mth.clamp((alpha - 0.14F) / 0.38F, 0.0F, 1.0F));
+                float rootYaw = Mth.lerp(s, -16.0F, 16.0F) * (0.76F + 0.24F * runDamp);
+                out.rootPitchDeg = 0.0F;
+                out.rootYawDeg = rootYaw;
+                out.rootRollDeg = 0.0F;
+                out.rootTranslateY = Mth.lerp(s, -0.115F, -0.145F);
 
-                out.rightBladePitchDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_PITCH, -100.40F);
-                out.rightBladeRollDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_ROLL, -2.34F);
-                out.rightBladeYawDeg = Mth.rotLerp(whipR, DUAL_RUN_RIGHT_YAW, 62.52F);
+                out.bodyX = Mth.lerp(s, 22.0F, 28.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(s, 22.0F, -24.0F) * Mth.DEG_TO_RAD;
+                out.bodyZ = Mth.lerp(s, -3.5F, 3.5F) * Mth.DEG_TO_RAD;
+                out.headAddX = Mth.lerp(s, -16.0F, -22.0F) * Mth.DEG_TO_RAD;
+                out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
+                out.headAddZ = -out.bodyZ * 0.55F;
 
-                out.leftBladePitchDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_PITCH, -92.27F);
-                out.leftBladeRollDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_ROLL, -6.02F);
-                out.leftBladeYawDeg = Mth.rotLerp(whipL, DUAL_RUN_LEFT_YAW, -0.95F);
+                out.elbowWeight = 1.0F;
+                out.rightArmX = Mth.lerp(s, 18.0F, -82.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 20.0F, -12.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 24.0F, 8.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -60.0F, -12.0F) * Mth.DEG_TO_RAD;
+
+                out.leftArmX = Mth.lerp(s, 24.0F, 36.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -22.0F, -26.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -30.0F, -38.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -30.0F, -22.0F) * Mth.DEG_TO_RAD;
+
+                out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
+                out.rightLegX = -28.0F * Mth.DEG_TO_RAD;
+                out.rightLegY = -6.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = 30.0F * Mth.DEG_TO_RAD;
+                out.leftLegY = -10.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
+
+                out.rightBladePitchDeg = Mth.rotLerp(s, DUAL_RUN_RIGHT_PITCH, -100.40F);
+                out.rightBladeRollDeg = Mth.rotLerp(s, DUAL_RUN_RIGHT_ROLL, -2.34F);
+                out.rightBladeYawDeg = Mth.rotLerp(s, DUAL_RUN_RIGHT_YAW, 62.52F);
+                out.rightBladeOffX = Mth.lerp(s, DUAL_RUN_RIGHT_OFF_X, 0.065F);
+                out.rightBladeOffY = Mth.lerp(s, DUAL_RUN_RIGHT_OFF_Y, -0.095F);
+                out.rightBladeOffZ = Mth.lerp(s, DUAL_RUN_RIGHT_OFF_Z, -0.065F);
+
+                out.leftBladePitchDeg = DUAL_RUN_LEFT_PITCH;
+                out.leftBladeRollDeg = DUAL_RUN_LEFT_ROLL;
+                out.leftBladeYawDeg = DUAL_RUN_LEFT_YAW;
+                out.leftBladeOffX = DUAL_RUN_LEFT_OFF_X;
+                out.leftBladeOffY = DUAL_RUN_LEFT_OFF_Y;
+                out.leftBladeOffZ = DUAL_RUN_LEFT_OFF_Z;
                 out.firstPersonCameraRollDeg = 0.0F;
             }
             case DUAL_AIR_SLASH -> {
-                // Đòn nhảy chém trên không: xoay 180° phẳng rộng ngoài thân, thân thẳng đứng &
-                // đầu 0°!
-                float spin = Mth.clamp(sweep, 0.0F, 1.0F);
-                out.rootYawDeg = 180.0F * spin;
-                out.rootPitchDeg = -4.0F;
-                out.rootRollDeg = 6.0F;
+                // Contextual Air v14 (0.38s — Lunar Somersault Cleave):
+                // Giơ cao 2 thanh song nguyệt qua đỉnh đầu (-128°, thân ngả -14°) -> bổ dọc chém đôi cực nặng (+28°), 1-DOF elbows!
+                float s = easeOutExpo(Mth.clamp((alpha - 0.18F) / 0.36F, 0.0F, 1.0F));
+                out.rootYawDeg = 0.0F;
+                out.rootPitchDeg = 0.0F;
+                out.rootRollDeg = 0.0F;
+                out.rootTranslateY = Mth.lerp(s, 0.035F, -0.095F);
 
-                out.bodyX = 0.16F;
-                out.headAddX = -4.0F * Mth.DEG_TO_RAD;
-                out.headAddY = Mth.clamp(Mth.wrapDegrees(out.rootYawDeg) * Mth.DEG_TO_RAD * 0.45F, -0.85F, 0.85F);
-                out.rightArmX = Mth.lerp(spin, -0.78F, -1.68F);
-                out.leftArmX = Mth.lerp(spin, -0.82F, -1.64F);
-                out.rightArmZ = 0.92F;
-                out.leftArmZ = -0.92F;
-                out.rightArmY = -0.22F;
-                out.leftArmY = 0.22F;
+                out.bodyX = Mth.lerp(s, -14.0F, 28.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(s, 0.0F, -8.0F) * Mth.DEG_TO_RAD;
+                out.bodyZ = 0.0F;
+                out.headAddX = Mth.lerp(s, 10.0F, -22.0F) * Mth.DEG_TO_RAD;
+                out.headAddY = 0.0F;
 
-                out.legWeight = 0.90F;
-                out.rightLegX = -0.58F;
-                out.leftLegX = 0.44F;
+                out.elbowWeight = 1.0F;
+                out.rightArmX = Mth.lerp(s, -128.0F, -22.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 16.0F, -12.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 24.0F, 14.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -44.0F, -20.0F) * Mth.DEG_TO_RAD;
 
-                out.rightBladePitchDeg = -100.40F;
-                out.rightBladeRollDeg = -2.34F;
-                out.rightBladeYawDeg = 62.52F;
-                out.leftBladePitchDeg = -92.27F;
-                out.leftBladeRollDeg = -6.02F;
-                out.leftBladeYawDeg = -0.95F;
+                out.leftArmX = Mth.lerp(s, -128.0F, -18.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -16.0F, 12.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -24.0F, -14.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -44.0F, -20.0F) * Mth.DEG_TO_RAD;
+
+                out.legWeight = 0.92F;
+                out.rightLegX = Mth.lerp(s, -34.0F, -22.0F) * Mth.DEG_TO_RAD;
+                out.rightLegY = -4.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, -24.0F, 26.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = -4.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
+
+                out.rightBladePitchDeg = Mth.rotLerp(s, -62.0F, -108.0F);
+                out.rightBladeRollDeg = Mth.rotLerp(s, 10.0F, -14.0F);
+                out.rightBladeYawDeg = Mth.rotLerp(s, 14.0F, 48.0F);
+                out.rightBladeOffX = 0.04F;
+                out.rightBladeOffY = -0.10F;
+                out.rightBladeOffZ = -0.04F;
+
+                out.leftBladePitchDeg = Mth.rotLerp(s, -62.0F, -108.0F);
+                out.leftBladeRollDeg = Mth.rotLerp(s, -10.0F, 14.0F);
+                out.leftBladeYawDeg = Mth.rotLerp(s, -14.0F, -48.0F);
+                out.leftBladeOffX = -0.04F;
+                out.leftBladeOffY = -0.10F;
+                out.leftBladeOffZ = -0.04F;
+                out.firstPersonCameraRollDeg = 0.0F;
+            }
+            case DUAL_CROUCH_UPPERCUT -> {
+                // Contextual Crouch v14 (0.36s — New Moon Rising Fang):
+                // Nén cực thấp từ thế ngồi -> bật vươn hất móc cả 2 lưỡi song nguyệt từ dưới lên đỉnh đầu (`-112°`), 1-DOF elbows, 0% roll!
+                float s = easeOutExpo(Mth.clamp((alpha - 0.16F) / 0.38F, 0.0F, 1.0F));
+                out.rootYawDeg = 0.0F;
+                out.rootPitchDeg = 0.0F;
+                out.rootRollDeg = 0.0F;
+                out.rootTranslateY = Mth.lerp(s, -0.090F, 0.030F);
+
+                out.bodyX = Mth.lerp(s, 22.0F, -8.0F) * Mth.DEG_TO_RAD;
+                out.bodyY = -12.0F * Mth.DEG_TO_RAD;
+                out.bodyZ = 2.0F * Mth.DEG_TO_RAD;
+                out.headAddX = Mth.lerp(s, -18.0F, 6.0F) * Mth.DEG_TO_RAD;
+                out.headAddY = 0.0F;
+                out.headAddZ = -1.1F * Mth.DEG_TO_RAD;
+
+                out.elbowWeight = 1.0F;
+                out.rightArmX = Mth.lerp(s, 14.0F, -112.0F) * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(s, 20.0F, -14.0F) * Mth.DEG_TO_RAD;
+                out.rightArmZ = Mth.lerp(s, 26.0F, 14.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = Mth.lerp(s, -54.0F, -26.0F) * Mth.DEG_TO_RAD;
+
+                out.leftArmX = Mth.lerp(s, 16.0F, -104.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(s, -20.0F, 14.0F) * Mth.DEG_TO_RAD;
+                out.leftArmZ = Mth.lerp(s, -26.0F, -14.0F) * Mth.DEG_TO_RAD;
+                out.leftElbowX = Mth.lerp(s, -54.0F, -28.0F) * Mth.DEG_TO_RAD;
+
+                out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
+                out.rightLegX = Mth.lerp(s, -34.0F, -16.0F) * Mth.DEG_TO_RAD;
+                out.rightLegY = -6.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = Mth.lerp(s, 28.0F, 14.0F) * Mth.DEG_TO_RAD;
+                out.leftLegY = -10.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
+
+                out.rightBladePitchDeg = Mth.rotLerp(s, -16.0F, -78.0F);
+                out.rightBladeRollDeg = Mth.rotLerp(s, -12.0F, 12.0F);
+                out.rightBladeYawDeg = Mth.rotLerp(s, -24.0F, 18.0F);
+                out.rightBladeOffX = 0.03F;
+                out.rightBladeOffY = -0.14F;
+                out.rightBladeOffZ = -0.02F;
+
+                out.leftBladePitchDeg = Mth.rotLerp(s, -16.0F, -78.0F);
+                out.leftBladeRollDeg = Mth.rotLerp(s, 12.0F, -12.0F);
+                out.leftBladeYawDeg = Mth.rotLerp(s, 24.0F, -18.0F);
+                out.leftBladeOffX = -0.03F;
+                out.leftBladeOffY = -0.14F;
+                out.leftBladeOffZ = -0.02F;
                 out.firstPersonCameraRollDeg = 0.0F;
             }
             case DUAL_LANDING_DASH -> {
-                // Nhịp cắt ngang tự động khi tiếp đất ngay sau DUAL_AIR_SLASH (2 tay mở rộng
-                // phẳng ngang, thân thẳng đứng, đầu 0°!)
-                float rootYaw = Mth.lerp(sweep, -34.0F, 34.0F) * (0.72F + 0.28F * runDamp);
+                // Nhịp cắt ngang tự động khi tiếp đất ngay sau DUAL_AIR_SLASH (1-DOF elbows, 0% roll!)
+                float rootYaw = Mth.lerp(sweep, -30.0F, 30.0F) * (0.72F + 0.28F * runDamp);
                 out.rootYawDeg = rootYaw;
-                out.rootPitchDeg = -4.0F;
-                out.rootTranslateY = -0.06F * runDamp;
+                out.rootPitchDeg = 0.0F;
+                out.rootTranslateY = -0.085F * runDamp;
 
-                out.bodyX = 0.18F;
-                out.bodyY = Mth.lerp(sweep, 0.22F, -0.22F);
-                out.headAddX = -4.0F * Mth.DEG_TO_RAD;
+                out.bodyX = 16.0F * Mth.DEG_TO_RAD;
+                out.bodyY = Mth.lerp(sweep, 20.0F, -22.0F) * Mth.DEG_TO_RAD;
+                out.headAddX = -12.0F * Mth.DEG_TO_RAD;
                 out.headAddY = Mth.clamp(rootYaw * Mth.DEG_TO_RAD, -0.85F, 0.85F);
-                out.rightArmX = -1.36F;
-                out.leftArmX = -1.32F;
-                out.rightArmZ = 0.82F;
-                out.leftArmZ = -0.82F;
-                out.rightArmY = Mth.lerp(sweep, 0.55F, -0.42F);
-                out.leftArmY = Mth.lerp(sweep, -0.55F, 0.42F);
+
+                out.elbowWeight = 1.0F;
+                out.rightArmX = -68.0F * Mth.DEG_TO_RAD;
+                out.leftArmX = -64.0F * Mth.DEG_TO_RAD;
+                out.rightArmZ = 42.0F * Mth.DEG_TO_RAD;
+                out.leftArmZ = -42.0F * Mth.DEG_TO_RAD;
+                out.rightArmY = Mth.lerp(sweep, 32.0F, -24.0F) * Mth.DEG_TO_RAD;
+                out.leftArmY = Mth.lerp(sweep, -32.0F, 24.0F) * Mth.DEG_TO_RAD;
+                out.rightElbowX = -26.0F * Mth.DEG_TO_RAD;
+                out.leftElbowX = -26.0F * Mth.DEG_TO_RAD;
 
                 out.legWeight = Mth.clamp(1.0F - moveWeight * 1.15F, 0.0F, 1.0F) * (1.0F - sprint);
-                out.rightLegX = -0.44F;
-                out.leftLegX = 0.50F;
+                out.rightLegX = -24.0F * Mth.DEG_TO_RAD;
+                out.leftLegX = 26.0F * Mth.DEG_TO_RAD;
+                out.rightLegZ = 8.0F * Mth.DEG_TO_RAD;
+                out.leftLegZ = -8.0F * Mth.DEG_TO_RAD;
+
                 out.rightBladePitchDeg = -120.47F;
                 out.rightBladeRollDeg = 28.08F;
                 out.rightBladeYawDeg = 137.68F;
@@ -1130,14 +1434,20 @@ public final class TogetsuAnimManager {
                     float t = smootherstep(alpha / 0.50F);
                     float invT = 1.0F - t;
                     out.rootPitchDeg = 0.0F;
-                    out.rootTranslateY = Mth.lerp(t, -0.0875F, -0.04F);
-                    out.rootYawDeg = Mth.lerp(t, -10.0F, 0.0F);
-                    out.bodyX = Mth.lerp(t, 10.0F * Mth.DEG_TO_RAD, 0.12F);
-                    out.bodyY = 0.0F;
-                    out.bodyZ = 0.0F;
-                    out.headAddX = Mth.lerp(t, -8.0F * Mth.DEG_TO_RAD, -0.04F);
-                    out.headAddY = out.rootYawDeg * Mth.DEG_TO_RAD;
-                    out.headAddZ = 0.0F;
+                    out.rootTranslateY = Mth.lerp(t, -0.1125F, -0.04F);
+                    out.rootYawDeg = 0.0F;
+                    out.bodyX = Mth.lerp(t, 15.0F * Mth.DEG_TO_RAD, 0.12F);
+                    out.bodyY = Mth.lerp(t, -18.0F * Mth.DEG_TO_RAD, 0.0F);
+                    out.bodyZ = Mth.lerp(t, 3.5F * Mth.DEG_TO_RAD, 0.0F);
+                    out.headAddX = Mth.lerp(t, -11.0F * Mth.DEG_TO_RAD, -0.04F);
+                    out.headAddY = 0.0F;
+                    out.headAddZ = Mth.lerp(t, -2.0F * Mth.DEG_TO_RAD, 0.0F);
+                    out.rightArmPosX = DUAL_V14_R_POS_X * invT;
+                    out.rightArmPosY = DUAL_V14_R_POS_Y * invT;
+                    out.rightArmPosZ = DUAL_V14_R_POS_Z * invT;
+                    out.leftArmPosX = DUAL_V14_L_POS_X * invT;
+                    out.leftArmPosY = DUAL_V14_L_POS_Y * invT;
+                    out.leftArmPosZ = DUAL_V14_L_POS_Z * invT;
                     out.rightArmX = Mth.lerp(t, SUNRAKU_R_ARM_X, -1.55F);
                     out.rightArmY = Mth.lerp(t, SUNRAKU_R_ARM_Y, 0.42F);
                     out.rightArmZ = Mth.lerp(t, SUNRAKU_R_ARM_Z, 0.12F);
@@ -1206,14 +1516,20 @@ public final class TogetsuAnimManager {
                     out.rightBladeYawDeg = Mth.rotLerp(t, FUSED_BLADE_YAW, 0.0F);
                 } else {
                     float t = smootherstep((alpha - 0.40F) / 0.60F);
-                    out.rootYawDeg = Mth.lerp(t, 0.0F, -10.0F);
-                    out.rootTranslateY = Mth.lerp(t, 0.0F, -0.0875F);
-                    out.bodyX = Mth.lerp(t, 0.0F, 10.0F * Mth.DEG_TO_RAD);
-                    out.bodyY = 0.0F;
-                    out.bodyZ = 0.0F;
-                    out.headAddX = Mth.lerp(t, 0.0F, -8.0F * Mth.DEG_TO_RAD);
-                    out.headAddY = out.rootYawDeg * Mth.DEG_TO_RAD;
-                    out.headAddZ = 0.0F;
+                    out.rootYawDeg = 0.0F;
+                    out.rootTranslateY = Mth.lerp(t, 0.0F, -0.1125F);
+                    out.bodyX = Mth.lerp(t, 0.0F, 15.0F * Mth.DEG_TO_RAD);
+                    out.bodyY = Mth.lerp(t, 0.0F, -18.0F * Mth.DEG_TO_RAD);
+                    out.bodyZ = Mth.lerp(t, 0.0F, 3.5F * Mth.DEG_TO_RAD);
+                    out.headAddX = Mth.lerp(t, 0.0F, -11.0F * Mth.DEG_TO_RAD);
+                    out.headAddY = 0.0F;
+                    out.headAddZ = Mth.lerp(t, 0.0F, -2.0F * Mth.DEG_TO_RAD);
+                    out.rightArmPosX = DUAL_V14_R_POS_X * t;
+                    out.rightArmPosY = DUAL_V14_R_POS_Y * t;
+                    out.rightArmPosZ = DUAL_V14_R_POS_Z * t;
+                    out.leftArmPosX = DUAL_V14_L_POS_X * t;
+                    out.leftArmPosY = DUAL_V14_L_POS_Y * t;
+                    out.leftArmPosZ = DUAL_V14_L_POS_Z * t;
                     out.rightArmX = Mth.lerp(t, -1.25F, SUNRAKU_R_ARM_X);
                     out.rightArmY = Mth.lerp(t, -0.25F, SUNRAKU_R_ARM_Y);
                     out.rightArmZ = Mth.lerp(t, 0.30F, SUNRAKU_R_ARM_Z);
@@ -1386,22 +1702,14 @@ public final class TogetsuAnimManager {
                 out.rightBladePitchDeg = Mth.rotLerp(e, idle.rightBladePitchDeg, Mth.rotLerp(s, -77.79F, -106.99F));
                 out.rightBladeRollDeg = Mth.rotLerp(e, idle.rightBladeRollDeg, Mth.rotLerp(s, -29.84F, -3.75F));
                 out.rightBladeYawDeg = Mth.rotLerp(e, idle.rightBladeYawDeg, Mth.rotLerp(s, 122.77F, 105.86F));
-                out.firstPersonCameraRollDeg = 3.2F * e;
+                out.firstPersonCameraRollDeg = 0.0F;
                 out.fovOffsetDeg = Mth.lerp(s, -2.0F, 4.5F) * e;
                 applyAttackLegs(out, idle, e * standLegWeight, Mth.lerp(s, 0.46F, -0.48F), Mth.lerp(s, -0.42F, 0.46F),
                         0.22F);
             }
             case CRESCENT_VORPAL_CHARGE -> {
-                // PHA GỒNG LỰC RÚT KIẾM ZENITSU 3 GIÂY (60 TICKS — HEKIREKI ISSEN / IAIJUTSU
-                // CROUCH DRAW):
-                // - Khuỵu thấp dồn trọng tâm, chân trái trụ trước, chân phải đạp dài ra sau như
-                // lò xo!
-                // - Tay phải vắt ngang bụng xuống HÔNG TRÁI nắm chắc cán kiếm, tay trái giữ sát
-                // cổ kiếm hông trái!
-                // - Đại đao nằm xuôi gọn dọc hông trái vươn ra sau-trái (0 cầm ngược, 0 xuyên
-                // thân), rung điện tăng dần, FOV co -11°!
+                // PHA GỒNG LỰC RÚT KIẾM ZENITSU (HEKIREKI ISSEN / IAIJUTSU CROUCH DRAW — 0% Jitter!):
                 float enter = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.16F, 0.0F, 1.0F));
-                float vib = Mth.sin(alpha * 135.0F) * (0.012F + 0.036F * alpha);
                 out.rootPitchDeg = Mth.lerp(enter, idle.rootPitchDeg, -25.0F - alpha * 3.0F);
                 out.rootTranslateY = Mth.lerp(enter, idle.rootTranslateY, -0.28F - alpha * 0.04F);
                 out.bodyX = Mth.lerp(enter, idle.bodyX, 0.34F + alpha * 0.06F);
@@ -1410,18 +1718,18 @@ public final class TogetsuAnimManager {
                 out.headAddX = Mth.lerp(enter, idle.headAddX, -0.34F);
                 out.headAddY = Mth.lerp(enter, idle.headAddY, 0.26F + alpha * 0.06F);
 
-                out.rightArmX = Mth.lerp(enter, idle.rightArmX, -0.64F + vib);
+                out.rightArmX = Mth.lerp(enter, idle.rightArmX, -0.64F);
                 out.rightArmY = Mth.lerp(enter, idle.rightArmY, -0.82F - alpha * 0.04F);
-                out.rightArmZ = Mth.lerp(enter, idle.rightArmZ, -0.48F + vib * 0.7F);
+                out.rightArmZ = Mth.lerp(enter, idle.rightArmZ, -0.48F);
 
-                out.leftArmX = Mth.lerp(enter, idle.leftArmX, -0.36F - vib * 0.6F);
+                out.leftArmX = Mth.lerp(enter, idle.leftArmX, -0.36F);
                 out.leftArmY = Mth.lerp(enter, idle.leftArmY, 0.18F);
                 out.leftArmZ = Mth.lerp(enter, idle.leftArmZ, -0.14F);
 
                 out.rightBladePitchDeg = Mth.rotLerp(enter, idle.rightBladePitchDeg, CHARGE_BLADE_PITCH);
                 out.rightBladeRollDeg = Mth.rotLerp(enter, idle.rightBladeRollDeg, CHARGE_BLADE_ROLL);
                 out.rightBladeYawDeg = Mth.rotLerp(enter, idle.rightBladeYawDeg, CHARGE_BLADE_YAW);
-                out.firstPersonCameraRollDeg = vib * 26.0F;
+                out.firstPersonCameraRollDeg = 0.0F;
                 out.fovOffsetDeg = -11.0F * (0.28F * enter + 0.72F * alpha);
 
                 // Giữ chặt thế khuỵu tấn rút kiếm Zenitsu (chân trái bước sâu trước, chân phải
@@ -1461,7 +1769,7 @@ public final class TogetsuAnimManager {
                     out.rightBladePitchDeg = Mth.rotLerp(cut, VORPAL_START_PITCH, VORPAL_END_PITCH);
                     out.rightBladeRollDeg = Mth.rotLerp(cut, VORPAL_START_ROLL, VORPAL_END_ROLL);
                     out.rightBladeYawDeg = Mth.rotLerp(cut, VORPAL_START_YAW, VORPAL_END_YAW);
-                    out.firstPersonCameraRollDeg = 4.4F * cut;
+                    out.firstPersonCameraRollDeg = 0.0F;
                     out.fovOffsetDeg = Mth.lerp(cut, -11.0F, 13.0F);
 
                     out.legWeight = 1.0F;
@@ -1493,7 +1801,7 @@ public final class TogetsuAnimManager {
                     out.rightBladePitchDeg = Mth.rotLerp(rec, VORPAL_END_PITCH, idle.rightBladePitchDeg);
                     out.rightBladeRollDeg = Mth.rotLerp(rec, VORPAL_END_ROLL, idle.rightBladeRollDeg);
                     out.rightBladeYawDeg = Mth.rotLerp(rec, VORPAL_END_YAW, idle.rightBladeYawDeg);
-                    out.firstPersonCameraRollDeg = (1.0F - rec) * 4.4F;
+                    out.firstPersonCameraRollDeg = 0.0F;
                     out.fovOffsetDeg = (1.0F - rec) * 13.0F;
                     applyAttackLegs(out, idle, (1.0F - rec) * standLegWeight, -0.68F, 0.58F, 0.24F);
                 }
@@ -1592,7 +1900,7 @@ public final class TogetsuAnimManager {
                 out.leftBladeRollDeg = Mth.rotLerp(endFade, idle.leftBladeRollDeg, -42.0F);
                 out.leftBladeYawDeg = Mth.rotLerp(endFade, idle.leftBladeYawDeg, 14.0F);
 
-                out.firstPersonCameraRollDeg = wave * 2.8F * endFade;
+                out.firstPersonCameraRollDeg = 0.0F;
                 out.fovOffsetDeg = 4.5F * endFade;
                 applyAttackLegs(out, idle, 0.96F * endFade, -0.68F, 0.72F, 0.28F);
             }
@@ -1663,8 +1971,10 @@ public final class TogetsuAnimManager {
         pose.armWeight *= s;
         pose.elbowWeight *= s;
         pose.rightArmPosX *= s;
+        pose.rightArmPosY *= s;
         pose.rightArmPosZ *= s;
         pose.leftArmPosX *= s;
+        pose.leftArmPosY *= s;
         pose.leftArmPosZ *= s;
         pose.rightBladeOffX *= s;
         pose.rightBladeOffY *= s;

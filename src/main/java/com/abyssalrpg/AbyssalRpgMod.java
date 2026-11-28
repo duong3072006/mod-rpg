@@ -93,6 +93,7 @@ public class AbyssalRpgMod implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ExcaliburCombatHandler.onPlayerDisconnect(handler.getPlayer());
             KatanaCombatHandler.onPlayerDisconnect(handler.getPlayer());
+            CrimsonPolearmCombatHandler.onPlayerDisconnect(handler.getPlayer());
         });
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
