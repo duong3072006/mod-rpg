@@ -2,6 +2,7 @@ package com.abyssalrpg.network;
 
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
+import com.abyssalrpg.combat.KatanaCombatHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -16,16 +17,20 @@ public final class ModNetworking {
     public static void registerPayloads() {
         PayloadTypeRegistry.playS2C().register(ScreenShakePayload.TYPE, ScreenShakePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(JormungandrPathSyncPayload.TYPE, JormungandrPathSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(JormungandrVfxPayload.TYPE, JormungandrVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(NightmareVfxPayload.TYPE, NightmareVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(HydraVfxPayload.TYPE, HydraVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(LeviathanVfxPayload.TYPE, LeviathanVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CerberusVfxPayload.TYPE, CerberusVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CinderDragonVfxPayload.TYPE, CinderDragonVfxPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(FenrirVfxPayload.TYPE, FenrirVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(DualBladeVfxPayload.TYPE, DualBladeVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(DualBladeComboPayload.TYPE, DualBladeComboPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(DualBladeDashVfxPayload.TYPE, DualBladeDashVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TogetsuSyncPayload.TYPE, TogetsuSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ExcaliburSyncPayload.TYPE, ExcaliburSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(ExcaliburPassiveSyncPayload.TYPE, ExcaliburPassiveSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(KatanaSyncPayload.TYPE, KatanaSyncPayload.CODEC);
 
         PayloadTypeRegistry.playC2S().register(DualBladeSlashC2SPayload.TYPE, DualBladeSlashC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(DualBladeSlashC2SPayload.TYPE, (payload, context) ->
@@ -42,6 +47,10 @@ public final class ModNetworking {
         PayloadTypeRegistry.playC2S().register(ExcaliburActionC2SPayload.TYPE, ExcaliburActionC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(ExcaliburActionC2SPayload.TYPE, (payload, context) ->
                 context.server().execute(() -> ExcaliburCombatHandler.handleActionPacket(context.player(), payload)));
+
+        PayloadTypeRegistry.playC2S().register(KatanaActionC2SPayload.TYPE, KatanaActionC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(KatanaActionC2SPayload.TYPE, (payload, context) ->
+                context.server().execute(() -> KatanaCombatHandler.handleActionPacket(context.player(), payload)));
     }
 
     public static void sendShakeNearby(ServerLevel level, Vec3 center, double radius, float intensity, int ticks) {
@@ -72,15 +81,15 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi 1 gói tin VFX gọn nhẹ của Spirit Hydra sang Client (0 vòng lặp sendParticles trên server). */
+    /** Gửi 1 gói tin VFX gọn nhẹ của Spirit Hydra 4 Đầu sang Client (vòng phép Fairy Tail, vệt xanh linh hồn, 0 khói bụi). */
     public static void sendHydraVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
-                                          float radius, boolean enraged) {
-        double syncDist = 72.0;
-        AABB box = new AABB(pos.x - syncDist, pos.y - 36.0, pos.z - syncDist,
-                pos.x + syncDist, pos.y + 44.0, pos.z + syncDist);
+                                          float radius, int aux) {
+        double syncDist = 88.0;
+        AABB box = new AABB(pos.x - syncDist, pos.y - 44.0, pos.z - syncDist,
+                pos.x + syncDist, pos.y + 52.0, pos.z + syncDist);
         HydraVfxPayload payload = new HydraVfxPayload(
                 kind, pos.x, pos.y, pos.z,
-                (float) dir.x, (float) dir.y, (float) dir.z, radius, enraged);
+                (float) dir.x, (float) dir.y, (float) dir.z, radius, aux);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
             if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
                 ServerPlayNetworking.send(p, payload);
@@ -129,6 +138,38 @@ public final class ModNetworking {
         CinderDragonVfxPayload payload = new CinderDragonVfxPayload(
                 kind, pos.x, pos.y, pos.z,
                 (float) dir.x, (float) dir.y, (float) dir.z, radius, enraged);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Gửi 1 gói tin VFX siêu gọn của Boss Fel (Fenrir) sang Client (vòng phép Fairy Tail, vệt chém, kết giới). */
+    public static void sendFenrirVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
+                                           float radius, int aux) {
+        double syncDist = 80.0;
+        AABB box = new AABB(pos.x - syncDist, pos.y - 40.0, pos.z - syncDist,
+                pos.x + syncDist, pos.y + 48.0, pos.z + syncDist);
+        FenrirVfxPayload payload = new FenrirVfxPayload(
+                kind, pos.x, pos.y, pos.z,
+                (float) dir.x, (float) dir.y, (float) dir.z, radius, aux);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Gửi 1 gói tin VFX Anime sắc nét của Boss Rắn Jörmungandr v4 sang Client (vòng phép 2D Fairy Tail, vệt độc, 0 khói mù). */
+    public static void sendJormungandrVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
+                                                float radius, int aux) {
+        double syncDist = 92.0;
+        AABB box = new AABB(pos.x - syncDist, pos.y - 44.0, pos.z - syncDist,
+                pos.x + syncDist, pos.y + 56.0, pos.z + syncDist);
+        JormungandrVfxPayload payload = new JormungandrVfxPayload(
+                kind, pos.x, pos.y, pos.z,
+                (float) dir.x, (float) dir.y, (float) dir.z, radius, aux);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
             if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
                 ServerPlayNetworking.send(p, payload);
@@ -185,9 +226,43 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi gói tin đồng bộ animation, slash, gồng Dark Mana & chùm tia EXCALIBUR! / EXCALIBUR MORGAN! trong bán kính 68 block. */
+    /** Gửi gói tin đồng bộ animation, slash & luồng ánh sáng EXCALIBUR! trong bán kính 68 block. */
     public static void sendExcaliburSyncNearby(ServerLevel level, Vec3 center, ExcaliburSyncPayload payload) {
         double syncDist = 68.0;
+        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
+                center.x + syncDist, center.y + 32.0, center.z + syncDist);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Gửi gói đồng bộ nội tại Excalibur (Ma lực, 13 Phong Ấn, Invisible Air, Hành Tinh, Avalon) tới người chơi xung quanh. */
+    public static void sendExcaliburPassiveNearby(ServerLevel level, Vec3 center, ExcaliburPassiveSyncPayload payload) {
+        double syncDist = 64.0;
+        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
+                center.x + syncDist, center.y + 32.0, center.z + syncDist);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Gửi gói đồng bộ HUD ma lực / đếm ngược Excalibur trực tiếp cho riêng người cầm kiếm (giảm băng thông mạng). */
+    public static void sendExcaliburPassiveToPlayer(ServerPlayer player, ExcaliburPassiveSyncPayload payload) {
+        ServerPlayNetworking.send(player, payload);
+    }
+
+    /** Gửi 1 gói đồng bộ nhẹ trực tiếp cho chính người chơi (ví dụ đồng bộ gauge Togetsu khi giảm không sửa ItemStack). */
+    public static void sendTogetsuSyncToPlayer(ServerPlayer player, TogetsuSyncPayload payload) {
+        ServerPlayNetworking.send(player, payload);
+    }
+
+    /** Gửi gói tin đồng bộ rút/tra kiếm, chém & gạt đòn phản công Katana trong bán kính 64 block. */
+    public static void sendKatanaSyncNearby(ServerLevel level, Vec3 center, KatanaSyncPayload payload) {
+        double syncDist = 64.0;
         AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
                 center.x + syncDist, center.y + 32.0, center.z + syncDist);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {

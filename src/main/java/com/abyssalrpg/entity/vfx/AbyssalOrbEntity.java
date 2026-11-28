@@ -100,11 +100,12 @@ public class AbyssalOrbEntity extends Entity {
         serverLevel.sendParticles(ignite ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME,
                 this.getX(), this.getY(), this.getZ(), 3, 0.25, 0.25, 0.25, 0.02);
 
+        Entity tickOwner = ownerUuid != null ? serverLevel.getEntity(ownerUuid) : null;
         boolean hitSolid = !serverLevel.getBlockState(this.blockPosition()).isAir();
-        boolean hitPlayer = !serverLevel.getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(1.2),
-                p -> p.isAlive() && !p.isCreative() && !p.isSpectator()).isEmpty();
+        boolean hitVictim = !serverLevel.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.2),
+                e -> com.abyssalrpg.entity.AbstractAbyssalBoss.isValidProjectileVictim(tickOwner, e)).isEmpty();
 
-        if (hitSolid || hitPlayer || this.tickCount >= 95) {
+        if (hitSolid || hitVictim || this.tickCount >= 95) {
             explode(serverLevel);
             this.discard();
         }
@@ -133,9 +134,11 @@ public class AbyssalOrbEntity extends Entity {
         }
         AABB box = new AABB(this.getX() - blastRadius, this.getY() - blastRadius, this.getZ() - blastRadius,
                 this.getX() + blastRadius, this.getY() + blastRadius, this.getZ() + blastRadius);
-        for (Player p : level.getEntitiesOfClass(Player.class, box, pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+        for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box,
+                e -> com.abyssalrpg.entity.AbstractAbyssalBoss.isValidProjectileVictim(owner, e))) {
             if (p.distanceToSqr(this) <= blastRadius * blastRadius) {
-                p.hurt(owner instanceof LivingEntity l ? level.damageSources().mobAttack(l) : level.damageSources().magic(), damage);
+                com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                        p.hurt(owner instanceof LivingEntity l ? level.damageSources().mobAttack(l) : level.damageSources().magic(), damage));
                 if (ignite) p.igniteForSeconds(5);
                 if (wither) p.addEffect(new MobEffectInstance(MobEffects.WITHER, 90, 1));
                 if (soulSlowZone) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 1));

@@ -3,7 +3,6 @@ package com.abyssalrpg.client;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.gui.TogetsuColorScreen;
 import com.abyssalrpg.client.renderer.vfx.TogetsuVfxRenderer;
-import com.abyssalrpg.combat.TogetsuCombatHandler;
 import com.abyssalrpg.combat.TogetsuMoveType;
 import com.abyssalrpg.config.WeaponsConfig;
 import com.abyssalrpg.item.TogetsuGlowStyle;
@@ -24,7 +23,6 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
@@ -35,36 +33,103 @@ import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Cầu nối Client cho **Togetsu (Trăng Non & Trăng Khuyết / Hợp Nhất Song Nguyệt — phím `R`)**:
- * - Đăng ký phím tắt **`R`** (`key.abyssalrpg.togetsu_fuse`) để kích hoạt animation & hợp nhất/tách Song Nguyệt.
- * - Hỗ trợ chém gió mượt (qua `MinecraftAttackMixin`), Hold-to-Slash theo tốc đánh 2 dạng, và nhận gói đồng bộ VFX/Crescent Vorpal.
+ * Cầu nối Client cho **Togetsu (Sunraku Style)**:
+ * - **Chuột Trái (`LMB`)**: Chuỗi đánh thường 5 hit Song Kiếm (`DUAL_1..5`) hoặc 4 hit Đại Đao Hợp Thể (`FUSED_1..4`), hỗ trợ Hold-to-Slash mượt.
+ * - **Phím `[R]` hoặc `[Shift + Chuột Phải]`**: Chuyển dạng tự do giữa Song Kiếm ↔ Đại Đao Song Nguyệt (tay phụ trống).
+ * - **Phím `[Chuột Phải]` (ở Dạng Hợp Thể) hoặc phím Kỹ Năng**: Thi triển tuyệt kỹ **Nguyệt Luân Xoáy Bão (`Crescent Vortex`)**.
+ * - **Phím `[C]` / `Shift + [C]`**: Mở bảng đổi màu điểm sáng 3D / xoay nhanh preset.
  */
 public final class TogetsuClientState {
     private static final DustParticleOptions WAXING_WHITE =
-            new DustParticleOptions(new Vector3f(0.95F, 0.98F, 1.00F), 0.82F);
-    private static final DustParticleOptions WANING_OBSIDIAN =
-            new DustParticleOptions(new Vector3f(0.14F, 0.16F, 0.24F), 0.86F);
-    private static final DustParticleOptions SPRINT_WIND_WHITE =
-            new DustParticleOptions(new Vector3f(0.96F, 0.98F, 1.00F), 0.58F);
-    private static final DustParticleOptions SPRINT_WIND_BLACK =
-            new DustParticleOptions(new Vector3f(0.10F, 0.12F, 0.18F), 0.62F);
+            new DustParticleOptions(new Vector3f(0.95F, 0.98F, 1.00F), 0.80F);
     private static final DustParticleOptions LUNAR_CYAN =
-            new DustParticleOptions(new Vector3f(0.55F, 0.90F, 1.00F), 1.00F);
+            new DustParticleOptions(new Vector3f(0.45F, 0.92F, 1.00F), 0.96F);
 
     private static KeyMapping fuseKey;
     private static KeyMapping skillKey;
     private static KeyMapping colorKey;
+
+    private static long lastSwingTick = -100L;
     private static long lastAirSwingTick = -100L;
-    private static long lastHoldPacketTick = -100L;
-    private static long lastRightSlashTick = -100L;
-    private static long lastAnyDualSlashTick = -100L;
     private static boolean wasAttackKeyDown = false;
-    private static boolean wasUseKeyDown = false;
+    private static int attackHoldTicks = 0;
+    private static boolean holdHeavyTriggeredThisHold = false;
     private static int localPredictedStep = 0;
-    private static int localLeftVariant = 0;
-    private static int localRightVariant = 0;
+    private static int localAirStep = 0;
+    private static TogetsuMoveType lastLocalMove = TogetsuMoveType.DUAL_1;
+    private static long launcherJumpClientTick = -1000L;
+    private static int lastSentGuardStrafe = 0;
+    private static boolean wasDualGuarding = false;
+    private static int localAerialGuardTicks = 0;
 
     private TogetsuClientState() {}
+
+    private static TogetsuMoveType predictNextLocalMove(LocalPlayer player, boolean fused, long tick) {
+        boolean airborne = !player.onGround() && !player.isInWater() && !player.isFallFlying();
+        if (airborne) {
+            int airIdx = Math.floorMod(localAirStep, 3);
+            if (!fused) {
+                return switch (airIdx) {
+                    case 0 -> TogetsuMoveType.DUAL_AIR_1;
+                    case 1 -> TogetsuMoveType.DUAL_AIR_2;
+                    default -> TogetsuMoveType.DUAL_AIR_3;
+                };
+            } else {
+                return switch (airIdx) {
+                    case 0 -> TogetsuMoveType.FUSED_AIR_1;
+                    case 1 -> TogetsuMoveType.FUSED_AIR_2;
+                    default -> TogetsuMoveType.FUSED_AIR_3;
+                };
+            }
+        }
+        if (player.isShiftKeyDown()) {
+            return fused ? TogetsuMoveType.FUSED_LAUNCHER : TogetsuMoveType.DUAL_BACKSTAB;
+        }
+        long elapsed = tick - lastSwingTick;
+        if (!fused && (lastLocalMove == TogetsuMoveType.DUAL_1 || lastLocalMove == TogetsuMoveType.DUAL_2)
+                && elapsed >= 9L && elapsed <= 30L) {
+            return TogetsuMoveType.DUAL_WALTZ;
+        }
+        if (fused && (lastLocalMove == TogetsuMoveType.FUSED_1 || lastLocalMove == TogetsuMoveType.FUSED_2)
+                && elapsed >= 12L && elapsed <= 34L) {
+            return TogetsuMoveType.FUSED_BOOMERANG;
+        }
+        if (elapsed > 44L) {
+            localPredictedStep = 0;
+        }
+        return fused ? TogetsuMoveType.fusedByStep(localPredictedStep) : TogetsuMoveType.dualByStep(localPredictedStep);
+    }
+
+    private static void applyLocalMoveKinematics(LocalPlayer player, TogetsuMoveType move, boolean fused, long tick) {
+        lastLocalMove = move;
+        if (move == TogetsuMoveType.DUAL_AIR_1 || move == TogetsuMoveType.FUSED_AIR_1) {
+            localAirStep = 1;
+            lastAirSwingTick = tick;
+            localPredictedStep = 0;
+            Vec3 cur = player.getDeltaMovement();
+            player.setDeltaMovement(cur.x * 0.65, fused ? 0.06 : 0.05, cur.z * 0.65);
+        } else if (move == TogetsuMoveType.DUAL_AIR_2 || move == TogetsuMoveType.FUSED_AIR_2) {
+            localAirStep = 2;
+            lastAirSwingTick = tick;
+            localPredictedStep = 0;
+            Vec3 cur = player.getDeltaMovement();
+            player.setDeltaMovement(cur.x * 0.55, fused ? 0.06 : 0.04, cur.z * 0.55);
+        } else if (move == TogetsuMoveType.DUAL_AIR_3 || move == TogetsuMoveType.FUSED_AIR_3) {
+            localAirStep = 0;
+            lastAirSwingTick = tick;
+            localPredictedStep = 0;
+            Vec3 fwd = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+            player.setDeltaMovement(fwd.x * 0.16, fused ? -1.30 : -1.40, fwd.z * 0.16);
+        } else if (move == TogetsuMoveType.FUSED_LAUNCHER) {
+            launcherJumpClientTick = tick + 3L;
+            localPredictedStep = 0;
+        } else if (move.isDualComboMove() || (move.id >= TogetsuMoveType.FUSED_1.id && move.id <= TogetsuMoveType.FUSED_4.id)) {
+            int baseIdx = fused ? (move.id - TogetsuMoveType.FUSED_1.id) : (move.id - TogetsuMoveType.DUAL_1.id);
+            localPredictedStep = (baseIdx + 1) % (fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
+        } else {
+            localPredictedStep = 0;
+        }
+    }
 
     public static void initKeybinds() {
         fuseKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -106,50 +171,26 @@ public final class TogetsuClientState {
             return;
         }
         ItemStack stack = player.getMainHandItem();
-        if (!stack.is(ModItems.TOGETSU)) {
-            return;
-        }
+        if (!stack.is(ModItems.TOGETSU) || player.isUsingItem()) return;
+
         TogetsuMoveType cur = TogetsuAnimManager.getMoveType(player.getId());
         float curAlpha = TogetsuAnimManager.getActionProgress(player.getId(), 0.0F);
-        if (curAlpha > 0.001F && (cur.isLockedSkill() || (cur == TogetsuMoveType.DUAL_5 && curAlpha < 0.84F))) {
+        if (curAlpha > 0.001F && cur.isLockedSkill()) {
             return;
         }
 
         boolean fused = TogetsuItem.isFused(stack);
         long tick = TogetsuAnimManager.getClientTick();
-        if (!fused && tick - lastAnyDualSlashTick > 48L) {
-            localPredictedStep = 0;
-        }
-        double actualSpd = Math.max(1.0, player.getAttributeValue(Attributes.ATTACK_SPEED));
-        // Song Nguyệt: khóa chính xác 6 ticks (0.30 giây) mới chém được 1 nhát!
-        long minInterval = fused ? 6L : Math.max(5L, Math.round(20.0 / actualSpd) - 2L);
-        if (tick - lastAirSwingTick < minInterval) {
+        long minInterval = fused ? 6L : 4L;
+        if (tick - lastSwingTick < minInterval) {
             return;
         }
-        lastAirSwingTick = tick;
-        lastHoldPacketTick = tick;
-        lastAnyDualSlashTick = tick;
+        lastSwingTick = tick;
 
-        // Chuột Trái ở dạng Song Đao = Kiếm Trái (Trăng Non — Lưỡi Trắng!)
-        TogetsuMoveType move = fused
-                ? TogetsuMoveType.fusedByStep(localPredictedStep)
-                : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), localPredictedStep, localLeftVariant);
-        float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
-        TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
-        if (!fused) {
-            localLeftVariant = (localLeftVariant + 1) & 1;
-        }
-        advanceLocalStep(move, fused);
-        ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_AIR_SLASH, -1));
-    }
-
-    private static void advanceLocalStep(TogetsuMoveType move, boolean fused) {
-        if (!fused && (move == TogetsuMoveType.DUAL_SPRINT_THRUST || move == TogetsuMoveType.DUAL_AIR_SLASH)) {
-            localPredictedStep = 1;
-        } else {
-            localPredictedStep = (localPredictedStep + 1) % (fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
-        }
+        TogetsuMoveType move = predictNextLocalMove(player, fused, tick);
+        TogetsuAnimManager.triggerLocalOptimistic(player, move, move.baseDisplayTicks);
+        applyLocalMoveKinematics(player, move, fused, tick);
+        ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_ATTACK, -1));
     }
 
     public static void tickClient(Minecraft mc) {
@@ -160,31 +201,36 @@ public final class TogetsuClientState {
         ClientLevel level = mc.level;
         if (player == null || level == null || mc.isPaused()) {
             wasAttackKeyDown = false;
-            wasUseKeyDown = false;
             return;
         }
 
-        // 1. Xử lý phím [R] Hợp Nhất / Tách Song Nguyệt (Togetsu) hoặc Gồng 4.0s Dark Mana (Excalibur Morgan)!
+        // 1. Phím [R] Hợp Thể Togetsu / Tuyệt kỹ Mutilation Dual Knife / Nhất Kiếm Tất Sát (Iaido Blink) Katana / Tuyệt kỹ Excalibur
         while (fuseKey != null && fuseKey.consumeClick()) {
             if (mc.screen == null && !player.isSpectator()) {
                 if (player.getMainHandItem().is(ModItems.TOGETSU)) {
                     ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_TOGGLE_FUSE, -1));
+                } else if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
+                    DualBladeClientState.onSpecialSkillKeyPressed(mc);
+                } else if (player.getMainHandItem().is(ModItems.KATANA)) {
+                    KatanaClientState.onIaidoBlinkKeyPressed(mc);
                 } else if (player.getMainHandItem().is(ModItems.EXCALIBUR)) {
-                    ExcaliburClientState.onTransformKeyPressed(player);
+                    ExcaliburClientState.onUltimateKeyPressed(mc);
                 }
             }
         }
 
-        // 1b. Xử lý phím [V] Kỹ Năng Đặc Biệt (Song Đao: Lao Tới Địch 15 block / Shift+V: Crescent Wave | Song Nguyệt: Vorpal / Shift+V: Wave)!
+        // 2. Phím Kỹ Năng [Mouse4] — Nguyệt Luân Xoáy Bão Togetsu / Tử Vong Liên Kích Dual Knife
         while (skillKey != null && skillKey.consumeClick()) {
-            if (mc.screen == null && !player.isSpectator() && player.getMainHandItem().is(ModItems.TOGETSU)) {
-                ClientPlayNetworking.send(new TogetsuActionC2SPayload(
-                        TogetsuActionC2SPayload.ACTION_CAST_SKILL,
-                        player.isShiftKeyDown() ? 1 : 0));
+            if (mc.screen == null && !player.isSpectator()) {
+                if (player.getMainHandItem().is(ModItems.TOGETSU)) {
+                    ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_CAST_VORTEX, 0));
+                } else if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
+                    DualBladeClientState.onSpecialSkillKeyPressed(mc);
+                }
             }
         }
 
-        // 1c. Xử lý phím [C] Mở bảng chọn & tự pha màu điểm sáng Togetsu (Shift + [C] đổi nhanh preset kế tiếp!)
+        // 3. Phím [C] Đổi màu điểm sáng 3D
         while (colorKey != null && colorKey.consumeClick()) {
             if (mc.screen == null && !player.isSpectator() && player.getMainHandItem().is(ModItems.TOGETSU)) {
                 if (player.isShiftKeyDown()) {
@@ -195,127 +241,140 @@ public final class TogetsuClientState {
             }
         }
 
-        // 2. Hạt ánh trăng & đốm sao lấp lánh siêu sắc bám sát 2 lưỡi kiếm ở thế thủ Dual Idle + vệt gió lướt khi chạy nước rút!
-        if (WeaponsConfig.get().enableSlashVfx) {
-            if ((tick & 1L) == 0L) {
-                spawnIdleLunarWisps(mc, level, player, tick);
-                spawnSprintBladeTrails(mc, level, player, tick);
+        // 4. Hạt ánh trăng & đốm sao lấp lánh nhẹ dọc lưỡi kiếm
+        if (WeaponsConfig.get().enableSlashVfx && (tick & 1L) == 0L) {
+            spawnAmbientLunarSparkles(mc, level, player, tick);
+        }
+
+        // 5. Đồng bộ phím di chuyển ngang (A/D) & hãm rơi Aerial Cross Guard khi giữ Chuột Phải dạng Song Kiếm
+        ItemStack stack = player.getMainHandItem();
+        boolean dualGuarding = stack.is(ModItems.TOGETSU)
+                && !TogetsuItem.isFused(stack)
+                && player.getOffhandItem().isEmpty()
+                && player.isUsingItem()
+                && player.getUsedItemHand() == InteractionHand.MAIN_HAND;
+        if (dualGuarding) {
+            // Input.leftImpulse > 0 là đi sang TRÁI (phím A -> -1), < 0 là đi sang PHẢI (phím D -> +1)!
+            int strafeSign = player.input.leftImpulse > 0.05F ? -1 : (player.input.leftImpulse < -0.05F ? 1 : 0);
+            if (!wasDualGuarding || strafeSign != lastSentGuardStrafe) {
+                lastSentGuardStrafe = strafeSign;
+                ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_GUARD_STRAFE, strafeSign));
+            }
+            if (player.onGround() || player.isInWater() || player.isFallFlying()) {
+                localAerialGuardTicks = 0;
+            } else if (localAerialGuardTicks < 30) {
+                localAerialGuardTicks++;
+                Vec3 vel = player.getDeltaMovement();
+                if (vel.y < -0.06) {
+                    player.setDeltaMovement(vel.x, Mth.lerp(0.45, vel.y, -0.05), vel.z);
+                }
+            }
+            wasDualGuarding = true;
+            wasAttackKeyDown = mc.options.keyAttack.isDown();
+            return;
+        } else {
+            if (wasDualGuarding && lastSentGuardStrafe != 0) {
+                lastSentGuardStrafe = 0;
+                ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_GUARD_STRAFE, 0));
+            }
+            wasDualGuarding = false;
+            if (player.onGround() || player.isInWater() || player.isFallFlying()) {
+                localAerialGuardTicks = 0;
             }
         }
 
-        // 3. Điều khiển Chém Song Kiếm (Chuột Trái = Kiếm Trái Trăng Non | Chuột Phải = Kiếm Phải Trăng Khuyết) & Song Nguyệt
-        ItemStack stack = player.getMainHandItem();
+        // 6. Chuỗi đánh thường & 8 nhánh combo mở rộng (Hold Attack / Delay / Shift / Air)
         if (!stack.is(ModItems.TOGETSU) || mc.screen != null || player.isSpectator()) {
             wasAttackKeyDown = false;
-            wasUseKeyDown = false;
+            attackHoldTicks = 0;
+            holdHeavyTriggeredThisHold = false;
             return;
+        }
+
+        // Bật phóng lên trời cục bộ cho Crescent Moon Launcher ở mốc 0.15s (Tick 3)!
+        if (launcherJumpClientTick > 0L && tick >= launcherJumpClientTick) {
+            launcherJumpClientTick = -1000L;
+            Vec3 fwd = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+            Vec3 cur = player.getDeltaMovement();
+            player.setDeltaMovement(cur.x * 0.4 + fwd.x * 0.34, 0.65, cur.z * 0.4 + fwd.z * 0.34);
+            localAirStep = 0;
+            lastAirSwingTick = tick;
+        }
+
+        if (player.onGround() && !TogetsuAnimManager.isAirDiveActive(player.getId()) && (tick - lastAirSwingTick) > 4L) {
+            localAirStep = 0;
         }
 
         TogetsuMoveType cur = TogetsuAnimManager.getMoveType(player.getId());
         float curAlpha = TogetsuAnimManager.getActionProgress(player.getId(), 0.0F);
-        if (curAlpha > 0.001F && (cur.isLockedSkill() || (cur == TogetsuMoveType.DUAL_5 && curAlpha < 0.84F))) {
-            wasAttackKeyDown = mc.options.keyAttack.isDown();
-            wasUseKeyDown = mc.options.keyUse.isDown();
-            return;
-        }
-
-        boolean fused = TogetsuItem.isFused(stack);
-        double actualSpd = Math.max(1.2, player.getAttributeValue(Attributes.ATTACK_SPEED));
-        HitResult hit = mc.hitResult;
-
-        // 3a. CHUỘT PHẢI Ở DẠNG SONG ĐAO -> CHÉM KIẾM PHẢI (TRĂNG KHUYẾT — LƯỠI ĐEN)!
-        boolean useDown = mc.options.keyUse.isDown();
-        boolean justPressedUse = useDown && !wasUseKeyDown;
-        wasUseKeyDown = useDown;
-        if (!fused && useDown && (hit == null || hit.getType() != HitResult.Type.BLOCK)) {
-            boolean allowRight = justPressedUse || WeaponsConfig.get().enableHoldToSlash;
-            if (allowRight && (tick - lastRightSlashTick) >= 6L && (tick - lastAnyDualSlashTick) >= 3L) {
-                if (tick - lastAnyDualSlashTick > 48L) {
-                    localPredictedStep = 0;
-                }
-                lastRightSlashTick = tick;
-                lastAnyDualSlashTick = tick;
-                int rightTargetId = (hit instanceof EntityHitResult ehr && ehr.getEntity().isAlive() && ehr.getEntity().isAttackable())
-                        ? ehr.getEntity().getId()
-                        : -1;
-                TogetsuMoveType rMove = TogetsuMoveType.resolveDualHandMove(
-                        true, player.onGround(), player.isInWater(), player.fallDistance,
-                        player.isSprinting(), localPredictedStep, localRightVariant);
-                float rDur = TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, rMove);
-                TogetsuAnimManager.triggerLocalOptimistic(player, rMove, rDur);
-                localRightVariant = (localRightVariant + 1) & 1;
-                advanceLocalStep(rMove, false);
-                ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_RIGHT_SLASH, rightTargetId));
-            }
-        }
-
-        // 3b. CHUỘT TRÁI (Dạng Song Đao = Kiếm Trái Trăng Non | Dạng Song Nguyệt = 3-hit combo 0.3s)
         boolean attackDown = mc.options.keyAttack.isDown();
         boolean justPressed = attackDown && !wasAttackKeyDown;
         wasAttackKeyDown = attackDown;
-        if (!attackDown) {
-            return;
+        if (attackDown) {
+            attackHoldTicks++;
+        } else {
+            attackHoldTicks = 0;
+            holdHeavyTriggeredThisHold = false;
         }
 
+        if (curAlpha > 0.001F && cur.isLockedSkill()) {
+            return;
+        }
+        if (!attackDown) return;
+
+        HitResult hit = mc.hitResult;
         if (hit != null && hit.getType() == HitResult.Type.BLOCK) {
             return;
         }
 
-        if (!fused && tick - lastAnyDualSlashTick > 48L) {
-            localPredictedStep = 0;
+        boolean fused = TogetsuItem.isFused(stack);
+        // Nhánh Hold Attack sau Hit 1 hoặc Hit 2: giữ chuột >= 5 ticks -> Thousand Cuts Flurry (Dual) / Crescent Buzzsaw (Twin Moon)!
+        boolean holdFollowupEligible = player.onGround() && !player.isUsingItem()
+                && (fused
+                        ? (lastLocalMove == TogetsuMoveType.FUSED_1 || lastLocalMove == TogetsuMoveType.FUSED_2)
+                        : (lastLocalMove == TogetsuMoveType.DUAL_1 || lastLocalMove == TogetsuMoveType.DUAL_2))
+                && (tick - lastSwingTick) >= (fused ? 5L : 3L)
+                && (tick - lastSwingTick) <= 30L;
+        if (!holdHeavyTriggeredThisHold && holdFollowupEligible && attackHoldTicks >= 5) {
+            holdHeavyTriggeredThisHold = true;
+            lastSwingTick = tick;
+            TogetsuMoveType heavyMove = fused ? TogetsuMoveType.FUSED_BUZZSAW : TogetsuMoveType.DUAL_FLURRY;
+            TogetsuAnimManager.triggerLocalOptimistic(player, heavyMove, heavyMove.baseDisplayTicks);
+            applyLocalMoveKinematics(player, heavyMove, fused, tick);
+            ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_HOLD_HEAVY, -1));
+            return;
         }
 
         if (justPressed && hit instanceof EntityHitResult) {
-            if (fused && (tick - lastHoldPacketTick) < 6L) {
-                return;
-            }
-            lastHoldPacketTick = tick;
-            lastAirSwingTick = tick;
-            lastAnyDualSlashTick = tick;
-            TogetsuMoveType move = fused
-                    ? TogetsuMoveType.fusedByStep(localPredictedStep)
-                    : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                            player.fallDistance, player.isSprinting(), localPredictedStep, localLeftVariant);
-            float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
-            TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
-            if (!fused) {
-                localLeftVariant = (localLeftVariant + 1) & 1;
-            }
-            advanceLocalStep(move, fused);
+            long minInt = fused ? 6L : 4L;
+            if (tick - lastSwingTick < minInt) return;
+            lastSwingTick = tick;
+            TogetsuMoveType move = predictNextLocalMove(player, fused, tick);
+            TogetsuAnimManager.triggerLocalOptimistic(player, move, move.baseDisplayTicks);
+            applyLocalMoveKinematics(player, move, fused, tick);
             return;
         }
 
-        if (!justPressed && !WeaponsConfig.get().enableHoldToSlash) {
+        // Không auto Hold-to-Slash ngay sau Hit 1/2 để người chơi giữ chuột kích hoạt Thousand Cuts Flurry / Crescent Buzzsaw mượt mà!
+        boolean allowAutoHold = WeaponsConfig.get().enableHoldToSlash && !holdFollowupEligible;
+        if (!justPressed && !allowAutoHold) {
             return;
         }
-        long holdMinTicks = fused ? 6L : 3L;
-        if (player.getAttackStrengthScale(0.0F) < (fused ? 0.92F : 0.95F) || (tick - lastHoldPacketTick) < holdMinTicks) {
+        long holdMin = fused ? 7L : 5L;
+        if (player.getAttackStrengthScale(0.0F) < 0.90F || (tick - lastSwingTick) < holdMin) {
             return;
         }
 
-        lastHoldPacketTick = tick;
-        lastAnyDualSlashTick = tick;
-        int targetId = -1;
-        if (hit instanceof EntityHitResult ehr && ehr.getEntity().isAlive() && ehr.getEntity().isAttackable()) {
-            targetId = ehr.getEntity().getId();
-        } else {
-            lastAirSwingTick = tick;
-        }
-
-        TogetsuMoveType move = fused
-                ? TogetsuMoveType.fusedByStep(localPredictedStep)
-                : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), localPredictedStep, localLeftVariant);
-        float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
-        TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
-        if (!fused) {
-            localLeftVariant = (localLeftVariant + 1) & 1;
-        }
-        advanceLocalStep(move, fused);
-
+        lastSwingTick = tick;
+        int targetId = (hit instanceof EntityHitResult ehr && ehr.getEntity().isAlive() && ehr.getEntity().isAttackable())
+                ? ehr.getEntity().getId()
+                : -1;
+        TogetsuMoveType move = predictNextLocalMove(player, fused, tick);
+        TogetsuAnimManager.triggerLocalOptimistic(player, move, move.baseDisplayTicks);
+        applyLocalMoveKinematics(player, move, fused, tick);
         player.swing(InteractionHand.MAIN_HAND);
         player.resetAttackStrengthTicker();
-        ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_AIR_SLASH, targetId));
+        ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_ATTACK, targetId));
     }
 
     public static void handleSyncPayload(ClientLevel level, TogetsuSyncPayload p) {
@@ -325,37 +384,17 @@ public final class TogetsuClientState {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.player.getId() == p.playerId()) {
             TogetsuMoveType m = TogetsuMoveType.byId(p.moveId());
-            if (m == TogetsuMoveType.DUAL_SPRINT_THRUST || m == TogetsuMoveType.DUAL_AIR_SLASH) {
-                localPredictedStep = 1;
-            } else if (m == TogetsuMoveType.DUAL_1) {
-                localRightVariant = 1;
-            } else if (m == TogetsuMoveType.DUAL_3) {
-                localRightVariant = 0;
-            } else if (m == TogetsuMoveType.DUAL_2) {
-                localLeftVariant = 1;
-            } else if (m == TogetsuMoveType.DUAL_4) {
-                localLeftVariant = 0;
-            } else if (m == TogetsuMoveType.DUAL_5) {
-                localPredictedStep = 0;
-            } else if (m.id >= TogetsuMoveType.FUSED_1.id && m.id <= TogetsuMoveType.FUSED_3.id) {
+            if (m.isDualComboMove()) {
+                localPredictedStep = ((m.id - TogetsuMoveType.DUAL_1.id) + 1) % TogetsuMoveType.DUAL_COMBO_COUNT;
+            } else if (m.id >= TogetsuMoveType.FUSED_1.id && m.id <= TogetsuMoveType.FUSED_4.id) {
                 localPredictedStep = ((m.id - TogetsuMoveType.FUSED_1.id) + 1) % TogetsuMoveType.FUSED_COMBO_COUNT;
             } else if (m == TogetsuMoveType.FUSE_TRANSFORM || m == TogetsuMoveType.UNFUSE_SPLIT) {
                 localPredictedStep = 0;
-                localLeftVariant = 0;
-                localRightVariant = 0;
             }
         }
 
         Vec3 pos = new Vec3(p.x(), p.y(), p.z());
         switch (p.vfxKind()) {
-            case TogetsuSyncPayload.VFX_WAXING_CRIT -> {
-                TogetsuVfxRenderer.spawnLunarCritBurst(pos, true, tick);
-                spawnLunarParticles(level, pos, true);
-            }
-            case TogetsuSyncPayload.VFX_WANING_CRIT -> {
-                TogetsuVfxRenderer.spawnLunarCritBurst(pos, false, tick);
-                spawnLunarParticles(level, pos, false);
-            }
             case TogetsuSyncPayload.VFX_FUSE_BURST -> {
                 TogetsuVfxRenderer.spawnFusionShockwave(pos, true, tick);
                 spawnFusionBurstParticles(level, pos, true);
@@ -364,173 +403,122 @@ public final class TogetsuClientState {
                 TogetsuVfxRenderer.spawnFusionShockwave(pos, false, tick);
                 spawnFusionBurstParticles(level, pos, false);
             }
-            case TogetsuSyncPayload.VFX_CRESCENT_VORPAL_WAVE -> {
-                TogetsuVfxRenderer.spawnCrescentVorpalWave(pos, p.yawDeg(), p.pitchDeg(), p.powerScale(), tick);
+            case TogetsuSyncPayload.VFX_X_SCISSOR_FINISHER -> {
+                TogetsuAnimManager.triggerHitStop(p.playerId(), 1.2F);
+                TogetsuVfxRenderer.spawnSilverSparkBurst(pos, tick);
+                spawnSilverScissorParticles(level, pos);
+            }
+            case TogetsuSyncPayload.VFX_PROPELLER_GRIND -> {
+                TogetsuVfxRenderer.spawnSilverSparkBurst(pos, tick);
+                level.addParticle(ParticleTypes.SWEEP_ATTACK, pos.x, pos.y, pos.z, 0.0, 0.0, 0.0);
+            }
+            case TogetsuSyncPayload.VFX_CRESCENT_SLAM_RING -> {
+                TogetsuVfxRenderer.spawnCrescentSlamRing(pos, p.yawDeg(), p.powerScale(), tick);
                 spawnFusionBurstParticles(level, pos, true);
             }
-            case TogetsuSyncPayload.VFX_PIN_IMPACT -> {
+            case TogetsuSyncPayload.VFX_VORTEX_DEFLECT_SPARK -> {
+                TogetsuVfxRenderer.spawnSilverSparkBurst(pos, tick);
+                for (int i = 0; i < 8; i++) {
+                    double a = (Math.PI * 2.0 * i) / 8.0;
+                    level.addParticle(LUNAR_CYAN, pos.x, pos.y, pos.z, Math.cos(a) * 0.22, 0.10, Math.sin(a) * 0.22);
+                }
+            }
+            case TogetsuSyncPayload.VFX_VORTEX_DASH_DRILL -> {
+                TogetsuVfxRenderer.spawnVortexDashTunnel(pos, p.yawDeg(), p.powerScale(), tick);
+                spawnVortexWindParticles(level, pos, p.yawDeg());
+            }
+            case TogetsuSyncPayload.VFX_VORTEX_CROSS_WAVES -> {
+                TogetsuVfxRenderer.spawnTwinMoonCrossWaves(pos, p.yawDeg(), p.pitchDeg(), p.powerScale(), tick);
+                spawnFusionBurstParticles(level, pos, true);
+            }
+            case TogetsuSyncPayload.VFX_GUARD_CROSS_HIT, TogetsuSyncPayload.VFX_GUARD_TONFA_HIT -> {
+                TogetsuVfxRenderer.spawnSilverSparkBurst(pos, tick);
+                for (int i = 0; i < 8; i++) {
+                    double a = (Math.PI * 2.0 * i) / 8.0;
+                    level.addParticle((i % 2 == 0) ? ParticleTypes.CRIT : WAXING_WHITE,
+                            pos.x, pos.y, pos.z, Math.cos(a) * 0.18, 0.08, Math.sin(a) * 0.18);
+                }
+            }
+            case TogetsuSyncPayload.VFX_GUARD_PARRY_SPARK -> {
+                TogetsuAnimManager.triggerHitStop(p.playerId(), 1.4F);
+                TogetsuVfxRenderer.spawnSilverSparkBurst(pos, tick);
                 TogetsuVfxRenderer.spawnFusionShockwave(pos, false, tick);
-                spawnFusionBurstParticles(level, pos, false);
+                for (int i = 0; i < 16; i++) {
+                    double a = (Math.PI * 2.0 * i) / 16.0;
+                    level.addParticle((i % 2 == 0) ? LUNAR_CYAN : ParticleTypes.END_ROD,
+                            pos.x, pos.y, pos.z, Math.cos(a) * 0.28, 0.10 + (i % 3) * 0.05, Math.sin(a) * 0.28);
+                }
             }
-            case TogetsuSyncPayload.VFX_PIN_STAB_WAXING -> {
-                TogetsuVfxRenderer.spawnPinStabFlash(pos, p.yawDeg(), true, Math.round(p.powerScale() * 12.0F), tick);
-                spawnLunarParticles(level, pos, true);
+            case TogetsuSyncPayload.VFX_GUARD_GALE_STEP -> {
+                TogetsuVfxRenderer.spawnGaleStepWindTrails(pos, p.yawDeg(), p.powerScale(), tick);
+                spawnGaleStepParticles(level, pos, p.yawDeg(), p.powerScale());
             }
-            case TogetsuSyncPayload.VFX_PIN_STAB_WANING -> {
-                TogetsuVfxRenderer.spawnPinStabFlash(pos, p.yawDeg(), false, Math.round(p.powerScale() * 12.0F), tick);
-                spawnLunarParticles(level, pos, false);
+            case TogetsuSyncPayload.VFX_GUARD_AERIAL_HIT -> {
+                TogetsuVfxRenderer.spawnSilverSparkBurst(pos, tick);
+                TogetsuVfxRenderer.spawnFusionShockwave(pos, false, tick);
+                for (int i = 0; i < 12; i++) {
+                    double a = (Math.PI * 2.0 * i) / 12.0;
+                    level.addParticle((i % 2 == 0) ? ParticleTypes.CLOUD : LUNAR_CYAN,
+                            pos.x, pos.y - 0.55, pos.z, Math.cos(a) * 0.16, -0.04, Math.sin(a) * 0.16);
+                }
             }
-            case TogetsuSyncPayload.VFX_VORPAL_CHARGE_PULSE -> {
-                TogetsuVfxRenderer.spawnVorpalChargeImplosion(pos, tick);
-                spawnVorpalChargeParticles(level, pos, p.powerScale());
+            case TogetsuSyncPayload.VFX_FLURRY_CONES -> {
+                TogetsuVfxRenderer.spawnFlurryConeStreaks(p.playerId(), pos, p.yawDeg(), tick);
             }
-            case TogetsuSyncPayload.VFX_MOON_MARK -> {
-                TogetsuVfxRenderer.spawnMoonMarkRing(pos, tick);
-                spawnLunarParticles(level, pos, true);
-                spawnLunarParticles(level, pos, false);
+            case TogetsuSyncPayload.VFX_WALTZ_SLIDE -> {
+                Vec3 fwd = Vec3.directionFromRotation(0.0F, p.yawDeg()).normalize();
+                for (int i = 0; i < 12; i++) {
+                    level.addParticle((i % 2 == 0) ? ParticleTypes.CLOUD : WAXING_WHITE,
+                            pos.x + fwd.x * (i * 0.14), pos.y - 0.72, pos.z + fwd.z * (i * 0.14),
+                            -fwd.x * 0.08, 0.04, -fwd.z * 0.08);
+                }
             }
-            case TogetsuSyncPayload.VFX_MORPH_FINISHER_IMPACT -> {
-                TogetsuAnimManager.triggerHitStop(p.playerId(), 1.6F); // 0.08s hit-stop impact frame!
-                TogetsuVfxRenderer.spawnFusionShockwave(pos, true, tick);
-                spawnLunarParticles(level, pos, true);
-                spawnLunarParticles(level, pos, false);
+            case TogetsuSyncPayload.VFX_BACKSTAB_STEP -> {
+                TogetsuVfxRenderer.spawnSilverSparkBurst(pos, tick);
+                TogetsuVfxRenderer.spawnFusionShockwave(pos, false, tick);
+                for (int i = 0; i < 14; i++) {
+                    double a = (Math.PI * 2.0 * i) / 14.0;
+                    level.addParticle((i % 2 == 0) ? LUNAR_CYAN : ParticleTypes.END_ROD,
+                            pos.x, pos.y, pos.z, Math.cos(a) * 0.22, 0.06, Math.sin(a) * 0.22);
+                }
             }
-            case TogetsuSyncPayload.VFX_CRESCENT_WAVE_PROJ -> {
-                TogetsuVfxRenderer.spawnSpinningCrescentWave(pos, p.yawDeg(), p.pitchDeg(), p.powerScale(), tick);
-                spawnLunarParticles(level, pos, true);
+            case TogetsuSyncPayload.VFX_DUAL_AIR_SLAM -> {
+                TogetsuVfxRenderer.spawnCrescentSlamRing(pos, p.yawDeg(), Math.max(3.0F, p.powerScale()), tick);
+                for (int i = 0; i < 20; i++) {
+                    double a = (Math.PI * 2.0 * i) / 20.0;
+                    level.addParticle((i % 2 == 0) ? ParticleTypes.CLOUD : ParticleTypes.CRIT,
+                            pos.x + Math.cos(a) * 0.6, pos.y + 0.12, pos.z + Math.sin(a) * 0.6,
+                            Math.cos(a) * 0.28, 0.14, Math.sin(a) * 0.28);
+                }
             }
-            default -> {
+            case TogetsuSyncPayload.VFX_BUZZSAW_DEFLECT -> {
+                TogetsuVfxRenderer.spawnSilverSparkBurst(pos, tick);
+                for (int i = 0; i < 8; i++) {
+                    double a = (Math.PI * 2.0 * i) / 8.0;
+                    level.addParticle(LUNAR_CYAN, pos.x, pos.y, pos.z, Math.cos(a) * 0.22, 0.08, Math.sin(a) * 0.22);
+                }
             }
+            case TogetsuSyncPayload.VFX_BOOMERANG_FLIGHT -> {
+                TogetsuVfxRenderer.spawnBoomerangTwinMoon(p.playerId(), pos, p.yawDeg(), p.pitchDeg(), p.powerScale(), tick);
+            }
+            case TogetsuSyncPayload.VFX_FUSED_AIR_SLAM -> {
+                TogetsuVfxRenderer.spawnCrescentSlamRing(pos, p.yawDeg(), Math.max(3.5F, p.powerScale()), tick);
+                spawnFusionBurstParticles(level, pos, true);
+            }
+            default -> {}
         }
     }
 
-    private static void spawnVorpalChargeParticles(ClientLevel level, Vec3 pos, float frac) {
-        int count = 14 + Math.round(frac * 14.0F);
-        double rad = 2.6 - frac * 0.8;
-        for (int i = 0; i < count; i++) {
-            double ang = (Math.PI * 2.0 * i) / count;
-            double px = pos.x + Math.cos(ang) * rad;
-            double py = pos.y + 0.1 + (i % 4) * 0.42;
-            double pz = pos.z + Math.sin(ang) * rad;
-            // Hút xoáy ngược vào trung tâm người chơi đang gồng lực!
-            double vx = -Math.cos(ang) * 0.24;
-            double vz = -Math.sin(ang) * 0.24;
-            level.addParticle((i % 3 == 0) ? ParticleTypes.ELECTRIC_SPARK
-                    : ((i % 2 == 0) ? ParticleTypes.END_ROD : ParticleTypes.WITCH),
-                    px, py, pz, vx, 0.06, vz);
-        }
-    }
-
-    private static void spawnSprintBladeTrails(Minecraft mc, ClientLevel level, LocalPlayer localPlayer, long tick) {
-        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
-        AABB box = localPlayer.getBoundingBox().inflate(28.0);
-        RandomSource rng = level.random;
-        for (Player p : level.getEntitiesOfClass(Player.class, box,
-                pl -> pl.isAlive() && pl.getMainHandItem().is(ModItems.TOGETSU) && pl.getOffhandItem().isEmpty())) {
-            if (p == localPlayer && firstPerson) {
-                continue;
-            }
-            if (TogetsuAnimManager.isTogetsuAttacking(p)
-                    || TogetsuAnimManager.getSprintBlend(p.getId(), 0.0F) < 0.45F) {
-                continue;
-            }
-            ItemStack st = p.getMainHandItem();
-            boolean fused = TogetsuAnimManager.shouldRenderAsFused(p.getId(), st, 0.0F);
-            float timeSec = (level.getGameTime() % 240000L) / 20.0F;
-            TogetsuGlowStyle glowStyle = TogetsuItem.getGlowStyle(st);
-            int priRgb = glowStyle.resolvePrimaryRgb(TogetsuItem.getCustomPrimaryRgb(st), timeSec);
-            int secRgb = glowStyle.resolveSecondaryRgb(TogetsuItem.getCustomSecondaryRgb(st), timeSec);
-            float yawRad = p.yBodyRot * Mth.DEG_TO_RAD;
-            double rightX = -Math.cos(yawRad);
-            double rightZ = -Math.sin(yawRad);
-            double backX = Math.sin(yawRad);
-            double backZ = -Math.cos(yawRad);
-            double vx = backX * 0.055;
-            double vz = backZ * 0.055;
-
-            if (fused) {
-                // Song Nguyệt Ground-Drag Sprint (khớp Ảnh 2): tia lửa, bụi gió & đốm sao lấp lánh dọc lưỡi kiếm cày sát đất!
-                double tipX = p.getX() + rightX * 0.72 + backX * 0.78 + (rng.nextDouble() - 0.5) * 0.08;
-                double tipY = p.getY() + 0.08 + rng.nextDouble() * 0.06;
-                double tipZ = p.getZ() + rightZ * 0.72 + backZ * 0.78 + (rng.nextDouble() - 0.5) * 0.08;
-                level.addParticle(((tick & 2L) == 0L) ? SPRINT_WIND_WHITE : SPRINT_WIND_BLACK,
-                        tipX, tipY, tipZ, vx, 0.025, vz);
-                // Đốm sao 4 cánh 2 sắc (xanh băng + tím, tự đổi theo màu [C]) bay lấp lánh dọc thân kiếm kéo sau lưng!
-                float uF = 0.15F + rng.nextFloat() * 0.85F;
-                double rDrag = Mth.lerp(uF, 0.52F, 0.78F) + (rng.nextDouble() - 0.5) * 0.10;
-                double yDrag = Mth.lerp(uF, 0.64F, 0.12F) + (rng.nextDouble() - 0.5) * 0.08;
-                double bDrag = Mth.lerp(uF, 0.05F, 0.86F) + (rng.nextDouble() - 0.5) * 0.08;
-                TogetsuVfxRenderer.spawnBladeSparkle(
-                        new Vec3(p.getX() + rightX * rDrag + backX * bDrag, p.getY() + yDrag, p.getZ() + rightZ * rDrag + backZ * bDrag),
-                        ((tick & 2L) == 0L) ? priRgb : secRgb, tick);
-                if ((tick % 4L) == 0L) {
-                    level.addParticle(ParticleTypes.CRIT,
-                            tipX, tipY + 0.04, tipZ,
-                            vx * 0.9 + (rng.nextDouble() - 0.5) * 0.04, 0.07, vz * 0.9 + (rng.nextDouble() - 0.5) * 0.04);
-                }
-            } else {
-                // TOGETSU_DUAL_SPRINT: kéo vệt sao 4 cánh tím/magenta (lưỡi Đen tay phải) & xanh băng cyan (lưỡi Trắng tay trái)
-                // trực tiếp từ 2 mũi đao Reverse Grip lướt ngược về sau (khớp 1:1 tọa độ mô phỏng SimTogetsuSprint)!
-                Vec3 trailVel = new Vec3(backX * 0.145, 0.012, backZ * 0.145);
-
-                // Mũi lưỡi Đen tay phải: base=(+0.59, 0.98, back 0.26) -> tip=(+0.86, 1.03, back 0.95)
-                float uR = 0.62F + rng.nextFloat() * 0.38F;
-                double rRight = Mth.lerp(uR, 0.59F, 0.86F) + (rng.nextDouble() - 0.5) * 0.06;
-                double rY = Mth.lerp(uR, 0.98F, 1.03F) + (rng.nextDouble() - 0.5) * 0.06;
-                double rBack = Mth.lerp(uR, 0.26F, 0.95F) + (rng.nextDouble() - 0.5) * 0.05;
-                Vec3 rPos = new Vec3(p.getX() + rightX * rRight + backX * rBack, p.getY() + rY,
-                        p.getZ() + rightZ * rRight + backZ * rBack);
-                TogetsuVfxRenderer.spawnBladeSparkle(rPos,
-                        trailVel.add((rng.nextDouble() - 0.5) * 0.025, (rng.nextDouble() - 0.35) * 0.02,
-                                (rng.nextDouble() - 0.5) * 0.025),
-                        secRgb, tick);
-
-                // Mũi lưỡi Trắng tay trái: base=(-0.59, 0.98, back 0.26) -> tip=(-0.86, 1.03, back 0.95)
-                float uL = 0.62F + rng.nextFloat() * 0.38F;
-                double lRight = Mth.lerp(uL, -0.59F, -0.86F) + (rng.nextDouble() - 0.5) * 0.06;
-                double lY = Mth.lerp(uL, 0.98F, 1.03F) + (rng.nextDouble() - 0.5) * 0.06;
-                double lBack = Mth.lerp(uL, 0.26F, 0.95F) + (rng.nextDouble() - 0.5) * 0.05;
-                Vec3 lPos = new Vec3(p.getX() + rightX * lRight + backX * lBack, p.getY() + lY,
-                        p.getZ() + rightZ * lRight + backZ * lBack);
-                TogetsuVfxRenderer.spawnBladeSparkle(lPos,
-                        trailVel.add((rng.nextDouble() - 0.5) * 0.025, (rng.nextDouble() - 0.35) * 0.02,
-                                (rng.nextDouble() - 0.5) * 0.025),
-                        priRgb, tick);
-
-                // Vệt bụi aura & gió lướt mảnh phía sau đúng 2 mũi kiếm
-                if ((tick & 1L) == 0L) {
-                    level.addParticle(SPRINT_WIND_BLACK, rPos.x, rPos.y, rPos.z, vx, 0.010, vz);
-                    level.addParticle(SPRINT_WIND_WHITE, lPos.x, lPos.y, lPos.z, vx, 0.010, vz);
-                }
-                if ((tick % 3L) == 0L) {
-                    level.addParticle(dustFromRgb(secRgb, 0.52F), rPos.x, rPos.y, rPos.z, vx * 0.85, 0.010, vz * 0.85);
-                    level.addParticle(dustFromRgb(priRgb, 0.52F), lPos.x, lPos.y, lPos.z, vx * 0.85, 0.010, vz * 0.85);
-                }
-            }
-        }
-    }
-
-    private static DustParticleOptions dustFromRgb(int rgb, float scale) {
-        float r = ((rgb >> 16) & 0xFF) / 255.0F;
-        float g = ((rgb >> 8) & 0xFF) / 255.0F;
-        float b = (rgb & 0xFF) / 255.0F;
-        return new DustParticleOptions(new Vector3f(r, g, b), scale);
-    }
-
-    private static void spawnIdleLunarWisps(Minecraft mc, ClientLevel level, LocalPlayer localPlayer, long clientTick) {
+    private static void spawnAmbientLunarSparkles(Minecraft mc, ClientLevel level, LocalPlayer localPlayer, long tick) {
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
         AABB box = localPlayer.getBoundingBox().inflate(24.0);
         RandomSource rng = level.random;
         float timeSec = (level.getGameTime() % 240000L) / 20.0F;
-        boolean sixTick = (clientTick % 6L) == 0L;
         for (Player p : level.getEntitiesOfClass(Player.class, box,
                 pl -> pl.isAlive() && pl.getMainHandItem().is(ModItems.TOGETSU) && pl.getOffhandItem().isEmpty())) {
-            if (p == localPlayer && firstPerson) {
-                continue;
-            }
+            if (p == localPlayer && firstPerson) continue;
             ItemStack st = p.getMainHandItem();
-            boolean fused = TogetsuItem.isFused(st);
-            boolean ready = TogetsuItem.getFusionGauge(st) >= 99.5F;
+            boolean fused = TogetsuAnimManager.shouldRenderAsFused(p.getId(), st, 0.0F);
             TogetsuGlowStyle glowStyle = TogetsuItem.getGlowStyle(st);
             int priRgb = glowStyle.resolvePrimaryRgb(TogetsuItem.getCustomPrimaryRgb(st), timeSec);
             int secRgb = glowStyle.resolveSecondaryRgb(TogetsuItem.getCustomSecondaryRgb(st), timeSec);
@@ -541,137 +529,70 @@ public final class TogetsuClientState {
             double rightZ = -Math.sin(yawRad);
 
             if (fused) {
-                // Dạng Kết Hợp (Song Nguyệt): đốm sao sáng 4 cánh 2 màu (xanh băng + tím / màu tùy chỉnh [C])
-                // lấp lánh dọc toàn bộ lưỡi kiếm cong 1 tay bên hông phải!
-                if (!TogetsuAnimManager.isTogetsuAttacking(p) && !p.isSprinting()) {
-                    // Đốm sáng kênh Chính (lưỡi trắng cong ngoài - priRgb)
-                    float u1 = 0.10F + rng.nextFloat() * 0.90F;
-                    double r1 = Mth.lerp(u1, 0.48F, 0.68F) + (rng.nextDouble() - 0.5) * 0.14;
-                    double y1 = Mth.lerp(u1, 0.88F, 0.56F) + (rng.nextDouble() - 0.5) * 0.12;
-                    double f1 = Mth.lerp(u1, 0.10F, 1.32F) + (rng.nextDouble() - 0.5) * 0.12;
-                    TogetsuVfxRenderer.spawnBladeSparkle(
-                            new Vec3(p.getX() + rightX * r1 + fwdX * f1, p.getY() + y1, p.getZ() + rightZ * r1 + fwdZ * f1),
-                            priRgb, clientTick);
-
-                    // Đốm sáng kênh Phụ (lưỡi đen bên trong - secRgb)
-                    float u2 = 0.12F + rng.nextFloat() * 0.88F;
-                    double r2 = Mth.lerp(u2, 0.46F, 0.64F) + (rng.nextDouble() - 0.5) * 0.14;
-                    double y2 = Mth.lerp(u2, 0.92F, 0.60F) + (rng.nextDouble() - 0.5) * 0.12;
-                    double f2 = Mth.lerp(u2, 0.14F, 1.24F) + (rng.nextDouble() - 0.5) * 0.12;
-                    TogetsuVfxRenderer.spawnBladeSparkle(
-                            new Vec3(p.getX() + rightX * r2 + fwdX * f2, p.getY() + y2, p.getZ() + rightZ * r2 + fwdZ * f2),
-                            secRgb, clientTick);
-                }
-
-                if (!sixTick) {
-                    continue;
-                }
-                DustParticleOptions priDust = dustFromRgb(priRgb, 0.88F);
-                DustParticleOptions secDust = dustFromRgb(secRgb, 0.88F);
-                // Khí thế Song Nguyệt mang đúng 2 màu ánh sáng người chơi đã chọn!
-                for (int k = 0; k < 2; k++) {
-                    double ang = (level.getGameTime() * 0.28) + k * Math.PI + rng.nextDouble() * 0.7;
-                    double rad = 0.68 + rng.nextDouble() * 0.42;
-                    level.addParticle((k == 0) ? priDust : secDust,
-                            p.getX() + Math.cos(ang) * rad, p.getY() + 0.15 + rng.nextDouble() * 1.45, p.getZ() + Math.sin(ang) * rad,
-                            0.0, 0.065 + rng.nextDouble() * 0.04, 0.0);
-                }
-            } else if (!TogetsuAnimManager.isTogetsuAttacking(p) && !p.isSprinting()) {
-                // Thế thủ Sunraku chĩa thẳng 2 lưỡi ra trước TOGETSU_DUAL_IDLE (0 clipping giáp):
-                // đốm sao 4 cánh + hào quang cel-shaded bám chuẩn 2 đường lưỡi chĩa ngang về trước (Đen bên phải & Trắng bên trái)!
-                int burst = (p.getDeltaMovement().horizontalDistanceSqr() < 0.0025) ? 2 : 1;
-                for (int k = 0; k < burst; k++) {
-                    // 1) Lưỡi Đen Tay Phải (chĩa thẳng ra trước, tím/magenta secRgb):
-                    float uR = 0.08F + rng.nextFloat() * 0.90F;
-                    double rOffR = Mth.lerp(uR, 0.51F, 0.54F) + (rng.nextDouble() - 0.5) * 0.07;
-                    double yOffR = Mth.lerp(uR, 1.03F, 1.06F) + (rng.nextDouble() - 0.5) * 0.07;
-                    double fOffR = Mth.lerp(uR, 0.47F, 1.21F) + (rng.nextDouble() - 0.5) * 0.06;
-                    TogetsuVfxRenderer.spawnBladeSparkle(
-                            new Vec3(p.getX() + rightX * rOffR + fwdX * fOffR, p.getY() + yOffR, p.getZ() + rightZ * rOffR + fwdZ * fOffR),
-                            secRgb, clientTick);
-
-                    // 2) Lưỡi Trắng Tay Trái (chĩa thẳng ra trước, xanh băng priRgb):
-                    float uL = 0.08F + rng.nextFloat() * 0.90F;
-                    double rOffL = Mth.lerp(uL, -0.34F, -0.37F) + (rng.nextDouble() - 0.5) * 0.07;
-                    double yOffL = Mth.lerp(uL, 1.00F, 1.03F) + (rng.nextDouble() - 0.5) * 0.07;
-                    double fOffL = Mth.lerp(uL, 0.64F, 1.38F) + (rng.nextDouble() - 0.5) * 0.06;
-                    TogetsuVfxRenderer.spawnBladeSparkle(
-                            new Vec3(p.getX() + rightX * rOffL + fwdX * fOffL, p.getY() + yOffL, p.getZ() + rightZ * rOffL + fwdZ * fOffL),
-                            priRgb, clientTick);
-                }
-
-                // Hào quang aura mềm dọc 2 lưỡi kiếm khi đứng thủ
-                if ((clientTick % 4L) == 0L) {
-                    float uA = 0.18F + rng.nextFloat() * 0.74F;
-                    level.addParticle(dustFromRgb(secRgb, 0.46F),
-                            p.getX() + rightX * Mth.lerp(uA, 0.51F, 0.54F) + fwdX * Mth.lerp(uA, 0.50F, 1.18F),
-                            p.getY() + Mth.lerp(uA, 1.03F, 1.06F),
-                            p.getZ() + rightZ * Mth.lerp(uA, 0.51F, 0.54F) + fwdZ * Mth.lerp(uA, 0.50F, 1.18F),
-                            0.0, 0.012, 0.0);
-                    level.addParticle(dustFromRgb(priRgb, 0.46F),
-                            p.getX() + rightX * Mth.lerp(uA, -0.34F, -0.37F) + fwdX * Mth.lerp(uA, 0.67F, 1.35F),
-                            p.getY() + Mth.lerp(uA, 1.00F, 1.03F),
-                            p.getZ() + rightZ * Mth.lerp(uA, -0.34F, -0.37F) + fwdZ * Mth.lerp(uA, 0.67F, 1.35F),
-                            0.0, 0.012, 0.0);
-                }
-
-                if (sixTick && ready && rng.nextInt(3) == 0) {
-                    level.addParticle(dustFromRgb(priRgb, 0.55F), p.getX(), p.getY() + 1.15, p.getZ(),
-                            (rng.nextDouble() - 0.5) * 0.04, 0.03, (rng.nextDouble() - 0.5) * 0.04);
-                }
+                float u = rng.nextFloat();
+                double r = Mth.lerp(u, -0.35, 0.45);
+                double y = Mth.lerp(u, 0.72, 1.52);
+                double f = 0.42 + (rng.nextDouble() - 0.5) * 0.14;
+                TogetsuVfxRenderer.spawnBladeSparkle(
+                        new Vec3(p.getX() + rightX * r + fwdX * f, p.getY() + y, p.getZ() + rightZ * r + fwdZ * f),
+                        ((tick & 2L) == 0L) ? priRgb : secRgb, tick);
+            } else if ((tick % 4L) == 0L) {
+                // Kiếm phải cầm thuận phía trước + Kiếm trái cầm ngược bên hông trái
+                TogetsuVfxRenderer.spawnBladeSparkle(
+                        new Vec3(p.getX() + rightX * 0.36 + fwdX * 0.65, p.getY() + 0.96, p.getZ() + rightZ * 0.36 + fwdZ * 0.65),
+                        secRgb, tick);
+                TogetsuVfxRenderer.spawnBladeSparkle(
+                        new Vec3(p.getX() - rightX * 0.46 - fwdX * 0.38, p.getY() + 0.76, p.getZ() - rightZ * 0.46 - fwdZ * 0.38),
+                        priRgb, tick);
             }
         }
     }
 
-    private static void spawnLunarParticles(ClientLevel level, Vec3 pos, boolean waxing) {
-        RandomSource rng = level.random;
-        DustParticleOptions dust = waxing ? WAXING_WHITE : WANING_OBSIDIAN;
-        for (int i = 0; i < 8; i++) {
-            double ang = (Math.PI * 2.0 * i) / 8.0;
-            level.addParticle(i % 3 == 0 ? LUNAR_CYAN : dust,
-                    pos.x + Math.cos(ang) * 0.42, pos.y + (rng.nextDouble() - 0.5) * 0.35, pos.z + Math.sin(ang) * 0.42,
-                    Math.cos(ang) * 0.14, 0.08, Math.sin(ang) * 0.14);
+    private static void spawnSilverScissorParticles(ClientLevel level, Vec3 pos) {
+        for (int i = 0; i < 16; i++) {
+            double ang = (Math.PI * 2.0 * i) / 16.0;
+            level.addParticle((i % 2 == 0) ? ParticleTypes.CRIT : ParticleTypes.END_ROD,
+                    pos.x, pos.y, pos.z,
+                    Math.cos(ang) * 0.24, 0.08 + (i % 3) * 0.06, Math.sin(ang) * 0.24);
         }
-        level.addParticle(ParticleTypes.CRIT, pos.x, pos.y, pos.z, 0.0, 0.14, 0.0);
     }
 
-    /** Vòng tròn hạt chớp đen–trắng sắc nét ngay trước ngực (1.2 block phía trước) ở mốc 0.05s Hit 4 Morphing Finisher! */
-    public static void spawnMorphFlashRingParticles(ClientLevel level, Player player) {
-        Vec3 look = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
-        Vec3 right = new Vec3(-look.z, 0.0, look.x);
-        Vec3 up = new Vec3(0.0, 1.0, 0.0);
-        Vec3 center = new Vec3(player.getX(), player.getEyeY() - 0.32, player.getZ()).add(look.scale(1.2));
-        int count = 24;
-        double rad = 0.72;
-        for (int i = 0; i < count; i++) {
-            double ang = (Math.PI * 2.0 * i) / count;
-            double ca = Math.cos(ang);
-            double sa = Math.sin(ang);
-            Vec3 p = center.add(right.scale(ca * rad)).add(up.scale(sa * rad));
-            Vec3 vel = right.scale(ca * 0.08).add(up.scale(sa * 0.08)).add(look.scale(0.04));
-            level.addParticle((i % 2 == 0) ? WAXING_WHITE : WANING_OBSIDIAN, p.x, p.y, p.z, vel.x, vel.y, vel.z);
-            if (i % 4 == 0) {
-                level.addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, vel.x * 1.4, vel.y * 1.4, vel.z * 1.4);
-            }
+    private static void spawnVortexWindParticles(ClientLevel level, Vec3 pos, float yawDeg) {
+        Vec3 fwd = Vec3.directionFromRotation(0.0F, yawDeg).normalize();
+        Vec3 right = new Vec3(-fwd.z, 0.0, fwd.x);
+        for (int s = 0; s < 14; s++) {
+            double d = s * 0.26;
+            double ang = s * 1.15;
+            Vec3 p = pos.add(fwd.scale(d)).add(right.scale(Math.cos(ang) * 0.85)).add(0.0, Math.sin(ang) * 0.75, 0.0);
+            level.addParticle((s % 2 == 0) ? LUNAR_CYAN : ParticleTypes.CLOUD, p.x, p.y, p.z,
+                    fwd.x * 0.08, 0.02, fwd.z * 0.08);
         }
     }
 
     private static void spawnFusionBurstParticles(ClientLevel level, Vec3 pos, boolean fuse) {
-        int count = fuse ? 28 : 14;
+        int count = fuse ? 24 : 12;
         for (int i = 0; i < count; i++) {
             double ang = (Math.PI * 2.0 * i) / count;
-            double r = fuse ? 1.05 : 0.65;
-            if (fuse) {
-                // Vòng tròn hạt sáng trắng - tím (end_rod và witch) bung ra quanh người chơi khi Twin Moon Ignition!
-                level.addParticle((i % 2 == 0) ? ParticleTypes.END_ROD : ParticleTypes.WITCH,
-                        pos.x + Math.cos(ang) * r, pos.y + 0.15 + (i % 3) * 0.28, pos.z + Math.sin(ang) * r,
-                        Math.cos(ang) * 0.22, 0.08 + (i % 2) * 0.05, Math.sin(ang) * 0.22);
-            } else {
-                DustParticleOptions d = (i % 3 == 0) ? LUNAR_CYAN : (i % 2 == 0 ? WAXING_WHITE : WANING_OBSIDIAN);
-                level.addParticle(d,
-                        pos.x + Math.cos(ang) * r, pos.y + 0.15 + (i % 3) * 0.25, pos.z + Math.sin(ang) * r,
-                        Math.cos(ang) * 0.12, 0.08, Math.sin(ang) * 0.12);
-            }
+            double r = fuse ? 0.95 : 0.60;
+            level.addParticle(fuse ? ((i % 2 == 0) ? ParticleTypes.END_ROD : LUNAR_CYAN) : WAXING_WHITE,
+                    pos.x + Math.cos(ang) * r, pos.y + 0.12 + (i % 3) * 0.24, pos.z + Math.sin(ang) * r,
+                    Math.cos(ang) * 0.18, 0.07, Math.sin(ang) * 0.18);
+        }
+    }
+
+    private static void spawnGaleStepParticles(ClientLevel level, Vec3 origin, float yawDeg, float sideSign) {
+        Vec3 fwd = Vec3.directionFromRotation(0.0F, yawDeg).normalize();
+        Vec3 right = new Vec3(-fwd.z, 0.0, fwd.x);
+        double sign = sideSign < 0.0F ? -1.0 : 1.0;
+        Vec3 stepDir = right.scale(sign * 0.88).add(fwd.scale(0.47)).normalize();
+        for (int i = 0; i < 16; i++) {
+            double t = i / 15.0;
+            Vec3 foot = origin.add(stepDir.scale(t * 1.35)).add(0.0, -0.78 + (i % 3) * 0.14, 0.0);
+            Vec3 blade = origin.add(stepDir.scale(t * 1.25)).add(0.0, 0.08 + Math.sin(t * Math.PI) * 0.22, 0.0);
+            level.addParticle(ParticleTypes.CLOUD, foot.x, foot.y, foot.z,
+                    -stepDir.x * 0.06, 0.02, -stepDir.z * 0.06);
+            level.addParticle((i % 2 == 0) ? WAXING_WHITE : ParticleTypes.END_ROD, blade.x, blade.y, blade.z,
+                    stepDir.x * 0.10, 0.03, stepDir.z * 0.10);
         }
     }
 }

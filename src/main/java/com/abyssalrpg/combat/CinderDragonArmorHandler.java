@@ -3,8 +3,10 @@ package com.abyssalrpg.combat;
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.api.BossHealthHolder;
 import com.abyssalrpg.config.ArmorConfig;
+import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.item.CinderDragonArmorItem;
 import com.abyssalrpg.item.NightmareArmorItem;
+import com.abyssalrpg.item.SpiritHydraArmorItem;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -169,9 +171,6 @@ public final class CinderDragonArmorHandler {
         if (cfg.cinderSetBonusFireResistance) {
             refreshAmbientEffect(entity, MobEffects.FIRE_RESISTANCE, duration, 0);
         }
-        if (cfg.cinderSetBonusResistance) {
-            refreshAmbientEffect(entity, MobEffects.DAMAGE_RESISTANCE, duration, Math.max(0, cfg.cinderSetBonusResistanceAmplifier));
-        }
         if (cfg.cinderSetBonusStrength) {
             refreshAmbientEffect(entity, MobEffects.DAMAGE_BOOST, duration, Math.max(0, cfg.cinderSetBonusStrengthAmplifier));
         }
@@ -185,9 +184,9 @@ public final class CinderDragonArmorHandler {
 
     /**
      * Tính sát thương thực tế vượt ngưỡng giới hạn cứng `30` giáp / `20` toughness của Vanilla
-     * cho người mặc các mảnh **Cinder Dragon Armor** hoặc **Nightmare Knight Armor** (×2.5 giáp: `8/20/15/7 = 50` Armor, `7.5×4 = 30` Toughness):
-     * - Tránh bị Boss đánh 80–200 dame xuyên thủng giáp như giáp vanilla!
-     * - Giới hạn giảm sát thương tối đa ở `88%` (tôn trọng đầy đủ tỉ lệ xuyên giáp `pierceFraction` từ đòn đánh của kẻ địch!).
+     * cho người mặc các mảnh Giáp Boss (`Cinder Dragon`, `Nightmare Knight`, `Spirit Hydra`, `Cerberus`:
+     * đồng bộ `6/13/11/5 = 35` Armor, `5.0×4 = 20` Toughness):
+     * - Giới hạn giảm sát thương tối đa ở `88%` (tôn trọng đầy đủ tỉ lệ xuyên giáp `pierceFraction`, vd `20%` từ Boss!).
      */
     public static float applyUncappedCinderArmorMitigation(LivingEntity victim, float rawDamage, float vanillaResult, float pierceFraction) {
         if (victim == null || rawDamage <= 0.0F) {
@@ -219,6 +218,26 @@ public final class CinderDragonArmorHandler {
                     default -> 0;
                 };
                 totalTough += cfg.toughness;
+            } else if (item instanceof SpiritHydraArmorItem) {
+                highTierPieces++;
+                totalArmor += switch (slot) {
+                    case HEAD -> cfg.hydraHelmetDefense;
+                    case CHEST -> cfg.hydraChestplateDefense;
+                    case LEGS -> cfg.hydraLeggingsDefense;
+                    case FEET -> cfg.hydraBootsDefense;
+                    default -> 0;
+                };
+                totalTough += cfg.hydraToughness;
+            } else if (item instanceof CerberusArmorItem) {
+                highTierPieces++;
+                totalArmor += switch (slot) {
+                    case HEAD -> cfg.cerberusHelmetDefense;
+                    case CHEST -> cfg.cerberusChestplateDefense;
+                    case LEGS -> cfg.cerberusLeggingsDefense;
+                    case FEET -> cfg.cerberusBootsDefense;
+                    default -> 0;
+                };
+                totalTough += cfg.cerberusToughness;
             }
         }
         // Chỉ kích hoạt vượt ngưỡng khi tổng giáp thực của các mảnh Giáp Boss vượt trên mốc 20 chuẩn vanilla
@@ -233,8 +252,8 @@ public final class CinderDragonArmorHandler {
         }
         float f = 2.0F + effTough / 4.0F;
         float effectiveDef = Math.max(effArmor * 0.20F, effArmor - rawDamage / f);
-        // Quy đổi giảm sát thương: mốc 20 đạt 80%, vượt lên tới 50 đạt tối đa 88% để tank Boss cực vững!
-        // Đồng thời nhân trần giảm sát thương với (1 - pierceFraction) để Xuyên Giáp 36% của Boss & 100% Vorpal tác động chính xác!
+        // Quy đổi giảm sát thương: mốc 20 đạt 80%, vượt lên tới 35+ đạt tối đa 88%,
+        // đồng thời nhân trần giảm sát thương với (1 - pierceFraction) để Xuyên Giáp 20% của Boss & 100% Vorpal tác động chính xác!
         float baseReduction = Math.min(0.88F, (Math.min(effectiveDef, 20.0F) / 25.0F)
                 + Math.max(0.0F, effectiveDef - 20.0F) * 0.0028F);
         float reduction = Math.min(baseReduction, 0.88F * keep);

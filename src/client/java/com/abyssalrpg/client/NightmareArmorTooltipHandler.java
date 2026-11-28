@@ -67,11 +67,6 @@ public final class NightmareArmorTooltipHandler {
                             romanLevel(cfg.setBonusStrengthAmplifier + 1))
                     .withStyle(detailColor));
         }
-        if (cfg.setBonusResistance) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.nightmare_set.resistance",
-                            romanLevel(cfg.setBonusResistanceAmplifier + 1))
-                    .withStyle(detailColor));
-        }
         if (cfg.setBonusAbsorption) {
             lines.add(Component.translatable("tooltip.abyssalrpg.nightmare_set.absorption",
                             romanLevel(cfg.setBonusAbsorptionAmplifier + 1))

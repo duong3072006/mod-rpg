@@ -43,7 +43,7 @@ public final class GeoArmorElbowSync {
         float lZ = 0.0F;
 
         if (entity instanceof Player player) {
-            FullBodyPose pose = TogetsuAnimManager.getLastComputedPose(player.getId());
+            FullBodyPose pose = TogetsuBentArmRig.getActiveArticulatedPose(player.getId());
             if (pose != null && pose.elbowWeight > 0.003F) {
                 float ew = pose.elbowWeight;
                 rX = -(pose.rightElbowX * ew);

@@ -1,9 +1,5 @@
 package com.abyssalrpg.combat;
 
-import com.abyssalrpg.AbyssalRpgMod;
-import com.abyssalrpg.api.BossDefenseHolder;
-import com.abyssalrpg.config.WeaponsConfig;
-import com.abyssalrpg.entity.AbstractAbyssalBoss;
 import com.abyssalrpg.item.TogetsuGlowStyle;
 import com.abyssalrpg.item.TogetsuItem;
 import com.abyssalrpg.network.ModNetworking;
@@ -16,7 +12,6 @@ import com.abyssalrpg.registry.ModSounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,19 +26,17 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -55,137 +48,184 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Trung tâm chiến đấu & nội tại Server-authoritative cho **Togetsu (兎月 — Trăng Non & Trăng Khuyết / Hợp Nhất Song Nguyệt)**:
- *
- * 1. **Nội tại Song Kiếm (Trạng thái tách rời — `32.0` dame, tốc đánh `2.4`, độ bền `2031`):**
- *    - **Trăng Non (Lưỡi Trắng):** Mỗi đòn Chí Mạng trừ đúng **`1.0 HP` (nửa tim**, sàn an toàn `1.0 HP`) để cộng **`+30%` sát thương** cho đòn đánh kế tiếp.
- *    - **Trăng Khuyết (Lưỡi Đen):** Hồi lại đúng **`1.0 HP` (nửa tim)** mỗi đòn Chí Mạng (luân phiên tạo vòng lặp cân bằng máu!).
- *    - **Thanh đo Hợp Nhất (`fusion_charge`, `0..100`):** Mỗi đòn Chí Mạng cộng **`+15` điểm** kèm tiếng keng kim loại + hạt ánh trăng trắng/đen.
- *      Nếu không tấn công trong **`5 giây` (`100` ticks)**, điểm `fusion_charge` tự giảm dần (`-4 điểm/giây`).
- *      Khi đạt `100` điểm -> tự phát sáng Enchantment Glint & hiện thông báo Action Bar `§b[Song Nguyệt Sẵn Sàng - Nhấn R / Chuột Phải]`.
- *    - **Chuột Phải (có địch phía trước `12.5` block):** **Lao Đè 12 Liên Đâm Vô Địch** (miễn nhiễm 100% sát thương suốt chiêu, xuyên `10%` DEF, `×1.6` sát thương/đòn).
- *
- * 2. **Kỹ năng chủ động — Hợp Nhất Song Nguyệt (`Twin Moon`, duy trì `15 giây` = `300` ticks, hồi đổi dạng `6s`):**
- *    - Kích hoạt bằng phím **`R`** (hoặc Chuột Phải khi đầy `100` điểm và không có mục tiêu lao đè / đang Shift).
- *    - Âm thanh kim loại va chạm mạnh (`PLAYER_ATTACK_CRIT` + `ANVIL_PLACE` pitch cao `1.65`) + bung vòng tròn hạt trắng–tím (`END_ROD` + `WITCH`).
- *    - **Tầm đánh (`ENTITY_INTERACTION_RANGE`):** tăng `+1.5` block (`3.0 -> 4.5` block) + **Chém Lan (`Sweeping Edge`)** diện rộng `4.5` block trên mọi đòn đánh thường.
- *    - **Nội tại Kẻ Thách Thức / Nghịch Lý Cấp Độ:** So sánh `MAX_HEALTH` & Giáp/BossDefense mục tiêu với người chơi
- *      -> đánh Warden `500 HP` đạt `+80%`, cộng chênh lệch giáp tối đa **`+100%` sát thương**, đồng thời tăng tốc đánh (+tối đa `40%`) & sát thương chí mạng!
- *
- * 3. **Chiêu Tất Sát — Crescent Vorpal (`Ngồi xuống Shift + Chuột Phải` khi đang Hợp Nhất, hồi `7s`):**
- *    - Phóng lưỡi liềm năng lượng trắng–đen thẳng **`15` block** xuyên mọi mục tiêu & cắt tan đạn phép địch + đẩy lùi nhẹ (`Knockback`).
- *    - Gây **sát thương chuẩn xuyên 100% giáp/phòng thủ Boss = `200%` sát thương cơ bản** và **chắc chắn 100% Chí Mạng**!
- *    - Sau khi tung chiêu: **tách ngay về dạng Song Kiếm** (`fusion_charge = 0`, hết Song Nguyệt) và áp hiệu ứng **Mệt Mỏi (`Weakness I`, `3` giây)** lên người chơi!
+ * Trung tâm chiến đấu Server-authoritative cho **Togetsu (Sunraku Style)**:
+ * - **Phần I — Dạng Song Kiếm (`32.0` dame, tốc đánh `4.0`, buff `Speed II`, độ bền `2031`):**
+ *   1. `DUAL_1` (`0.25s`): Chém chéo tay phải + lướt nhẹ `0.3` block.
+ *   2. `DUAL_2` (`0.25s`): Chém móc ngược tay trái.
+ *   3. `DUAL_3` (`0.32s`): Xoay người chém kép `360°` quét AoE xung quanh (`3.2` block).
+ *   4. `DUAL_4` (`0.28s`): Đâm liên hoàn 2 nhịp (nhát phải tức thì + nhát trái sau `3` ticks xuyên i-frame).
+ *   5. `DUAL_5` (`0.45s`): Bật nhảy chém chữ X dứt điểm (`1.65×` dame, AoE phía trước + hất văng + tia lửa bạc).
+ * - **Biến hình Hợp Thể tự do (`[R]` hoặc `[Shift + Chuột Phải]`, tay phụ trống):**
+ *   + Animation `0.50s` (`10` ticks) hợp thể / `0.40s` (`8` ticks) tách kiếm, không yêu cầu thanh năng lượng & không hết giờ.
+ * - **Phần II — Dạng Hợp Thể (`Twin Moon`, `48.0` dame, buff `Strength II`, `+1.5` tầm đánh):**
+ *   1. `FUSED_1` (`0.35s`): Chém quét lưỡi trước (quét ngang rộng `4.6` block).
+ *   2. `FUSED_2` (`0.35s`): Đảo tay quét lưỡi sau chéo lên (`4.6` block).
+ *   3. `FUSED_3` (`0.45s`): Xoay cánh quạt tiến tới (`dash 0.8` block + xoay `720°` chém liên tiếp `4` hit cưa máy!).
+ *   4. `FUSED_4` (`0.55s`): Nhảy lộn vòng `360°` bổ trăng khuyết tạo sóng ánh sáng hất tung quái (`4.5` block)!
+ * - **Tuyệt kỹ Hợp Thể (`[Chuột Phải]` hoặc phím Kỹ Năng, hồi `7s`) — Nguyệt Luân Xoáy Bão (`CRESCENT_VORTEX`, `1.60s` / `32` ticks):**
+ *   + Giai đoạn 1 (`0.00–0.50s`, ticks `1..10`): Lá chắn cánh quạt xoay siêu tốc — **miễn nhiễm sát thương phía trước & phản ngược mũi tên / cầu lửa**!
+ *   + Giai đoạn 2 (`0.50–0.90s`, ticks `11..18`): Bứt tốc lốc xoáy xuyên mục tiêu **`3.5` blocks** như mũi khoan năng lượng (`4` hit nghiền, xuyên `30%` DEF).
+ *   + Giai đoạn 3 (`0.90–1.40s`, ticks `19..28`): Phanh gấp xoay người **`180°`**, phóng **2 luồng kiếm khí trăng khuyết giao nhau hình chữ X** bay ngược lại xuyên kẻ địch (`100%` Crit, xuyên `60%` DEF)!
+ *   + Giai đoạn 4 (`1.40–1.60s`, ticks `29..32`): Thu đại đao đặt chéo sau vai, đứng thẳng ngạo nghễ.
  */
 public final class TogetsuCombatHandler {
-    private static final int COMBO_RESET_TICKS = 48;
-    public static final long TRANSFORM_COOLDOWN_TICKS = 120L;  // 6.0 giây mỗi lần đổi form
-    public static final int FUSION_DURATION_TICKS = 300;       // 15.0 giây duy trì trạng thái Song Nguyệt
-    public static final int VORPAL_COOLDOWN_TICKS = 140;       // 7.0 giây hồi chiêu Crescent Vorpal
-    public static final int PIN_FLURRY_COOLDOWN_TICKS = 160;   // 8.0 giây hồi chiêu Lao Đè 12 Liên Đâm
-    public static final int WAVE_SLASH_COOLDOWN_TICKS = 70;    // 3.5 giây hồi chiêu Signature RMB Crescent Wave Slash
-    private static final double WAVE_SLASH_RANGE = 16.0;       // Tầm phóng sóng lưỡi liềm xoay tròn 16 block
-    private static final int WAVE_SLASH_TRAVEL_TICKS = 11;     // Bay 16 block trong 11 ticks (~0.55s)
-    private static final float WAVE_SLASH_DAMAGE_MULT = 1.85F; // 185% sát thương gốc + xuyên 25% DEF AoE dọc đường bay
-    private static final long CHARGE_DECAY_IDLE_TICKS = 100L;  // 5.0 giây không đánh sẽ giảm dần fusion_charge
-    private static final float CHARGE_DECAY_PER_TICK = 0.20F;  // -4.0 điểm / giây
-    private static final float SLASH_CHARGE_GAIN = 10.0F;      // +10 điểm nguyện lực mỗi nhát chém ở dạng tách!
-    private static final float WAXING_EMPOWER_BONUS = 0.30F;   // +30% sát thương đòn kế tiếp
-    public static final int VORPAL_CHARGE_TICKS = 40;          // Gồng lực tư thế rút kiếm Zenitsu 2.0 giây (40 ticks)!
-    private static final float VORPAL_BASE_MULT = 3.60F;       // 360% sát thương cơ bản (× 1.5 Crit, xuyên 100% DEF!)
-    private static final int VORPAL_WEAKNESS_TICKS = 100;      // Dính Suy Yếu (Weakness I) trong 5 giây sau khi dùng!
-    private static final double VORPAL_RANGE = 20.0;           // Tầm xa 20 block!
-    private static final double PIN_SEARCH_RANGE = 15.0;       // Bán kính 15.0 block khóa mục tiêu Lao Tới Địch!
-    private static final int PIN_TOTAL_HITS = 12;
-    private static final float PIN_DAMAGE_MULT = 1.60F;
-    private static final float PIN_BASE_ARMOR_PIERCE = 0.10F;
-
-    private static final ResourceLocation UNDERDOG_SPEED_ID = AbyssalRpgMod.id("togetsu_underdog_speed");
+    private static final int COMBO_RESET_TICKS = 44;
+    private static final long TRANSFORM_GUARD_TICKS = 12L;     // 0.60s chống spam giữa lúc đang chạy animation biến hình
+    public static final int VORTEX_DURATION_TICKS = 32;        // 1.60s Nguyệt Luân Xoáy Bão
+    public static final int VORTEX_COOLDOWN_TICKS = 140;       // 7.0s hồi chiêu Nguyệt Luân Xoáy Bão
+    private static final long PARRY_WINDOW_TICKS = 4L;         // 0.18s–0.20s cửa sổ Twin Riposte Parry (Gạt Đòn Hai Nhịp)
+    private static final long GALE_STEP_COOLDOWN_TICKS = 24L;  // 1.20s hồi nội bộ Gale Deflect Step (Đỡ Trượt Xoay Người)
+    private static final int AERIAL_GLIDE_MAX_TICKS = 30;      // 1.50s hãm rơi trên không tối đa mỗi lần nhảy (Aerial Cross Guard)
 
     private static final Map<UUID, PlayerTogetsuState> PLAYER_STATES = new HashMap<>();
-    private static final Map<UUID, PendingVorpalCast> ACTIVE_VORPALS = new HashMap<>();
-    private static final Map<UUID, ActivePinFlurry> ACTIVE_PINS = new HashMap<>();
-    private static final java.util.List<ActiveCrescentWave> ACTIVE_WAVES = new java.util.ArrayList<>();
+    private static final Map<UUID, ActiveCrescentVortex> ACTIVE_VORTEX = new HashMap<>();
+    private static final Map<UUID, ActiveDivePlunge> ACTIVE_DIVES = new HashMap<>();
+    private static final Map<UUID, ActiveBuzzsaw> ACTIVE_BUZZSAWS = new HashMap<>();
+    private static final Map<UUID, ActiveBoomerang> ACTIVE_BOOMERANGS = new HashMap<>();
+    private static final List<ScheduledMultiHit> SCHEDULED_HITS = new ArrayList<>();
     private static final ThreadLocal<ActiveHitContext> ACTIVE_HIT = new ThreadLocal<>();
     private static final ThreadLocal<Float> OVERRIDE_ARMOR_PIERCE = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> REENTRANT_GUARD_DAMAGE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private TogetsuCombatHandler() {}
 
-    private static final class ActiveCrescentWave {
-        final ServerPlayer owner;
-        final ServerLevel level;
-        final Vec3 origin;
-        final Vec3 dir;
-        final float damage;
-        final float armorPierce;
-        final Set<UUID> hitTargets = new HashSet<>();
-        int tick = 0;
-
-        ActiveCrescentWave(ServerPlayer owner, ServerLevel level, Vec3 origin, Vec3 dir, float damage, float armorPierce) {
-            this.owner = owner;
-            this.level = level;
-            this.origin = origin;
-            this.dir = dir;
-            this.damage = damage;
-            this.armorPierce = armorPierce;
-        }
-    }
-
     private static final class PlayerTogetsuState {
         int nextComboStep = 0;
-        int leftHandVariant = 0;
-        int rightHandVariant = 0;
+        int airComboStep = 0;
         long lastSwingGameTime = -1000L;
-        long lastRightSwingGameTime = -1000L;
-        long lastLungeGameTime = -1000L;
-        long lastCombatGameTime = -1000L;
-        long underdogSpeedUntilTick = -1000L;
-        /** Luân phiên Trăng Non (trừ 1 HP -> +30% đòn kế) & Trăng Khuyết (hồi 1 HP) tạo vòng lặp cân bằng máu! */
-        boolean nextCritIsWaxing = true;
+        long lastAirSwingGameTime = -1000L;
+        long lastTransformGameTime = -1000L;
+        long dualGuardStartTick = -1000L;
+        long lastGaleStepTick = -1000L;
+        long lastParryTick = -1000L;
+        int guardStrafeSign = 0;       // -1 (A/trái), 0 (không đi ngang), +1 (D/phải)
+        int aerialGuardHoverTicks = 0; // Đếm tick hãm rơi trên không cho Aerial Cross Guard
+        TogetsuMoveType lastMove = TogetsuMoveType.DUAL_1;
     }
 
-    /** Tính thời lượng hiển thị combo 5 nhịp Song Đao (Nhịp 5 Đòn Đặc Biệt luôn giữ trọn 10.5 ticks ~0.52s)! */
-    public static float computeDualComboDurationTicks(double actualAttackSpeed, TogetsuMoveType move) {
-        if (move == TogetsuMoveType.DUAL_5) {
-            return move.baseDisplayTicks; // 10.5F ticks exact cho Đòn Đánh Đặc Biệt nhát thứ 5!
+    /** Hẹn giờ các hit nối tiếp trong combo cơ bản, combo mở rộng & cú đâm phản công Twin Riposte Parry. */
+    private static final class ScheduledMultiHit {
+        enum Kind {
+            DUAL_4_SECOND_THRUST,
+            FUSED_3_PROPELLER_TICK,
+            FUSED_4_CRESCENT_SLAM,
+            DUAL_PARRY_RIPOSTE_THRUST,
+            DUAL_FLURRY_TICK,
+            DUAL_FLURRY_FINISHER,
+            DUAL_WALTZ_UPPERCUT,
+            DUAL_AIR_2_WHEEL_TICK,
+            FUSED_LAUNCHER_ASCENT,
+            FUSED_AIR_1_BACK_BLADE,
+            FUSED_AIR_2_SOMERSAULT_TICK
         }
-        double safeSpd = Math.max(1.2, actualAttackSpeed);
-        float speedScale = (float) Mth.clamp(2.4 / safeSpd, 0.84, 1.25);
-        return Mth.clamp(move.baseDisplayTicks * speedScale, 7.0F, 12.0F);
-    }
 
-    private static final class PendingVorpalCast {
-        final ServerPlayer player;
+        final ServerPlayer owner;
         final ServerLevel level;
-        int tick = 0;
-
-        PendingVorpalCast(ServerPlayer player, ServerLevel level) {
-            this.player = player;
-            this.level = level;
-        }
-    }
-
-    /** Trạng thái chiêu Chuột Phải Dạng Thường: Lao đến đè kẻ địch xuống & thực hiện 12 lần đâm vô địch! */
-    private static final class ActivePinFlurry {
-        final ServerPlayer player;
-        final ServerLevel level;
-        final Entity hitEntity;
-        final LivingEntity realTarget;
-        final Vec3 lungeStart;
-        final float perStabDamage;
+        final Kind kind;
+        final float damage;
         final float armorPierce;
-        int tick = 0;
-        int hitsLanded = 0;
+        @Nullable
+        final UUID preferredTargetId;
+        int ticksRemaining;
 
-        ActivePinFlurry(ServerPlayer player, ServerLevel level, Entity hitEntity, LivingEntity realTarget,
-                        float perStabDamage, float armorPierce) {
+        ScheduledMultiHit(ServerPlayer owner, ServerLevel level, Kind kind, float damage, float armorPierce, int delayTicks) {
+            this(owner, level, kind, damage, armorPierce, delayTicks, null);
+        }
+
+        ScheduledMultiHit(ServerPlayer owner, ServerLevel level, Kind kind, float damage, float armorPierce,
+                          int delayTicks, @Nullable UUID preferredTargetId) {
+            this.owner = owner;
+            this.level = level;
+            this.kind = kind;
+            this.damage = damage;
+            this.armorPierce = armorPierce;
+            this.ticksRemaining = delayTicks;
+            this.preferredTargetId = preferredTargetId;
+        }
+    }
+
+    /** Trạng thái lao cắm đất (`DUAL_AIR_3` `motionY = -1.4` & `FUSED_AIR_3` Thiên Nguyệt Giáng Thế `motionY = -1.3`). */
+    private static final class ActiveDivePlunge {
+        final ServerPlayer player;
+        final ServerLevel level;
+        final boolean fused;
+        final float baseDamage;
+        final float armorPierce;
+        int ticks = 0;
+
+        ActiveDivePlunge(ServerPlayer player, ServerLevel level, boolean fused, float baseDamage, float armorPierce) {
             this.player = player;
             this.level = level;
-            this.hitEntity = hitEntity;
-            this.realTarget = realTarget;
-            this.lungeStart = player.position();
-            this.perStabDamage = perStabDamage;
+            this.fused = fused;
+            this.baseDamage = baseDamage;
             this.armorPierce = armorPierce;
+        }
+    }
+
+    /** Trạng thái **Crescent Buzzsaw (`FUSED_BUZZSAW`, 14 ticks)**: lấy đà `0.18s` -> dash `1.2b` xoay `1080°` 5 hit + gạt văng mũi tên! */
+    private static final class ActiveBuzzsaw {
+        final ServerPlayer player;
+        final ServerLevel level;
+        final float baseDamage;
+        final float armorPierce;
+        Vec3 dir;
+        int tick = 0;
+
+        ActiveBuzzsaw(ServerPlayer player, ServerLevel level, float baseDamage, float armorPierce) {
+            this.player = player;
+            this.level = level;
+            this.baseDamage = baseDamage;
+            this.armorPierce = armorPierce;
+            this.dir = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+        }
+    }
+
+    /** Trạng thái **Boomerang Crescent Throw (`FUSED_BOOMERANG`, 21 ticks)**: ném đại đao xoay 7 blocks rồi bay ngược về tay ở `0.75s` (tick 15) + chém quét bồi! */
+    private static final class ActiveBoomerang {
+        final ServerPlayer player;
+        final ServerLevel level;
+        final float baseDamage;
+        final float armorPierce;
+        final Vec3 origin;
+        final Vec3 apex;
+        final float throwYaw;
+        int tick = 0;
+
+        ActiveBoomerang(ServerPlayer player, ServerLevel level, float baseDamage, float armorPierce) {
+            this.player = player;
+            this.level = level;
+            this.baseDamage = baseDamage;
+            this.armorPierce = armorPierce;
+            this.throwYaw = player.getYRot();
+            Vec3 look = Vec3.directionFromRotation(Mth.clamp(player.getXRot(), -25.0F, 25.0F), this.throwYaw).normalize();
+            this.origin = player.position().add(0.0, player.getBbHeight() * 0.62, 0.0);
+            Vec3 rawEnd = this.origin.add(look.scale(7.0));
+            HitResult wall = level.clip(new ClipContext(this.origin, rawEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            double dist = (wall.getType() == HitResult.Type.BLOCK)
+                    ? Math.max(2.0, wall.getLocation().distanceTo(this.origin) - 0.35)
+                    : 7.0;
+            this.apex = this.origin.add(look.scale(dist));
+        }
+    }
+
+    /** Trạng thái 3 giai đoạn của tuyệt kỹ **Nguyệt Luân Xoáy Bão (`CRESCENT_VORTEX` — 32 ticks / 1.60s)**. */
+    private static final class ActiveCrescentVortex {
+        final ServerPlayer player;
+        final ServerLevel level;
+        final float baseDamage;
+        final float armorPierce;
+        Vec3 dashDir;
+        float dashYawDeg;
+        int tick = 0;
+        boolean piercedAnyEnemy = false;
+
+        ActiveCrescentVortex(ServerPlayer player, ServerLevel level, float baseDamage, float armorPierce) {
+            this.player = player;
+            this.level = level;
+            this.baseDamage = baseDamage;
+            this.armorPierce = armorPierce;
+            this.dashYawDeg = player.getYRot();
+            this.dashDir = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
         }
     }
 
@@ -198,12 +238,8 @@ public final class TogetsuCombatHandler {
         public final boolean fused;
         public final TogetsuMoveType moveType;
         public final int comboStep;
-        public final float underdogDamageBonus;
-        public final float underdogGap;
         public final boolean directFullHit;
-        public final boolean critTriggered;
-        public final float critMultiplier;
-        public final float waxingEmpowerApplied;
+        public final boolean enchantCritTriggered;
         public final float armorPierce;
         public boolean attackExecuted;
         public boolean hitLanded;
@@ -211,9 +247,7 @@ public final class TogetsuCombatHandler {
 
         ActiveHitContext(Player player, Entity rawTarget, @Nullable LivingEntity realTarget,
                          ItemStack stack, boolean fused, TogetsuMoveType moveType, int comboStep,
-                         float underdogDamageBonus, float underdogGap, boolean directFullHit,
-                         boolean critTriggered, float critMultiplier, float waxingEmpowerApplied,
-                         float armorPierce) {
+                         boolean directFullHit, boolean enchantCritTriggered, float armorPierce) {
             this.player = player;
             this.rawTarget = rawTarget;
             this.realTarget = realTarget;
@@ -221,12 +255,8 @@ public final class TogetsuCombatHandler {
             this.fused = fused;
             this.moveType = moveType;
             this.comboStep = comboStep;
-            this.underdogDamageBonus = underdogDamageBonus;
-            this.underdogGap = underdogGap;
             this.directFullHit = directFullHit;
-            this.critTriggered = critTriggered;
-            this.critMultiplier = critMultiplier;
-            this.waxingEmpowerApplied = waxingEmpowerApplied;
+            this.enchantCritTriggered = enchantCritTriggered;
             this.armorPierce = armorPierce;
         }
     }
@@ -235,49 +265,311 @@ public final class TogetsuCombatHandler {
         return entity != null && entity.getMainHandItem().is(ModItems.TOGETSU);
     }
 
-    /** Miễn nhiễm 100% sát thương (vô địch) suốt pha lao tới đè địch & 12 nhát đâm liên thanh của Togetsu dạng thường! */
-    public static boolean isPinInvulnerable(LivingEntity entity, DamageSource source) {
-        if (!(entity instanceof Player player) || source == null) {
+    public static void onStartDualGuard(ServerPlayer player) {
+        if (!isHoldingTogetsu(player) || TogetsuItem.isFused(player.getMainHandItem())) {
+            return;
+        }
+        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
+        st.dualGuardStartTick = player.serverLevel().getGameTime();
+    }
+
+    public static void onReleaseDualGuard(ServerPlayer player) {
+        PlayerTogetsuState st = PLAYER_STATES.get(player.getUUID());
+        if (st != null) {
+            st.guardStrafeSign = 0;
+        }
+    }
+
+    private static boolean isActivelyDualGuarding(ServerPlayer player) {
+        ItemStack main = player.getMainHandItem();
+        return main.is(ModItems.TOGETSU)
+                && !TogetsuItem.isFused(main)
+                && player.getOffhandItem().isEmpty()
+                && player.isUsingItem()
+                && player.getUsedItemHand() == InteractionHand.MAIN_HAND;
+    }
+
+    /**
+     * Bảo vệ & phản đòn cho **Togetsu**:
+     * - **Dạng Hợp Thể (`CRESCENT_VORTEX`)**: Giai đoạn 1 miễn `100%` sát thương phía trước & phản đạn; Giai đoạn 2 miễn sát thương va chạm/rơi.
+     * - **Dạng Song Kiếm (5 Thế Đỡ Song Kiếm khi giữ `[Chuột Phải]`)**:
+     *   1. **Twin Riposte Parry (`Gạt Đòn Hai Nhịp`)**: Bấm đỡ trong `0.18s–0.20s` trước khi bị đánh -> miễn `100%` sát thương, hất choáng địch, tự động tung 1 nhát đâm chí mạng bằng tay phải!
+     *   2. **Aerial Cross Guard (`Đỡ Trên Không`)**: Đỡ khi đang trên không -> chặn `100%` đạn / giảm `65%` cận chiến, bật giật lùi nhẹ (`motionY = 0.10`, lùi `0.4` block) & hãm rơi tự do!
+     *   3. **Gale Deflect Step (`Đỡ Trượt Xoay Người`)**: Đỡ trúng đòn khi đang giữ phím di chuyển ngang (`A`/`D`) -> miễn đẩy lùi, giảm `85%` sát thương, xoay `90°` lướt vòng sang hông/sau lưng địch `1.2` block kèm vệt gió trắng!
+     *   4. **Reverse Tonfa Guard (`Đỡ Cầm Ngược Kẹp Lưỡi`)**: Giữ đỡ + di chuyển ngang (`A`/`D`) -> chặn cả đòn đánh bên sườn & giảm `75%` sát thương quét ngang!
+     *   5. **Cross Scissors Guard (`Đỡ Chữ Thập`)**: Giữ đỡ trực diện cơ bản -> giảm `55%` sát thương & chặn đạn phía trước!
+     */
+    public static boolean tryDeflectVortexOrDashDamage(LivingEntity entity, DamageSource source, float amount) {
+        if (!(entity instanceof ServerPlayer player) || source == null) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(REENTRANT_GUARD_DAMAGE.get())) {
             return false;
         }
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             return false;
         }
-        ActivePinFlurry pin = ACTIVE_PINS.get(player.getUUID());
-        return pin != null && pin.tick <= 31;
+        // Miễn sát thương rơi khi đang lao cắm đất (`DUAL_AIR_3` hoặc `FUSED_AIR_3` Thiên Nguyệt Giáng Thế)!
+        if (source.is(DamageTypeTags.IS_FALL) && ACTIVE_DIVES.containsKey(player.getUUID())) {
+            return true;
+        }
+        ActiveCrescentVortex v = ACTIVE_VORTEX.get(player.getUUID());
+        if (v != null) {
+            // Giai đoạn 2: Miễn sát thương rơi/va chạm khi đang bứt tốc lốc xoáy
+            if (v.tick >= 11 && v.tick <= 19) {
+                return source.is(DamageTypeTags.IS_FALL) || source.getEntity() != null;
+            }
+            // Giai đoạn 1 (Deflect Spin — 0.00s..0.50s): Miễn nhiễm hoàn toàn mọi đòn đánh/đạn phía trước!
+            if (v.tick <= 10) {
+                Vec3 look = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+                Vec3 srcPos = source.getSourcePosition();
+                if (srcPos == null && source.getEntity() != null) {
+                    srcPos = source.getEntity().position();
+                }
+                boolean frontal = true;
+                if (srcPos != null) {
+                    Vec3 toSrc = new Vec3(srcPos.x - player.getX(), 0.0, srcPos.z - player.getZ());
+                    if (toSrc.lengthSqr() > 1e-4) {
+                        frontal = toSrc.normalize().dot(look) >= -0.22;
+                    }
+                }
+                if (frontal) {
+                    ServerLevel level = player.serverLevel();
+                    Vec3 sparkPos = player.position().add(look.scale(1.15)).add(0.0, 1.05, 0.0);
+                    level.playSound(null, sparkPos.x, sparkPos.y, sparkPos.z,
+                            SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1.05F, 1.45F);
+                    level.playSound(null, sparkPos.x, sparkPos.y, sparkPos.z,
+                            SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.90F, 1.70F);
+                    if (source.getEntity() instanceof LivingEntity attacker && attacker != player) {
+                        Vec3 push = attacker.position().subtract(player.position());
+                        Vec3 dir = push.horizontalDistanceSqr() > 1e-4
+                                ? new Vec3(push.x, 0.0, push.z).normalize()
+                                : look;
+                        attacker.push(dir.x * 0.55, 0.16, dir.z * 0.55);
+                        attacker.hurtMarked = true;
+                    }
+                    broadcastSync(level, player, TogetsuMoveType.CRESCENT_VORTEX, true,
+                            TogetsuSyncPayload.VFX_VORTEX_DEFLECT_SPARK, sparkPos, 1.0F);
+                    return true;
+                }
+            }
+        }
+
+        // === 5 THẾ ĐỠ SONG KIẾM TOGETSU (DUAL BLADES GUARD) ===
+        if (!isActivelyDualGuarding(player) || amount <= 0.0F) {
+            return false;
+        }
+        if (source.is(DamageTypeTags.IS_FALL) || source.is(DamageTypeTags.IS_DROWNING)
+                || source.is(DamageTypeTags.IS_FIRE) || source.is(DamageTypeTags.WITCH_RESISTANT_TO)) {
+            return false;
+        }
+        return handleDualBladesGuard(player, source, amount);
     }
 
-    /**
-     * Tính **Nội tại Kẻ Thách Thức / Nghịch Lý Cấp Độ** (`0.0F .. 1.00F` -> tối đa **`+100%` sát thương**):
-     * - So sánh `MAX_HEALTH` của mục tiêu với máu tối đa của người chơi (`>= 20 HP`):
-     *   + Đánh Warden (`500 HP` / `20 HP` = `25×`) đạt chính xác **`+80%` (`0.80F`)** từ chênh lệch HP!
-     * - So sánh thêm Giáp / `BossDefenseHolder` của mục tiêu so với người chơi: cộng tối đa **`+20%` (`0.20F`)**!
-     * - Tổng khuếch đại tối đa **`+100%` (`1.00F`)** trước Boss / kẻ địch trâu hơn vượt bậc!
-     */
-    public static float computeUnderdogDamageBonus(Player player, @Nullable LivingEntity target) {
-        if (target == null) {
-            return 0.0F;
+    private static boolean handleDualBladesGuard(ServerPlayer player, DamageSource source, float amount) {
+        ServerLevel level = player.serverLevel();
+        long now = level.getGameTime();
+        ItemStack stack = player.getMainHandItem();
+        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
+
+        Vec3 look = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+        Vec3 rightVec = new Vec3(-look.z, 0.0, look.x).normalize();
+        Vec3 srcPos = source.getSourcePosition();
+        if (srcPos == null && source.getEntity() != null) {
+            srcPos = source.getEntity().position();
         }
-        float playerMaxHp = Math.max(20.0F, player.getMaxHealth());
-        float targetMaxHp = Math.max(1.0F, target.getMaxHealth());
-        float hpBonus = 0.0F;
-        if (targetMaxHp > playerMaxHp) {
-            double ratio = targetMaxHp / (double) playerMaxHp;
-            hpBonus = (float) Mth.clamp(Math.log(ratio) / Math.log(25.0), 0.0, 1.0) * 0.80F;
+        Vec3 toSrcH = Vec3.ZERO;
+        double frontDot = 1.0;
+        if (srcPos != null) {
+            Vec3 raw = new Vec3(srcPos.x - player.getX(), 0.0, srcPos.z - player.getZ());
+            if (raw.lengthSqr() > 1e-4) {
+                toSrcH = raw.normalize();
+                frontDot = toSrcH.dot(look);
+            }
         }
-        float targetDef = target.getArmorValue();
-        if (target instanceof BossDefenseHolder holder) {
-            targetDef += holder.getBossDefense();
+
+        boolean isProjectile = source.is(DamageTypeTags.IS_PROJECTILE) || source.getDirectEntity() instanceof Projectile;
+        boolean airborne = !player.onGround() && !player.isInWater() && !player.isFallFlying();
+        int strafeSign = st.guardStrafeSign;
+        if (strafeSign == 0) {
+            Vec3 vel = player.getDeltaMovement();
+            double sideVel = vel.x * rightVec.x + vel.z * rightVec.z;
+            if (Math.abs(sideVel) > 0.045) {
+                strafeSign = sideVel > 0.0 ? 1 : -1;
+            }
         }
-        float armorBonus = 0.0F;
-        float defGap = targetDef - player.getArmorValue();
-        if (defGap > 0.0F) {
-            armorBonus = Mth.clamp(defGap / 30.0F, 0.0F, 1.0F) * 0.20F;
+        boolean strafing = (strafeSign != 0);
+
+        // Kiểm tra góc chắn: Reverse Tonfa Guard (khi đi ngang) bảo vệ cả 2 bên sườn (-0.45); các thế khác bảo vệ phía trước (-0.15)
+        double minArcDot = strafing ? -0.45 : -0.15;
+        if (!source.is(DamageTypeTags.IS_EXPLOSION) && frontDot < minArcDot) {
+            return false;
         }
-        if (target instanceof AbstractAbyssalBoss) {
-            hpBonus = Math.max(hpBonus, 0.60F);
+
+        Vec3 guardPos = player.position().add(look.scale(0.85)).add(0.0, 1.08, 0.0);
+
+        // === 1. TWIN RIPOSTE PARRY (Gạt Đòn Hai Nhịp — bấm đỡ trong 0.18s–0.20s trước khi bị đánh!) ===
+        boolean parryWindow = (now - st.dualGuardStartTick) <= PARRY_WINDOW_TICKS && (now - st.lastParryTick) >= 10L;
+        if (parryWindow) {
+            st.lastParryTick = now;
+            if (!player.getAbilities().instabuild) {
+                stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+            }
+            if (source.getDirectEntity() instanceof Projectile proj) {
+                double spd = Math.max(1.55, proj.getDeltaMovement().length() * 1.60);
+                Vec3 aim = Vec3.directionFromRotation(Mth.clamp(player.getXRot(), -35.0F, 35.0F), player.getYRot()).normalize();
+                proj.setOwner(player);
+                proj.setDeltaMovement(aim.scale(spd));
+                proj.hurtMarked = true;
+            }
+            UUID riposteTargetId = null;
+            if (source.getEntity() instanceof LivingEntity attacker && attacker != player && attacker.isAlive()) {
+                riposteTargetId = attacker.getUUID();
+                // Hất văng thế đánh & choáng ngắn kẻ địch!
+                Vec3 pushDir = toSrcH.lengthSqr() > 1e-4 ? toSrcH : look;
+                attacker.push(pushDir.x * 0.42, 0.14, pushDir.z * 0.42);
+                attacker.hurtMarked = true;
+                attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 24, 3, false, true, true));
+                attacker.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 24, 1, false, true, true));
+            }
+            // Tự động tung 1 nhát Đâm Chí Mạng bằng tay phải sau 2 ticks (ngay khi tay trái gạt mở góc)!
+            float baseDmg = (float) Math.max(TogetsuItem.DUAL_DAMAGE, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+            int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
+            float ripostePierce = Mth.clamp(0.35F + resolveEnchantArmorPierce(pierceLv), 0.35F, 0.70F);
+            SCHEDULED_HITS.add(new ScheduledMultiHit(
+                    player, level, ScheduledMultiHit.Kind.DUAL_PARRY_RIPOSTE_THRUST,
+                    baseDmg * 1.50F, ripostePierce, 2, riposteTargetId));
+
+            level.playSound(null, guardPos.x, guardPos.y, guardPos.z,
+                    SoundEvents.ANVIL_PLACE, SoundSource.PLAYERS, 0.75F, 1.85F);
+            level.playSound(null, guardPos.x, guardPos.y, guardPos.z,
+                    ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 1.05F, 1.32F);
+            ModNetworking.sendShakeNearby(level, guardPos, 16.0, 0.42F, 4);
+            broadcastSync(level, player, TogetsuMoveType.DUAL_GUARD_PARRY, false,
+                    TogetsuSyncPayload.VFX_GUARD_PARRY_SPARK, guardPos, 1.0F);
+            return true;
         }
-        return Mth.clamp(hpBonus + armorBonus, 0.0F, 1.00F);
+
+        // === 2. AERIAL CROSS GUARD (Đỡ Trên Không — chặn đạn 100%, cận chiến -65%, đẩy giật lùi motionY = 0.10 & ngang 0.4b!) ===
+        if (airborne) {
+            if (!player.getAbilities().instabuild) {
+                stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+            }
+            if (isProjectile) {
+                if (source.getDirectEntity() instanceof Projectile proj) {
+                    proj.discard();
+                }
+            } else {
+                applyReducedGuardDamage(player, source, amount * 0.35F);
+            }
+            // Đẩy người giật lùi nhẹ trên không trung: motionY = 0.10, lùi ngang ~0.4 blocks!
+            Vec3 away = (toSrcH.lengthSqr() > 1e-4 ? toSrcH.scale(-1.0) : look.scale(-1.0));
+            player.setDeltaMovement(away.x * 0.34, 0.10, away.z * 0.34);
+            player.fallDistance = 0.0F;
+            player.hurtMarked = true;
+            st.aerialGuardHoverTicks = Math.max(0, st.aerialGuardHoverTicks - 8);
+
+            level.playSound(null, guardPos.x, guardPos.y, guardPos.z,
+                    SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 0.95F, 1.48F);
+            broadcastSync(level, player, TogetsuMoveType.DUAL_1, false,
+                    TogetsuSyncPayload.VFX_GUARD_AERIAL_HIT, guardPos, 1.0F);
+            return true;
+        }
+
+        // === 3. GALE DEFLECT STEP (Đỡ Trượt Xoay Người — giữ A/D khi bị đánh -> miễn đẩy lùi, lướt vòng 1.2b sang hông/sau địch!) ===
+        if (strafing && (now - st.lastGaleStepTick) >= GALE_STEP_COOLDOWN_TICKS) {
+            st.lastGaleStepTick = now;
+            if (!player.getAbilities().instabuild) {
+                stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+            }
+            if (isProjectile) {
+                if (source.getDirectEntity() instanceof Projectile proj) {
+                    proj.discard();
+                }
+            } else {
+                // Giảm 85% sát thương & triệt tiêu hoàn toàn lực đẩy lùi!
+                Vec3 savedVel = player.getDeltaMovement();
+                applyReducedGuardDamage(player, source, amount * 0.15F);
+                player.setDeltaMovement(savedVel);
+            }
+
+            // Lướt ngang + cong vòng ra hông/sau lưng kẻ địch 1.2 blocks (có kiểm tra tường clip an toàn!)
+            double sideSign = (strafeSign >= 0) ? 1.0 : -1.0;
+            Vec3 stepDir = rightVec.scale(sideSign * 0.88).add(look.scale(0.47)).normalize();
+            Vec3 from = player.position();
+            Vec3 dest = from.add(stepDir.scale(1.2));
+            HitResult wall = level.clip(new ClipContext(
+                    from.add(0.0, 0.6, 0.0), dest.add(0.0, 0.6, 0.0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            double safeDist = (wall.getType() == HitResult.Type.BLOCK)
+                    ? Math.max(0.0, wall.getLocation().distanceTo(from.add(0.0, 0.6, 0.0)) - 0.35)
+                    : 1.2;
+            if (safeDist > 0.15) {
+                Vec3 targetPos = from.add(stepDir.scale(safeDist));
+                player.teleportTo(targetPos.x, targetPos.y, targetPos.z);
+                player.setDeltaMovement(stepDir.scale(0.32).add(0.0, 0.05, 0.0));
+                player.hurtMarked = true;
+            } else {
+                player.setDeltaMovement(Vec3.ZERO);
+                player.hurtMarked = true;
+            }
+
+            level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                    ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 1.00F, 1.42F);
+            level.playSound(null, guardPos.x, guardPos.y, guardPos.z,
+                    SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 0.85F, 1.62F);
+            broadcastSync(level, player, TogetsuMoveType.DUAL_GUARD_GALE_STEP, false,
+                    TogetsuSyncPayload.VFX_GUARD_GALE_STEP, from.add(0.0, 0.9, 0.0), (float) sideSign);
+            return true;
+        }
+
+        // === 4. REVERSE TONFA GUARD (Đỡ Cầm Ngược Kẹp Lưỡi — đi ngang chặn đòn sườn & giảm 75% sát thương quét ngang!) ===
+        if (strafing) {
+            if (!player.getAbilities().instabuild) {
+                stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+            }
+            if (isProjectile) {
+                if (source.getDirectEntity() instanceof Projectile proj) {
+                    proj.discard();
+                }
+            } else {
+                applyReducedGuardDamage(player, source, amount * 0.25F);
+            }
+            level.playSound(null, guardPos.x, guardPos.y, guardPos.z,
+                    SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 0.90F, 1.40F);
+            broadcastSync(level, player, TogetsuMoveType.DUAL_1, false,
+                    TogetsuSyncPayload.VFX_GUARD_TONFA_HIT, guardPos, 1.0F);
+            return true;
+        }
+
+        // === 5. CROSS SCISSORS GUARD (Đỡ Chữ Thập — giữ Chuột Phải cơ bản: giảm 55% sát thương, chặn đạn phía trước!) ===
+        if (!player.getAbilities().instabuild) {
+            stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+        }
+        if (isProjectile) {
+            if (source.getDirectEntity() instanceof Projectile proj) {
+                proj.discard();
+            }
+        } else {
+            applyReducedGuardDamage(player, source, amount * 0.45F);
+        }
+        level.playSound(null, guardPos.x, guardPos.y, guardPos.z,
+                SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 0.92F, 1.32F);
+        broadcastSync(level, player, TogetsuMoveType.DUAL_1, false,
+                TogetsuSyncPayload.VFX_GUARD_CROSS_HIT, guardPos, 1.0F);
+        return true;
+    }
+
+    private static void applyReducedGuardDamage(ServerPlayer player, DamageSource source, float reducedAmount) {
+        if (reducedAmount <= 0.01F) {
+            return;
+        }
+        REENTRANT_GUARD_DAMAGE.set(Boolean.TRUE);
+        try {
+            player.hurt(source, reducedAmount);
+        } finally {
+            REENTRANT_GUARD_DAMAGE.set(Boolean.FALSE);
+        }
     }
 
     public static float getActiveArmorPierceFraction(LivingEntity victim, DamageSource source) {
@@ -295,312 +587,470 @@ public final class TogetsuCombatHandler {
         return 0.0F;
     }
 
-    private static void clearUnderdogAttackSpeed(Player player) {
-        AttributeInstance inst = player.getAttribute(Attributes.ATTACK_SPEED);
-        if (inst != null) {
-            inst.removeModifier(UNDERDOG_SPEED_ID);
-        }
+    private static float resolveEnchantArmorPierce(int pierceLv) {
+        return switch (pierceLv) {
+            case 1 -> 0.05F;
+            case 2 -> 0.12F;
+            default -> pierceLv >= 3 ? 0.20F : 0.0F;
+        };
     }
 
-    // ==================== TICK SERVER: ĐẾM NGƯỢC 15s SONG NGUYỆT, GIẢM ĐIỂM SAU 5s, VORPAL & 12 LIÊN ĐÂM ====================
+    // ==================== TICK SERVER ====================
 
     public static void tickServer(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            ServerLevel level = player.serverLevel();
-            long now = level.getGameTime();
-            PlayerTogetsuState st = PLAYER_STATES.get(player.getUUID());
             ItemStack main = player.getMainHandItem();
-
-            // Gỡ mọi buff tốc đánh cũ (giữ chuẩn tốc đánh 1.5 ở dạng Hợp Nhất)
-            if (st != null && st.underdogSpeedUntilTick > 0L) {
-                clearUnderdogAttackSpeed(player);
-                st.underdogSpeedUntilTick = -1000L;
-            }
-
             if (!main.is(ModItems.TOGETSU)) {
                 continue;
             }
-
-            if (TogetsuItem.isFused(main)) {
-                // Duy trì buff Sức Mạnh II (Strength II) & Tốc Độ II (Speed II) trong suốt thời gian ở form kết hợp!
-                if ((now % 10L) == 0L) {
-                    applyFusedPotionBuffs(player);
-                    TogetsuItem.ensureFusedAttributesUpToDate(main);
-                    clearUnderdogAttackSpeed(player);
+            if ((player.serverLevel().getGameTime() % 10L) == 0L) {
+                TogetsuItem.ensureAttributesUpToDate(main);
+                applyFormBuff(player, TogetsuItem.isFused(main));
+            }
+            // Pose 5: Aerial Cross Guard — hãm rơi tự do khi giữ Chuột Phải trên không trung!
+            PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
+            if (player.onGround() || player.isInWater() || player.isFallFlying()) {
+                st.aerialGuardHoverTicks = 0;
+                if (!ACTIVE_DIVES.containsKey(player.getUUID()) && (player.serverLevel().getGameTime() - st.lastAirSwingGameTime) > 4L) {
+                    st.airComboStep = 0;
                 }
-                // Trạng thái Song Nguyệt duy trì đúng 15 giây (300 ticks) dùng mốc fusion_end_tick cố định -> 0 rung tay FP!
-                int left = TogetsuItem.getFusionTicksRemaining(main, now);
-                if (left <= 0 && !ACTIVE_VORPALS.containsKey(player.getUUID())) {
-                    endFusionState(player, main, true, false);
+            } else if (isActivelyDualGuarding(player) && st.aerialGuardHoverTicks < AERIAL_GLIDE_MAX_TICKS) {
+                st.aerialGuardHoverTicks++;
+                Vec3 vel = player.getDeltaMovement();
+                if (vel.y < -0.06) {
+                    player.setDeltaMovement(vel.x, Mth.lerp(0.45, vel.y, -0.05), vel.z);
+                    player.hurtMarked = true;
                 }
-            } else {
-                // Dạng Song Đao: Nếu không tấn công trong 5 giây (100 ticks), điểm fusion_charge giảm dần (-4 điểm/giây)!
-                float cur = TogetsuItem.getFusionGauge(main);
-                if (cur > 0.0F && !ACTIVE_PINS.containsKey(player.getUUID()) && (now % 5L) == 0L) {
-                    long lastCombat = (st != null) ? st.lastCombatGameTime : -1000L;
-                    if (now - lastCombat > CHARGE_DECAY_IDLE_TICKS) {
-                        float next = Math.max(0.0F, cur - (CHARGE_DECAY_PER_TICK * 5.0F));
-                        TogetsuItem.setFusionState(main, false, next, 0L);
-                    }
+                if (player.fallDistance > 1.5F) {
+                    player.fallDistance = 1.5F;
                 }
             }
         }
 
-        // 2. Thực thi pha Gồng Lực 3 giây (60 ticks — tư thế rút kiếm Zenitsu) & tung nhát chém Crescent Vorpal (360% cơ bản, 100% Crit, 100% xuyên DEF!)
-        if (!ACTIVE_VORPALS.isEmpty()) {
-            Iterator<Map.Entry<UUID, PendingVorpalCast>> it = ACTIVE_VORPALS.entrySet().iterator();
+        // 2. Xử lý các đòn multi-hit hẹn giờ
+        if (!SCHEDULED_HITS.isEmpty()) {
+            Iterator<ScheduledMultiHit> it = SCHEDULED_HITS.iterator();
             while (it.hasNext()) {
-                PendingVorpalCast cast = it.next().getValue();
-                if (!cast.player.isAlive() || cast.player.isRemoved() || !isHoldingTogetsu(cast.player)
-                        || !TogetsuItem.isFused(cast.player.getMainHandItem())) {
-                    it.remove();
+                ScheduledMultiHit h = it.next();
+                h.ticksRemaining--;
+                if (h.ticksRemaining > 0) {
                     continue;
                 }
-                cast.tick++;
-                // Giữ thế khuỵu Zenitsu vững chắc khi đang gồng lực (làm chậm bước chân nhưng vẫn xoay tâm ngắm tự do!)
-                cast.player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 6, 3, false, false, false));
-
-                if (cast.tick < VORPAL_CHARGE_TICKS) {
-                    if (cast.tick % 4 == 0) {
-                        float frac = cast.tick / (float) VORPAL_CHARGE_TICKS;
-                        int pct = Math.round(frac * 100.0F);
-                        if (cast.tick % 8 == 0) {
-                            cast.level.playSound(null, cast.player.getX(), cast.player.getY() + 0.9, cast.player.getZ(),
-                                    ModSounds.DUAL_BLADE_DASH_CHARGE, SoundSource.PLAYERS, 0.78F, 0.76F + frac * 0.88F);
-                            ModNetworking.sendShakeNearby(cast.level, cast.player.position(), 14.0, 0.16F + frac * 0.24F, 4);
-                        }
-                        broadcastSync(cast.level, cast.player, TogetsuMoveType.CRESCENT_VORPAL_CHARGE, true,
-                                TogetsuSyncPayload.VFX_VORPAL_CHARGE_PULSE,
-                                cast.player.position().add(0.0, 0.78, 0.0), frac);
-                        cast.player.displayClientMessage(
-                                Component.translatable("message.abyssalrpg.togetsu.vorpal_charging", pct)
-                                        .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
-                                true);
-                    }
-                } else {
-                    executeCrescentVorpalWave(cast);
-                    it.remove();
+                it.remove();
+                if (!h.owner.isAlive() || h.owner.isRemoved() || !isHoldingTogetsu(h.owner)) {
+                    continue;
                 }
+                executeScheduledMultiHit(h);
             }
         }
 
-        // 3. Thực thi chiêu Chuột Phải Dạng Thường: Lao Đè Kẻ Địch & 12 Lần Đâm Vô Địch (xuyên 10% DEF, x1.6 sát thương!)
-        if (!ACTIVE_PINS.isEmpty()) {
-            Iterator<Map.Entry<UUID, ActivePinFlurry>> it = ACTIVE_PINS.entrySet().iterator();
+        // 3. Xử lý tuyệt kỹ 3 giai đoạn Nguyệt Luân Xoáy Bão (`CRESCENT_VORTEX` — 32 ticks / 1.60s)
+        if (!ACTIVE_VORTEX.isEmpty()) {
+            Iterator<Map.Entry<UUID, ActiveCrescentVortex>> it = ACTIVE_VORTEX.entrySet().iterator();
             while (it.hasNext()) {
-                ActivePinFlurry pin = it.next().getValue();
-                if (!tickActivePinFlurry(pin)) {
+                ActiveCrescentVortex v = it.next().getValue();
+                if (!tickCrescentVortex(v)) {
                     it.remove();
                 }
             }
         }
 
-        // 4. Thực thi sóng lưỡi liềm xoay tròn trắng–đen của Signature RMB (Crescent Wave Slash) bay AoE dọc 16 block!
-        if (!ACTIVE_WAVES.isEmpty()) {
-            Iterator<ActiveCrescentWave> wit = ACTIVE_WAVES.iterator();
-            while (wit.hasNext()) {
-                ActiveCrescentWave wave = wit.next();
-                if (!tickActiveCrescentWave(wave)) {
-                    wit.remove();
+        // 4. Xử lý lao cắm đất trên không (`DUAL_AIR_3` & `FUSED_AIR_3` Thiên Nguyệt Giáng Thế)
+        if (!ACTIVE_DIVES.isEmpty()) {
+            Iterator<Map.Entry<UUID, ActiveDivePlunge>> it = ACTIVE_DIVES.entrySet().iterator();
+            while (it.hasNext()) {
+                if (!tickDivePlunge(it.next().getValue())) {
+                    it.remove();
+                }
+            }
+        }
+
+        // 5. Xử lý Bánh Xe Nghiền Nát (`FUSED_BUZZSAW`: xoay Roll 1080° 5 hit + gạt văng mũi tên!)
+        if (!ACTIVE_BUZZSAWS.isEmpty()) {
+            Iterator<Map.Entry<UUID, ActiveBuzzsaw>> it = ACTIVE_BUZZSAWS.entrySet().iterator();
+            while (it.hasNext()) {
+                if (!tickBuzzsaw(it.next().getValue())) {
+                    it.remove();
+                }
+            }
+        }
+
+        // 6. Xử lý Phóng Nguyệt Luân (`FUSED_BOOMERANG`: bay 7 blocks & quay lại tay ở 0.75s + chém quét bồi!)
+        if (!ACTIVE_BOOMERANGS.isEmpty()) {
+            Iterator<Map.Entry<UUID, ActiveBoomerang>> it = ACTIVE_BOOMERANGS.entrySet().iterator();
+            while (it.hasNext()) {
+                if (!tickBoomerang(it.next().getValue())) {
+                    it.remove();
                 }
             }
         }
     }
 
-    private static boolean tickActiveCrescentWave(ActiveCrescentWave wave) {
-        if (wave.owner.isRemoved() || !wave.owner.isAlive()) {
+    private static boolean tickDivePlunge(ActiveDivePlunge d) {
+        ServerPlayer player = d.player;
+        ServerLevel level = d.level;
+        if (!player.isAlive() || player.isRemoved() || !isHoldingTogetsu(player)) {
             return false;
         }
-        wave.tick++;
-        float prevFrac = (wave.tick - 1) / (float) WAVE_SLASH_TRAVEL_TICKS;
-        float curFrac = wave.tick / (float) WAVE_SLASH_TRAVEL_TICKS;
-        Vec3 segStart = wave.origin.add(wave.dir.scale(1.1 + prevFrac * (WAVE_SLASH_RANGE - 1.1)));
-        Vec3 segEnd = wave.origin.add(wave.dir.scale(1.1 + curFrac * (WAVE_SLASH_RANGE - 1.1)));
+        d.ticks++;
+        player.fallDistance = 0.0F;
+        if (player.onGround() || player.isInWater() || d.ticks >= 28) {
+            Vec3 impact = player.position();
+            double radius = d.fused ? 3.6 : 3.2;
+            AABB box = new AABB(impact.x - radius - 0.5, impact.y - 1.2, impact.z - radius - 0.5,
+                    impact.x + radius + 0.5, impact.y + 2.8, impact.z + radius + 0.5);
+            float slamDmg = d.baseDamage * (d.fused ? 1.55F : 1.40F);
+            OVERRIDE_ARMOR_PIERCE.set(Math.max(d.armorPierce, 0.25F));
+            try {
+                Set<UUID> seen = new HashSet<>();
+                for (Entity cand : level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e != player)) {
+                    LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
+                    if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
+                    if (!seen.add(real.getUUID())) continue;
+                    if (real.position().subtract(impact).horizontalDistanceSqr() > radius * radius) continue;
+                    real.invulnerableTime = 0;
+                    real.hurtTime = 0;
+                    cand.hurt(player.damageSources().playerAttack(player), slamDmg);
+                    Vec3 out = real.position().subtract(impact);
+                    Vec3 dir = out.horizontalDistanceSqr() > 1e-4 ? new Vec3(out.x, 0.0, out.z).normalize() : Vec3.directionFromRotation(0.0F, player.getYRot());
+                    real.push(dir.x * (d.fused ? 0.72 : 0.48), d.fused ? 0.55 : 0.36, dir.z * (d.fused ? 0.72 : 0.48));
+                    real.hurtMarked = true;
+                    level.sendParticles(ParticleTypes.CRIT, real.getX(), real.getY() + 0.9, real.getZ(), 8, 0.3, 0.3, 0.3, 0.16);
+                }
+            } finally {
+                OVERRIDE_ARMOR_PIERCE.remove();
+            }
+            level.playSound(null, impact.x, impact.y, impact.z,
+                    SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.78F, d.fused ? 0.76F : 1.15F);
+            level.playSound(null, impact.x, impact.y, impact.z,
+                    ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.15F, d.fused ? 0.72F : 1.05F);
+            ModNetworking.sendShakeNearby(level, impact, 20.0, d.fused ? 0.72F : 0.55F, 6);
+            broadcastSync(level, player, d.fused ? TogetsuMoveType.FUSED_AIR_3 : TogetsuMoveType.DUAL_AIR_3,
+                    d.fused, d.fused ? TogetsuSyncPayload.VFX_FUSED_AIR_SLAM : TogetsuSyncPayload.VFX_DUAL_AIR_SLAM,
+                    impact.add(0.0, 0.12, 0.0), (float) radius);
+            return false;
+        }
+        // Duy trì tốc độ lao cắm thẳng xuống đất: Dual = -1.4, Fused = -1.3
+        Vec3 fwd = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+        player.setDeltaMovement(fwd.x * 0.16, d.fused ? -1.30 : -1.40, fwd.z * 0.16);
+        player.hurtMarked = true;
+        return true;
+    }
 
-        HitResult wall = wave.level.clip(new ClipContext(
-                segStart, segEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, wave.owner));
-        boolean hitWall = (wall.getType() == HitResult.Type.BLOCK);
-        Vec3 actualEnd = hitWall ? wall.getLocation() : segEnd;
-
-        AABB box = new AABB(segStart, actualEnd).inflate(2.15, 1.35, 2.15);
-        for (Projectile proj : wave.level.getEntitiesOfClass(Projectile.class, box,
-                p -> p.isAlive() && p.getOwner() != wave.owner)) {
-            if (distanceToSegmentSqr(proj.position(), segStart, actualEnd) <= 2.1 * 2.1) {
-                proj.discard();
+    private static boolean tickBuzzsaw(ActiveBuzzsaw b) {
+        ServerPlayer player = b.player;
+        ServerLevel level = b.level;
+        if (!player.isAlive() || player.isRemoved() || !isHoldingTogetsu(player) || !TogetsuItem.isFused(player.getMainHandItem())) {
+            return false;
+        }
+        b.tick++;
+        // GĐ 1 (ticks 1..3 | 0.00–0.18s): Vặn trục lấy đà
+        if (b.tick <= 3) {
+            b.dir = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+            return true;
+        }
+        // GĐ 2 (ticks 4..14 | 0.18–0.70s): Xoay cưa 1080° lướt tới 1.2 blocks, chém 5 hit cực nhanh + tự động gạt văng mũi tên!
+        if (b.tick == 4) {
+            applyForwardImpulse(level, player, b.dir, 0.72, 0.0);
+            level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                    SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 1.05F, 1.30F);
+        }
+        // Gạt văng toàn bộ mũi tên / đạn bắn tới trước bánh xe cưa!
+        Vec3 center = player.position().add(b.dir.scale(1.65)).add(0.0, 1.05, 0.0);
+        AABB reflectBox = new AABB(center.x - 2.2, center.y - 1.5, center.z - 2.2, center.x + 2.2, center.y + 1.5, center.z + 2.2);
+        for (Projectile proj : level.getEntitiesOfClass(Projectile.class, reflectBox, p -> p.isAlive() && p.getOwner() != player)) {
+            Vec3 away = proj.position().subtract(player.position());
+            Vec3 outDir = away.horizontalDistanceSqr() > 1e-4 ? new Vec3(away.x, 0.25, away.z).normalize() : b.dir;
+            proj.setOwner(player);
+            proj.setDeltaMovement(outDir.scale(1.45));
+            proj.hurtMarked = true;
+            level.playSound(null, proj.getX(), proj.getY(), proj.getZ(),
+                    SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 0.90F, 1.55F);
+            broadcastSync(level, player, TogetsuMoveType.FUSED_BUZZSAW, true,
+                    TogetsuSyncPayload.VFX_BUZZSAW_DEFLECT, proj.position(), 1.0F);
+        }
+        // 5 hit cực nhanh tại ticks 4, 6, 8, 10, 12!
+        if (b.tick >= 4 && b.tick <= 12 && (b.tick % 2) == 0) {
+            AABB hitBox = new AABB(player.position().add(0, 0.0, 0), center).inflate(1.95, 1.20, 1.95);
+            boolean hit = hitConeTargets(level, player, hitBox, b.dir, 4.3, 0.05, b.baseDamage * 0.46F, b.armorPierce, 0.24, 0.05, 7, true);
+            level.playSound(null, center.x, center.y, center.z,
+                    ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.88F, 1.15F + (b.tick - 4) * 0.04F);
+            if (hit) {
+                broadcastSync(level, player, TogetsuMoveType.FUSED_BUZZSAW, true,
+                        TogetsuSyncPayload.VFX_PROPELLER_GRIND, center, 1.0F);
             }
         }
+        return b.tick < 14;
+    }
 
-        OVERRIDE_ARMOR_PIERCE.set(wave.armorPierce);
+    private static boolean tickBoomerang(ActiveBoomerang bm) {
+        ServerPlayer player = bm.player;
+        ServerLevel level = bm.level;
+        if (!player.isAlive() || player.isRemoved() || !isHoldingTogetsu(player) || !TogetsuItem.isFused(player.getMainHandItem())) {
+            return false;
+        }
+        bm.tick++;
+        // GĐ 1 (ticks 3..14 | 0.15s..0.70s): Đại đao xoay tròn bay thẳng ra 7 blocks rồi vòng ngược lại tay người chơi ở tick 15 (0.75s)!
+        if (bm.tick >= 3 && bm.tick <= 14) {
+            if (bm.tick == 3) {
+                float dist = (float) bm.origin.distanceTo(bm.apex);
+                broadcastSync(level, player, TogetsuMoveType.FUSED_BOOMERANG, true,
+                        TogetsuSyncPayload.VFX_BOOMERANG_FLIGHT, bm.origin, dist, bm.throwYaw);
+                level.playSound(null, bm.origin.x, bm.origin.y, bm.origin.z,
+                        SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 1.05F, 1.18F);
+            }
+            float u = (bm.tick - 3) / 11.0F;
+            Vec3 curPos;
+            if (u <= 0.5F) {
+                float outT = u / 0.5F;
+                curPos = bm.origin.lerp(bm.apex, 1.0F - (1.0F - outT) * (1.0F - outT));
+            } else {
+                float retT = (u - 0.5F) / 0.5F;
+                Vec3 handNow = player.position().add(0.0, player.getBbHeight() * 0.62, 0.0);
+                curPos = bm.apex.lerp(handNow, retT * retT);
+            }
+            if ((bm.tick & 1) == 1) {
+                AABB sliceBox = new AABB(curPos.x - 1.9, curPos.y - 1.1, curPos.z - 1.9,
+                        curPos.x + 1.9, curPos.y + 1.1, curPos.z + 1.9);
+                OVERRIDE_ARMOR_PIERCE.set(Math.max(bm.armorPierce, 0.30F));
+                try {
+                    Set<UUID> seen = new HashSet<>();
+                    for (Entity cand : level.getEntities(player, sliceBox, e -> e.isAlive() && e.isPickable() && e != player)) {
+                        LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
+                        if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
+                        if (!seen.add(real.getUUID())) continue;
+                        real.invulnerableTime = 0;
+                        real.hurtTime = 0;
+                        if (cand.hurt(player.damageSources().playerAttack(player), bm.baseDamage * 0.62F)) {
+                            Vec3 hp = real.getBoundingBox().getCenter();
+                            level.sendParticles(ParticleTypes.CRIT, hp.x, hp.y, hp.z, 6, 0.25, 0.25, 0.25, 0.14);
+                        }
+                    }
+                } finally {
+                    OVERRIDE_ARMOR_PIERCE.remove();
+                }
+                level.playSound(null, curPos.x, curPos.y, curPos.z,
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.72F, 1.38F);
+            }
+            return true;
+        }
+        // GĐ 2 (tick 15..21 | 0.75s..1.05s): Bắt vũ khí lại tay (scale = 1) & tung ngay nhát chém ngang 360° cực rộng!
+        if (bm.tick == 16) {
+            Vec3 fwd = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+            AABB box = player.getBoundingBox().inflate(4.9, 1.6, 4.9);
+            cleaveAround(level, player, null, box, 4.85, -1.0, fwd, bm.baseDamage * 1.25F, Math.max(bm.armorPierce, 0.25F), 0.58, 0.22, 8);
+            level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                    ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.20F, 0.86F);
+            ModNetworking.sendShakeNearby(level, player.position(), 18.0, 0.50F, 5);
+        }
+        return bm.tick < 21;
+    }
+
+    private static void executeScheduledMultiHit(ScheduledMultiHit h) {
+        ServerPlayer player = h.owner;
+        ServerLevel level = h.level;
+        Vec3 fwd = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+
+        switch (h.kind) {
+            case DUAL_4_SECOND_THRUST -> {
+                // Hit 4 nhịp 2: Tay trái xoay cầm thuận phóng đâm thẳng tới trước!
+                Vec3 tipCenter = player.position().add(fwd.scale(2.15)).add(0.0, 1.0, 0.0);
+                AABB box = new AABB(player.position().add(0, 0.1, 0), tipCenter).inflate(1.35, 0.95, 1.35);
+                hitConeTargets(level, player, box, fwd, 3.6, 0.35, h.damage, h.armorPierce, 0.18, 0.08, 4, true);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.86F, 1.36F);
+            }
+            case FUSED_3_PROPELLER_TICK -> {
+                // Hit 3 Propeller Whirlwind: bánh xe lưỡi cưa xoay 720° chém liên tiếp 3–4 hit nhỏ phía trước!
+                Vec3 center = player.position().add(fwd.scale(2.25)).add(0.0, 1.05, 0.0);
+                AABB box = new AABB(player.position().add(0, 0.0, 0), center).inflate(1.85, 1.15, 1.85);
+                boolean hit = hitConeTargets(level, player, box, fwd, 4.1, 0.12, h.damage, h.armorPierce, 0.22, 0.06, 6, true);
+                level.playSound(null, center.x, center.y, center.z,
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.85F, 1.18F + level.random.nextFloat() * 0.24F);
+                if (hit) {
+                    broadcastSync(level, player, TogetsuMoveType.FUSED_3, true,
+                            TogetsuSyncPayload.VFX_PROPELLER_GRIND, center, 1.0F);
+                }
+            }
+            case FUSED_4_CRESCENT_SLAM -> {
+                // Hit 4 Crescent Moon Slam: cắm lưỡi đại đao xuống mặt đất, tạo sóng ánh sáng trăng khuyết hất tung quái!
+                Vec3 slamPos = player.position().add(fwd.scale(2.10));
+                AABB box = new AABB(slamPos.x - 4.6, slamPos.y - 1.5, slamPos.z - 4.6,
+                        slamPos.x + 4.6, slamPos.y + 3.2, slamPos.z + 4.6);
+                OVERRIDE_ARMOR_PIERCE.set(h.armorPierce);
+                try {
+                    Set<UUID> seen = new HashSet<>();
+                    for (Entity cand : level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e != player)) {
+                        LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
+                        if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
+                        if (!seen.add(real.getUUID())) continue;
+                        if (real.position().subtract(slamPos).horizontalDistanceSqr() > 4.5 * 4.5) continue;
+                        real.invulnerableTime = 0;
+                        real.hurtTime = 0;
+                        cand.hurt(player.damageSources().playerAttack(player), h.damage);
+                        Vec3 out = real.position().subtract(slamPos);
+                        Vec3 dir = out.horizontalDistanceSqr() > 1e-4 ? new Vec3(out.x, 0.0, out.z).normalize() : fwd;
+                        real.push(dir.x * 0.45, 0.56, dir.z * 0.45);
+                        real.hurtMarked = true;
+                        level.sendParticles(ParticleTypes.CRIT, real.getX(), real.getY() + 0.9, real.getZ(), 8, 0.3, 0.3, 0.3, 0.16);
+                    }
+                } finally {
+                    OVERRIDE_ARMOR_PIERCE.remove();
+                }
+                level.playSound(null, slamPos.x, slamPos.y, slamPos.z,
+                        SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.72F, 0.82F);
+                level.playSound(null, slamPos.x, slamPos.y, slamPos.z,
+                        ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.15F, 0.74F);
+                ModNetworking.sendShakeNearby(level, slamPos, 20.0, 0.65F, 6);
+                broadcastSync(level, player, TogetsuMoveType.FUSED_4, true,
+                        TogetsuSyncPayload.VFX_CRESCENT_SLAM_RING, slamPos.add(0.0, 0.12, 0.0), 4.5F);
+            }
+            case DUAL_PARRY_RIPOSTE_THRUST -> {
+                // Pose 3 — Twin Riposte Parry: Tự động tung 1 nhát Đâm Chí Mạng bằng tay phải xuyên cổ mục tiêu!
+                boolean struck = false;
+                OVERRIDE_ARMOR_PIERCE.set(h.armorPierce);
+                try {
+                    if (h.preferredTargetId != null) {
+                        Entity preferred = level.getEntity(h.preferredTargetId);
+                        LivingEntity real = preferred != null ? DualBladeCombatHandler.resolveRealLivingTarget(preferred) : null;
+                        if (real != null && real.isAlive() && real != player && !real.isAlliedTo(player)
+                                && real.distanceToSqr(player) <= 4.8 * 4.8) {
+                            real.invulnerableTime = 0;
+                            real.hurtTime = 0;
+                            if (preferred.hurt(player.damageSources().playerAttack(player), h.damage)) {
+                                struck = true;
+                                real.push(fwd.x * 0.35, 0.12, fwd.z * 0.35);
+                                real.hurtMarked = true;
+                                Vec3 hp = real.getBoundingBox().getCenter();
+                                level.sendParticles(ParticleTypes.CRIT, hp.x, hp.y, hp.z, 14, 0.30, 0.30, 0.30, 0.18);
+                            }
+                        }
+                    }
+                } finally {
+                    OVERRIDE_ARMOR_PIERCE.remove();
+                }
+                if (!struck) {
+                    Vec3 tipCenter = player.position().add(fwd.scale(2.25)).add(0.0, 1.05, 0.0);
+                    AABB box = new AABB(player.position().add(0, 0.1, 0), tipCenter).inflate(1.45, 1.0, 1.45);
+                    hitConeTargets(level, player, box, fwd, 4.2, 0.25, h.damage, h.armorPierce, 0.35, 0.12, 1, true);
+                }
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.05F, 1.25F);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.95F, 1.48F);
+            }
+            case DUAL_FLURRY_TICK -> {
+                // Thousand Cuts Flurry: 6 nhát đâm tốc độ cực đại vào vùng hình nón 2.5 blocks phía trước!
+                Vec3 coneTip = player.position().add(fwd.scale(1.85)).add(0.0, 1.0, 0.0);
+                AABB box = new AABB(player.position().add(0, 0.1, 0), coneTip).inflate(1.35, 1.0, 1.35);
+                hitConeTargets(level, player, box, fwd, 3.0, 0.35, h.damage, h.armorPierce, 0.06, 0.02, 5, true);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.78F, 1.38F + level.random.nextFloat() * 0.25F);
+            }
+            case DUAL_FLURRY_FINISHER -> {
+                // GĐ 3 Thousand Cuts Flurry: Đâm kép 2 tay lao tới 0.4 block đẩy văng mục tiêu ra xa!
+                applyForwardImpulse(level, player, fwd, 0.34, 0.0);
+                Vec3 coneTip = player.position().add(fwd.scale(2.35)).add(0.0, 1.0, 0.0);
+                AABB box = new AABB(player.position().add(0, 0.1, 0), coneTip).inflate(1.55, 1.1, 1.55);
+                hitConeTargets(level, player, box, fwd, 3.6, 0.20, h.damage, Math.max(h.armorPierce, 0.25F), 0.92, 0.30, 6, true);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.15F, 1.12F);
+                ModNetworking.sendShakeNearby(level, coneTip, 16.0, 0.48F, 4);
+            }
+            case DUAL_WALTZ_UPPERCUT -> {
+                // Đòn B Low Sweeping Waltz: Bật lộn 360° chém móc ngược hất tung mục tiêu lên không trung!
+                applyForwardImpulse(level, player, fwd, 0.16, player.onGround() ? 0.38 : 0.12);
+                Vec3 center = player.position().add(fwd.scale(1.65)).add(0.0, 1.0, 0.0);
+                AABB box = new AABB(player.position().add(0, -0.2, 0), center).inflate(1.75, 1.4, 1.75);
+                hitConeTargets(level, player, box, fwd, 3.6, -0.10, h.damage, h.armorPierce, 0.16, 0.62, 6, true);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.02F, 1.28F);
+            }
+            case DUAL_AIR_2_WHEEL_TICK -> {
+                // Aerial Blender Hit 2: Bánh xe 2 lưỡi xoay 360° chém liên tục 3 hit trên không!
+                AABB box = player.getBoundingBox().inflate(2.7, 1.6, 2.7);
+                hitConeTargets(level, player, box, fwd, 3.2, -1.0, h.damage, h.armorPierce, 0.10, 0.14, 5, true);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.80F, 1.34F);
+            }
+            case FUSED_LAUNCHER_ASCENT -> {
+                // Crescent Moon Launcher: Đạp chân phóng xéo lên trời (motionY = 0.65) kéo theo kẻ địch bay lên cùng!
+                Vec3 cur = player.getDeltaMovement();
+                player.setDeltaMovement(cur.x * 0.4 + fwd.x * 0.34, 0.65, cur.z * 0.4 + fwd.z * 0.34);
+                player.hurtMarked = true;
+                PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
+                st.airComboStep = 0;
+                st.lastAirSwingGameTime = level.getGameTime();
+                Vec3 center = player.position().add(fwd.scale(2.1)).add(0.0, 1.2, 0.0);
+                AABB box = new AABB(player.position().add(0, -0.3, 0), center).inflate(2.1, 1.8, 2.1);
+                hitConeTargets(level, player, box, fwd, 4.4, -0.10, h.damage, Math.max(h.armorPierce, 0.20F), 0.22, 0.68, 6, true);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.15F, 0.92F);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 1.00F, 1.25F);
+            }
+            case FUSED_AIR_1_BACK_BLADE -> {
+                // Aerial Twin Moon Hit 1 nhịp 2: Lưỡi sau chém quét ngược nối tiếp trên không!
+                AABB box = player.getBoundingBox().inflate(4.2, 1.8, 4.2);
+                hitConeTargets(level, player, box, fwd, 4.3, -0.25, h.damage, h.armorPierce, 0.14, 0.16, 6, true);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.94F, 0.96F);
+            }
+            case FUSED_AIR_2_SOMERSAULT_TICK -> {
+                // Aerial Twin Moon Hit 2 nhịp 2: Vòng tròn thẳng đứng bổ dọc trên không!
+                Vec3 center = player.position().add(fwd.scale(2.0)).add(0.0, 0.8, 0.0);
+                AABB box = new AABB(player.position().add(0, -0.8, 0), center).inflate(2.2, 2.2, 2.2);
+                hitConeTargets(level, player, box, fwd, 4.3, -0.15, h.damage, Math.max(h.armorPierce, 0.20F), 0.16, 0.12, 6, true);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.05F, 0.82F);
+            }
+        }
+    }
+
+    private static boolean hitConeTargets(ServerLevel level, ServerPlayer player, AABB box, Vec3 fwd,
+                                          double maxRange, double minDot, float damage, float armorPierce,
+                                          double pushH, double pushY, int maxTargets, boolean resetIframes) {
+        boolean anyHit = false;
+        Set<UUID> seen = new HashSet<>();
+        OVERRIDE_ARMOR_PIERCE.set(armorPierce);
         try {
-            for (Entity cand : wave.level.getEntities(wave.owner, box, e -> e.isAlive() && e.isPickable() && e != wave.owner)) {
-                if (distanceToSegmentSqr(cand.getBoundingBox().getCenter(), segStart, actualEnd) > 2.15 * 2.15) {
-                    continue;
-                }
+            int count = 0;
+            for (Entity cand : level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e != player)) {
+                if (count >= maxTargets) break;
                 LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
-                if (real == null || !real.isAlive() || real == wave.owner || real.isAlliedTo(wave.owner)) {
-                    continue;
+                if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
+                if (!seen.add(real.getUUID())) continue;
+                Vec3 to = real.position().subtract(player.position());
+                double hDist = Math.sqrt(to.horizontalDistanceSqr());
+                if (hDist > maxRange) continue;
+                if (hDist > 0.35 && new Vec3(to.x, 0.0, to.z).normalize().dot(fwd) < minDot) continue;
+                if (resetIframes) {
+                    real.invulnerableTime = 0;
+                    real.hurtTime = 0;
                 }
-                if (!wave.hitTargets.add(real.getUUID())) {
-                    continue;
+                if (cand.hurt(player.damageSources().playerAttack(player), damage)) {
+                    anyHit = true;
+                    count++;
+                    if (pushH > 0.0 || pushY > 0.0) {
+                        real.push(fwd.x * pushH, pushY, fwd.z * pushH);
+                        real.hurtMarked = true;
+                    }
+                    Vec3 hp = real.getBoundingBox().getCenter();
+                    level.sendParticles(ParticleTypes.CRIT, hp.x, hp.y, hp.z, 6, 0.25, 0.25, 0.25, 0.12);
                 }
-                real.invulnerableTime = 0;
-                real.hurtTime = 0;
-                cand.hurt(wave.owner.damageSources().playerAttack(wave.owner), wave.damage);
-                real.push(wave.dir.x * 0.42, 0.24, wave.dir.z * 0.42);
-                real.hurtMarked = true;
-                Vec3 hp = real.getBoundingBox().getCenter();
-                wave.level.sendParticles(ParticleTypes.CRIT, hp.x, hp.y, hp.z, 10, 0.30, 0.30, 0.30, 0.16);
-                wave.level.playSound(null, hp.x, hp.y, hp.z,
-                        ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 0.92F, 1.08F);
             }
         } finally {
             OVERRIDE_ARMOR_PIERCE.remove();
         }
-        return !hitWall && wave.tick < WAVE_SLASH_TRAVEL_TICKS;
+        return anyHit;
     }
 
-    /** Signature RMB — Crescent Wave Slash: rút kiếm nhanh phóng sóng lưỡi liềm xoay tròn trắng–đen gây sát thương AoE dọc đường bay! */
-    public static boolean tryCastCrescentWaveSlash(ServerPlayer player, ItemStack stack) {
-        if (ACTIVE_PINS.containsKey(player.getUUID()) || ACTIVE_VORPALS.containsKey(player.getUUID())) {
+    // ==================== TUYỆT KỸ HỢP THỂ: NGUYỆT LUÂN XOÁY BÃO (CRESCENT VORTEX — 1.60s / 32 TICKS) ====================
+
+    public static boolean tryCastCrescentVortex(ServerPlayer player, ItemStack stack) {
+        if (!TogetsuItem.isFused(stack) || ACTIVE_VORTEX.containsKey(player.getUUID())) {
             return false;
         }
-        ServerLevel level = player.serverLevel();
-        long now = level.getGameTime();
-        int rem = TogetsuItem.getWaveCooldownRemainingTicks(stack, now);
-        if (rem > 0) {
-            String remStr = String.format(Locale.ROOT, "%.1f", Math.max(0.1F, rem / 20.0F));
-            player.displayClientMessage(
-                    Component.translatable("message.abyssalrpg.togetsu.skill_cooldown", remStr)
-                            .withStyle(ChatFormatting.YELLOW),
-                    true);
-            return false;
-        }
-        boolean fused = TogetsuItem.isFused(stack);
-        if (!fused && !player.getAbilities().instabuild && TogetsuItem.getFusionGauge(stack) < 99.5F) {
-            return false;
-        }
-
-        if (!player.getAbilities().instabuild) {
-            stack.hurtAndBreak(4, player, EquipmentSlot.MAINHAND);
-            if (!fused) {
-                // Tiêu thụ 35 điểm nộ khi tung Crescent Wave Slash từ trạng thái thanh nộ đầy ở dạng Song Đao!
-                TogetsuItem.setFusionState(stack, false, Math.max(0.0F, TogetsuItem.getFusionGauge(stack) - 35.0F), 0L);
-            }
-        }
-        TogetsuItem.setWaveCooldownUntil(stack, now + WAVE_SLASH_COOLDOWN_TICKS);
-        player.getCooldowns().addCooldown(ModItems.TOGETSU, WAVE_SLASH_COOLDOWN_TICKS);
-        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
-        st.lastCombatGameTime = now;
-
-        float baseDmg = (float) Math.max(fused ? TogetsuItem.FUSED_DAMAGE : TogetsuItem.DUAL_DAMAGE * 1.25,
-                player.getAttributeValue(Attributes.ATTACK_DAMAGE));
-        float dmg = baseDmg * WAVE_SLASH_DAMAGE_MULT;
-        int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
-        float armorPierce = Mth.clamp(0.25F + pierceLv * 0.07F, 0.25F, 0.70F);
-
-        Vec3 dir = Vec3.directionFromRotation(Mth.clamp(player.getXRot(), -42.0F, 42.0F), player.getYRot()).normalize();
-        Vec3 start = player.position().add(0.0, player.getBbHeight() * 0.66, 0.0);
-        ACTIVE_WAVES.add(new ActiveCrescentWave(player, level, start, dir, dmg, armorPierce));
-
-        level.playSound(null, player.getX(), player.getY() + 1.1, player.getZ(),
-                ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.10F, 0.88F);
-        level.playSound(null, player.getX(), player.getY() + 1.1, player.getZ(),
-                ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 0.95F, 1.22F);
-        ModNetworking.sendShakeNearby(level, player.position(), 18.0, 0.42F, 5);
-        broadcastSync(level, player, TogetsuMoveType.CRESCENT_WAVE_SLASH, true,
-                TogetsuSyncPayload.VFX_CRESCENT_WAVE_PROJ, start, (float) WAVE_SLASH_RANGE);
-        return true;
-    }
-
-    // ==================== PHÍM KỸ NĂNG [V]: LAO TỚI ĐỊCH 15 BLOCK / CRESCENT WAVE / CRESCENT VORPAL ====================
-
-    public static boolean handleSkillKey(ServerPlayer player, boolean shiftHeld) {
-        ItemStack stack = player.getMainHandItem();
-        if (!stack.is(ModItems.TOGETSU) || ACTIVE_PINS.containsKey(player.getUUID()) || ACTIVE_VORPALS.containsKey(player.getUUID())) {
-            return false;
-        }
-        ServerLevel level = player.serverLevel();
-        long now = level.getGameTime();
-
-        // 1. Dạng Hợp Nhất (Song Nguyệt):
-        //    - [V]: Tuyệt Kỹ Tất Sát Crescent Vorpal (gồng 2s -> trảm 20 block xuyên 100% DEF!)
-        //    - Shift + [V]: Trảm Sóng Nguyệt Thực Crescent Wave Slash (hồi 3.5s, giữ nguyên form!)
-        if (TogetsuItem.isFused(stack)) {
-            if (shiftHeld) {
-                int waveRem = TogetsuItem.getWaveCooldownRemainingTicks(stack, now);
-                if (waveRem > 0) {
-                    String remStr = String.format(Locale.ROOT, "%.1f", Math.max(0.1F, waveRem / 20.0F));
-                    player.displayClientMessage(
-                            Component.translatable("message.abyssalrpg.togetsu.skill_cooldown", remStr)
-                                    .withStyle(ChatFormatting.YELLOW),
-                            true);
-                    return false;
-                }
-                return tryCastCrescentWaveSlash(player, stack);
-            }
-            int vorpalRem = TogetsuItem.getVorpalCooldownRemainingTicks(stack, now);
-            if (vorpalRem > 0) {
-                String remStr = String.format(Locale.ROOT, "%.1f", Math.max(0.1F, vorpalRem / 20.0F));
-                player.displayClientMessage(
-                        Component.translatable("message.abyssalrpg.togetsu.skill_cooldown", remStr)
-                                .withStyle(ChatFormatting.YELLOW),
-                        true);
-                return false;
-            }
-            return tryCastCrescentVorpal(player, stack);
-        }
-
-        // 2. Dạng Song Đao:
-        //    - Shift + [V]: Phóng sóng Crescent Wave Slash (khi đủ Nguyện Lực hoặc Creative).
-        //    - [V]: Lao Tới Địch trong bán kính 15 block + 12 Liên Đâm Vô Địch!
-        boolean gaugeReady = TogetsuItem.getFusionGauge(stack) >= 99.5F || player.getAbilities().instabuild;
-        if (shiftHeld) {
-            int waveRem = TogetsuItem.getWaveCooldownRemainingTicks(stack, now);
-            if (waveRem > 0) {
-                String remStr = String.format(Locale.ROOT, "%.1f", Math.max(0.1F, waveRem / 20.0F));
-                player.displayClientMessage(
-                        Component.translatable("message.abyssalrpg.togetsu.skill_cooldown", remStr)
-                                .withStyle(ChatFormatting.YELLOW),
-                        true);
-                return false;
-            }
-            if (!gaugeReady) {
-                int pct = Math.round(TogetsuItem.getFusionGauge(stack));
-                player.displayClientMessage(
-                        Component.translatable("message.abyssalrpg.togetsu.gauge_not_full", pct)
-                                .withStyle(ChatFormatting.YELLOW),
-                        true);
-                return false;
-            }
-            return tryCastCrescentWaveSlash(player, stack);
-        }
-
-        int pinRem = TogetsuItem.getPinCooldownRemainingTicks(stack, now);
-        if (pinRem > 0) {
-            String remStr = String.format(Locale.ROOT, "%.1f", Math.max(0.1F, pinRem / 20.0F));
-            player.displayClientMessage(
-                    Component.translatable("message.abyssalrpg.togetsu.skill_cooldown", remStr)
-                            .withStyle(ChatFormatting.YELLOW),
-                    true);
-            return false;
-        }
-        Entity hitEntity = findPinTarget(player, level);
-        LivingEntity realTarget = DualBladeCombatHandler.resolveRealLivingTarget(hitEntity);
-        if (hitEntity != null && realTarget != null && realTarget.isAlive()) {
-            return startDualPinFlurry(player, stack, hitEntity, realTarget);
-        }
-
-        player.displayClientMessage(
-                Component.translatable("message.abyssalrpg.togetsu.pin_no_target").withStyle(ChatFormatting.YELLOW),
-                true);
-        return false;
-    }
-
-    public static boolean handleDualRightClick(ServerPlayer player, ItemStack stack) {
-        return handleSkillKey(player, player.isShiftKeyDown());
-    }
-
-    private static boolean startDualPinFlurry(ServerPlayer player, ItemStack stack, Entity hitEntity, LivingEntity realTarget) {
         if (!player.getOffhandItem().isEmpty()) {
             player.displayClientMessage(
                     Component.translatable("message.abyssalrpg.togetsu.need_empty_offhand").withStyle(ChatFormatting.RED),
@@ -608,223 +1058,238 @@ public final class TogetsuCombatHandler {
             return false;
         }
         ServerLevel level = player.serverLevel();
-        double baseDmg = Math.max(TogetsuItem.DUAL_DAMAGE, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
-        float perStabDmg = (float) (baseDmg * PIN_DAMAGE_MULT); // x1.6 sát thương gốc (= 51.2 raw/hit!)
-        int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
-        float totalPierce = Mth.clamp(PIN_BASE_ARMOR_PIERCE + pierceLv * 0.07F, PIN_BASE_ARMOR_PIERCE, 0.65F);
+        long now = level.getGameTime();
+        int rem = TogetsuItem.getVortexCooldownRemainingTicks(stack, now);
+        if (rem > 0) {
+            String remStr = String.format(Locale.ROOT, "%.1f", Math.max(0.1F, rem / 20.0F));
+            player.displayClientMessage(
+                    Component.translatable("message.abyssalrpg.togetsu.skill_cooldown", remStr).withStyle(ChatFormatting.YELLOW),
+                    true);
+            return false;
+        }
 
         if (!player.getAbilities().instabuild) {
             stack.hurtAndBreak(6, player, EquipmentSlot.MAINHAND);
         }
-        long now = level.getGameTime();
-        TogetsuItem.setPinCooldownUntil(stack, now + PIN_FLURRY_COOLDOWN_TICKS);
-        player.getCooldowns().addCooldown(ModItems.TOGETSU, PIN_FLURRY_COOLDOWN_TICKS);
-        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
-        st.lastCombatGameTime = now;
+        TogetsuItem.setVortexCooldownUntil(stack, now + VORTEX_DURATION_TICKS + VORTEX_COOLDOWN_TICKS);
+        player.getCooldowns().addCooldown(ModItems.TOGETSU, VORTEX_DURATION_TICKS + VORTEX_COOLDOWN_TICKS);
 
-        ActivePinFlurry pin = new ActivePinFlurry(player, level, hitEntity, realTarget, perStabDmg, totalPierce);
-        ACTIVE_PINS.put(player.getUUID(), pin);
+        float baseDmg = (float) Math.max(TogetsuItem.FUSED_DAMAGE, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
+        float armorPierce = Mth.clamp(0.30F + resolveEnchantArmorPierce(pierceLv), 0.30F, 0.75F);
+
+        ActiveCrescentVortex vortex = new ActiveCrescentVortex(player, level, baseDmg, armorPierce);
+        ACTIVE_VORTEX.put(player.getUUID(), vortex);
 
         level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 1.05F, 1.15F);
-        broadcastSync(level, player, TogetsuMoveType.DUAL_PIN_LUNGE, false,
-                TogetsuSyncPayload.VFX_NONE, player.position().add(0, 1.0, 0), 1.0F);
+                SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 1.05F, 1.32F);
+        level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 0.95F, 1.18F);
+        broadcastSync(level, player, TogetsuMoveType.CRESCENT_VORTEX, true,
+                TogetsuSyncPayload.VFX_NONE, player.position().add(0.0, 1.0, 0.0), 1.0F);
         return true;
     }
 
-    @Nullable
-    private static Entity findPinTarget(ServerPlayer player, ServerLevel level) {
-        Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getLookAngle().normalize();
-        // Quét trọn bán kính 15.0 block xung quanh người chơi!
-        AABB box = player.getBoundingBox().inflate(PIN_SEARCH_RANGE, 6.5, PIN_SEARCH_RANGE);
-
-        Entity bestAimed = null;
-        double bestAimedScore = Double.MAX_VALUE;
-        Entity bestAnyHostile = null;
-        double bestHostileDist = Double.MAX_VALUE;
-        Entity bestAnyLiving = null;
-        double bestLivingDist = Double.MAX_VALUE;
-
-        for (Entity cand : level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e != player)) {
-            LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
-            if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) {
-                continue;
-            }
-            Vec3 to = cand.getBoundingBox().getCenter().subtract(eye);
-            double dist = to.length();
-            if (dist < 0.05 || dist > PIN_SEARCH_RANGE) {
-                continue;
-            }
-            double dot = to.scale(1.0 / dist).dot(look);
-            if (dot >= 0.40) {
-                double score = dist * (1.38 - dot);
-                if (score < bestAimedScore) {
-                    bestAimedScore = score;
-                    bestAimed = cand;
-                }
-            }
-            boolean hostile = (real instanceof Enemy) || (real instanceof AbstractAbyssalBoss);
-            if (hostile && dist < bestHostileDist) {
-                bestHostileDist = dist;
-                bestAnyHostile = cand;
-            } else if (dist < bestLivingDist) {
-                bestLivingDist = dist;
-                bestAnyLiving = cand;
-            }
-        }
-        // Ưu tiên 1: mục tiêu phía trước tầm ngắm -> Ưu tiên 2: quái thù địch/Boss gần nhất trong 15 block -> Ưu tiên 3: sinh vật gần nhất trong 15 block!
-        if (bestAimed != null) return bestAimed;
-        if (bestAnyHostile != null) return bestAnyHostile;
-        return bestAnyLiving;
-    }
-
-    private static boolean tickActivePinFlurry(ActivePinFlurry pin) {
-        ServerPlayer player = pin.player;
-        ServerLevel level = pin.level;
-        if (!player.isAlive() || player.isRemoved() || !isHoldingTogetsu(player)) {
+    private static boolean tickCrescentVortex(ActiveCrescentVortex v) {
+        ServerPlayer player = v.player;
+        ServerLevel level = v.level;
+        if (!player.isAlive() || player.isRemoved() || !isHoldingTogetsu(player)
+                || !TogetsuItem.isFused(player.getMainHandItem())) {
             return false;
         }
-        pin.tick++;
+        v.tick++;
         player.fallDistance = 0.0F;
-        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
-        st.lastCombatGameTime = level.getGameTime();
 
-        if (pin.tick > 28) {
-            return pin.tick <= 30;
-        }
-        if (!pin.realTarget.isAlive() || pin.realTarget.isRemoved()) {
-            return false;
-        }
+        // --- GIAI ĐOẠN 1 (ticks 1..10 | 0.00s – 0.50s): TẠO LÁ CHẮN CÁNH QUẠT (DEFLECT SPIN) ---
+        if (v.tick <= 10) {
+            Vec3 look = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+            v.dashYawDeg = player.getYRot();
+            v.dashDir = look;
 
-        Vec3 targetCenter = pin.hitEntity.isAlive()
-                ? pin.hitEntity.getBoundingBox().getCenter()
-                : pin.realTarget.getBoundingBox().getCenter();
-        Vec3 fromTargetToPlayer = player.position().subtract(pin.realTarget.position());
-        Vec3 horiz = new Vec3(fromTargetToPlayer.x, 0.0, fromTargetToPlayer.z);
-        Vec3 approachDir = (horiz.lengthSqr() > 1e-4)
-                ? horiz.normalize()
-                : Vec3.directionFromRotation(0.0F, player.getYRot()).scale(-1.0);
-        double standoff = Math.max(1.05, Math.min(2.4, pin.realTarget.getBbWidth() * 0.52 + 0.65));
-        Vec3 pinAnchor = new Vec3(
-                pin.realTarget.getX() + approachDir.x * standoff,
-                pin.realTarget.getY(),
-                pin.realTarget.getZ() + approachDir.z * standoff
-        );
+            // Giữ trọng tâm vững khi xoay khiên cánh quạt
+            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 4, 2, false, false, false));
 
-        // Pha 1 (ticks 1..4): Lao tốc độ cao áp sát và ĐÈ kẻ địch xuống đất!
-        if (pin.tick <= 4) {
-            float t = pin.tick / 4.0F;
-            Vec3 desired = pin.lungeStart.lerp(pinAnchor, t);
-            HitResult wall = level.clip(new ClipContext(
-                    player.position().add(0, 0.9, 0), desired.add(0, 0.9, 0),
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-            if (wall.getType() == HitResult.Type.BLOCK) {
-                desired = wall.getLocation().subtract(desired.subtract(player.position()).normalize().scale(0.55));
-                desired = new Vec3(desired.x, pinAnchor.y, desired.z);
+            // Phản ngược toàn bộ mũi tên / cầu lửa / đạn phép của kẻ địch bay vào đĩa cánh quạt phía trước!
+            Vec3 shieldCenter = player.position().add(look.scale(1.25)).add(0.0, 1.05, 0.0);
+            AABB reflectBox = new AABB(shieldCenter.x - 2.3, shieldCenter.y - 1.6, shieldCenter.z - 2.3,
+                    shieldCenter.x + 2.3, shieldCenter.y + 1.6, shieldCenter.z + 2.3);
+            for (Projectile proj : level.getEntitiesOfClass(Projectile.class, reflectBox,
+                    p -> p.isAlive() && p.getOwner() != player)) {
+                Vec3 rel = proj.position().subtract(player.position());
+                Vec3 relH = new Vec3(rel.x, 0.0, rel.z);
+                if (relH.lengthSqr() > 1e-4 && relH.normalize().dot(look) < -0.10) {
+                    continue;
+                }
+                double speed = Math.max(1.45, proj.getDeltaMovement().length() * 1.55);
+                Vec3 aim = Vec3.directionFromRotation(Mth.clamp(player.getXRot(), -35.0F, 35.0F), player.getYRot()).normalize();
+                proj.setOwner(player);
+                proj.setDeltaMovement(aim.scale(speed));
+                proj.hurtMarked = true;
+                level.playSound(null, proj.getX(), proj.getY(), proj.getZ(),
+                        SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1.0F, 1.55F);
+                level.playSound(null, proj.getX(), proj.getY(), proj.getZ(),
+                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.90F, 1.75F);
+                broadcastSync(level, player, TogetsuMoveType.CRESCENT_VORTEX, true,
+                        TogetsuSyncPayload.VFX_VORTEX_DEFLECT_SPARK, proj.position(), 1.0F);
             }
-            float lookYaw = (float) (Math.toDegrees(Math.atan2(targetCenter.z - desired.z, targetCenter.x - desired.x)) - 90.0);
-            player.teleportTo(level, desired.x, desired.y, desired.z, lookYaw, 18.0F);
-            player.setDeltaMovement(Vec3.ZERO);
-            player.hurtMarked = true;
 
-            if (pin.tick == 4) {
-                pin.realTarget.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 32, 6, false, false, true));
-                pin.realTarget.setDeltaMovement(0.0, -0.45, 0.0);
-                pin.realTarget.hurtMarked = true;
-                level.playSound(null, targetCenter.x, targetCenter.y, targetCenter.z,
-                        SoundEvents.PLAYER_ATTACK_KNOCKBACK, SoundSource.PLAYERS, 1.15F, 0.72F);
-                level.playSound(null, targetCenter.x, targetCenter.y, targetCenter.z,
-                        ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.0F, 0.85F);
-                ModNetworking.sendShakeNearby(level, targetCenter, 16.0, 0.55F, 6);
-                broadcastSync(level, player, TogetsuMoveType.DUAL_PIN_FLURRY, false,
-                        TogetsuSyncPayload.VFX_PIN_IMPACT, targetCenter, 1.0F);
+            // Nghiền nhẹ kẻ địch áp sát trực tiếp đĩa cánh quạt phía trước mỗi 3 ticks
+            if (v.tick == 3 || v.tick == 6 || v.tick == 9) {
+                level.playSound(null, shieldCenter.x, shieldCenter.y, shieldCenter.z,
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.72F, 1.48F);
+                hitConeTargets(level, player, reflectBox, look, 2.7, 0.20, v.baseDamage * 0.32F, v.armorPierce, 0.25, 0.06, 5, true);
             }
             return true;
         }
 
-        // Pha 2 (ticks 5..28): Đè chặt mục tiêu & thực hiện ĐÚNG 12 LẦN ĐÂM VÔ ĐỊCH (mỗi 2 ticks 1 nhát = 12 nhát!)
-        pin.realTarget.setDeltaMovement(0.0, Math.min(pin.realTarget.getDeltaMovement().y, -0.22), 0.0);
-        pin.realTarget.hurtMarked = true;
-
-        if (player.position().distanceToSqr(pinAnchor) > 1.8 * 1.8) {
-            float lookYaw = (float) (Math.toDegrees(Math.atan2(targetCenter.z - pinAnchor.z, targetCenter.x - pinAnchor.x)) - 90.0);
-            player.teleportTo(level, pinAnchor.x, pinAnchor.y, pinAnchor.z, lookYaw, 16.0F);
-        }
-        player.setDeltaMovement(Vec3.ZERO);
-        player.hurtMarked = true;
-
-        if ((pin.tick - 5) % 2 == 0 && pin.hitsLanded < PIN_TOTAL_HITS) {
-            int stabIdx = pin.hitsLanded;
-            pin.hitsLanded++;
-            boolean waxingStab = (stabIdx % 2 == 0);
-            ItemStack stack = player.getMainHandItem();
-
-            float dmg = pin.perStabDamage;
-            if (pin.hitsLanded == PIN_TOTAL_HITS && TogetsuItem.isWaxingEmpowered(stack)) {
-                dmg *= (1.0F + TogetsuItem.getWaxingEmpowerBonus(stack));
-                TogetsuItem.setWaxingEmpower(stack, false, 0.0F);
+        // --- GIAI ĐOẠN 2 (ticks 11..18 | 0.50s – 0.90s): BỨT TỐC LỐC XOÁY (VORTEX DASH — 3.5 BLOCKS) ---
+        if (v.tick <= 18) {
+            if (v.tick == 11) {
+                v.dashYawDeg = player.getYRot();
+                v.dashDir = Vec3.directionFromRotation(0.0F, v.dashYawDeg).normalize();
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 1.15F, 1.05F);
+                ModNetworking.sendShakeNearby(level, player.position(), 18.0, 0.38F, 6);
+                broadcastSync(level, player, TogetsuMoveType.CRESCENT_VORTEX, true,
+                        TogetsuSyncPayload.VFX_VORTEX_DASH_DRILL, player.position().add(0.0, 1.0, 0.0), 3.5F, v.dashYawDeg);
             }
 
-            pin.realTarget.invulnerableTime = 0;
-            pin.realTarget.hurtTime = 0;
-            Entity dmgTarget = pin.hitEntity.isAlive() ? pin.hitEntity : pin.realTarget;
-            OVERRIDE_ARMOR_PIERCE.set(pin.armorPierce);
+            // Lướt an toàn từng bước ~0.44 block/tick (8 ticks = 3.52 blocks), dừng gọn trước tường rắn, XUYÊN QUA mọi mob!
+            double stepDist = 3.5 / 8.0;
+            Vec3 from = player.position();
+            Vec3 target = from.add(v.dashDir.scale(stepDist));
+            HitResult wall = level.clip(new ClipContext(
+                    from.add(0.0, 0.9, 0.0), target.add(0.0, 0.9, 0.0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            if (wall.getType() != HitResult.Type.BLOCK) {
+                player.setDeltaMovement(v.dashDir.x * 0.56, 0.02, v.dashDir.z * 0.56);
+                player.hurtMarked = true;
+            } else {
+                player.setDeltaMovement(Vec3.ZERO);
+                player.hurtMarked = true;
+            }
+
+            // Nghiền toàn bộ kẻ địch dọc đường mũi khoan năng lượng (4 nhịp ở ticks 12, 14, 16, 18)
+            if ((v.tick & 1) == 0) {
+                AABB drillBox = player.getBoundingBox().inflate(2.25, 1.15, 2.25);
+                OVERRIDE_ARMOR_PIERCE.set(v.armorPierce);
+                try {
+                    Set<UUID> seen = new HashSet<>();
+                    for (Entity cand : level.getEntities(player, drillBox, e -> e.isAlive() && e.isPickable() && e != player)) {
+                        LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
+                        if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
+                        if (!seen.add(real.getUUID())) continue;
+                        real.invulnerableTime = 0;
+                        real.hurtTime = 0;
+                        if (cand.hurt(player.damageSources().playerAttack(player), v.baseDamage * 0.52F)) {
+                            v.piercedAnyEnemy = true;
+                            Vec3 hp = real.getBoundingBox().getCenter();
+                            level.sendParticles(ParticleTypes.CRIT, hp.x, hp.y, hp.z, 6, 0.25, 0.25, 0.25, 0.14);
+                        }
+                    }
+                } finally {
+                    OVERRIDE_ARMOR_PIERCE.remove();
+                }
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, 0.82F, 1.32F);
+            }
+            return true;
+        }
+
+        // --- GIAI ĐOẠN 3 (ticks 19..28 | 0.90s – 1.40s): BỘC PHÁT TRĂNG KHUYẾT KÉP (TWIN MOON CROSS SLASH) ---
+        if (v.tick == 19) {
+            // Phanh gấp ngay sau lưng mục tiêu!
+            player.setDeltaMovement(Vec3.ZERO);
+            player.hurtMarked = true;
+        }
+        if (v.tick == 21 || v.tick == 24) {
+            boolean secondWave = (v.tick == 24);
+            // Xoay 180° bắn ngược về phía mục tiêu vừa lướt xuyên qua!
+            Vec3 reverseDir = v.dashDir.scale(-1.0).normalize();
+            float reverseYaw = Mth.wrapDegrees(v.dashYawDeg + 180.0F);
+            Vec3 origin = player.position().add(0.0, player.getBbHeight() * 0.62, 0.0);
+            double waveRange = 13.0;
+            Vec3 end = origin.add(reverseDir.scale(waveRange));
+            HitResult blockHit = level.clip(new ClipContext(origin, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            double actualDist = (blockHit.getType() == HitResult.Type.BLOCK)
+                    ? Math.max(2.5, blockHit.getLocation().distanceTo(origin))
+                    : waveRange;
+            Vec3 actualEnd = origin.add(reverseDir.scale(actualDist));
+
+            AABB box = new AABB(origin, actualEnd).inflate(2.5, 1.7, 2.5);
+            Set<UUID> seen = new LinkedHashSet<>();
+            final float finalWaveDmg = v.baseDamage * (secondWave ? 1.55F : 1.35F) * 1.50F; // 100% Crit!
+            OVERRIDE_ARMOR_PIERCE.set(0.60F); // Xuyên 60% giáp/BossDefense!
             try {
-                dmgTarget.hurt(player.damageSources().playerAttack(player), dmg);
+                for (Entity cand : level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e != player)) {
+                    if (distanceToSegmentSqr(cand.getBoundingBox().getCenter(), origin, actualEnd) > 2.4 * 2.4) {
+                        continue;
+                    }
+                    LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
+                    if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
+                    if (!seen.add(real.getUUID())) continue;
+                    real.invulnerableTime = 0;
+                    real.hurtTime = 0;
+                    KatanaCombatHandler.runUnparryableMagic(() ->
+                            cand.hurt(player.damageSources().playerAttack(player), finalWaveDmg));
+                    real.push(reverseDir.x * (secondWave ? 0.72 : 0.30), secondWave ? 0.38 : 0.16, reverseDir.z * (secondWave ? 0.72 : 0.30));
+                    real.hurtMarked = true;
+                    Vec3 hp = real.getBoundingBox().getCenter();
+                    level.sendParticles(ParticleTypes.CRIT, hp.x, hp.y, hp.z, 12, 0.35, 0.35, 0.35, 0.20);
+                }
             } finally {
                 OVERRIDE_ARMOR_PIERCE.remove();
             }
 
-            // Nạp nhẹ Thanh Hợp Nhất qua 12 nhát (+3.5 điểm/nhát)
-            float prevGauge = TogetsuItem.getFusionGauge(stack);
-            TogetsuItem.addFusionGauge(stack, 3.5F);
-            if (prevGauge < 100.0F && TogetsuItem.getFusionGauge(stack) >= 100.0F) {
-                notifyFusionReady(level, player);
-            }
-
-            float pitch = 1.02F + (stabIdx / (float) PIN_TOTAL_HITS) * 0.56F;
-            level.playSound(null, targetCenter.x, targetCenter.y, targetCenter.z,
-                    pin.hitsLanded == PIN_TOTAL_HITS ? ModSounds.DUAL_BLADE_CRIT : ModSounds.DUAL_BLADE_SLASH,
-                    SoundSource.PLAYERS, pin.hitsLanded == PIN_TOTAL_HITS ? 1.05F : 0.78F, pitch);
-
-            byte stabVfx = waxingStab ? TogetsuSyncPayload.VFX_PIN_STAB_WAXING : TogetsuSyncPayload.VFX_PIN_STAB_WANING;
-            broadcastSync(level, player, TogetsuMoveType.DUAL_PIN_FLURRY, false, stabVfx, targetCenter, (stabIdx + 1) / 12.0F);
-
-            if (pin.hitsLanded == PIN_TOTAL_HITS) {
-                ModNetworking.sendShakeNearby(level, targetCenter, 16.0, 0.45F, 5);
-                player.setDeltaMovement(approachDir.x * 0.36, 0.22, approachDir.z * 0.36);
-                player.hurtMarked = true;
+            level.playSound(null, origin.x, origin.y, origin.z,
+                    ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.20F, secondWave ? 0.76F : 0.96F);
+            level.playSound(null, origin.x, origin.y, origin.z,
+                    SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.05F, secondWave ? 0.85F : 1.05F);
+            ModNetworking.sendShakeNearby(level, origin, 24.0, secondWave ? 0.85F : 0.50F, secondWave ? 8 : 5);
+            if (!secondWave) {
+                // Phát VFX cặp kiếm khí Trăng Khuyết giao nhau hình chữ X lao ngược về phía địch!
+                broadcastSync(level, player, TogetsuMoveType.CRESCENT_VORTEX, true,
+                        TogetsuSyncPayload.VFX_VORTEX_CROSS_WAVES, origin, (float) actualDist, reverseYaw);
             }
         }
 
-        return true;
+        // --- GIAI ĐOẠN 4 (ticks 29..32 | 1.40s – 1.60s): KẾT THÚC ĐẶT ĐẠI ĐAO CHÉO SAU VAI ---
+        return v.tick < VORTEX_DURATION_TICKS;
     }
 
-    private static void notifyFusionReady(ServerLevel level, Player player) {
-        level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.45F);
-        level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.85F, 1.55F);
-        player.displayClientMessage(
-                Component.translatable("message.abyssalrpg.togetsu.gauge_ready").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
-                true);
+    private static double distanceToSegmentSqr(Vec3 p, Vec3 a, Vec3 b) {
+        Vec3 ab = b.subtract(a);
+        double lenSqr = ab.lengthSqr();
+        if (lenSqr < 1e-6) return p.distanceToSqr(a);
+        double t = Mth.clamp(p.subtract(a).dot(ab) / lenSqr, 0.0, 1.0);
+        return p.distanceToSqr(a.add(ab.scale(t)));
     }
 
-    // ==================== PHÍM R / TWIN MOON IGNITION (15 GIÂY · HỒI ĐỔI DẠNG 6 GIÂY) ====================
+    // ==================== GÓI TIN C2S & ĐỔI DẠNG HỢP THỂ (100 NGUYỆN LỰC · 15 GIÂY) ====================
 
     public static void handleActionPacket(ServerPlayer player, TogetsuActionC2SPayload payload) {
         if (!player.isAlive() || player.isSpectator() || !isHoldingTogetsu(player)) {
             return;
         }
-        if (payload.action() == TogetsuActionC2SPayload.ACTION_TOGGLE_FUSE) {
-            handleToggleFuse(player);
-        } else if (payload.action() == TogetsuActionC2SPayload.ACTION_AIR_SLASH) {
-            handleAirSlash(player, payload.targetEntityId());
-        } else if (payload.action() == TogetsuActionC2SPayload.ACTION_RIGHT_SLASH) {
-            handleDualRightHandSlash(player, payload.targetEntityId());
-        } else if (payload.action() == TogetsuActionC2SPayload.ACTION_CAST_SKILL) {
-            handleSkillKey(player, payload.targetEntityId() != 0);
+        switch (payload.action()) {
+            case TogetsuActionC2SPayload.ACTION_TOGGLE_FUSE -> handleToggleFuse(player);
+            case TogetsuActionC2SPayload.ACTION_ATTACK -> handleAttackPacket(player, payload.targetEntityId());
+            case TogetsuActionC2SPayload.ACTION_CAST_VORTEX -> {
+                ItemStack stack = player.getMainHandItem();
+                if (TogetsuItem.isFused(stack)) {
+                    tryCastCrescentVortex(player, stack);
+                } else {
+                    player.displayClientMessage(
+                            Component.translatable("message.abyssalrpg.togetsu.need_fused_for_vortex").withStyle(ChatFormatting.YELLOW),
+                            true);
+                }
+            }
+            case TogetsuActionC2SPayload.ACTION_GUARD_STRAFE -> {
+                PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
+                st.guardStrafeSign = Integer.compare(payload.targetEntityId(), 0);
+            }
+            case TogetsuActionC2SPayload.ACTION_HOLD_HEAVY -> handleHoldHeavyPacket(player);
+            default -> {}
         }
     }
 
@@ -862,324 +1327,237 @@ public final class TogetsuCombatHandler {
                 true);
     }
 
-    private static void handleToggleFuse(ServerPlayer player) {
-        if (ACTIVE_PINS.containsKey(player.getUUID()) || ACTIVE_VORPALS.containsKey(player.getUUID())) {
+    public static void handleToggleFuse(ServerPlayer player) {
+        if (ACTIVE_VORTEX.containsKey(player.getUUID())) {
             return;
         }
         ItemStack stack = player.getMainHandItem();
+        if (!stack.is(ModItems.TOGETSU)) {
+            return;
+        }
+        ServerLevel level = player.serverLevel();
+        long now = level.getGameTime();
+        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
+        if (now - st.lastTransformGameTime < TRANSFORM_GUARD_TICKS) {
+            return;
+        }
+        if (player.isUsingItem()) {
+            player.stopUsingItem();
+        }
         if (!TogetsuItem.isFused(stack)) {
-            tryActivateFusion(player, stack);
+            tryActivateFusion(player, stack, st, now);
         } else {
-            ServerLevel level = player.serverLevel();
-            long now = level.getGameTime();
-            int remTicks = TogetsuItem.getTransformCooldownRemainingTicks(stack, now);
-            if (remTicks > 0) {
-                String sec = String.format(Locale.ROOT, "%.1f", remTicks / 20.0F);
-                player.displayClientMessage(
-                        Component.translatable("message.abyssalrpg.togetsu.transform_cooldown", sec)
-                                .withStyle(ChatFormatting.YELLOW),
-                        true);
-                return;
-            }
-            TogetsuItem.setTransformCooldownUntil(stack, now + TRANSFORM_COOLDOWN_TICKS);
-            endFusionState(player, stack, false, false);
+            st.lastTransformGameTime = now;
+            endFusionState(player, stack, st);
         }
     }
 
-    public static boolean tryActivateFusion(ServerPlayer player, ItemStack stack) {
-        ServerLevel level = player.serverLevel();
-        long now = level.getGameTime();
-
-        // Thời gian hồi giữa mỗi lần đổi form = 6.0 giây (120 ticks)!
-        int remTicks = TogetsuItem.getTransformCooldownRemainingTicks(stack, now);
-        if (remTicks > 0) {
-            String sec = String.format(Locale.ROOT, "%.1f", remTicks / 20.0F);
-            player.displayClientMessage(
-                    Component.translatable("message.abyssalrpg.togetsu.transform_cooldown", sec)
-                            .withStyle(ChatFormatting.YELLOW),
-                    true);
-            return false;
-        }
+    private static boolean tryActivateFusion(ServerPlayer player, ItemStack stack, PlayerTogetsuState st, long now) {
         if (!player.getOffhandItem().isEmpty()) {
             player.displayClientMessage(
                     Component.translatable("message.abyssalrpg.togetsu.need_empty_offhand").withStyle(ChatFormatting.RED),
                     true);
             return false;
         }
-        float gauge = TogetsuItem.getFusionGauge(stack);
-        if (!player.getAbilities().instabuild && gauge < 99.5F) {
-            player.displayClientMessage(
-                    Component.translatable("message.abyssalrpg.togetsu.gauge_not_full", Math.round(gauge))
-                            .withStyle(ChatFormatting.YELLOW),
-                    true);
-            return false;
-        }
 
-        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
+        ServerLevel level = player.serverLevel();
         st.nextComboStep = 0;
-        st.lastCombatGameTime = now;
+        st.lastTransformGameTime = now;
+        TogetsuItem.setFusionState(stack, true);
+        applyFormBuff(player, true);
 
-        // Hợp nhất trong đúng 15 giây (300 ticks) với mốc fusion_end_tick cố định!
-        TogetsuItem.setFusionState(stack, true, 100.0F, now + FUSION_DURATION_TICKS);
-        TogetsuItem.setTransformCooldownUntil(stack, now + TRANSFORM_COOLDOWN_TICKS);
-
-        // Buff ngay Tăng Sức Mạnh II (Strength II) & Tốc Độ II (Speed II) khi lên form kết hợp!
-        applyFusedPotionBuffs(player);
-
-        // Hồi chiêu 2 dạng độc lập: nếu đang hồi chiêu dạng tách thì khi hợp nhất có thể dùng Crescent Vorpal NGAY (không phải chờ!)
-        int remVorpal = TogetsuItem.getVorpalCooldownRemainingTicks(stack, now);
-        if (remVorpal > 0) {
-            player.getCooldowns().addCooldown(ModItems.TOGETSU, remVorpal);
+        int remVortex = TogetsuItem.getVortexCooldownRemainingTicks(stack, now);
+        if (remVortex > 0) {
+            player.getCooldowns().addCooldown(ModItems.TOGETSU, remVortex);
         } else {
             player.getCooldowns().removeCooldown(ModItems.TOGETSU);
         }
 
-        // Twin Moon Ignition SFX: entity.player.attack.crit + block.anvil.place pitch cao!
+        // Tiếng “cạch” kim loại kết nối chuôi kiếm + tia sáng hợp thể Song Nguyệt!
         level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.15F, 0.95F);
+                SoundEvents.ANVIL_PLACE, SoundSource.PLAYERS, 0.85F, 1.72F);
         level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                SoundEvents.ANVIL_PLACE, SoundSource.PLAYERS, 0.90F, 1.65F);
-        ModNetworking.sendShakeNearby(level, player.position(), 18.0, 0.45F, 8);
+                SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.05F, 1.10F);
+        ModNetworking.sendShakeNearby(level, player.position(), 16.0, 0.35F, 5);
         broadcastSync(level, player, TogetsuMoveType.FUSE_TRANSFORM, true,
-                TogetsuSyncPayload.VFX_FUSE_BURST, player.position().add(0, 1.0, 0), 1.0F);
+                TogetsuSyncPayload.VFX_FUSE_BURST, player.position().add(0.0, 1.05, 0.0), 1.0F);
         player.displayClientMessage(
                 Component.translatable("message.abyssalrpg.togetsu.fused_activated").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
                 true);
         return true;
     }
 
-    private static void endFusionState(ServerPlayer player, ItemStack stack, boolean expiredNaturally, boolean fromVorpal) {
+    private static void endFusionState(ServerPlayer player, ItemStack stack, PlayerTogetsuState st) {
         ServerLevel level = player.serverLevel();
-        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
         st.nextComboStep = 0;
-        clearUnderdogAttackSpeed(player);
-        clearFusedPotionBuffs(player);
-        TogetsuItem.setFusionState(stack, false, 0.0F, 0L);
+        TogetsuItem.setFusionState(stack, false);
+        applyFormBuff(player, false);
+        player.getCooldowns().removeCooldown(ModItems.TOGETSU);
 
-        // Khôi phục đúng thanh hồi chiêu độc lập của dạng tách (nếu có), không để hồi chiêu Vorpal chặn ngược dạng tách!
-        int remPin = TogetsuItem.getPinCooldownRemainingTicks(stack, level.getGameTime());
-        if (remPin > 0) {
-            player.getCooldowns().addCooldown(ModItems.TOGETSU, remPin);
+        level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                SoundEvents.TRIDENT_RETURN, SoundSource.PLAYERS, 0.85F, 1.32F);
+        broadcastSync(level, player, TogetsuMoveType.UNFUSE_SPLIT, false,
+                TogetsuSyncPayload.VFX_UNFUSE_BURST, player.position().add(0.0, 1.0, 0.0), 1.0F);
+        player.displayClientMessage(
+                Component.translatable("message.abyssalrpg.togetsu.unfused").withStyle(ChatFormatting.WHITE),
+                true);
+    }
+
+    /**
+     * Cấp buff theo từng dạng cầm Togetsu:
+     * - **Dạng Hợp Thể (`fused = true`)**: Sức Mạnh II (`Strength II`), gỡ Tốc Độ II ngắn của dạng tách.
+     * - **Dạng Tách Rời (`fused = false`)**: Tốc Độ II (`Speed II`), gỡ Sức Mạnh II ngắn của dạng hợp thể.
+     */
+    private static void applyFormBuff(ServerPlayer player, boolean fused) {
+        if (fused) {
+            MobEffectInstance spd = player.getEffect(MobEffects.MOVEMENT_SPEED);
+            if (spd != null && spd.getAmplifier() == 1 && spd.getDuration() <= 45) {
+                player.removeEffect(MobEffects.MOVEMENT_SPEED);
+            }
+            player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 40, 1, false, false, true));
         } else {
-            player.getCooldowns().removeCooldown(ModItems.TOGETSU);
-        }
-
-        if (!fromVorpal) {
-            level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                    SoundEvents.TRIDENT_RETURN, SoundSource.PLAYERS, 0.85F, 1.30F);
-            broadcastSync(level, player, TogetsuMoveType.UNFUSE_SPLIT, false,
-                    TogetsuSyncPayload.VFX_UNFUSE_BURST, player.position().add(0, 1.0, 0), 1.0F);
-            player.displayClientMessage(
-                    Component.translatable(expiredNaturally
-                            ? "message.abyssalrpg.togetsu.fusion_ended"
-                            : "message.abyssalrpg.togetsu.unfused")
-                            .withStyle(expiredNaturally ? ChatFormatting.GRAY : ChatFormatting.WHITE),
-                    true);
+            MobEffectInstance str = player.getEffect(MobEffects.DAMAGE_BOOST);
+            if (str != null && str.getAmplifier() == 1 && str.getDuration() <= 45) {
+                player.removeEffect(MobEffects.DAMAGE_BOOST);
+            }
+            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1, false, false, true));
         }
     }
 
-    private static void applyFusedPotionBuffs(ServerPlayer player) {
-        // Cấp Strength II (amp 1) & Speed II (amp 1) ngắn hạn tự gia hạn trong lúc giữ form Song Nguyệt
-        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 40, 1, false, false, true));
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1, false, false, true));
+    private static boolean isActionLocked(UUID id) {
+        return ACTIVE_VORTEX.containsKey(id)
+                || ACTIVE_DIVES.containsKey(id)
+                || ACTIVE_BUZZSAWS.containsKey(id)
+                || ACTIVE_BOOMERANGS.containsKey(id);
     }
 
-    private static void clearFusedPotionBuffs(ServerPlayer player) {
-        MobEffectInstance str = player.getEffect(MobEffects.DAMAGE_BOOST);
-        if (str != null && str.getAmplifier() == 1 && str.getDuration() <= 45) {
-            player.removeEffect(MobEffects.DAMAGE_BOOST);
+    /**
+     * Chọn đòn tiếp theo dựa trên 4 nhánh trigger (Air -> Shift -> Delay sau Hit 1/2 -> Chuỗi đánh thường).
+     */
+    private static TogetsuMoveType resolveNextMove(Player player, PlayerTogetsuState st, boolean fused, long now) {
+        boolean airborne = !player.onGround() && !player.isInWater() && !player.isFallFlying();
+        if (airborne) {
+            int airIdx = Math.floorMod(st.airComboStep, 3);
+            if (!fused) {
+                return switch (airIdx) {
+                    case 0 -> TogetsuMoveType.DUAL_AIR_1;
+                    case 1 -> TogetsuMoveType.DUAL_AIR_2;
+                    default -> TogetsuMoveType.DUAL_AIR_3;
+                };
+            } else {
+                return switch (airIdx) {
+                    case 0 -> TogetsuMoveType.FUSED_AIR_1;
+                    case 1 -> TogetsuMoveType.FUSED_AIR_2;
+                    default -> TogetsuMoveType.FUSED_AIR_3;
+                };
+            }
         }
-        MobEffectInstance spd = player.getEffect(MobEffects.MOVEMENT_SPEED);
-        if (spd != null && spd.getAmplifier() == 1 && spd.getDuration() <= 45) {
-            player.removeEffect(MobEffects.MOVEMENT_SPEED);
+        if (player.isShiftKeyDown()) {
+            return fused ? TogetsuMoveType.FUSED_LAUNCHER : TogetsuMoveType.DUAL_BACKSTAB;
+        }
+        long elapsed = now - st.lastSwingGameTime;
+        if (!fused && (st.lastMove == TogetsuMoveType.DUAL_1 || st.lastMove == TogetsuMoveType.DUAL_2)
+                && elapsed >= 9L && elapsed <= 30L) {
+            return TogetsuMoveType.DUAL_WALTZ;
+        }
+        if (fused && (st.lastMove == TogetsuMoveType.FUSED_1 || st.lastMove == TogetsuMoveType.FUSED_2)
+                && elapsed >= 12L && elapsed <= 34L) {
+            return TogetsuMoveType.FUSED_BOOMERANG;
+        }
+        if (elapsed > COMBO_RESET_TICKS) {
+            st.nextComboStep = 0;
+        }
+        return fused ? TogetsuMoveType.fusedByStep(st.nextComboStep) : TogetsuMoveType.dualByStep(st.nextComboStep);
+    }
+
+    private static void advanceComboCounters(PlayerTogetsuState st, TogetsuMoveType executed, boolean fused, long now) {
+        st.lastSwingGameTime = now;
+        st.lastMove = executed;
+        if (executed == TogetsuMoveType.DUAL_AIR_1 || executed == TogetsuMoveType.FUSED_AIR_1) {
+            st.airComboStep = 1;
+            st.lastAirSwingGameTime = now;
+            st.nextComboStep = 0;
+        } else if (executed == TogetsuMoveType.DUAL_AIR_2 || executed == TogetsuMoveType.FUSED_AIR_2) {
+            st.airComboStep = 2;
+            st.lastAirSwingGameTime = now;
+            st.nextComboStep = 0;
+        } else if (executed == TogetsuMoveType.DUAL_AIR_3 || executed == TogetsuMoveType.FUSED_AIR_3) {
+            st.airComboStep = 0;
+            st.lastAirSwingGameTime = now;
+            st.nextComboStep = 0;
+        } else if (executed.isDualComboMove() || (executed.id >= TogetsuMoveType.FUSED_1.id && executed.id <= TogetsuMoveType.FUSED_4.id)) {
+            int baseIdx = fused ? (executed.id - TogetsuMoveType.FUSED_1.id) : (executed.id - TogetsuMoveType.DUAL_1.id);
+            st.nextComboStep = (baseIdx + 1) % (fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
+        } else {
+            st.nextComboStep = 0;
         }
     }
 
-    // ==================== CHIÊU TẤT SÁT: CRESCENT VORPAL (GỒNG LỰC 4s · 360% CƠ BẢN · 100% CRIT · XUYÊN 100% DEF) ====================
-
-    public static boolean tryCastCrescentVorpal(ServerPlayer player, ItemStack stack) {
-        if (!TogetsuItem.isFused(stack) || ACTIVE_VORPALS.containsKey(player.getUUID()) || ACTIVE_PINS.containsKey(player.getUUID())) {
-            return false;
+    private static void handleHoldHeavyPacket(ServerPlayer player) {
+        if (isActionLocked(player.getUUID()) || player.isUsingItem() || !player.onGround()) {
+            return;
         }
-
+        ItemStack stack = player.getMainHandItem();
+        if (!stack.is(ModItems.TOGETSU) || !player.getOffhandItem().isEmpty()) {
+            return;
+        }
         ServerLevel level = player.serverLevel();
         long now = level.getGameTime();
-        if (!player.getAbilities().instabuild) {
-            stack.hurtAndBreak(8, player, EquipmentSlot.MAINHAND);
-        }
-        // Gia hạn mốc fusion_end_tick tối thiểu đủ 3 giây gồng lực để không bị hết giờ giữa chừng!
-        long minEnd = now + VORPAL_CHARGE_TICKS + 16L;
-        if (TogetsuItem.getFusionEndTick(stack) < minEnd) {
-            TogetsuItem.setFusionState(stack, true, 100.0F, minEnd);
+        boolean fused = TogetsuItem.isFused(stack);
+        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
+        boolean validFollowup = fused
+                ? (st.lastMove == TogetsuMoveType.FUSED_1 || st.lastMove == TogetsuMoveType.FUSED_2)
+                : (st.lastMove == TogetsuMoveType.DUAL_1 || st.lastMove == TogetsuMoveType.DUAL_2);
+        if (!validFollowup || (now - st.lastSwingGameTime) > 32L) {
+            return;
         }
 
-        // Thời gian hồi chiêu dạng kết hợp độc lập: đúng 7.0 giây (140 ticks) sau khi hoàn tất (cộng cả 3s gồng)
-        TogetsuItem.setVorpalCooldownUntil(stack, now + VORPAL_CHARGE_TICKS + VORPAL_COOLDOWN_TICKS);
-        player.getCooldowns().addCooldown(ModItems.TOGETSU, VORPAL_CHARGE_TICKS + VORPAL_COOLDOWN_TICKS);
+        TogetsuMoveType move = fused ? TogetsuMoveType.FUSED_BUZZSAW : TogetsuMoveType.DUAL_FLURRY;
+        advanceComboCounters(st, move, fused, now);
+        player.resetAttackStrengthTicker();
+        player.swing(InteractionHand.MAIN_HAND, true);
 
-        ACTIVE_VORPALS.put(player.getUUID(), new PendingVorpalCast(player, level));
-        level.playSound(null, player.getX(), player.getY() + 0.9, player.getZ(),
-                ModSounds.DUAL_BLADE_DASH_CHARGE, SoundSource.PLAYERS, 1.05F, 0.72F);
-        level.playSound(null, player.getX(), player.getY() + 0.9, player.getZ(),
-                SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.85F, 0.86F);
-        broadcastSync(level, player, TogetsuMoveType.CRESCENT_VORPAL_CHARGE, true,
-                TogetsuSyncPayload.VFX_VORPAL_CHARGE_PULSE, player.position().add(0, 0.78, 0), 0.05F);
-        player.displayClientMessage(
-                Component.translatable("message.abyssalrpg.togetsu.vorpal_charging", 0)
-                        .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
-                true);
-        return true;
+        float baseDmg = (float) Math.max(fused ? TogetsuItem.FUSED_DAMAGE : TogetsuItem.DUAL_DAMAGE,
+                player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
+        float armorPierce = resolveEnchantArmorPierce(pierceLv);
+
+        Vec3 vfxPos = player.position().add(0.0, 1.0, 0.0);
+        byte vfxKind = applyMoveSpecials(level, player, move, null, baseDmg, baseDmg, armorPierce,
+                TogetsuSyncPayload.VFX_NONE, vfxPos);
+        broadcastSync(level, player, move, fused, vfxKind, vfxPos, 1.0F);
     }
 
-    private static void executeCrescentVorpalWave(PendingVorpalCast cast) {
-        ServerPlayer player = cast.player;
-        ServerLevel level = cast.level;
-        ItemStack stack = player.getMainHandItem();
-
-        Vec3 look = Vec3.directionFromRotation(Mth.clamp(player.getXRot(), -45.0F, 45.0F), player.getYRot()).normalize();
-        Vec3 start = player.getEyePosition().add(0.0, -0.25, 0.0);
-        Vec3 end = start.add(look.scale(VORPAL_RANGE));
-
-        // Cắt dừng nếu đụng tường đá đặc, nhưng XUYÊN QUA mọi quái, Boss & đạn phép địch trong tầm 15 block!
-        HitResult blockHit = level.clip(new ClipContext(
-                start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-        double actualDist = (blockHit.getType() == HitResult.Type.BLOCK)
-                ? Math.max(2.5, blockHit.getLocation().distanceTo(start))
-                : VORPAL_RANGE;
-        Vec3 actualEnd = start.add(look.scale(actualDist));
-
-        // 1. Chém tan mọi đạn phép / vật thể phóng của kẻ địch dọc đường luồng trăng khuyết
-        AABB sweepBox = new AABB(start, actualEnd).inflate(2.4);
-        List<Projectile> projectiles = level.getEntitiesOfClass(Projectile.class, sweepBox,
-                proj -> proj.isAlive() && proj.getOwner() != player);
-        for (Projectile proj : projectiles) {
-            if (distanceToSegmentSqr(proj.position(), start, actualEnd) <= 2.3 * 2.3) {
-                proj.discard();
-            }
-        }
-
-        // 2. Sát thương chuẩn (100% xuyên giáp & BossDefense!) bằng 200% sát thương cơ bản + CHẮC CHẮN 100% CHÍ MẠNG (x1.5) + đẩy lùi nhẹ!
-        float baseFusedDmg = (float) Math.max(TogetsuItem.FUSED_DAMAGE, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
-        boolean hadWaxingEmpower = TogetsuItem.isWaxingEmpowered(stack);
-        float empowerBonus = hadWaxingEmpower ? TogetsuItem.getWaxingEmpowerBonus(stack) : 0.0F;
-        if (hadWaxingEmpower) {
-            TogetsuItem.setWaxingEmpower(stack, false, 0.0F);
-        }
-
-        List<Entity> candidates = level.getEntities(player, sweepBox, e -> e.isAlive() && e.isPickable() && e != player);
-        Set<UUID> seen = new LinkedHashSet<>();
-        OVERRIDE_ARMOR_PIERCE.set(1.00F); // 100% Sát thương chuẩn xuyên giáp thường & BossDefense!
-        try {
-            for (Entity cand : candidates) {
-                if (distanceToSegmentSqr(cand.getBoundingBox().getCenter(), start, actualEnd) > 2.25 * 2.25) {
-                    continue;
-                }
-                LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
-                if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) {
-                    continue;
-                }
-                if (!seen.add(real.getUUID())) {
-                    continue;
-                }
-                // 360% sát thương cơ bản × 1.5 (100% Crit) × (1 + Trăng Non nếu có) — Bỏ qua 100% DEF!
-                float dmg = baseFusedDmg * VORPAL_BASE_MULT * 1.50F * (1.0F + empowerBonus);
-
-                real.invulnerableTime = 0;
-                real.hurtTime = 0;
-                DamageSource src = player.damageSources().playerAttack(player);
-                cand.hurt(src, dmg);
-
-                // Đẩy lùi (Knockback) nhẹ quái vật theo hướng lưỡi liềm
-                real.push(look.x * 0.65, 0.24, look.z * 0.65);
-                real.hurtMarked = true;
-
-                level.sendParticles(ParticleTypes.CRIT, real.getX(), real.getY() + real.getBbHeight() * 0.6, real.getZ(),
-                        16, 0.40, 0.40, 0.40, 0.20);
-                level.playSound(null, real.getX(), real.getY() + 1.0, real.getZ(),
-                        ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 1.10F, 0.82F);
-            }
-        } finally {
-            OVERRIDE_ARMOR_PIERCE.remove();
-        }
-
-        // Âm thanh + rung màn hình cực mạnh + phát VFX lưỡi liềm năng lượng trắng–đen 20 block!
-        level.playSound(null, player.getX(), player.getY() + 1.1, player.getZ(),
-                ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.25F, 0.70F);
-        level.playSound(null, player.getX(), player.getY() + 1.1, player.getZ(),
-                SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.20F, 0.78F);
-        ModNetworking.sendShakeNearby(level, player.position(), 28.0, 1.05F, 12);
-        broadcastSync(level, player, TogetsuMoveType.CRESCENT_VORPAL, true,
-                TogetsuSyncPayload.VFX_CRESCENT_VORPAL_WAVE, start, (float) actualDist);
-
-        // Hậu quả: Quay ngay về trạng thái tách kiếm & dính Suy Yếu (Weakness I) trong 5 giây (100 ticks)!
-        if (stack.is(ModItems.TOGETSU)) {
-            endFusionState(player, stack, false, true);
-        }
-        player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, VORPAL_WEAKNESS_TICKS, 0, false, true, true));
-        player.displayClientMessage(
-                Component.translatable("message.abyssalrpg.togetsu.vorpal_exhausted").withStyle(ChatFormatting.LIGHT_PURPLE),
-                true);
-    }
-
-    private static double distanceToSegmentSqr(Vec3 p, Vec3 a, Vec3 b) {
-        Vec3 ab = b.subtract(a);
-        double lenSqr = ab.lengthSqr();
-        if (lenSqr < 1e-6) return p.distanceToSqr(a);
-        double t = Mth.clamp(p.subtract(a).dot(ab) / lenSqr, 0.0, 1.0);
-        return p.distanceToSqr(a.add(ab.scale(t)));
-    }
-
-    // ==================== CHÉM THƯỜNG & CHÉM GIÓ (NỘI TẠI TRĂNG NON / TRĂNG KHUYẾT / KẺ THÁCH THỨC) ====================
+    // ==================== ĐÁNH THƯỜNG & COMBO MỞ RỘNG ====================
 
     @Nullable
     public static ActiveHitContext beginPlayerAttack(Player player, Entity rawTarget) {
-        if (player.level().isClientSide || !isHoldingTogetsu(player)) {
+        if (player.level().isClientSide || !isHoldingTogetsu(player) || isActionLocked(player.getUUID())
+                || player.isUsingItem()) {
             return null;
         }
         ItemStack stack = player.getMainHandItem();
         boolean fused = TogetsuItem.isFused(stack);
         LivingEntity realTarget = DualBladeCombatHandler.resolveRealLivingTarget(rawTarget);
         float strength = player.getAttackStrengthScale(0.5F);
-        boolean directFullHit = strength >= 0.72F;
+        boolean directFullHit = strength >= 0.70F;
 
         PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
         long now = player.level().getGameTime();
-        if (now - st.lastSwingGameTime > COMBO_RESET_TICKS) {
-            st.nextComboStep = 0;
-        }
+        TogetsuMoveType moveType = resolveNextMove(player, st, fused, now);
         int step = st.nextComboStep;
-        // Chuột Trái ở dạng Song Đao = Kiếm Trái (Trăng Non — Lưỡi Trắng: DUAL_2 / DUAL_4, nhát thứ 5 = DUAL_5 Đặc Biệt!)
-        TogetsuMoveType moveType = fused
-                ? TogetsuMoveType.fusedByStep(step)
-                : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), step, st.leftHandVariant);
-        float underdogDmgBonus = computeUnderdogDamageBonus(player, realTarget);
-        float gapRatio = underdogDmgBonus; // 0.0..1.0
 
-        // Kiểm tra đòn Chí Mạng: nhảy chém vanilla (Crit) HOẶC xác suất Chí Mạng nội tại / Enchant Critical Strike!
-        boolean vanillaFallCrit = player.fallDistance > 0.0F && !player.onGround() && !player.onClimbable() && !player.isInWater();
         int critLv = ModEnchantments.getLevel(player.level(), stack, ModEnchantments.CRITICAL_STRIKE);
         int pierceLv = ModEnchantments.getLevel(player.level(), stack, ModEnchantments.ARMOR_PIERCE);
-
-        float critChance = fused
-                ? (0.45F + gapRatio * 0.48F + critLv * 0.08F) // Song Nguyệt: 45% -> tới 95% khi đấu Boss!
-                : (0.40F + gapRatio * 0.20F + critLv * 0.08F); // Song Đao: chém thường đứng đất vẫn có 40%..60%+ tỉ lệ Crit (không cần nhảy)!
-        boolean critTriggered = directFullHit && realTarget != null
-                && (vanillaFallCrit || player.level().random.nextFloat() < Mth.clamp(critChance, 0.0F, 0.95F));
-        // Song Nguyệt tăng thêm sát thương Chí Mạng theo mức chênh lệch sức mạnh (1.60x -> 2.00x!)
-        float critMult = critTriggered ? (fused ? (1.60F + gapRatio * 0.40F) : 1.50F) : 1.0F;
-
-        // Tiêu thụ cường hóa +30% từ Trăng Non nếu đang tích sẵn!
-        float empowerApplied = 0.0F;
-        if (directFullHit && realTarget != null && TogetsuItem.isWaxingEmpowered(stack)) {
-            empowerApplied = TogetsuItem.getWaxingEmpowerBonus(stack);
-        }
-
-        float armorPierce = Mth.clamp((fused ? 0.15F : 0.05F) + pierceLv * 0.07F, 0.0F, 0.65F);
+        boolean vanillaFallCrit = player.fallDistance > 0.0F && !player.onGround() && !player.onClimbable() && !player.isInWater();
+        boolean forceCrit = (moveType == TogetsuMoveType.DUAL_BACKSTAB);
+        boolean enchantCritTriggered = directFullHit && realTarget != null && !vanillaFallCrit
+                && (forceCrit || (critLv > 0 && player.level().random.nextFloat() < (critLv * 0.05F)));
+        float armorPierce = forceCrit ? Math.max(0.40F, resolveEnchantArmorPierce(pierceLv)) : resolveEnchantArmorPierce(pierceLv);
 
         ActiveHitContext ctx = new ActiveHitContext(
                 player, rawTarget, realTarget, stack, fused, moveType, step,
-                underdogDmgBonus, gapRatio, directFullHit, critTriggered, critMult, empowerApplied, armorPierce
+                directFullHit, enchantCritTriggered, armorPierce
         );
         ACTIVE_HIT.set(ctx);
         return ctx;
@@ -1191,24 +1569,30 @@ public final class TogetsuCombatHandler {
             return originalAmount;
         }
         ctx.attackExecuted = true;
-        float mult = 1.0F;
-        // Dạng Song Nguyệt — Nội tại Kẻ Thách Thức / Nghịch Lý Cấp Độ: tối đa +100% sát thương (Warden 500 HP = +80%)!
-        if (ctx.fused && ctx.underdogDamageBonus > 0.01F) {
-            mult *= (1.0F + ctx.underdogDamageBonus);
-        }
-        // Cường hóa +30% sát thương cho đòn kế tiếp từ nội tại Trăng Non!
-        if (ctx.waxingEmpowerApplied > 0.01F) {
-            mult *= (1.0F + ctx.waxingEmpowerApplied);
-        }
-        // Đòn Đánh Đặc Biệt nhát thứ 5 (DUAL_5 — Auto-Fuse Eclipse Morphing Finisher): ×1.60 sát thương kết liễu!
-        if (!ctx.fused && ctx.moveType == TogetsuMoveType.DUAL_5) {
-            mult *= 1.60F;
-        }
-        // Nhân sát thương Chí Mạng (tránh nhân đúp 1.5x nếu vanilla fall-crit đã nhân!)
-        if (ctx.critTriggered) {
-            boolean vanillaFallCrit = ctx.player.fallDistance > 0.0F && !ctx.player.onGround()
-                    && !ctx.player.onClimbable() && !ctx.player.isInWater();
-            mult *= vanillaFallCrit ? (ctx.critMultiplier / 1.50F) : ctx.critMultiplier;
+        float mult = switch (ctx.moveType) {
+            case DUAL_1 -> 1.00F;
+            case DUAL_2 -> 1.05F;
+            case DUAL_3 -> 1.10F;
+            case DUAL_4 -> 0.68F; // + 0.72x ở nhát đâm thứ 2 sau 3 ticks = 1.40x tổng!
+            case DUAL_5 -> 1.65F; // X-Scissor Finisher!
+            case DUAL_WALTZ -> 0.85F; // + 1.05x đòn Bật xoay lộn hất tung!
+            case DUAL_BACKSTAB -> 1.18F; // + 1.5x guaranteed Crit = ~1.77x xuyên 40% DEF!
+            case DUAL_AIR_1 -> 0.95F;
+            case DUAL_AIR_2 -> 0.55F; // + 2 nhát con quay nữa = 3 hit trên không!
+            case DUAL_AIR_3 -> 0.50F; // Sát thương chính ở cú cắm đất AoE!
+            case FUSED_1 -> 1.00F;
+            case FUSED_2 -> 1.12F;
+            case FUSED_3 -> 0.52F; // + 3 nhát Propeller nữa = 2.08x tổng!
+            case FUSED_4 -> 0.75F; // + cú đập Crescent Slam 1.55x khi tiếp đất!
+            case FUSED_BOOMERANG -> 0.40F; // Sát thương chính ở đường bay 7b & cú chém bắt 360°!
+            case FUSED_LAUNCHER -> 0.55F; // + cú hất tung trời!
+            case FUSED_AIR_1 -> 0.78F; // + lưỡi sau 0.78x = 2 hit!
+            case FUSED_AIR_2 -> 0.85F; // + nhịp lộn dọc 0.95x!
+            case FUSED_AIR_3 -> 0.50F; // Sát thương chính ở sóng trăng 3.5b khi chạm đất!
+            default -> 1.00F;
+        };
+        if (ctx.enchantCritTriggered) {
+            mult *= 1.50F;
         }
         float modified = originalAmount * mult;
         ctx.finalRawDamage = modified;
@@ -1225,7 +1609,7 @@ public final class TogetsuCombatHandler {
         }
         ctx.hitLanded = true;
         if (ctx.directFullHit) {
-            int resTicks = ctx.fused ? 5 : 6; // Đảm bảo nhịp chém cắm 0.3s (6 ticks) của Song Nguyệt ăn sát thương 100% mỗi nhát!
+            int resTicks = ctx.fused ? 5 : 4;
             victim.invulnerableTime = 10 + resTicks;
             victim.hurtTime = Math.min(victim.hurtTime, resTicks);
         }
@@ -1246,150 +1630,281 @@ public final class TogetsuCombatHandler {
 
         long now = level.getGameTime();
         PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
-        st.lastSwingGameTime = now;
-        if (!ctx.fused) {
-            st.leftHandVariant = (st.leftHandVariant + 1) & 1;
-        }
-        if (!ctx.fused && (ctx.moveType == TogetsuMoveType.DUAL_SPRINT_THRUST || ctx.moveType == TogetsuMoveType.DUAL_AIR_SLASH)) {
-            st.nextComboStep = 1;
-        } else {
-            st.nextComboStep = (ctx.comboStep + 1) % (ctx.fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
-        }
-
-        // Xóa buff Trăng Non sau khi đã xả vào đòn đánh
-        if (ctx.waxingEmpowerApplied > 0.01F) {
-            TogetsuItem.setWaxingEmpower(ctx.stack, false, 0.0F);
-        }
+        advanceComboCounters(st, ctx.moveType, ctx.fused, now);
 
         byte vfxKind = TogetsuSyncPayload.VFX_NONE;
         Vec3 vfxPos = (ctx.hitLanded && ctx.rawTarget != null)
                 ? ctx.rawTarget.getBoundingBox().getCenter()
-                : player.position().add(0, 1.0, 0);
+                : player.position().add(0.0, 1.0, 0.0);
 
-        if (ctx.hitLanded && ctx.directFullHit && ctx.realTarget != null) {
-            st.lastCombatGameTime = now; // Reset đồng hồ 5 giây giữ fusion_charge!
-
-            if (!ctx.fused) {
-                // Mỗi nhát chém trúng ở dạng tách chỉ cộng đúng +10 điểm nguyện lực!
-                float prevGauge = TogetsuItem.getFusionGauge(ctx.stack);
-                TogetsuItem.addFusionGauge(ctx.stack, SLASH_CHARGE_GAIN);
-                level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.62F, 1.48F);
-                if (prevGauge < 100.0F && TogetsuItem.getFusionGauge(ctx.stack) >= 100.0F) {
-                    notifyFusionReady(level, player);
-                }
-
-                // Nội tại Chuột Trái (Kiếm Trái — Trăng Non): Chí Mạng trừ 1 HP (nửa tim) -> +30% sát thương đòn kế tiếp!
-                if (ctx.critTriggered) {
-                    level.sendParticles(ParticleTypes.CRIT, vfxPos.x, vfxPos.y, vfxPos.z, 10, 0.30, 0.30, 0.30, 0.16);
-                    level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
-                            ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 0.80F, 1.15F);
-
-                    if (!player.getAbilities().instabuild && player.getHealth() > 1.5F) {
-                        player.setHealth(Math.max(1.0F, player.getHealth() - 1.0F));
-                    }
-                    TogetsuItem.setWaxingEmpower(ctx.stack, true, WAXING_EMPOWER_BONUS);
-                    vfxKind = TogetsuSyncPayload.VFX_WAXING_CRIT;
-                    st.nextCritIsWaxing = false;
-                }
-
-                // Combo 5 nhịp Song Đao (1-4 chém luân phiên mỗi bên 1 nhát -> Nhát 5 ĐÒN ĐÁNH ĐẶC BIỆT!):
-                // - Hit 4 (Chém ngược Tay Trái Trăng Non): gắn ấn Moon Mark sáng vòng tròn trên mục tiêu!
-                // - Hit 5 (Đòn Đặc Biệt — Auto-Fuse Eclipse Morphing Finisher): hất tung mục tiêu + chém lan 3.5 block + rung màn hình + hit-stop 0.08s!
-                if (ctx.moveType == TogetsuMoveType.DUAL_4) {
-                    vfxKind = TogetsuSyncPayload.VFX_MOON_MARK;
-                    level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
-                            SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.95F, 1.65F);
-                } else if (ctx.moveType == TogetsuMoveType.DUAL_5) {
-                    vfxKind = TogetsuSyncPayload.VFX_MORPH_FINISHER_IMPACT;
-                    ctx.realTarget.push(0.0, 0.46, 0.0);
-                    ctx.realTarget.hurtMarked = true;
-                    triggerDualSpinCleave(level, player, ctx.realTarget, ctx.finalRawDamage * 0.72F, ctx.armorPierce, 3.50);
-                    level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
-                            ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.18F, 0.72F);
-                    ModNetworking.sendShakeNearby(level, vfxPos, 18.0, 0.56F, 5);
-                }
-            } else {
-                // Dạng Song Nguyệt: giữ chuẩn tốc đánh 1.5 + Chém Lan (Sweeping Edge) diện rộng 4.5 block!
-                if (ctx.critTriggered) {
-                    level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
-                            ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 1.0F, 0.88F);
-                    vfxKind = TogetsuSyncPayload.VFX_WAXING_CRIT;
-                }
-                triggerGreatswordCleave(level, player, ctx.realTarget, ctx.finalRawDamage * 0.72F, ctx.armorPierce);
-            }
+        if (ctx.hitLanded && ctx.directFullHit && ctx.enchantCritTriggered) {
+            level.sendParticles(ParticleTypes.CRIT, vfxPos.x, vfxPos.y, vfxPos.z, 10, 0.30, 0.30, 0.30, 0.16);
+            level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
+                    ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 0.85F, ctx.fused ? 0.90F : 1.15F);
         }
 
-        if (!ctx.fused && ctx.directFullHit && player.getOffhandItem().isEmpty()) {
-            applySafeDualComboLunge(level, player, st, ctx.moveType, now);
+        // Hiệu ứng & cơ chế đặc thù cho từng đòn đánh trong 5-hit Dual & 4-hit Twin Moon!
+        if (player instanceof ServerPlayer sp && ctx.directFullHit) {
+            float baseDmg = (float) Math.max(ctx.fused ? TogetsuItem.FUSED_DAMAGE : TogetsuItem.DUAL_DAMAGE,
+                    player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+            vfxKind = applyMoveSpecials(level, sp, ctx.moveType, ctx.realTarget,
+                    Math.max(ctx.finalRawDamage, baseDmg), baseDmg, ctx.armorPierce, vfxKind, vfxPos);
         }
 
         level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
                 ctx.fused ? ModSounds.DUAL_BLADE_CROSS_SLASH : ModSounds.DUAL_BLADE_SLASH,
-                SoundSource.PLAYERS, ctx.fused ? 1.0F : 0.82F, ctx.fused ? 0.78F : 1.12F);
+                SoundSource.PLAYERS, ctx.fused ? 0.96F : 0.82F, ctx.fused ? 0.84F : 1.18F);
         broadcastSync(level, player, ctx.moveType, ctx.fused, vfxKind, vfxPos, 1.0F);
     }
 
-    /** Bước lướt combo an toàn + nhảy bật ở nhịp 5 giống 1:1 `DualBladeCombatHandler.applySafeComboLunge`! */
-    private static void applySafeDualComboLunge(ServerLevel level, Player player, PlayerTogetsuState st,
-                                                TogetsuMoveType moveType, long now) {
-        WeaponsConfig cfg = WeaponsConfig.get();
-        if (!cfg.enableComboLunge || now - st.lastLungeGameTime < 4L || player.isShiftKeyDown()) {
-            return;
+    private static byte applyMoveSpecials(ServerLevel level, ServerPlayer player, TogetsuMoveType move,
+                                          @Nullable LivingEntity primary, float hitDmg, float baseDmg,
+                                          float armorPierce, byte curVfx, Vec3 vfxPos) {
+        Vec3 fwd = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+        switch (move) {
+            case DUAL_1 -> {
+                // Lướt nhẹ tới trước ~0.3 block
+                applyForwardImpulse(level, player, fwd, 0.24, 0.0);
+            }
+            case DUAL_2 -> {
+                if (primary != null) {
+                    primary.push(0.0, 0.16, 0.0);
+                    primary.hurtMarked = true;
+                }
+            }
+            case DUAL_3 -> {
+                // Xoay 360° chém kép: quét toàn bộ kẻ địch xung quanh trong bán kính 3.2 block!
+                AABB box = player.getBoundingBox().inflate(3.3, 1.2, 3.3);
+                cleaveAround(level, player, primary, box, 3.25, -1.0, fwd, hitDmg * 0.78F, armorPierce, 0.15, 0.10, 6);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 0.85F, 1.38F);
+            }
+            case DUAL_4 -> {
+                // Đâm liên hoàn 2 nhịp: hẹn nhát đâm tay trái thứ 2 sau 3 ticks (0.15s)!
+                SCHEDULED_HITS.add(new ScheduledMultiHit(
+                        player, level, ScheduledMultiHit.Kind.DUAL_4_SECOND_THRUST, baseDmg * 0.72F, armorPierce, 3));
+            }
+            case DUAL_5 -> {
+                // Bật nhảy chém chữ X dứt điểm: nhảy nhẹ + hất văng mạnh + AoE phía trước + tia lửa bạc!
+                applyForwardImpulse(level, player, fwd, 0.22, player.onGround() ? 0.28 : 0.0);
+                if (primary != null) {
+                    primary.push(fwd.x * 0.85, 0.40, fwd.z * 0.85);
+                    primary.hurtMarked = true;
+                }
+                AABB box = player.getBoundingBox().inflate(3.6, 1.6, 3.6);
+                cleaveAround(level, player, primary, box, 3.6, 0.10, fwd, hitDmg * 0.75F, armorPierce, 0.72, 0.34, 6);
+                level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
+                        ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.12F, 1.08F);
+                ModNetworking.sendShakeNearby(level, vfxPos, 18.0, 0.52F, 5);
+                return TogetsuSyncPayload.VFX_X_SCISSOR_FINISHER;
+            }
+            case FUSED_1 -> {
+                AABB box = player.getBoundingBox().inflate(4.7, 1.5, 4.7);
+                cleaveAround(level, player, primary, box, 4.65, -0.08, fwd, hitDmg * 0.72F, armorPierce, 0.26, 0.08, 6);
+            }
+            case FUSED_2 -> {
+                if (primary != null) {
+                    primary.push(0.0, 0.22, 0.0);
+                    primary.hurtMarked = true;
+                }
+                AABB box = player.getBoundingBox().inflate(4.7, 1.6, 4.7);
+                cleaveAround(level, player, primary, box, 4.65, -0.05, fwd, hitDmg * 0.72F, armorPierce, 0.20, 0.22, 6);
+            }
+            case FUSED_3 -> {
+                // Xoay cánh quạt tiến tới: lao tới 0.8 block + hẹn 3 nhát cưa liên tiếp (ticks +2, +4, +6) = 4 hit!
+                applyForwardImpulse(level, player, fwd, 0.56, 0.0);
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.FUSED_3_PROPELLER_TICK, baseDmg * 0.50F, armorPierce, 2));
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.FUSED_3_PROPELLER_TICK, baseDmg * 0.50F, armorPierce, 4));
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.FUSED_3_PROPELLER_TICK, baseDmg * 0.52F, armorPierce, 6));
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 0.90F, 1.38F);
+            }
+            case FUSED_4 -> {
+                // Nhảy lộn vòng bổ trăng khuyết: bật nhảy + hẹn sóng ánh sáng trăng khuyết hất tung sau 7 ticks (0.35s)!
+                applyForwardImpulse(level, player, fwd, 0.34, player.onGround() ? 0.42 : 0.12);
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.FUSED_4_CRESCENT_SLAM, baseDmg * 1.55F, Math.max(armorPierce, 0.25F), 7));
+            }
+            // === PHẦN I MỞ RỘNG (DUAL BLADES) ===
+            case DUAL_FLURRY -> {
+                // Thousand Cuts Flurry (0.85s): 6 nhịp đâm siêu tốc ở ticks 3, 5, 7, 9, 11, 13 + đâm kép kết thúc ở tick 14!
+                for (int t = 3; t <= 13; t += 2) {
+                    SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.DUAL_FLURRY_TICK, baseDmg * 0.36F, armorPierce, t));
+                }
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.DUAL_FLURRY_FINISHER, baseDmg * 1.25F, Math.max(armorPierce, 0.25F), 14));
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 0.95F, 1.48F);
+                return TogetsuSyncPayload.VFX_FLURRY_CONES;
+            }
+            case DUAL_WALTZ -> {
+                // Low Sweeping Waltz (0.58s): Đòn A trượt sát đất 1.5 blocks chém chân + Đòn B bật xoay 360° hất tung sau 6 ticks!
+                applyForwardImpulse(level, player, fwd, 0.85, 0.0);
+                AABB lowBox = player.getBoundingBox().inflate(3.3, 1.1, 3.3);
+                cleaveAround(level, player, primary, lowBox, 3.3, 0.0, fwd, baseDmg * 0.85F, armorPierce, 0.15, 0.10, 6);
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.DUAL_WALTZ_UPPERCUT, baseDmg * 1.05F, armorPierce, 6));
+                level.playSound(null, player.getX(), player.getY() + 0.5, player.getZ(),
+                        ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 0.95F, 1.32F);
+                return TogetsuSyncPayload.VFX_WALTZ_SLIDE;
+            }
+            case DUAL_BACKSTAB -> {
+                // Step & Backstab (Shift + Đánh): Lướt xuyên ra sau lưng mục tiêu (tối đa 4.5b) và đâm chí mạng xuyên 40% DEF!
+                LivingEntity victim = primary;
+                if (victim == null) {
+                    Vec3 end = player.getEyePosition().add(fwd.scale(4.6));
+                    AABB search = new AABB(player.position(), end).inflate(1.6, 1.4, 1.6);
+                    double bestD = 4.6 * 4.6;
+                    for (Entity e : level.getEntities(player, search, cand -> cand.isAlive() && cand.isPickable() && cand != player)) {
+                        LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(e);
+                        if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
+                        double d = real.distanceToSqr(player);
+                        if (d < bestD) {
+                            bestD = d;
+                            victim = real;
+                        }
+                    }
+                }
+                if (victim != null) {
+                    Vec3 enemyLook = Vec3.directionFromRotation(0.0F, victim.getYRot()).normalize();
+                    Vec3 behind = victim.position().subtract(enemyLook.scale(1.35));
+                    HitResult wall = level.clip(new ClipContext(
+                            victim.position().add(0, 0.7, 0), behind.add(0, 0.7, 0),
+                            ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+                    if (wall.getType() != HitResult.Type.BLOCK) {
+                        float faceYaw = (float) (Mth.atan2(victim.getZ() - behind.z, victim.getX() - behind.x) * Mth.RAD_TO_DEG) - 90.0F;
+                        player.teleportTo(level, behind.x, victim.getY(), behind.z, faceYaw, player.getXRot());
+                    }
+                    if (primary == null) {
+                        OVERRIDE_ARMOR_PIERCE.set(Math.max(armorPierce, 0.40F));
+                        try {
+                            victim.invulnerableTime = 0;
+                            victim.hurtTime = 0;
+                            victim.hurt(player.damageSources().playerAttack(player), baseDmg * 1.75F);
+                        } finally {
+                            OVERRIDE_ARMOR_PIERCE.remove();
+                        }
+                    }
+                    Vec3 hp = victim.getBoundingBox().getCenter();
+                    level.sendParticles(ParticleTypes.CRIT, hp.x, hp.y, hp.z, 14, 0.30, 0.30, 0.30, 0.18);
+                } else {
+                    applyForwardImpulse(level, player, fwd, 0.78, 0.0);
+                }
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 1.05F, 1.55F);
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 1.00F, 1.24F);
+                return TogetsuSyncPayload.VFX_BACKSTAB_STEP;
+            }
+            case DUAL_AIR_1 -> {
+                // Aerial Blender Hit 1: Giữ độ cao (motionY = 0.05) + chém chữ X ngang trước mặt!
+                Vec3 cur = player.getDeltaMovement();
+                player.setDeltaMovement(cur.x * 0.65 + fwd.x * 0.14, 0.05, cur.z * 0.65 + fwd.z * 0.14);
+                player.fallDistance = 0.0F;
+                player.hurtMarked = true;
+                AABB box = player.getBoundingBox().inflate(3.0, 1.6, 3.0);
+                cleaveAround(level, player, primary, box, 3.1, 0.0, fwd, baseDmg * 0.90F, armorPierce, 0.12, 0.14, 5);
+            }
+            case DUAL_AIR_2 -> {
+                // Aerial Blender Hit 2: Cuộn người Pitch +90° xoay 360° chém 3 hit liên tục trên không!
+                Vec3 cur = player.getDeltaMovement();
+                player.setDeltaMovement(cur.x * 0.55 + fwd.x * 0.12, 0.04, cur.z * 0.55 + fwd.z * 0.12);
+                player.fallDistance = 0.0F;
+                player.hurtMarked = true;
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.DUAL_AIR_2_WHEEL_TICK, baseDmg * 0.52F, armorPierce, 3));
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.DUAL_AIR_2_WHEEL_TICK, baseDmg * 0.52F, armorPierce, 6));
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        ModSounds.DUAL_BLADE_DASH_WHOOSH, SoundSource.PLAYERS, 0.92F, 1.45F);
+            }
+            case DUAL_AIR_3 -> {
+                // Aerial Blender Hit 3: Lao cắm song kiếm xuống đất (motionY = -1.4)!
+                player.setDeltaMovement(fwd.x * 0.16, -1.40, fwd.z * 0.16);
+                player.fallDistance = 0.0F;
+                player.hurtMarked = true;
+                ACTIVE_DIVES.put(player.getUUID(), new ActiveDivePlunge(player, level, false, baseDmg, armorPierce));
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 0.90F, 1.42F);
+            }
+            // === PHẦN II MỞ RỘNG (TWIN MOON / GREAT CRESCENT) ===
+            case FUSED_BUZZSAW -> {
+                // Crescent Buzzsaw (0.70s): Vặn đà 0.18s -> dash 1.2b xoay Roll 1080° 5 hit + tự động gạt văng mũi tên!
+                ACTIVE_BUZZSAWS.put(player.getUUID(), new ActiveBuzzsaw(player, level, baseDmg, armorPierce));
+            }
+            case FUSED_BOOMERANG -> {
+                // Boomerang Crescent Throw (1.05s): Ném đại đao xoay 7 blocks -> bay ngược về tay ở 0.75s + chém quét 360°!
+                ACTIVE_BOOMERANGS.put(player.getUUID(), new ActiveBoomerang(player, level, baseDmg, armorPierce));
+            }
+            case FUSED_LAUNCHER -> {
+                // Crescent Moon Launcher (0.40s): Cắm lưỡi lấy đà 0.15s (3 ticks) -> phóng trời motionY = 0.65 hất tung mục tiêu!
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.FUSED_LAUNCHER_ASCENT, baseDmg * 1.15F, armorPierce, 3));
+            }
+            case FUSED_AIR_1 -> {
+                // Aerial Twin Moon Hit 1: Quét ngang 2 đầu lưỡi liên tiếp 2 hit + giữ độ cao!
+                Vec3 cur = player.getDeltaMovement();
+                player.setDeltaMovement(cur.x * 0.65 + fwd.x * 0.14, 0.06, cur.z * 0.65 + fwd.z * 0.14);
+                player.fallDistance = 0.0F;
+                player.hurtMarked = true;
+                AABB box = player.getBoundingBox().inflate(4.2, 1.8, 4.2);
+                cleaveAround(level, player, primary, box, 4.3, -0.25, fwd, baseDmg * 0.78F, armorPierce, 0.12, 0.16, 6);
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.FUSED_AIR_1_BACK_BLADE, baseDmg * 0.78F, armorPierce, 3));
+            }
+            case FUSED_AIR_2 -> {
+                // Aerial Twin Moon Hit 2: Lộn nhào dọc Pitch +360° chém vòng tròn thẳng đứng!
+                Vec3 cur = player.getDeltaMovement();
+                player.setDeltaMovement(cur.x * 0.55 + fwd.x * 0.12, 0.06, cur.z * 0.55 + fwd.z * 0.12);
+                player.fallDistance = 0.0F;
+                player.hurtMarked = true;
+                SCHEDULED_HITS.add(new ScheduledMultiHit(player, level, ScheduledMultiHit.Kind.FUSED_AIR_2_SOMERSAULT_TICK, baseDmg * 0.95F, armorPierce, 5));
+            }
+            case FUSED_AIR_3 -> {
+                // Aerial Twin Moon Hit 3 — Thiên Nguyệt Giáng Thế: Bổ lao xuống đất (motionY = -1.3) -> sóng trăng 3.5 blocks!
+                player.setDeltaMovement(fwd.x * 0.16, -1.30, fwd.z * 0.16);
+                player.fallDistance = 0.0F;
+                player.hurtMarked = true;
+                ACTIVE_DIVES.put(player.getUUID(), new ActiveDivePlunge(player, level, true, baseDmg, armorPierce));
+                level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.PLAYERS, 1.05F, 0.92F);
+            }
+            default -> {}
         }
-        double base = (moveType == TogetsuMoveType.DUAL_SPRINT_THRUST) ? cfg.sprintLungeSpeed : cfg.comboLungeDistance;
-        double mult = switch (moveType) {
-            case DUAL_1 -> 0.95;
-            case DUAL_2 -> 0.95;
-            case DUAL_3 -> 1.05;
-            case DUAL_4 -> 1.10;
-            case DUAL_5 -> 1.25; // Nhảy bật uy lực cho Đòn Đánh Đặc Biệt nhát thứ 5!
-            case DUAL_SPRINT_THRUST -> 1.22;
-            case DUAL_AIR_SLASH -> 0.90;
-            default -> 1.00;
-        };
-        double dist = Mth.clamp(base * mult, 0.0, 0.30);
-        if (dist <= 0.01) {
-            return;
-        }
+        return curVfx;
+    }
 
-        float yawRad = player.getYRot() * Mth.DEG_TO_RAD;
-        double dx = -Math.sin(yawRad);
-        double dz = Math.cos(yawRad);
-        if (!DualBladeCombatHandler.isForwardStepSafe(level, player, dx, dz)) {
-            return;
+    private static void applyForwardImpulse(ServerLevel level, ServerPlayer player, Vec3 fwd, double horiz, double upY) {
+        if (player.isShiftKeyDown()) {
+            horiz *= 0.25;
         }
-
-        st.lastLungeGameTime = now;
+        if (horiz > 0.02 && !DualBladeCombatHandler.isForwardStepSafe(level, player, fwd.x, fwd.z)) {
+            horiz = 0.0;
+        }
         Vec3 cur = player.getDeltaMovement();
-        double boostY = (moveType == TogetsuMoveType.DUAL_5 && player.onGround()) ? 0.24 : 0.0;
         player.setDeltaMovement(
-                Mth.clamp(cur.x + dx * dist, -0.48, 0.48),
-                Math.max(cur.y, boostY > 0.0 ? boostY : cur.y),
-                Mth.clamp(cur.z + dz * dist, -0.48, 0.48)
-        );
+                Mth.clamp(cur.x + fwd.x * horiz, -0.78, 0.78),
+                upY > 0.0 ? Math.max(cur.y, upY) : cur.y,
+                Mth.clamp(cur.z + fwd.z * horiz, -0.78, 0.78));
         player.hurtMarked = true;
     }
 
-    /** Quét sát thương lan diện rộng cho Eclipse Hit 2 (360° Shadow Spin) & Hit 4 (Morphing Finisher)! */
-    private static void triggerDualSpinCleave(ServerLevel level, Player player, LivingEntity primary,
-                                              float cleaveDmg, float armorPierce, double radius) {
-        AABB box = player.getBoundingBox().inflate(radius, 1.4, radius);
-        List<Entity> cands = level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e != player);
+    private static void cleaveAround(ServerLevel level, Player player, @Nullable LivingEntity primary,
+                                     AABB box, double radius, double minDot, Vec3 fwd,
+                                     float cleaveDmg, float armorPierce, double pushH, double pushY, int maxTargets) {
         Set<UUID> seen = new HashSet<>();
-        seen.add(primary.getUUID());
+        if (primary != null) {
+            seen.add(primary.getUUID());
+        }
         int hits = 0;
         OVERRIDE_ARMOR_PIERCE.set(armorPierce);
         try {
-            for (Entity cand : cands) {
-                if (hits >= 5) break;
+            for (Entity cand : level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e != player)) {
+                if (hits >= maxTargets) break;
                 LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
                 if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
                 if (!seen.add(real.getUUID())) continue;
-                if (real.position().subtract(player.position()).horizontalDistanceSqr() > radius * radius) continue;
+                Vec3 to = real.position().subtract(player.position());
+                if (to.horizontalDistanceSqr() > radius * radius) continue;
+                if (minDot > -0.99 && to.horizontalDistanceSqr() > 0.04
+                        && new Vec3(to.x, 0.0, to.z).normalize().dot(fwd) < minDot) continue;
                 cand.hurt(player.damageSources().playerAttack(player), cleaveDmg);
-                if (radius > 3.0) {
-                    real.push(0.0, 0.36, 0.0);
+                if (pushH > 0.0 || pushY > 0.0) {
+                    Vec3 dir = to.horizontalDistanceSqr() > 1e-4 ? new Vec3(to.x, 0.0, to.z).normalize() : fwd;
+                    real.push(dir.x * pushH, pushY, dir.z * pushH);
                     real.hurtMarked = true;
                 }
                 hits++;
@@ -1399,249 +1914,69 @@ public final class TogetsuCombatHandler {
         }
     }
 
-    /** Chém lan diện rộng (Sweeping Edge) bán kính 4.5 block hình vòng cung cho mọi đòn đánh thường dạng Song Nguyệt! */
-    private static void triggerGreatswordCleave(ServerLevel level, Player player, LivingEntity primary,
-                                                float cleaveDmg, float armorPierce) {
-        Vec3 fwd = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
-
-        AABB box = player.getBoundingBox().inflate(4.6, 1.6, 4.6);
-        List<Entity> cands = level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e != player);
-        Set<UUID> seen = new HashSet<>();
-        seen.add(primary.getUUID());
-        int hits = 0;
-        OVERRIDE_ARMOR_PIERCE.set(armorPierce);
-        try {
-            for (Entity cand : cands) {
-                if (hits >= 6) break;
-                LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
-                if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
-                if (!seen.add(real.getUUID())) continue;
-                Vec3 to = real.position().subtract(player.position());
-                if (to.horizontalDistanceSqr() > 4.65 * 4.65) continue;
-                if (to.normalize().dot(fwd) < -0.05) continue;
-                cand.hurt(player.damageSources().playerAttack(player), cleaveDmg);
-                hits++;
-            }
-        } finally {
-            OVERRIDE_ARMOR_PIERCE.remove();
+    private static void handleAttackPacket(ServerPlayer player, int targetId) {
+        if (isActionLocked(player.getUUID()) || player.isUsingItem()) {
+            return;
         }
-    }
-
-    private static void handleAirSlash(ServerPlayer player, int targetId) {
         ServerLevel level = player.serverLevel();
         ItemStack stack = player.getMainHandItem();
         boolean fused = TogetsuItem.isFused(stack);
         if (targetId >= 0) {
-            if (player.getAttackStrengthScale(0.5F) < 0.90F) return;
+            if (player.getAttackStrengthScale(0.5F) < 0.85F) return;
             Entity target = level.getEntity(targetId);
             if (target == null || !target.isAlive() || target == player || !target.isAttackable()) return;
-            double reach = player.entityInteractionRange() + 1.15;
+            double reach = player.entityInteractionRange() + 1.2;
             if (target.getBoundingBox().distanceToSqr(player.getEyePosition()) > reach * reach) return;
             player.attack(target);
             player.swing(InteractionHand.MAIN_HAND, true);
             return;
         }
 
+        // Chém gió / kích hoạt toàn bộ nhánh combo (Normal / Air / Shift / Delay) ngay cả khi chưa chạm trúng hitbox trực tiếp!
         long now = level.getGameTime();
         PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
-        long minInterval = fused ? 6L : 3L; // Song Nguyệt: đúng 6 ticks = 0.30s; Song Đao: cho phép luân phiên LMB <-> RMB mượt!
+        long minInterval = fused ? 6L : 4L;
         if (now - st.lastSwingGameTime < minInterval) {
             return;
         }
-        if (now - st.lastSwingGameTime > COMBO_RESET_TICKS) {
-            st.nextComboStep = 0;
-        }
-        float airStrength = player.getAttackStrengthScale(0.5F);
-        int step = st.nextComboStep;
-        // Chuột Trái ở dạng Song Đao = Kiếm Trái (Trăng Non — Lưỡi Trắng: DUAL_2 / DUAL_4, nhát thứ 5 = DUAL_5 Đặc Biệt!)
-        TogetsuMoveType moveType = fused
-                ? TogetsuMoveType.fusedByStep(step)
-                : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), step, st.leftHandVariant);
-        st.lastSwingGameTime = now;
-        if (!fused) {
-            st.leftHandVariant = (st.leftHandVariant + 1) & 1;
-        }
-        if (!fused && (moveType == TogetsuMoveType.DUAL_SPRINT_THRUST || moveType == TogetsuMoveType.DUAL_AIR_SLASH)) {
-            st.nextComboStep = 1;
-        } else {
-            st.nextComboStep = (step + 1) % (fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
-        }
+        TogetsuMoveType moveType = resolveNextMove(player, st, fused, now);
+        advanceComboCounters(st, moveType, fused, now);
 
         player.resetAttackStrengthTicker();
         player.swing(InteractionHand.MAIN_HAND, true);
-        if (!fused && airStrength >= 0.85F && player.getOffhandItem().isEmpty()) {
-            applySafeDualComboLunge(level, player, st, moveType, now);
-        }
+
+        float baseDmg = (float) Math.max(fused ? TogetsuItem.FUSED_DAMAGE : TogetsuItem.DUAL_DAMAGE,
+                player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
+        float armorPierce = resolveEnchantArmorPierce(pierceLv);
+
+        Vec3 vfxPos = player.position().add(0.0, 1.0, 0.0);
+        byte vfxKind = applyMoveSpecials(level, player, moveType, null, baseDmg, baseDmg, armorPierce,
+                TogetsuSyncPayload.VFX_NONE, vfxPos);
+
         level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
                 fused ? ModSounds.DUAL_BLADE_CROSS_SLASH : ModSounds.DUAL_BLADE_SLASH,
-                SoundSource.PLAYERS, fused ? 0.95F : 0.78F, fused ? 0.76F : 1.12F);
-        broadcastSync(level, player, moveType, fused, TogetsuSyncPayload.VFX_NONE, player.position().add(0, 1.0, 0), 1.0F);
+                SoundSource.PLAYERS, fused ? 0.92F : 0.78F, fused ? 0.84F : 1.18F);
+        broadcastSync(level, player, moveType, fused, vfxKind, vfxPos, 1.0F);
     }
 
-    /**
-     * Chuột Phải ở dạng Song Đao — Chém trực tiếp bằng **Kiếm Phải (Trăng Khuyết — Lưỡi Đen)**:
-     * - Luân phiên `DUAL_1` (ngang Phải->Trái) & `DUAL_3` (hất chéo Phải), nhát thứ 5 tổng hợp kích hoạt Đòn Đặc Biệt `DUAL_5`!
-     * - Nội tại Trăng Khuyết khi Chí Mạng: hồi `+1.0 HP` (nửa tim), tạo vòng lặp cân bằng máu khi phối hợp Chuột Trái & Chuột Phải!
-     */
-    private static void handleDualRightHandSlash(ServerPlayer player, int targetId) {
-        ItemStack stack = player.getMainHandItem();
-        if (TogetsuItem.isFused(stack) || ACTIVE_PINS.containsKey(player.getUUID()) || ACTIVE_VORPALS.containsKey(player.getUUID())) {
-            return;
-        }
-        ServerLevel level = player.serverLevel();
-        long now = level.getGameTime();
-        PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
-        if ((now - st.lastRightSwingGameTime) < 6L || (now - st.lastSwingGameTime) < 3L) {
-            return;
-        }
-        if (now - st.lastSwingGameTime > COMBO_RESET_TICKS) {
-            st.nextComboStep = 0;
-        }
-
-        int step = st.nextComboStep;
-        TogetsuMoveType moveType = TogetsuMoveType.resolveDualHandMove(
-                true, player.onGround(), player.isInWater(), player.fallDistance,
-                player.isSprinting(), step, st.rightHandVariant);
-        st.lastRightSwingGameTime = now;
-        st.lastSwingGameTime = now;
-        st.rightHandVariant = (st.rightHandVariant + 1) & 1;
-        if (moveType == TogetsuMoveType.DUAL_SPRINT_THRUST || moveType == TogetsuMoveType.DUAL_AIR_SLASH) {
-            st.nextComboStep = 1;
-        } else {
-            st.nextComboStep = (step + 1) % TogetsuMoveType.DUAL_COMBO_COUNT;
-        }
-
-        double reach = player.entityInteractionRange() + 1.05;
-        Entity hitTarget = null;
-        if (targetId >= 0) {
-            Entity cand = level.getEntity(targetId);
-            if (cand != null && cand.isAlive() && cand != player && cand.isAttackable()
-                    && cand.getBoundingBox().distanceToSqr(player.getEyePosition()) <= reach * reach) {
-                hitTarget = cand;
-            }
-        }
-        if (hitTarget == null) {
-            Vec3 eye = player.getEyePosition();
-            Vec3 look = player.getLookAngle().normalize();
-            AABB box = player.getBoundingBox().inflate(reach, 1.5, reach);
-            double bestScore = Double.MAX_VALUE;
-            for (Entity cand : level.getEntities(player, box, e -> e.isAlive() && e.isPickable() && e.isAttackable() && e != player)) {
-                LivingEntity real = DualBladeCombatHandler.resolveRealLivingTarget(cand);
-                if (real == null || !real.isAlive() || real == player || real.isAlliedTo(player)) continue;
-                Vec3 to = cand.getBoundingBox().getCenter().subtract(eye);
-                double dist = to.length();
-                if (dist > reach || dist < 0.05) continue;
-                double dot = to.scale(1.0 / dist).dot(look);
-                if (dot < 0.45) continue;
-                double score = dist * (1.35 - dot);
-                if (score < bestScore) {
-                    bestScore = score;
-                    hitTarget = cand;
-                }
-            }
-        }
-
-        byte vfxKind = TogetsuSyncPayload.VFX_NONE;
-        Vec3 vfxPos = player.position().add(0, 1.0, 0);
-
-        LivingEntity realTarget = hitTarget != null ? DualBladeCombatHandler.resolveRealLivingTarget(hitTarget) : null;
-        if (hitTarget != null && realTarget != null && realTarget.isAlive()) {
-            st.lastCombatGameTime = now;
-            vfxPos = hitTarget.getBoundingBox().getCenter();
-            DamageSource src = player.damageSources().playerAttack(player);
-            float baseDmg = (float) Math.max(TogetsuItem.DUAL_DAMAGE, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
-            baseDmg = EnchantmentHelper.modifyDamage(level, stack, hitTarget, src, baseDmg);
-
-            float empowerApplied = 0.0F;
-            if (TogetsuItem.isWaxingEmpowered(stack)) {
-                empowerApplied = TogetsuItem.getWaxingEmpowerBonus(stack);
-                TogetsuItem.setWaxingEmpower(stack, false, 0.0F);
-            }
-            float gapRatio = computeUnderdogDamageBonus(player, realTarget);
-            int critLv = ModEnchantments.getLevel(level, stack, ModEnchantments.CRITICAL_STRIKE);
-            int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
-            boolean vanillaFallCrit = player.fallDistance > 0.0F && !player.onGround() && !player.onClimbable() && !player.isInWater();
-            float critChance = Mth.clamp(0.40F + gapRatio * 0.20F + critLv * 0.08F, 0.0F, 0.95F);
-            boolean crit = vanillaFallCrit || level.random.nextFloat() < critChance;
-            float armorPierce = Mth.clamp(0.05F + pierceLv * 0.07F, 0.0F, 0.65F);
-
-            float dmg = baseDmg;
-            if (empowerApplied > 0.01F) dmg *= (1.0F + empowerApplied);
-            if (moveType == TogetsuMoveType.DUAL_5) dmg *= 1.60F;
-            if (crit) dmg *= 1.50F;
-
-            realTarget.invulnerableTime = 0;
-            OVERRIDE_ARMOR_PIERCE.set(armorPierce);
-            boolean hurtOk;
-            try {
-                hurtOk = hitTarget.hurt(src, dmg);
-            } finally {
-                OVERRIDE_ARMOR_PIERCE.remove();
-            }
-
-            if (hurtOk) {
-                int resTicks = 5;
-                realTarget.invulnerableTime = 10 + resTicks;
-                realTarget.hurtTime = Math.min(realTarget.hurtTime, resTicks);
-                if (!player.getAbilities().instabuild) {
-                    stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-                }
-
-                float prevGauge = TogetsuItem.getFusionGauge(stack);
-                TogetsuItem.addFusionGauge(stack, SLASH_CHARGE_GAIN);
-                level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.62F, 1.48F);
-                if (prevGauge < 100.0F && TogetsuItem.getFusionGauge(stack) >= 100.0F) {
-                    notifyFusionReady(level, player);
-                }
-
-                if (crit) {
-                    level.sendParticles(ParticleTypes.CRIT, vfxPos.x, vfxPos.y, vfxPos.z, 10, 0.30, 0.30, 0.30, 0.16);
-                    level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
-                            ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 0.80F, 1.05F);
-                    player.heal(1.0F);
-                    vfxKind = TogetsuSyncPayload.VFX_WANING_CRIT;
-                    st.nextCritIsWaxing = true;
-                }
-
-                if (moveType == TogetsuMoveType.DUAL_5) {
-                    vfxKind = TogetsuSyncPayload.VFX_MORPH_FINISHER_IMPACT;
-                    realTarget.push(0.0, 0.46, 0.0);
-                    realTarget.hurtMarked = true;
-                    triggerDualSpinCleave(level, player, realTarget, dmg * 0.72F, armorPierce, 3.50);
-                    level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
-                            ModSounds.DUAL_BLADE_CROSS_SLASH, SoundSource.PLAYERS, 1.18F, 0.72F);
-                    ModNetworking.sendShakeNearby(level, vfxPos, 18.0, 0.56F, 5);
-                }
-            }
-        }
-
-        if (player.getOffhandItem().isEmpty()) {
-            applySafeDualComboLunge(level, player, st, moveType, now);
-        }
-        level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                moveType == TogetsuMoveType.DUAL_5 ? ModSounds.DUAL_BLADE_CROSS_SLASH : ModSounds.DUAL_BLADE_SLASH,
-                SoundSource.PLAYERS, 0.84F, 0.96F);
-        broadcastSync(level, player, moveType, false, vfxKind, vfxPos, 1.0F);
+    private static void broadcastSync(ServerLevel level, Player player, TogetsuMoveType move, boolean fused,
+                                      byte vfxKind, Vec3 pos, float powerScale) {
+        broadcastSync(level, player, move, fused, vfxKind, pos, powerScale, player.getYRot());
     }
 
-    private static void broadcastSync(ServerLevel level, Player player, TogetsuMoveType move,
-                                      boolean fused, byte vfxKind, Vec3 pos, float powerScale) {
-        float durTicks = move.isDualComboMove()
-                ? computeDualComboDurationTicks(player.getAttributeValue(Attributes.ATTACK_SPEED), move)
-                : move.baseDisplayTicks;
-        TogetsuSyncPayload payload = new TogetsuSyncPayload(
+    private static void broadcastSync(ServerLevel level, Player player, TogetsuMoveType move, boolean fused,
+                                      byte vfxKind, Vec3 pos, float powerScale, float yawDeg) {
+        ModNetworking.sendTogetsuSyncNearby(level, player.position(), new TogetsuSyncPayload(
                 player.getId(),
                 move.id,
-                durTicks,
+                move.baseDisplayTicks,
                 fused,
                 vfxKind,
                 pos.x, pos.y, pos.z,
-                player.getYRot(),
+                yawDeg,
                 player.getXRot(),
                 powerScale
-        );
-        ModNetworking.sendTogetsuSyncNearby(level, player.position(), payload);
+        ));
     }
 }

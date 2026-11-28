@@ -171,8 +171,8 @@ public class FenrirGeoModel extends GeoModel<FenrirBossEntity> {
 
     @Override
     public ResourceLocation getTextureResource(FenrirBossEntity animatable, GeoRenderer<FenrirBossEntity> renderer) {
-        return (animatable.isEnragedVisual() || animatable.hasEnteredPhase2() || animatable.isTransitioningPhase())
-                ? TEX_ENRAGED : TEX_NORMAL;
+        // Fel đơn giai đoạn (không còn biến hình Phase 2); hào quang nguyên tố phát sáng qua DivineGaleEmissiveLayer!
+        return TEX_NORMAL;
     }
 
     @Override
@@ -213,8 +213,10 @@ public class FenrirGeoModel extends GeoModel<FenrirBossEntity> {
         }
 
         EntityModelData modelData = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
-        float targetYawDeg = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -38.0f, 38.0f) : 0.0f;
-        float targetPitchDeg = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), -24.0f, 24.0f) : 0.0f;
+        float targetYawDeg = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -36.0f, 36.0f) : 0.0f;
+        // Giữ dáng ngẩng cao đầu bề trên (Head Pitch -8°, khóa netHeadPitch không bao giờ cắm mũi xuống đất!)
+        float rawPitch = (modelData != null) ? Mth.wrapDegrees(modelData.headPitch()) : 0.0f;
+        float targetPitchDeg = Mth.clamp(rawPitch - 8.0f, -22.0f, +2.0f);
 
         animatable.stepClientHeadTracking(targetYawDeg, targetPitchDeg);
         float smYawRad = animatable.getClientTrackedHeadYawDeg() * Mth.DEG_TO_RAD;
@@ -222,14 +224,14 @@ public class FenrirGeoModel extends GeoModel<FenrirBossEntity> {
 
         // Nhịp thở nhẹ hòa trực tiếp vào pitch cổ-đầu (giá trị tuyệt đối 100%, không bao giờ cộng dồn!)
         float breathTime = (animatable.tickCount + animationState.getPartialTick()) * 0.05f;
-        float breath = Mth.sin(breathTime * (Mth.TWO_PI / 4.0f));
-        float breathPitchRad = breath * 1.1f * Mth.DEG_TO_RAD;
+        float breath = Mth.sin(breathTime * (Mth.TWO_PI / 2.5f));
+        float breathPitchRad = breath * 0.9f * Mth.DEG_TO_RAD;
 
-        applyNeckTrackAbsolute(neck1, smYawRad * 0.10f, smPitchRad * 0.10f + breathPitchRad * 0.6f, 7.0f, 6.0f);
-        applyNeckTrackAbsolute(neck2, smYawRad * 0.15f, smPitchRad * 0.15f + breathPitchRad * 0.8f, 10.0f, 8.0f);
+        applyNeckTrackAbsolute(neck1, smYawRad * 0.10f, smPitchRad * 0.10f + breathPitchRad * 0.5f, 7.0f, 6.0f);
+        applyNeckTrackAbsolute(neck2, smYawRad * 0.15f, smPitchRad * 0.15f + breathPitchRad * 0.6f, 10.0f, 8.0f);
         applyNeckTrackAbsolute(neck3, smYawRad * 0.15f, smPitchRad * 0.15f - breathPitchRad * 0.4f, 12.0f, 10.0f);
-        applyNeckTrackAbsolute(neck4, smYawRad * 0.20f, smPitchRad * 0.20f - breathPitchRad * 0.5f, 15.0f, 12.0f);
-        applyNeckTrackAbsolute(head,  smYawRad * 0.40f, smPitchRad * 0.40f - breathPitchRad * 0.6f, 38.0f, 24.0f);
+        applyNeckTrackAbsolute(neck4, smYawRad * 0.20f, smPitchRad * 0.20f - breathPitchRad * 0.4f, 15.0f, 12.0f);
+        applyNeckTrackAbsolute(head,  smYawRad * 0.40f, smPitchRad * 0.40f - breathPitchRad * 0.5f, 36.0f, 22.0f);
     }
 
     private static void applyNeckTrackAbsolute(GeoBone bone, float yawRad, float pitchRad,
@@ -284,17 +286,19 @@ public class FenrirGeoModel extends GeoModel<FenrirBossEntity> {
                 blink = Math.max(blink, blinkPulse(phase, 0.56f, 0.08f, 0.03f, 0.12f));
             }
 
-            // Biểu cảm nheo mắt uy nghiêm khi hú/tung chiêu & nheo phản xạ khi trúng đòn
+            // Biểu cảm mắt theo dáng nằm đợi cơm (nhắm hờ), gầm hú uy nghiêm & phản xạ trúng đòn
             float squint = 0.0f;
             FenrirBossEntity.SkillState st = animatable.getSkillState();
-            if (st == FenrirBossEntity.SkillState.HOWL || st == FenrirBossEntity.SkillState.PHASE_CHANGE) {
-                squint = 0.24f;
+            if (animatable.isResting() && st == FenrirBossEntity.SkillState.IDLE) {
+                // Dáng nằm đợi cơm (`fel_rest_sleep`): mắt nhắm hờ êm dịu!
+                squint = 0.72f;
+                blink *= 0.20f;
+            } else if (st == FenrirBossEntity.SkillState.SOVEREIGN_ROAR
+                    || st == FenrirBossEntity.SkillState.THUNDERBOLT_JUDGMENT
+                    || st == FenrirBossEntity.SkillState.HELLFIRE_ROAR) {
+                squint = 0.28f;
                 blink *= 0.25f;
-            } else if (st == FenrirBossEntity.SkillState.CLAW_SLASH
-                    || st == FenrirBossEntity.SkillState.BITE_LUNGE
-                    || st == FenrirBossEntity.SkillState.POUNCE
-                    || st == FenrirBossEntity.SkillState.TORNADO_SUMMON
-                    || st == FenrirBossEntity.SkillState.WIND_BARRAGE) {
+            } else if (st != FenrirBossEntity.SkillState.IDLE) {
                 squint = 0.16f;
             }
             float flinch = (animatable.hurtTime > 0)
@@ -326,27 +330,28 @@ public class FenrirGeoModel extends GeoModel<FenrirBossEntity> {
         float horizSpeed = animatable.isAlive()
                 ? (float) animatable.getDeltaMovement().horizontalDistance()
                 : 0.0f;
-        float speedFactor = Mth.clamp(horizSpeed * 3.2f, 0.0f, 1.0f);
+        boolean sprinting = animatable.isAlive() && (animatable.isFelSprinting() || horizSpeed > 0.16f);
+        float speedFactor = sprinting ? 1.0f : Mth.clamp(horizSpeed * 3.0f, 0.0f, 0.65f);
 
         float emergeFactor = animatable.isSpawningIn()
                 ? (0.50f + 0.50f * animatable.getSpawnProgress(partialTick))
                 : 1.0f;
 
-        float windAmp = (0.95f + speedFactor * 0.55f) * emergeFactor * aliveFactor;
-        float freqScale = 1.0f + speedFactor * 0.34f;
+        boolean resting = animatable.isAlive() && animatable.isResting() && animatable.getSkillState() == FenrirBossEntity.SkillState.IDLE;
+        float windAmp = (resting ? 0.45f : (0.95f + speedFactor * 0.55f)) * emergeFactor * aliveFactor;
+        float freqScale = resting ? 0.55f : (1.0f + speedFactor * 0.40f);
 
-        if (animatable.isAlive()
-                && (animatable.isEnragedVisual() || animatable.hasEnteredPhase2() || animatable.isTransitioningPhase())) {
-            windAmp *= 1.24f;
-            freqScale *= 1.15f;
-        }
         FenrirBossEntity.SkillState st = animatable.getSkillState();
-        if (animatable.isAlive() && (st == FenrirBossEntity.SkillState.TORNADO_SUMMON
-                || st == FenrirBossEntity.SkillState.WIND_BARRAGE
-                || st == FenrirBossEntity.SkillState.HOWL
-                || st == FenrirBossEntity.SkillState.PHASE_CHANGE)) {
-            windAmp *= 1.38f;
-            freqScale *= 1.22f;
+        boolean erectMane = animatable.isAlive() && (st == FenrirBossEntity.SkillState.SOVEREIGN_ROAR
+                || st == FenrirBossEntity.SkillState.THUNDERBOLT_JUDGMENT
+                || st == FenrirBossEntity.SkillState.AEGIS_BARRIER);
+        if (animatable.isAlive() && (st == FenrirBossEntity.SkillState.SOVEREIGN_ROAR
+                || st == FenrirBossEntity.SkillState.AQUA_VORTEX
+                || st == FenrirBossEntity.SkillState.WIND_CUTTER
+                || st == FenrirBossEntity.SkillState.THUNDERBOLT_JUDGMENT
+                || st == FenrirBossEntity.SkillState.HELLFIRE_ROAR)) {
+            windAmp *= 1.42f;
+            freqScale *= 1.25f;
         }
         windAmp = Math.min(windAmp, 1.85f);
 
@@ -362,10 +367,13 @@ public class FenrirGeoModel extends GeoModel<FenrirBossEntity> {
                     + 0.24f * Mth.sin(timeSec * (w * 1.49f) - spec.phase() * 0.68f);
 
             float maxRad = spec.maxAngleDeg() * Mth.DEG_TO_RAD;
-            float driftDeg = spec.runDriftXDeg() * speedFactor * aliveFactor;
+            boolean isBackMane = spec.bone().startsWith("mane_streamer_") || spec.bone().startsWith("mane_crest_");
+            // Chạy phi nước đại: kéo 3 dải bờm lưng thẳng ngang ra sau; Tuyệt kỹ / Lôi Đình: dựng đứng 3 dải bờm lưng!
+            float driftDeg = spec.runDriftXDeg() * speedFactor * aliveFactor * (sprinting && isBackMane ? 1.85f : 1.0f);
+            float erectDeg = (erectMane && isBackMane) ? 14.5f : 0.0f;
             float drapeDeg = spec.deathDrapeXDeg() * deathBlend;
 
-            float rx = Mth.clamp((baseWave * spec.ampXDeg() * windAmp - driftDeg - drapeDeg) * Mth.DEG_TO_RAD, -maxRad, maxRad);
+            float rx = Mth.clamp((baseWave * spec.ampXDeg() * windAmp - driftDeg + erectDeg - drapeDeg) * Mth.DEG_TO_RAD, -maxRad, maxRad);
             float ry = Mth.clamp((crossWave * spec.ampYDeg() * windAmp) * Mth.DEG_TO_RAD, -maxRad, maxRad);
             float rz = Mth.clamp((crossWave * spec.ampZDeg() * windAmp + deathBlend * 3.5f) * Mth.DEG_TO_RAD, -maxRad, maxRad);
 

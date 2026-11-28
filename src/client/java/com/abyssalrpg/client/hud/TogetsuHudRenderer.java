@@ -1,6 +1,7 @@
 package com.abyssalrpg.client.hud;
 
 import com.abyssalrpg.client.TogetsuClientState;
+import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import com.abyssalrpg.item.TogetsuGlowStyle;
 import com.abyssalrpg.item.TogetsuItem;
@@ -17,13 +18,11 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Locale;
 
 /**
- * HUD Thanh Đo Hợp Nhất (Fusion Gauge 0–100%) nhỏ gọn cho **Togetsu / Song Nguyệt**:
- * - Đặt gọn ngang tầm và ngay bên trái thanh công cụ (Hotbar), tự chừa khoảng nếu ô tay phụ nằm bên trái.
- * - Tự động co chữ tinh gọn nằm lọt hoàn toàn trong khung viền (`104 × 22 px`), 0 bao giờ tràn viền!
+ * HUD gọn nhẹ cho **Togetsu (Sunraku Style)**:
+ * - Dạng Song Kiếm: hiển thị trạng thái Song Kiếm & phím chuyển dạng `[R]`.
+ * - Dạng Hợp Thể Song Nguyệt: hiển thị trạng thái sẵn sàng / thời gian hồi tuyệt kỹ **Nguyệt Luân Xoáy Bão (`[RMB]`)**.
  */
 public final class TogetsuHudRenderer {
-    private static float displayedGauge = 0.0F;
-
     private TogetsuHudRenderer() {}
 
     public static void render(GuiGraphics g, DeltaTracker deltaTracker) {
@@ -39,14 +38,11 @@ public final class TogetsuHudRenderer {
 
         boolean fused = TogetsuItem.isFused(stack);
         long gameTime = mc.level.getGameTime();
-        int fuseTicksLeft = TogetsuItem.getFusionTicksRemaining(stack, gameTime);
-        float rawGauge = fused
-                ? (fuseTicksLeft / (float) TogetsuCombatHandler.FUSION_DURATION_TICKS) * 100.0F
-                : TogetsuItem.getFusionGauge(stack);
-        displayedGauge = Mth.lerp(0.24F, displayedGauge, rawGauge);
-        float frac = Mth.clamp(displayedGauge / 100.0F, 0.0F, 1.0F);
-        boolean readyToFuse = !fused && (rawGauge >= 99.5F || player.getAbilities().instabuild);
-        boolean empowered = TogetsuItem.isWaxingEmpowered(stack);
+        int vortexRemTicks = TogetsuItem.getVortexCooldownRemainingTicks(stack, gameTime);
+        float totalVortexCd = TogetsuCombatHandler.VORTEX_DURATION_TICKS + TogetsuCombatHandler.VORTEX_COOLDOWN_TICKS;
+        float barFrac = fused
+                ? (vortexRemTicks > 0 ? Mth.clamp(1.0F - (vortexRemTicks / totalVortexCd), 0.0F, 1.0F) : 1.0F)
+                : 1.0F;
 
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
         float time = (gameTime % 24000L) + partialTick;
@@ -56,7 +52,6 @@ public final class TogetsuHudRenderer {
         int screenH = g.guiHeight();
         int hotbarLeft = screenW / 2 - 91;
 
-        // Kích thước nhỏ gọn ngang bằng chiều cao thanh hotbar (22px), đặt sát bên trái thanh công cụ
         int panelW = 104;
         int panelH = 22;
         boolean offhandOnLeft = !player.getOffhandItem().isEmpty() && player.getMainArm() == HumanoidArm.RIGHT;
@@ -70,7 +65,6 @@ public final class TogetsuHudRenderer {
         int barY = panelY + 14;
         Font font = mc.font;
 
-        // Nền tối thanh lịch + viền gọn ăn màu ánh sáng đang chọn của thanh kiếm
         TogetsuGlowStyle glowStyle = TogetsuItem.getGlowStyle(stack);
         float timeSec = time / 20.0F;
         int priArgb = 0xFF000000 | glowStyle.resolvePrimaryRgb(TogetsuItem.getCustomPrimaryRgb(stack), timeSec);
@@ -78,41 +72,34 @@ public final class TogetsuHudRenderer {
         g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xB80B0D14);
         int borderCol = fused
                 ? lerpArgb(priArgb, secArgb, pulse * 0.75F)
-                : (readyToFuse ? lerpArgb(priArgb, 0xFFFFFFFF, pulse) : (0xCC000000 | (priArgb & 0xFFFFFF)));
+                : (0xCC000000 | (priArgb & 0xFFFFFF));
         g.renderOutline(panelX, panelY, panelW, panelH, borderCol);
 
-        // Nhãn gọn sạch hiển thị trạng thái, đếm ngược Song Nguyệt & phím tắt động
         String keyName = TogetsuClientState.getFuseKeyDisplayName();
-        String skillKeyName = TogetsuClientState.getSkillKeyDisplayName();
-        int transformRemTicks = TogetsuItem.getTransformCooldownRemainingTicks(stack, gameTime);
-        int vorpalRemTicks = TogetsuItem.getVorpalCooldownRemainingTicks(stack, gameTime);
-        int pinRemTicks = TogetsuItem.getPinCooldownRemainingTicks(stack, gameTime);
         String label;
         int labelCol;
         if (fused) {
-            String leftStr = String.format(Locale.ROOT, "%.1fs", fuseTicksLeft / 20.0F);
-            if (vorpalRemTicks > 0) {
-                label = "☾ SONG NGUYỆT " + leftStr + " · " + String.format(Locale.ROOT, "%.1fs", vorpalRemTicks / 20.0F);
+            if (vortexRemTicks > 0) {
+                label = "☾ XOÁY BÃO · " + String.format(Locale.ROOT, "%.1fs", vortexRemTicks / 20.0F);
                 labelCol = 0xFFA8D8FF;
             } else {
-                label = "✦ SONG NGUYỆT " + leftStr + " · [" + skillKeyName + "]";
+                label = "✦ SONG NGUYỆT · [RMB]";
                 labelCol = lerpArgb(0xFF8CE6FF, 0xFFFFFFFF, pulse);
             }
-        } else if (transformRemTicks > 0) {
-            label = "☾ " + Math.round(rawGauge) + "% · Đổi " + String.format(Locale.ROOT, "%.1fs", transformRemTicks / 20.0F);
-            labelCol = 0xFFFFDF80;
-        } else if (readyToFuse) {
-            label = "✦ SẴN SÀNG · [" + keyName + "]";
-            labelCol = lerpArgb(0xFFFFD85A, 0xFFFFFFFF, pulse);
-        } else if (pinRemTicks > 0) {
-            label = "☾ " + Math.round(rawGauge) + "% · [" + skillKeyName + "] " + String.format(Locale.ROOT, "%.1fs", pinRemTicks / 20.0F);
-            labelCol = 0xFFD4DCEB;
+        } else if (TogetsuAnimManager.getGuardBlend(player.getId(), partialTick) > 0.35F) {
+            if (TogetsuAnimManager.getAerialGuardBlend(player.getId(), partialTick) > 0.45F) {
+                label = "✦ ĐỠ TRÊN KHÔNG";
+            } else if (TogetsuAnimManager.getTonfaGuardBlend(player.getId(), partialTick) > 0.45F) {
+                label = "✦ ĐỠ TONFA NGƯỢC";
+            } else {
+                label = "✦ ĐỠ CHỮ THẬP";
+            }
+            labelCol = lerpArgb(0xFF9BE8FF, 0xFFFFFFFF, pulse);
         } else {
-            label = "☾ TOGETSU " + Math.round(rawGauge) + "% · [" + skillKeyName + "]";
+            label = "☾ SONG KIẾM · [" + keyName + "]";
             labelCol = 0xFFE6EEF8;
         }
 
-        // Tự động co tỷ lệ chữ <= 0.72f để luôn nằm gọn 100% bên trong khung
         int rawTextW = Math.max(1, font.width(label));
         float maxTextW = panelW - 8.0F;
         float textScale = Math.min(0.72F, maxTextW / rawTextW);
@@ -125,33 +112,15 @@ public final class TogetsuHudRenderer {
         g.drawString(font, label, -rawTextW / 2, 0, labelCol, true);
         g.pose().popPose();
 
-        // Rãnh thanh gauge & vạch năng lượng đồng bộ màu điểm sáng Togetsu
         g.fill(barX, barY, barX + barW, barY + barH, 0xFF141824);
-        int fillW = Mth.clamp(Math.round(barW * frac), 0, barW);
+        int fillW = Mth.clamp(Math.round(barW * barFrac), 0, barW);
         if (fillW > 0) {
-            int leftCol = fused ? secArgb : (readyToFuse ? priArgb : lerpArgb(0xFF3E4C68, priArgb, 0.55F));
+            int leftCol = fused
+                    ? (vortexRemTicks > 0 ? lerpArgb(0xFF3E4C68, priArgb, 0.55F) : secArgb)
+                    : lerpArgb(0xFF3E4C68, priArgb, 0.65F);
             int rightCol = fused ? priArgb : 0xFFFFFFFF;
             g.fillGradient(barX, barY, barX + fillW, barY + barH, rightCol, leftCol);
             g.fill(barX, barY, barX + fillW, barY + 1, 0xCCFFFFFF);
-        }
-
-        // Huy hiệu Cường Hóa Trăng Non (Waxing Empowered) nhỏ gọn nằm ngay phía trên bảng thanh nộ
-        if (empowered) {
-            int pct = Math.round(TogetsuItem.getWaxingEmpowerBonus(stack) * 100.0F);
-            String buff = "✦ Trăng Non +" + pct + "%";
-            float bScale = 0.70F;
-            int rawBw = font.width(buff);
-            int pillW = Math.min(panelW, Math.round(rawBw * bScale) + 8);
-            int pillH = 10;
-            int bx = panelX + (panelW - pillW) / 2;
-            int by = panelY - pillH - 2;
-            g.fill(bx, by, bx + pillW, by + pillH, 0xCC3B0A16);
-            g.renderOutline(bx, by, pillW, pillH, 0xFFFF6680);
-            g.pose().pushPose();
-            g.pose().translate(bx + pillW * 0.5F, by + 2.5F, 0.0F);
-            g.pose().scale(bScale, bScale, 1.0F);
-            g.drawString(font, buff, -rawBw / 2, 0, 0xFFFFDCE2, true);
-            g.pose().popPose();
         }
     }
 

@@ -13,8 +13,8 @@
       ],
       "translation": [
         0.0,
-        0.5,
-        0.0
+        -1.6,
+        1.5
       ],
       "scale": [
         0.95,
@@ -24,14 +24,14 @@
     },
     "thirdperson_lefthand": {
       "rotation": [
+        170,
         0,
-        0,
-        0
+        -10
       ],
       "translation": [
-        0.0,
-        0.5,
-        0.0
+        0.8,
+        -1.9,
+        1.5
       ],
       "scale": [
         0.95,
@@ -41,36 +41,36 @@
     },
     "firstperson_righthand": {
       "rotation": [
-        -32,
-        24,
-        14
+        -15,
+        -15,
+        10
       ],
       "translation": [
-        1.2,
-        0.8,
-        1.0
+        -1.5,
+        -2.5,
+        -1.0
       ],
       "scale": [
-        0.68,
-        0.68,
-        0.68
+        0.85,
+        0.85,
+        0.85
       ]
     },
     "firstperson_lefthand": {
       "rotation": [
-        -32,
-        24,
-        14
+        -15,
+        -15,
+        10
       ],
       "translation": [
-        1.2,
-        0.8,
-        1.0
+        -1.5,
+        -2.5,
+        -1.0
       ],
       "scale": [
-        0.68,
-        0.68,
-        0.68
+        0.85,
+        0.85,
+        0.85
       ]
     },
     "ground": {
@@ -124,5 +124,13 @@
         1.0
       ]
     }
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "blocking": 1
+      },
+      "model": "abyssalrpg:item/dual_knife_blocking"
+    }
+  ]
 }

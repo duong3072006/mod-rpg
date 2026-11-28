@@ -61,7 +61,6 @@ import software.bernie.geckolib.animation.RawAnimation;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -280,11 +279,15 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     @Nullable
     private UUID packHuntTargetId = null;
 
-    // --- Cooldown skill, chống lặp 3 lần & vệt lửa ngắn FIRE_HEAD ---
+    // --- Khoảng cách nhịp chiến đấu chuẩn Fel (Vật lý 3.0s / Phép & Skill đặc biệt 8.0s) ---
+    public static final int MELEE_ATTACK_INTERVAL_TICKS = 60;  // 3.0s giữa các đòn cận chiến
+    public static final int MAGIC_SKILL_INTERVAL_TICKS = 160;  // 8.0s giữa các skill phép/đặc biệt
     private final Map<SkillState, Integer> skillCooldowns = new EnumMap<>(SkillState.class);
     private SkillState lastSkill1 = SkillState.IDLE;
     private SkillState lastSkill2 = SkillState.IDLE;
-    private int globalSkillRestTicks = 28;
+    private int globalSkillRestTicks = 20;
+    private int meleeSkillRestTicks = 30;
+    private int magicSkillRestTicks = 100;
     private int targetRefreshTicks = 0;
     private int footstepStrideTicks = 0;
     private boolean footstepPairToggle = false;
@@ -1150,7 +1153,8 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
 
         float landDmg = CerberusConfig.get().splitLandingDamage;
         if (landDmg > 0.01f) {
-            damagePlayersInRadius(level, pos, 4.5 * rel, landDmg, 0.35);
+            com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                    damagePlayersInRadius(level, pos, 4.5 * rel, landDmg, 0.35));
         }
     }
 
@@ -1225,8 +1229,10 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
             int cd = skillCooldowns.getOrDefault(s, 0);
             if (cd > 0) skillCooldowns.put(s, Math.max(0, cd - cdStep));
         }
-        if (this.globalSkillRestTicks > 0 && getSkillState() == SkillState.IDLE) {
-            this.globalSkillRestTicks--;
+        if (getSkillState() == SkillState.IDLE) {
+            if (this.globalSkillRestTicks > 0) this.globalSkillRestTicks--;
+            if (this.meleeSkillRestTicks > 0) this.meleeSkillRestTicks--;
+            if (this.magicSkillRestTicks > 0) this.magicSkillRestTicks--;
         }
 
         // Xử lý vệt lửa ngắn nhẹ của FIRE_HEAD (giới hạn 12 ô, tự dọn sau 3 giây -> 0 lag)
@@ -1286,18 +1292,29 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         this.fireTrails.add(new FireTrailPatch(pos, durationTicks));
     }
 
+    @Override
+    public boolean isValidBossVictim(@Nullable LivingEntity entity) {
+        if (!super.isValidBossVictim(entity)) {
+            return false;
+        }
+        if (entity instanceof CerberusBossEntity other && this.groupId.equals(other.groupId)) {
+            return false; // 3 cá thể Cerberus Phase 2 cùng nhóm không gây sát thương cho nhau!
+        }
+        return true;
+    }
+
     private void tickFireTrails(ServerLevel level) {
         if (this.fireTrails.isEmpty()) return;
-        Iterator<FireTrailPatch> it = this.fireTrails.iterator();
         boolean checkDamage = (this.tickCount % 10 == 0);
         boolean emitParticles = (this.tickCount % 6 == 0);
         float trailDmg = 4.0f * skillDamageScale();
 
-        while (it.hasNext()) {
-            FireTrailPatch patch = it.next();
+        List<FireTrailPatch> snapshot = new ArrayList<>(this.fireTrails);
+        for (FireTrailPatch patch : snapshot) {
+            if (!this.fireTrails.contains(patch)) continue;
             patch.ticksLeft--;
             if (patch.ticksLeft <= 0) {
-                it.remove();
+                this.fireTrails.remove(patch);
                 continue;
             }
             if (emitParticles) {
@@ -1307,58 +1324,18 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
             if (checkDamage) {
                 AABB box = new AABB(patch.pos.x - 1.3, patch.pos.y - 0.5, patch.pos.z - 1.3,
                         patch.pos.x + 1.3, patch.pos.y + 1.6, patch.pos.z + 1.3);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
-                    p.hurt(this.damageSources().mobAttack(this), trailDmg);
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+                    com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                            p.hurt(this.damageSources().mobAttack(this), trailDmg));
                     p.igniteForSeconds(2);
                 }
             }
         }
     }
 
-    /** Triệu hồi Hellhound nhỏ (giới hạn tổng <= 6 con trên toàn nhóm EncounterGroup). */
+    /** Đã gỡ bỏ khả năng triệu hồi Hellhound. */
     public int summonHellhounds(ServerLevel level, int desiredCount, @Nullable LivingEntity target) {
-        EncounterGroup group = getGroup();
-        int cap = group != null ? group.getRemainingHellhoundCapacity(level.getServer()) : CerberusConfig.get().maxActiveHellhounds;
-        int count = Math.min(cap, desiredCount);
-        if (count <= 0) return 0;
-
-        int spawned = 0;
-        double ringR = 3.2 * getEffectiveScale();
-        for (int i = 0; i < count; i++) {
-            Wolf hound = EntityType.WOLF.create(level);
-            if (hound == null) continue;
-            double ang = (Math.PI * 2.0 * i) / Math.max(1, count) + level.random.nextDouble() * 0.4;
-            Vec3 desired = new Vec3(this.getX() + Math.cos(ang) * ringR, this.getY(), this.getZ() + Math.sin(ang) * ringR);
-            Vec3 safe = findSafeLandingPosition(level, desired, this.position(), 5);
-            hound.moveTo(safe.x, safe.y, safe.z, level.random.nextFloat() * 360f, 0f);
-            hound.finalizeSpawn(level, level.getCurrentDifficultyAt(hound.blockPosition()), MobSpawnType.MOB_SUMMONED, null);
-            hound.setCustomName(Component.literal("Hellhound").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
-            hound.addTag("abyssal_hellhound");
-
-            AttributeInstance hp = hound.getAttribute(Attributes.MAX_HEALTH);
-            if (hp != null) { hp.setBaseValue(26.0); hound.setHealth(26.0f); }
-            AttributeInstance atk = hound.getAttribute(Attributes.ATTACK_DAMAGE);
-            if (atk != null) atk.setBaseValue(this.phase >= 2 ? 10.0 : 7.0);
-            AttributeInstance spd = hound.getAttribute(Attributes.MOVEMENT_SPEED);
-            if (spd != null) spd.setBaseValue(0.38);
-
-            hound.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 20 * 90, 0, false, false));
-            hound.setRemainingFireTicks(20 * 60);
-            hound.setRemainingPersistentAngerTime(20 * 120);
-            if (target != null) {
-                hound.setPersistentAngerTarget(target.getUUID());
-                hound.setTarget(target);
-            }
-            level.addFreshEntity(hound);
-            if (group != null) {
-                group.registerHellhound(hound.getUUID());
-            }
-            ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_HELLHOUND_SUMMON,
-                    safe, Vec3.ZERO, 1.4f, (byte) getCerberusForm().id());
-            spawned++;
-        }
-        return spawned;
+        return 0;
     }
 
     // =========================================================================
@@ -1396,6 +1373,16 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
 
     public int getGlobalSkillRestTicks() { return globalSkillRestTicks; }
 
+    public static boolean isMeleeSkill(SkillState state) {
+        return state == SkillState.TRIPLE_BITE
+                || state == SkillState.BITE_COMBO
+                || state == SkillState.PHANTOM_CLAW;
+    }
+
+    public boolean isMeleeIntervalReady() { return this.meleeSkillRestTicks <= 0; }
+    public boolean isMagicIntervalReady() { return this.magicSkillRestTicks <= 0; }
+    public void markBasicMeleeUsed() { this.meleeSkillRestTicks = MELEE_ATTACK_INTERVAL_TICKS; }
+
     public float skillDamageScale() {
         return (this.phase >= 2) ? (float) CerberusConfig.get().phase2StatMultiplier : 1.0f;
     }
@@ -1405,6 +1392,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     }
 
     public void finishSkill(int restMinTicks, boolean releaseHeavyToken, boolean releaseUltLock) {
+        SkillState finished = getSkillState();
         setAllHeadsAnimationLocked(false);
         setShadowCloaked(false);
         setSkillState(SkillState.IDLE);
@@ -1416,9 +1404,14 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
             if (releaseHeavyToken) group.releaseHeavyToken(this.getUUID());
             if (releaseUltLock) group.releaseUltimateLock(this.getUUID());
         }
-        // Nghỉ giữa các skill rút ngắn (0.6-1.1s) để tăng tần suất tấn công
-        int baseRest = Math.max(12, Math.round(restMinTicks * 0.65f));
-        this.globalSkillRestTicks = baseRest + this.getRandom().nextInt(11);
+        // Đồng bộ giãn nhịp chuẩn Fel: đòn vật lý nghỉ 3.0s (60t), skill phép/đặc biệt nghỉ 8.0s (160t) sau khi chiêu kết thúc!
+        if (isMeleeSkill(finished)) {
+            this.meleeSkillRestTicks = MELEE_ATTACK_INTERVAL_TICKS;
+        } else if (finished != SkillState.IDLE) {
+            this.magicSkillRestTicks = MAGIC_SKILL_INTERVAL_TICKS;
+            this.meleeSkillRestTicks = Math.max(this.meleeSkillRestTicks, 36);
+        }
+        this.globalSkillRestTicks = 12;
     }
 
     public void logCerberusDebug(String tag, int ticksLeft) {

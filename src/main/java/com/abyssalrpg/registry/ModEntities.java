@@ -10,6 +10,7 @@ import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
 import com.abyssalrpg.entity.mythic.LeviathanBossEntity;
 import com.abyssalrpg.entity.mythic.NightmareKnightBossEntity;
 import com.abyssalrpg.entity.mythic.cinder.CinderDragonHitboxPartEntity;
+import com.abyssalrpg.entity.mythic.cinder.EternalFlareStreakEntity;
 import com.abyssalrpg.entity.mythic.hydra.HydraHitboxPartEntity;
 import com.abyssalrpg.entity.mythic.jormungandr.JormungandrHitboxPartEntity;
 import com.abyssalrpg.entity.mythic.jormungandr.VenomProjectileEntity;
@@ -206,6 +207,11 @@ public final class ModEntities {
     public static final EntityType<SeveredHydraHeadEntity> SEVERED_HYDRA_HEAD = Registry.register(
             BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("severed_hydra_head"),
             EntityType.Builder.of(SeveredHydraHeadEntity::new, MobCategory.MISC).sized(0.85f, 0.85f).clientTrackingRange(12).updateInterval(2).build()
+    );
+    public static final EntityType<EternalFlareStreakEntity> ETERNAL_FLARE_STREAK = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("eternal_flare_streak"),
+            EntityType.Builder.<EternalFlareStreakEntity>of(EternalFlareStreakEntity::new, MobCategory.MISC)
+                    .sized(0.85f, 0.85f).clientTrackingRange(96).updateInterval(1).build()
     );
 
     public static void init() {

@@ -2,6 +2,7 @@ package com.abyssalrpg.mixin;
 
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
+import com.abyssalrpg.combat.KatanaCombatHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -13,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Móc nối an toàn vào `Player.attack(Entity)` cho Dual Blade, Togetsu & Excalibur / Excalibur Morgan.
+ * Móc nối an toàn vào `Player.attack(Entity)` cho Dual Blade, Togetsu, Excalibur & Katana.
  */
 @Mixin(Player.class)
 public abstract class PlayerMixin {
@@ -26,12 +27,16 @@ public abstract class PlayerMixin {
     @Unique
     private ExcaliburCombatHandler.ActiveHitContext abyssalrpg$activeExcaliburHit;
 
+    @Unique
+    private KatanaCombatHandler.ActiveHitContext abyssalrpg$activeKatanaHit;
+
     @Inject(method = "attack", at = @At("HEAD"))
     private void abyssalrpg$beginDualBladeAttack(Entity target, CallbackInfo ci) {
         Player self = (Player) (Object) this;
         this.abyssalrpg$activeDualBladeHit = DualBladeCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeTogetsuHit = TogetsuCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeExcaliburHit = ExcaliburCombatHandler.beginPlayerAttack(self, target);
+        this.abyssalrpg$activeKatanaHit = KatanaCombatHandler.beginPlayerAttack(self, target);
     }
 
     @ModifyArg(
@@ -52,6 +57,9 @@ public abstract class PlayerMixin {
         if (this.abyssalrpg$activeExcaliburHit != null) {
             return ExcaliburCombatHandler.modifyAttackDamage(amount);
         }
+        if (this.abyssalrpg$activeKatanaHit != null) {
+            return KatanaCombatHandler.modifyAttackDamage(amount);
+        }
         return amount;
     }
 
@@ -71,6 +79,11 @@ public abstract class PlayerMixin {
             ExcaliburCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeExcaliburHit;
             this.abyssalrpg$activeExcaliburHit = null;
             ExcaliburCombatHandler.finishPlayerAttack(ctx);
+        }
+        if (this.abyssalrpg$activeKatanaHit != null) {
+            KatanaCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeKatanaHit;
+            this.abyssalrpg$activeKatanaHit = null;
+            KatanaCombatHandler.finishPlayerAttack(ctx);
         }
     }
 }

@@ -52,7 +52,6 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
     private static int currentRenderEntityId = -1;
 
     private Variant activeVariant = Variant.WANING;
-    private boolean currentEmpowered = false;
     private boolean renderingFirstPersonFused = false;
     private TogetsuGlowStyle activeGlowStyle = TogetsuGlowStyle.YIN_YANG;
     private int activeCustomPrimaryRgb = TogetsuGlowStyle.YIN_YANG.defaultPrimaryRgb;
@@ -69,10 +68,6 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
 
     public Variant getActiveVariant() {
         return this.activeVariant;
-    }
-
-    public boolean isCurrentEmpowered() {
-        return this.currentEmpowered;
     }
 
     public TogetsuGlowStyle getActiveGlowStyle() {
@@ -102,8 +97,6 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
             return;
         }
 
-        boolean empowered = TogetsuItem.isWaxingEmpowered(stack);
-
         if (transformType == ItemDisplayContext.GROUND
                 || transformType == ItemDisplayContext.FIXED
                 || transformType == ItemDisplayContext.HEAD
@@ -114,12 +107,10 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
                 poseStack.scale(0.84F, 0.84F, 0.84F);
                 poseStack.mulPose(Axis.XP.rotationDegrees(-22.0F));
                 poseStack.translate(-0.5F, -0.5F, -0.5F);
-                renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, Variant.FUSED,
-                        empowered);
+                renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, Variant.FUSED);
                 poseStack.popPose();
             } else {
-                renderDualDisplayPair(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay,
-                        empowered);
+                renderDualDisplayPair(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay);
             }
             return;
         }
@@ -142,22 +133,18 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
                 || transformType == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND);
 
         if (renderFused) {
-            // Ở trạng thái Đại Đao Song Nguyệt chỉ hiển thị 1 thanh Đại Đao duy nhất ở tay
-            // phải!
+            // Ở trạng thái Đại Đao Song Nguyệt chỉ hiển thị 1 thanh Đại Đao duy nhất ở tay phải!
             if (isLeftHand) {
                 return;
             }
+            // Nhánh Boomerang Crescent Throw: ẩn model đại đao trên tay (scale = 0) khi đang bay ra 7 blocks (0.15s..0.75s)!
+            if (entityId != -1 && TogetsuAnimManager.isBoomerangInFlight(entityId, partialTick)) {
+                return;
+            }
+            float spinRollDeg = (entityId != -1) ? TogetsuAnimManager.getFusedSpinRollDeg(entityId, partialTick) : 0.0F;
             poseStack.pushPose();
             poseStack.translate(0.5F, 0.5F, 0.5F);
             if (isFirstPerson) {
-                // Bố cục Góc nhìn Thứ 1 dựng thẳng / hơi nghiêng nhẹ giống dáng trường kiếm
-                // Netherite (ZP = 16°):
-                // - Lưỡi sắc cong ngoài hướng Trái/Trước về phía tâm ngắm & mục tiêu (không bị
-                // ngược!).
-                // - Ngạnh bạc + chuôi đôi bọc da đỏ nằm gọn góc dưới-phải, mũi trăng lưỡi liềm
-                // vươn cao sắc nét bên phải màn hình.
-                // - Kết hợp kéo dài riêng bone `blade_body` trong `renderRecursively` để cán
-                // đôi & cánh móc sau không bị méo!
                 float fpScale = WeaponsConfig.get().togetsuFpFusedScale;
                 poseStack.translate(0.255F, -0.095F, -0.340F);
                 poseStack.mulPose(Axis.YP.rotationDegrees(200.0F));
@@ -165,19 +152,20 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
                 poseStack.mulPose(Axis.ZP.rotationDegrees(16.0F));
                 poseStack.scale(fpScale, fpScale, fpScale);
             } else {
-                // Giảm xuống 0.75F để Song Nguyệt Hợp Nhất thanh thoát chuẩn kiếm cong 1 tay,
-                // khoảng hở mặt đất rộng rãi (yMin=0.47 Idle / 0.67 Sprint) và 0 chạm đất!
                 poseStack.scale(0.75F, 0.75F, 0.75F);
             }
-            // Dịch phần tay cầm vô sát lòng bàn tay nhân vật hơn (`y -= 1.8px, z -=
-            // 0.55px`) để cầm cực chắc chắn!
             poseStack.translate(0.0F, -0.1125F, -0.0344F);
+            // Xoay đồng tâm quanh tâm hình học của Đại Đao (y=+0.434, z=-0.131) cho chiêu Propeller Whirlwind (720°) & Crescent Vortex!
+            if (Math.abs(spinRollDeg) > 0.05F) {
+                poseStack.translate(0.0F, 0.434F, -0.131F);
+                poseStack.mulPose(Axis.XP.rotationDegrees(spinRollDeg));
+                poseStack.translate(0.0F, -0.434F, 0.131F);
+            }
             poseStack.translate(-0.5F, -0.5F, -0.5F);
             boolean prevFpFused = this.renderingFirstPersonFused;
             this.renderingFirstPersonFused = isFirstPerson;
             try {
-                renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, Variant.FUSED,
-                        empowered);
+                renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, Variant.FUSED);
             } finally {
                 this.renderingFirstPersonFused = prevFpFused;
                 poseStack.popPose();
@@ -185,28 +173,20 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
             return;
         }
 
-        // Dạng Song Đao (khớp 1:1 ma trận Reverse Grip tay trái F5 của
-        // DualBladeGeoRenderer để 0 gimbal-twist & mượt tuyệt đối!)
+        // Dạng Song Kiếm (Tay Phải = Trăng Khuyết Đen, Tay Trái = Trăng Non Trắng):
+        // Toàn bộ góc cầm thuận / cầm ngược 3D (F5) được kiểm soát trực tiếp 1:1 bởi hệ IK trong TogetsuAnimManager!
         Variant variant = isLeftHand ? Variant.WAXING : Variant.WANING;
         float scale = isFirstPerson ? 0.74F : 0.78F;
-        boolean reverseLeftThird = (transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
-        if (reverseLeftThird) {
-            poseStack.translate(-0.025F, 0.0F, 0.010F);
-            poseStack.mulPose(Axis.XP.rotationDegrees(112.0F));
-            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(-8.0F));
-        }
         poseStack.scale(scale, scale, scale);
         poseStack.translate(-0.5F, -0.5F, -0.5F);
-        renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, variant, empowered);
+        renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, variant);
         poseStack.popPose();
     }
 
     private void renderDualDisplayPair(ItemStack stack, ItemDisplayContext transformType, PoseStack poseStack,
-            MultiBufferSource bufferSource, int packedLight, int packedOverlay,
-            boolean empowered) {
+            MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
         // Thanh 1: Trăng Khuyết (Waning Đen) nghiêng sang trái
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
@@ -215,8 +195,7 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
         poseStack.mulPose(Axis.XP.rotationDegrees(-36.0F));
         poseStack.translate(0.0F, -0.24F, 0.0F);
         poseStack.translate(-0.5F, -0.5F, -0.5F);
-        renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, Variant.WANING,
-                empowered);
+        renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, Variant.WANING);
         poseStack.popPose();
 
         // Thanh 2: Trăng Non (Waxing Trắng) đối xứng nghiêng sang phải tạo chữ X
@@ -229,8 +208,7 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
         poseStack.mulPose(Axis.XP.rotationDegrees(-36.0F));
         poseStack.translate(0.0F, -0.24F, 0.0F);
         poseStack.translate(-0.5F, -0.5F, -0.5F);
-        renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, Variant.WAXING,
-                empowered);
+        renderVariant(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, Variant.WAXING);
         poseStack.popPose();
     }
 
@@ -257,15 +235,13 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
 
     private void renderVariant(ItemStack stack, ItemDisplayContext transformType, PoseStack poseStack,
             MultiBufferSource bufferSource, int packedLight, int packedOverlay,
-            Variant variant, boolean empowered) {
+            Variant variant) {
         Variant prevVar = this.activeVariant;
-        boolean prevEmp = this.currentEmpowered;
         TogetsuGlowStyle prevStyle = this.activeGlowStyle;
         int prevPri = this.activeCustomPrimaryRgb;
         int prevSec = this.activeCustomSecondaryRgb;
 
         this.activeVariant = variant;
-        this.currentEmpowered = empowered;
 
         // Nếu người chơi đang mở bảng pha màu TogetsuColorScreen và đây là thanh kiếm
         // trên tay họ -> xem trước trực tiếp 100% realtime!
@@ -293,7 +269,6 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
             super.renderByItem(stack, transformType, poseStack, bufferSource, effectiveLight, packedOverlay);
         } finally {
             this.activeVariant = prevVar;
-            this.currentEmpowered = prevEmp;
             this.activeGlowStyle = prevStyle;
             this.activeCustomPrimaryRgb = prevPri;
             this.activeCustomSecondaryRgb = prevSec;
@@ -346,9 +321,8 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
             Minecraft mc = Minecraft.getInstance();
             float timeSec = (mc.level != null ? ((mc.level.getGameTime() % 240000L) + partialTick) : partialTick)
                     / 20.0F;
-            boolean empowered = tr.isCurrentEmpowered();
-            float speed = empowered ? 6.5F : (var == Variant.FUSED ? 3.4F : 2.6F);
-            float pulseLo = empowered ? 0.88F : (var == Variant.FUSED ? 0.86F : 0.78F);
+            float speed = (var == Variant.FUSED) ? 3.4F : 2.6F;
+            float pulseLo = (var == Variant.FUSED) ? 0.86F : 0.78F;
             float priPulse = Mth.lerp(0.5F - 0.5F * Mth.cos(timeSec * speed), pulseLo, 1.00F);
             // Nhịp thở lệch pha nhẹ cho kênh Phụ tạo chiều sâu ánh sáng Âm–Dương sống động
             // trên Song Nguyệt!

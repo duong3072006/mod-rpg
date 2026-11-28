@@ -2,7 +2,7 @@ package com.abyssalrpg.entity;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.combat.BossCombatEnhancer;
-import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
+import com.abyssalrpg.entity.vfx.MagicCircleEntity;
 import com.abyssalrpg.network.ModNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -53,7 +53,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 public abstract class AbstractAbyssalBoss extends Monster {
@@ -137,6 +136,14 @@ public abstract class AbstractAbyssalBoss extends Monster {
     }
 
     public int getSummonColorRgb() {
+        if (this instanceof com.abyssalrpg.entity.mythic.CinderDragonBossEntity) return 0xFF3A1C;
+        if (this instanceof com.abyssalrpg.entity.mythic.NightmareKnightBossEntity) return 0xE81C38;
+        if (this instanceof com.abyssalrpg.entity.mythic.CerberusBossEntity) return 0xFF7A1A;
+        if (this instanceof com.abyssalrpg.entity.mythic.FenrirBossEntity) return 0x42E8FF;
+        if (this instanceof com.abyssalrpg.entity.mythic.HydraBossEntity) return 0x34FFB8;
+        if (this instanceof com.abyssalrpg.entity.mythic.JormungandrBossEntity) return 0x9B5CFF;
+        if (this instanceof com.abyssalrpg.entity.mythic.LeviathanBossEntity) return 0x1CF2E8;
+        if (this instanceof com.abyssalrpg.entity.mythic.CyclopsWardenBossEntity) return 0xFF5522;
         return switch (this.bossEvent.getColor()) {
             case GREEN -> 0x22F58C;
             case BLUE -> 0x1AE8FF;
@@ -145,6 +152,17 @@ public abstract class AbstractAbyssalBoss extends Monster {
             case PURPLE -> 0xB855FF;
             default -> 0x2AF5D6;
         };
+    }
+
+    public float getSummonCircleRadius() {
+        if (this instanceof com.abyssalrpg.entity.mythic.CinderDragonBossEntity
+                || this instanceof com.abyssalrpg.entity.mythic.NightmareKnightBossEntity
+                || this instanceof com.abyssalrpg.entity.mythic.LeviathanBossEntity
+                || this instanceof com.abyssalrpg.entity.mythic.JormungandrBossEntity
+                || this instanceof com.abyssalrpg.entity.mythic.HydraBossEntity) {
+            return 14.5f;
+        }
+        return 10.5f;
     }
 
     public void triggerSummonEntrance() {
@@ -316,13 +334,13 @@ public abstract class AbstractAbyssalBoss extends Monster {
             }
         }
 
-        // Cinematic Multi-Stage Earth-Shattering Boss Emergence Animation (3.2 seconds — NO magic circle!)
+        // Hiệu ứng Triệu Hồi Boss bằng Đại Ma Pháp Trận 2D kiểu Fairy Tail (xoay 2 tầng ngược chiều, sạch sẽ không khói mờ!)
         int spawnT = getSpawnAnimTicks();
         if (spawnT > 0) {
             this.setDeltaMovement(0, this.isFlyingBoss() ? 0 : Math.min(0, this.getDeltaMovement().y), 0);
             int rgb = getSummonColorRgb();
+            float summonRadius = getSummonCircleRadius();
 
-            // Sample actual ground block below the emerging boss so flying debris matches the exact temple/biome!
             BlockState groundState = serverLevel.getBlockState(this.blockPosition().below());
             if (groundState.isAir() || !groundState.getFluidState().isEmpty()) {
                 groundState = Blocks.DEEPSLATE.defaultBlockState();
@@ -331,32 +349,28 @@ public abstract class AbstractAbyssalBoss extends Monster {
 
             if (!this.summonVfxStarted) {
                 this.summonVfxStarted = true;
-                // Stage 1: Subterranean seismic rumble & initial ground fracture (NO MagicCircle!)
+                // Giai đoạn 1: Bung DUY NHẤT 1 Đại Ma Pháp Trận 2D kiểu Fairy Tail sắc nét dưới chân Boss (không đè nhiều vòng!)
+                MagicCircleEntity.spawnSummonCircle(
+                        serverLevel, this, this.position(), summonRadius, SPAWN_ANIM_DURATION - 16, rgb);
                 serverLevel.playSound(null, this.blockPosition(), SoundEvents.WARDEN_EMERGE, SoundSource.HOSTILE, 2.5f, 0.62f);
                 serverLevel.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 1.8f, 0.55f);
-                serverLevel.sendParticles(debris, this.getX(), this.getY() + 0.25, this.getZ(), 70, 2.4, 0.35, 2.4, 0.22);
-                serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, this.getX(), this.getY() + 0.3, this.getZ(), 24, 2.0, 0.25, 2.0, 0.04);
+                serverLevel.sendParticles(debris, this.getX(), this.getY() + 0.25, this.getZ(), 28, 2.0, 0.28, 2.0, 0.18);
                 ModNetworking.sendShakeNearby(serverLevel, this.position(), 44.0, 1.55f, 20);
             }
 
             float prog = 1.0f - (spawnT / (float) SPAWN_ANIM_DURATION);
 
-            // Stage 2: Continuous earth-rupturing rock fountains, dust billows & elemental cracks as the god heaves up!
+            // Giai đoạn 2: Rung chấn nhẹ & mảnh đất vỡ gọn gàng khi Boss trồi lên từ giữa ma pháp trận Fairy Tail
             if (prog < 0.78f) {
-                double ringR = 1.6 + prog * 2.8;
-                int count = prog < 0.25f ? 14 : 24;
-                for (int i = 0; i < 4; i++) {
-                    double ang = this.random.nextDouble() * Math.PI * 2.0;
-                    double rad = ringR * (0.45 + this.random.nextDouble() * 0.65);
-                    double dx = this.getX() + Math.cos(ang) * rad;
-                    double dz = this.getZ() + Math.sin(ang) * rad;
-                    serverLevel.sendParticles(debris, dx, this.getY() + 0.25, dz, count / 4, 0.25, 0.55, 0.25, 0.30);
-                }
+                double ringR = 1.6 + prog * 2.6;
                 if (spawnT % 2 == 0) {
-                    serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, this.getX(), this.getY() + 0.4, this.getZ(),
-                            5, ringR * 0.65, 0.35, ringR * 0.65, 0.05);
-                    serverLevel.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, this.getX(), this.getY() + 0.35, this.getZ(),
-                            6, ringR * 0.7, 0.4, ringR * 0.7, 0.07);
+                    for (int i = 0; i < 3; i++) {
+                        double ang = this.random.nextDouble() * Math.PI * 2.0;
+                        double rad = ringR * (0.50 + this.random.nextDouble() * 0.55);
+                        serverLevel.sendParticles(debris,
+                                this.getX() + Math.cos(ang) * rad, this.getY() + 0.20, this.getZ() + Math.sin(ang) * rad,
+                                3, 0.20, 0.45, 0.20, 0.24);
+                    }
                 }
                 if (spawnT % 6 == 0) {
                     serverLevel.playSound(null, this.blockPosition(), SoundEvents.DEEPSLATE_BREAK, SoundSource.BLOCKS, 1.9f, 0.52f + prog * 0.25f);
@@ -364,15 +378,12 @@ public abstract class AbstractAbyssalBoss extends Monster {
                 }
             }
 
-            // Stage 3: Climax Ground-Break & Sky-Splitting Awakening Roar!
+            // Giai đoạn 3: Đỉnh điểm thức tỉnh — Boss gầm vang (vòng phép Fairy Tail duy nhất ở GĐ 1 tự nở nhẹ + tan biến gọn, KHÔNG chồng thêm vòng thứ 2!)
             if (spawnT == 18) {
-                ShockwaveRingEntity.spawn(serverLevel, this.position().add(0, 0.25, 0), 17.0f, rgb, 18);
                 serverLevel.playSound(null, this.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 2.6f, 0.66f);
                 serverLevel.playSound(null, this.blockPosition(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.5f, 0.78f);
-                serverLevel.sendParticles(debris, this.getX(), this.getY() + 1.2, this.getZ(), 120, 3.0, 1.8, 3.0, 0.42);
-                serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY() + 2.2, this.getZ(), 2, 1.4, 1.2, 1.4, 0.05);
-                serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, this.getX(), this.getY() + 1.0, this.getZ(), 32, 2.8, 0.8, 2.8, 0.08);
-                ModNetworking.sendShakeNearby(serverLevel, this.position(), 52.0, 2.6f, 20);
+                serverLevel.sendParticles(debris, this.getX(), this.getY() + 0.9, this.getZ(), 36, 2.4, 1.0, 2.4, 0.30);
+                ModNetworking.sendShakeNearby(serverLevel, this.position(), 52.0, 2.4f, 18);
             }
 
             this.entityData.set(DATA_SPAWN_TICKS, spawnT - 1);
@@ -396,19 +407,26 @@ public abstract class AbstractAbyssalBoss extends Monster {
             }
         }
 
-        // Tick delayed/telegraphed boss abilities
-        Iterator<DelayedAction> it = scheduledActions.iterator();
-        while (it.hasNext()) {
-            DelayedAction action = it.next();
-            if (action.onTick != null) {
-                action.onTick.run();
-            }
-            action.ticksLeft--;
-            if (action.ticksLeft <= 0) {
-                if (action.onTrigger != null) {
-                    action.onTrigger.run();
+        // Tick delayed/telegraphed boss abilities (snapshot-safe so parry counter / boss death / nested scheduleAction never throws CME)
+        if (!scheduledActions.isEmpty()) {
+            List<DelayedAction> snapshot = new ArrayList<>(scheduledActions);
+            for (DelayedAction action : snapshot) {
+                if (!scheduledActions.contains(action)) {
+                    continue;
                 }
-                it.remove();
+                if (action.onTick != null) {
+                    action.onTick.run();
+                    if (!scheduledActions.contains(action)) {
+                        continue;
+                    }
+                }
+                action.ticksLeft--;
+                if (action.ticksLeft <= 0) {
+                    scheduledActions.remove(action);
+                    if (action.onTrigger != null) {
+                        action.onTrigger.run();
+                    }
+                }
             }
         }
 
@@ -464,7 +482,8 @@ public abstract class AbstractAbyssalBoss extends Monster {
         level.playSound(null, this.blockPosition(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.5f, 0.85f);
         spawnParticleRing(level, this.position().add(0, 1.2, 0), ParticleTypes.SOUL_FIRE_FLAME, 6.0, 64);
         spawnParticleRing(level, this.position().add(0, 2.2, 0), ParticleTypes.END_ROD, 4.5, 48);
-        damagePlayersInRadius(level, this.position(), 7.0, (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.9), 0.7);
+        com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                damagePlayersInRadius(level, this.position(), 7.0, (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.9), 0.7));
         announceToNearby(level, Component.translatable("message.abyssalrpg.boss_phase", this.getDisplayName(), newPhase)
                 .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
     }
@@ -500,26 +519,93 @@ public abstract class AbstractAbyssalBoss extends Monster {
         }
     }
 
+    /**
+     * Kiểm tra thực thể có phải mục tiêu hợp lệ để nhận sát thương từ đòn đánh / chiêu diện rộng của boss không.
+     * Cho phép chiêu tầm rộng gây lan sang mọi mục tiêu sống (nhiều người chơi, mob, đồng minh...),
+     * tránh tự đánh bản thân, người chơi Creative/Spectator và đồng đội cùng nhóm (subclass có thể override).
+     */
+    public boolean isValidBossVictim(@Nullable LivingEntity entity) {
+        if (entity == null || !entity.isAlive() || entity == this) {
+            return false;
+        }
+        if (entity instanceof Player p && (p.isCreative() || p.isSpectator())) {
+            return false;
+        }
+        return true;
+    }
+
+    /** Helper dùng chung cho các thực thể đạn/VFX diện rộng để lọc mục tiêu hợp lệ theo chủ nhân. */
+    public static boolean isValidProjectileVictim(@Nullable Entity owner, @Nullable LivingEntity victim) {
+        if (victim == null || !victim.isAlive() || victim == owner) {
+            return false;
+        }
+        if (victim instanceof Player p && (p.isCreative() || p.isSpectator())) {
+            return false;
+        }
+        if (owner instanceof AbstractAbyssalBoss bossOwner) {
+            return bossOwner.isValidBossVictim(victim);
+        }
+        return true;
+    }
+
+    /** Trả về vector đơn vị nằm ngang hướng thẳng tới mục tiêu hiện tại để aim chuẩn đòn đánh vật lý. */
+    public Vec3 horizontalAimToward(@Nullable LivingEntity target, Vec3 fallback) {
+        if (target != null && target.isAlive()) {
+            double dx = target.getX() - this.getX();
+            double dz = target.getZ() - this.getZ();
+            double lenSq = dx * dx + dz * dz;
+            if (lenSq > 1e-4) {
+                double inv = 1.0 / Math.sqrt(lenSq);
+                return new Vec3(dx * inv, 0.0, dz * inv);
+            }
+        }
+        double fhSq = fallback.x * fallback.x + fallback.z * fallback.z;
+        if (fhSq > 1e-4) {
+            double inv = 1.0 / Math.sqrt(fhSq);
+            return new Vec3(fallback.x * inv, 0.0, fallback.z * inv);
+        }
+        return new Vec3(0.0, 0.0, 1.0);
+    }
+
+    /** Gây sát thương cho nhịp đánh thứ 2/3 trong combo nhiều đòn mà không bị 10-tick i-frames nuốt dame. */
+    public boolean hurtComboHit(LivingEntity victim, DamageSource source, float damage) {
+        victim.invulnerableTime = 0;
+        return victim.hurt(source, damage);
+    }
+
     protected void damagePlayersInRadius(ServerLevel level, Vec3 center, double radius, float damage, double knockUp) {
-        AABB box = new AABB(center.x - radius, center.y - 3, center.z - radius,
-                center.x + radius, center.y + 5, center.z + radius);
-        for (Player player : level.getEntitiesOfClass(Player.class, box, p -> p.isAlive() && !p.isCreative() && !p.isSpectator())) {
-            if (player.distanceToSqr(center) <= radius * radius) {
-                player.hurt(this.damageSources().mobAttack(this), damage);
+        AABB box = new AABB(center.x - radius, center.y - 3.5, center.z - radius,
+                center.x + radius, center.y + 5.5, center.z + radius);
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+            if (Math.hypot(victim.getX() - center.x, victim.getZ() - center.z) <= radius) {
+                victim.hurt(this.damageSources().mobAttack(this), damage);
                 if (knockUp > 0) {
-                    Vec3 away = player.position().subtract(center);
-                    double len = Math.max(0.1, away.length());
-                    player.setDeltaMovement(player.getDeltaMovement().add(away.x / len * 0.9, knockUp, away.z / len * 0.9));
-                    player.hurtMarked = true;
+                    Vec3 away = victim.position().subtract(center);
+                    double len = Math.max(0.1, Math.hypot(away.x, away.z));
+                    victim.setDeltaMovement(victim.getDeltaMovement().add(away.x / len * 0.9, knockUp, away.z / len * 0.9));
+                    victim.hurtMarked = true;
                 }
             }
         }
     }
 
     protected void damagePlayersAlongLine(ServerLevel level, Vec3 start, Vec3 dir, double length, double width, float damage, double knockUp) {
-        for (double d = 1.0; d <= length; d += 1.5) {
+        java.util.Set<java.util.UUID> hit = new java.util.HashSet<>();
+        for (double d = 0.0; d <= length; d += 1.4) {
             Vec3 pt = start.add(dir.scale(d));
-            damagePlayersInRadius(level, pt, width, damage, knockUp);
+            AABB box = new AABB(pt.x - width, pt.y - 3.0, pt.z - width,
+                    pt.x + width, pt.y + 5.0, pt.z + width);
+            for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+                if (Math.hypot(victim.getX() - pt.x, victim.getZ() - pt.z) <= width && hit.add(victim.getUUID())) {
+                    victim.hurt(this.damageSources().mobAttack(this), damage);
+                    if (knockUp > 0) {
+                        Vec3 away = victim.position().subtract(start);
+                        double len = Math.max(0.1, Math.hypot(away.x, away.z));
+                        victim.setDeltaMovement(victim.getDeltaMovement().add(away.x / len * 0.9, knockUp, away.z / len * 0.9));
+                        victim.hurtMarked = true;
+                    }
+                }
+            }
         }
     }
 
@@ -552,20 +638,7 @@ public abstract class AbstractAbyssalBoss extends Monster {
     }
 
     protected void summonFloorMinions(ServerLevel level, int count) {
-        for (int i = 0; i < count; i++) {
-            EntityType<?> chosen = DEFAULT_MINION_POOL.get(level.random.nextInt(DEFAULT_MINION_POOL.size()));
-            Entity entity = chosen.create(level);
-            if (entity instanceof Mob mob) {
-                double angle = (Math.PI * 2.0 * i) / Math.max(1, count);
-                double sx = this.getX() + Math.cos(angle) * 4.5;
-                double sz = this.getZ() + Math.sin(angle) * 4.5;
-                mob.moveTo(sx, this.getY() + 0.5, sz, level.random.nextFloat() * 360f, 0f);
-                mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), MobSpawnType.MOB_SUMMONED, null);
-                scaleSummonedMinion(mob, this.floor, i == 0);
-                level.addFreshEntity(mob);
-                level.sendParticles(ParticleTypes.PORTAL, sx, this.getY() + 1.0, sz, 20, 0.35, 0.6, 0.35, 0.06);
-            }
-        }
+        // Đã gỡ bỏ khả năng triệu hồi quái phụ.
     }
 
     protected void announceToNearby(ServerLevel level, Component msg) {

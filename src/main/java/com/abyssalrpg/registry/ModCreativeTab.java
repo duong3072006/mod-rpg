@@ -31,6 +31,9 @@ public final class ModCreativeTab {
                         if (ModItems.EXCALIBUR != null) {
                             output.accept(ModItems.EXCALIBUR);
                         }
+                        if (ModItems.KATANA != null) {
+                            output.accept(ModItems.KATANA);
+                        }
                         if (ModItems.NIGHTMARE_HELMET != null) {
                             output.accept(ModItems.NIGHTMARE_HELMET);
                             output.accept(ModItems.NIGHTMARE_CHESTPLATE);

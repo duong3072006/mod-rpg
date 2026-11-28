@@ -132,8 +132,13 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
     private static final EntityDataAccessor<Boolean> DATA_PRISONER_RELEASED =
             SynchedEntityData.defineId(CyclopsWardenBossEntity.class, EntityDataSerializers.BOOLEAN);
 
+    // --- Khoảng cách nhịp chiến đấu chuẩn Fel (Vật lý 3.0s / Skill phép 8.0s) ---
+    public static final int MELEE_ATTACK_INTERVAL_TICKS = 60;  // 3.0s
+    public static final int MAGIC_SKILL_INTERVAL_TICKS = 160;  // 8.0s
     private int cycle = 0;
     private int actionTicksRemaining = 0;
+    private int meleeIntervalTicks = 30;
+    private int magicIntervalTicks = 100;
     private boolean prisonerReleased = false;
     private boolean phase2Applied = false;
 
@@ -267,7 +272,23 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
                 this.entityData.set(DATA_SKILL_STATE, SkillState.IDLE.id);
             }
         }
+        if (getSkillState() == SkillState.IDLE) {
+            if (this.meleeIntervalTicks > 0) this.meleeIntervalTicks--;
+            if (this.magicIntervalTicks > 0) this.magicIntervalTicks--;
+        }
         super.customServerAiStep();
+    }
+
+    @Override
+    public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
+        if (this.meleeIntervalTicks > 0 || getSkillState() != SkillState.IDLE) {
+            return false;
+        }
+        boolean hit = super.doHurtTarget(target);
+        if (hit) {
+            this.meleeIntervalTicks = MELEE_ATTACK_INTERVAL_TICKS; // Đúng 3.0s giữa các đòn vật lý
+        }
+        return hit;
     }
 
     @Override
@@ -298,20 +319,36 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
 
     @Override
     protected int executeBossSkill(ServerLevel level, LivingEntity target) {
+        if (getSkillState() != SkillState.IDLE) {
+            return 10;
+        }
         boolean p2 = this.phase >= 2 || this.hasEnteredPhase2;
         float baseDmg = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE); // ~10.0
         double dist = this.distanceTo(target);
-        int move = (dist < 4.5 && cycle % 3 == 1) ? 2 : (cycle % 4);
-        cycle++;
+        int move;
+        if (this.magicIntervalTicks <= 0) {
+            move = 3; // Skill phép Roar (8.0s/lần)
+        } else if (this.meleeIntervalTicks <= 0) {
+            move = (dist < 4.5 && cycle % 3 == 2) ? 2 : (cycle % 3);
+            cycle++;
+        } else {
+            return 10;
+        }
 
         switch (move) {
             case 0 -> {
-                // SKILL 1: Overhead 6-Flange War-Mace Slam (đập búa sấm sét rạn đất phía trước!)
+                // SKILL 1: Overhead 6-Flange War-Mace Slam (aim chuẩn vào mục tiêu & đập búa nổ lan diện rộng!)
                 beginAction(SkillState.MACE_SLAM, 26);
+                if (target.isAlive()) facePositionImmediately(target.position());
                 level.playSound(null, this.blockPosition(), SoundEvents.IRON_GOLEM_ATTACK, SoundSource.HOSTILE, 1.8f, 0.62f);
                 scheduleAction(14, null, () -> {
                     if (!this.isAlive()) return;
-                    Vec3 slamPos = modelPointToWorld(0.0f, 2.0f, -30.0f, RENDER_SCALE);
+                    if (target.isAlive()) facePositionImmediately(target.position());
+                    Vec3 aim = horizontalAimToward(target, this.getLookAngle());
+                    double slamDist = target.isAlive()
+                            ? Mth.clamp(Math.hypot(target.getX() - this.getX(), target.getZ() - this.getZ()), 1.4, 5.8)
+                            : 3.6;
+                    Vec3 slamPos = new Vec3(this.getX() + aim.x * slamDist, this.getY(), this.getZ() + aim.z * slamDist);
                     level.playSound(null, BlockPos.containing(slamPos), SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 1.6f, 0.55f);
                     level.playSound(null, BlockPos.containing(slamPos), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.2f, 0.72f);
                     ShockwaveRingEntity.spawn(level, slamPos.add(0, 0.25, 0), 6.2f, COLOR_EARTH_SHOCK, 12);
@@ -320,39 +357,48 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
                     level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground),
                             slamPos.x, slamPos.y + 0.35, slamPos.z, 34, 1.6, 0.5, 1.6, 0.22);
                     ModNetworking.sendShakeNearby(level, slamPos, 26.0, 1.35f, 10);
-                    damagePlayersInRadius(level, slamPos, 5.2, baseDmg * (p2 ? 1.25f : 1.15f), 0.95);
+                    damagePlayersInRadius(level, slamPos, 5.6, baseDmg * (p2 ? 1.25f : 1.15f), 0.95);
                 });
             }
             case 1 -> {
-                // SKILL 2: Heavy Horizontal Mace Sweep (quét ngang chùy 6 cánh rộng!)
+                // SKILL 2: Heavy Horizontal Mace Sweep (aim trực tiếp mục tiêu, quét chùy lan rộng!)
                 beginAction(SkillState.MACE_SWEEP, 24);
+                if (target.isAlive()) facePositionImmediately(target.position());
                 level.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ATTACK, SoundSource.HOSTILE, 1.6f, 0.70f);
                 scheduleAction(13, null, () -> {
                     if (!this.isAlive()) return;
-                    Vec3 hitCenter = modelPointToWorld(0.0f, 18.0f, -24.0f, RENDER_SCALE);
+                    if (target.isAlive()) facePositionImmediately(target.position());
+                    Vec3 aim = horizontalAimToward(target, this.getLookAngle());
+                    double hitDist = target.isAlive()
+                            ? Mth.clamp(Math.hypot(target.getX() - this.getX(), target.getZ() - this.getZ()), 0.8, 5.0)
+                            : 3.0;
+                    Vec3 hitCenter = new Vec3(this.getX() + aim.x * hitDist, this.getY() + 1.2, this.getZ() + aim.z * hitDist);
                     level.playSound(null, this.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.9f, 0.58f);
                     level.sendParticles(ParticleTypes.SWEEP_ATTACK, hitCenter.x, hitCenter.y, hitCenter.z, 3, 1.2, 0.3, 1.2, 0.0);
-                    ShockwaveRingEntity.spawn(level, this.position().add(0, 0.8, 0), 5.6f, COLOR_EARTH_SHOCK, 10);
-                    damagePlayersInRadius(level, hitCenter, 5.4, baseDmg * (p2 ? 1.12f : 1.00f), 1.10);
+                    ShockwaveRingEntity.spawn(level, this.position().add(0, 0.8, 0), 5.8f, COLOR_EARTH_SHOCK, 10);
+                    damagePlayersInRadius(level, hitCenter, 5.8, baseDmg * (p2 ? 1.12f : 1.00f), 1.10);
                 });
             }
             case 2 -> {
-                // SKILL 3: Spiked Bracer Shield Bash (húc cẳng tay giáp 6 đinh tầm gần!)
+                // SKILL 3: Spiked Bracer Shield Bash (húc cẳng tay giáp 6 đinh aim thẳng mục tiêu!)
                 beginAction(SkillState.BRACER_BASH, 21);
+                if (target.isAlive()) facePositionImmediately(target.position());
                 level.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 1.6f, 0.60f);
-                Vec3 toT = target.position().subtract(this.position());
-                Vec3 horiz = new Vec3(toT.x, 0.0, toT.z);
-                if (horiz.lengthSqr() > 1e-4) {
-                    Vec3 dir = horiz.normalize();
-                    this.setDeltaMovement(dir.x * 0.85, 0.16, dir.z * 0.85);
-                    this.hurtMarked = true;
-                }
+                Vec3 dir = horizontalAimToward(target, this.getLookAngle());
+                double dashSpd = Mth.clamp(dist * 0.20, 0.45, 0.90);
+                this.setDeltaMovement(dir.x * dashSpd, 0.16, dir.z * dashSpd);
+                this.hurtMarked = true;
                 scheduleAction(11, null, () -> {
                     if (!this.isAlive()) return;
-                    Vec3 bashPos = modelPointToWorld(+8.0f, 18.0f, -20.0f, RENDER_SCALE);
+                    if (target.isAlive()) facePositionImmediately(target.position());
+                    Vec3 aim = horizontalAimToward(target, this.getLookAngle());
+                    double bashDist = target.isAlive()
+                            ? Mth.clamp(Math.hypot(target.getX() - this.getX(), target.getZ() - this.getZ()), 0.5, 4.4)
+                            : 2.5;
+                    Vec3 bashPos = new Vec3(this.getX() + aim.x * bashDist, this.getY() + 1.2, this.getZ() + aim.z * bashDist);
                     level.playSound(null, this.blockPosition(), SoundEvents.ZOMBIE_ATTACK_IRON_DOOR, SoundSource.HOSTILE, 1.7f, 0.65f);
                     level.sendParticles(ParticleTypes.CRIT, bashPos.x, bashPos.y, bashPos.z, 18, 0.9, 0.6, 0.9, 0.14);
-                    damagePlayersInRadius(level, bashPos, 4.4, baseDmg * 0.98f, 1.25);
+                    damagePlayersInRadius(level, bashPos, 4.8, baseDmg * 0.98f, 1.25);
                 });
             }
             default -> {
@@ -364,11 +410,18 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
                     ShockwaveRingEntity.spawn(level, this.position().add(0, 0.4, 0), 7.2f, COLOR_CRIMSON_EYE, 14);
                     level.sendParticles(CRIMSON_GLARE_DUST, this.getX(), this.getY() + 2.6, this.getZ(), 22, 1.5, 0.8, 1.5, 0.05);
                     ModNetworking.sendShakeNearby(level, this.position(), 28.0, 1.15f, 10);
-                    damagePlayersInRadius(level, this.position(), 6.2, baseDmg * 0.90f, 1.05);
+                    com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                            damagePlayersInRadius(level, this.position(), 6.2, baseDmg * 0.90f, 1.05));
                 });
             }
         }
-        return p2 ? 42 : 54;
+        if (move == 3) {
+            this.magicIntervalTicks = MAGIC_SKILL_INTERVAL_TICKS; // Đúng 8.0s (160 ticks) cho skill phép
+            this.meleeIntervalTicks = Math.max(this.meleeIntervalTicks, 36);
+            return 36;
+        }
+        this.meleeIntervalTicks = MELEE_ATTACK_INTERVAL_TICKS; // Đúng 3.0s (60 ticks) cho đòn vật lý
+        return MELEE_ATTACK_INTERVAL_TICKS;
     }
 
     @Override

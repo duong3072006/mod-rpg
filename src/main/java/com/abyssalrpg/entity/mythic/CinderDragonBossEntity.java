@@ -5,12 +5,14 @@ import com.abyssalrpg.config.CinderDragonConfig;
 import com.abyssalrpg.entity.mythic.cinder.CinderDragonHitboxPartEntity;
 import com.abyssalrpg.entity.mythic.cinder.CinderDragonSkillGoals;
 import com.abyssalrpg.entity.mythic.cinder.DragonAttackTiming;
-import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
+import com.abyssalrpg.entity.mythic.cinder.EternalFlareStreakEntity;
 import com.abyssalrpg.network.CinderDragonVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModSounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -19,11 +21,15 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -38,9 +44,15 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -48,50 +60,42 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * BOSS CINDER DRAGON — HỎA LONG GIÁP ĐÁ (`abyssalrpg:cinder_dragon`, GeckoLib 4.8.3).
- *
- * Kiến trúc tái sử dụng trọn bộ {@link AbstractGeoMythicBoss} (`BossHealthHolder` + `BossDefenseHolder`):
- * - Kích thước: `60%` Nightmare Knight (`SCALE = 4.5f` vs `7.5f`, nhân `visualScaleMultiplier` từ config).
- * - Multipart proxy hitbox 6 bộ phận (`head_neck ×1.25`, `body_chest ×1.0`, `wing_l/r ×0.85`, `tail_mid/tip ×0.85`).
- * - Phase 1: `2700 HP`, Defense `20` (qua `BossDefenseHolder`), 6 kỹ năng (nổi bật Cinder Breath quét ngang).
- * - Phase 2 "Vô Form" (cận tử <= 5% hoặc <= 1 HP): 5.5s biến hình bất tử khóa AI/góc xoay, hồi đầy lên `4590 HP`,
- *   Defense `20 -> 34`, Damage `×1.7`, Move/Fly Speed `×1.7`, Turn `×1.25`, Cooldown `/1.7`, +4 chiêu độc quyền Phase 2.
- * - Điều hướng kết hợp mặt đất (steering chống kẹt > 3s) + bay có kiểm soát (luôn đáp an toàn gần người chơi).
- * - 0 vòng lặp `ServerLevel.sendParticles` mỗi tick — gom toàn bộ VFX qua {@link CinderDragonVfxPayload}.
+ * BOSS CINDER DRAGON (`abyssalrpg:cinder_dragon`, GeckoLib 4.8.3):
+ * - Khóa góc nhìn đầu (`isCastingSkill()` ép `netHeadPitch = 0`, triệt tiêu 100% lỗi cắm đầu xuống đất).
+ * - Tầm kích hoạt & Hitbox mở rộng gấp 2.5 lần (cận chiến 10–18 blocks, kỹ năng đặc biệt 18–40 blocks).
+ * - 6 Đòn Đánh Thường tối giản VFX (chỉ vệt chém sắc nét, không khói, không vòng phép).
+ * - 4 Kỹ Năng Đặc Biệt anime với vòng phép thuật 2D kiểu Fairy Tail (ký tự cổ + ngôi sao 8 cánh xoay ngược chiều).
+ * - 3 Cơ Chế Đỡ Đòn & Phản Công rõ ràng (Thiết Dực Bích chặn 80% + phản đạn, Hắc Giác Gạt Kiếm, Bạo Phong Bật Nhảy).
+ * - Giữ nguyên Phase 2 "Hỏa Long Vô Form" (cận tử <= 5% HP -> 5.5s bất tử biến hình, 4590 HP, Def 34, ×1.7, +4 chiêu Phase 2).
+ * - Không triệu hồi quái phụ, không gọi sét đánh.
  */
 public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
-    /** Kích thước Rồng Cổ Đại mới: `5.35f` (cũ `4.5f`) — vai/đầu `8.0–8.8` block, dài `~25.5–26.0` block, sải cánh `~31.5` block. */
     public static final float SCALE = 5.35f;
 
-    /** Collision box chính gọn ở thân giữa để rồng bước mượt qua cây/đồi (step_height 2.4); 10 proxy hitbox phủ trọn thân/chân/cổ/đầu/cánh/đuôi. */
     public static final float CORE_COLLISION_WIDTH = 3.6f;
     public static final float CORE_COLLISION_HEIGHT = 4.4f;
     public static final float CORE_EYE_HEIGHT = 6.2f;
 
-    // --- Hằng số tên bone khớp `cinder_dragon.geo.json` (57 bones đa khớp nối!) ---
-    public static final String BODY_CHEST_BONE = "body_chest";
     public static final String NECK_1_BONE = "neck_1";
     public static final String NECK_2_BONE = "neck_2";
     public static final String NECK_3_BONE = "neck_3";
     public static final String NECK_4_BONE = "neck_4";
     public static final String HEAD_BONE = "head";
-    public static final String JAW_BONE = "jaw";
     public static final String MOUTH_FLAME_BONE = "mouth_flame";
-    public static final String WING_L_BONE = "wing_l";
-    public static final String WING_R_BONE = "wing_r";
-    public static final String TAIL_4_BONE = "tail_4";
-    public static final String TAIL_7_BONE = "tail_7";
-    public static final String TAIL_9_BONE = "tail_9";
 
-    // --- Màu VFX hỏa long ---
     public static final int COLOR_CINDER_ORANGE = 0xFF6A14;
     public static final int COLOR_CRIMSON_FLAME = 0xD42416;
     public static final int COLOR_WHITE_HOT = 0xFFF0A0;
@@ -101,10 +105,6 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
     public record PartSpec(String name, float modelX, float modelY, float modelZ,
                            float baseWidth, float baseHeight, float damageMultiplier) {}
 
-    /**
-     * 10 proxy hitbox đồng bộ 100% theo `cinder_dragon.geo.json` V3 (57 khớp nối, dáng cúi săn mồi dài ~149 px):
-     * - Bao phủ trọn đầu/sừng, cổ 4 đốt, lồng ngực, thân sau/hông, 2 chân trước, 2 cánh và đuôi lưỡi liềm 9 đốt!
-     */
     public static final PartSpec[] MULTIPART_SPECS = {
             new PartSpec("head_neck",   0.0f, 12.0f, -44.0f, 5.0f, 5.2f, 1.25f),
             new PartSpec("body_chest",  0.0f,  0.5f, -11.5f, 7.6f, 7.2f, 1.00f),
@@ -118,35 +118,48 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             new PartSpec("neck_low",    0.0f,  5.5f, -28.0f, 5.4f, 5.2f, 1.00f)
     };
 
-    // --- 16 Animation GeckoLib ---
-    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("animation.cinder_dragon.idle");
-    private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("animation.cinder_dragon.walk");
-    private static final RawAnimation ANIM_FLY = RawAnimation.begin().thenLoop("animation.cinder_dragon.fly");
+    private static final RawAnimation ANIM_COMBAT_IDLE = RawAnimation.begin().thenLoop("animation.cinder_dragon.dragon_combat_idle");
+    private static final RawAnimation ANIM_SLEEP = RawAnimation.begin().thenLoop("animation.cinder_dragon.dragon_sleep");
+    private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("animation.cinder_dragon.dragon_walk");
+    private static final RawAnimation ANIM_RUN = RawAnimation.begin().thenLoop("animation.cinder_dragon.dragon_run");
+    private static final RawAnimation ANIM_FLY = RawAnimation.begin().thenLoop("animation.cinder_dragon.dragon_fly");
     private static final RawAnimation ANIM_HOVER = RawAnimation.begin().thenLoop("animation.cinder_dragon.hover");
-    private static final RawAnimation ANIM_DEATH = RawAnimation.begin().thenPlayAndHold("animation.cinder_dragon.death");
+    private static final RawAnimation ANIM_DEATH = RawAnimation.begin().thenPlayAndHold("animation.cinder_dragon.dragon_death");
 
     public enum SkillState {
-        IDLE(0, null),
-        CINDER_BREATH(1, "breath"),
-        MAGMA_FIREBALL_BARRAGE(2, "fireball"),
-        SAVAGE_BITE(3, "bite"),
-        WING_CLAW_SWEEP(4, "wing_sweep"),
-        TAIL_CRESCENT_SLAM(5, "tail_slam"),
-        WINGED_STOMP(6, "stomp"),
-        // 4 chiêu độc quyền Phase 2
-        SKYFALL_INFERNO(7, "skyfall_inferno"),
-        SCORCHED_EARTH_BEAM(8, "beam"),
-        CATACLYSM_WING_DIVE(9, "dive"),
-        ASHEN_SUPERNOVA(10, "supernova"),
-        PHASE_CHANGE(11, "phase_change");
+        IDLE(0, null, false),
+        // II. 6 Đòn Đánh Thường (2.5x Scale)
+        ATTACK_CRIMSON_CLAW(1, "attack_crimson_claw", false),
+        ATTACK_TWIN_CLAW_CROSS(2, "attack_twin_claw_cross", false),
+        ATTACK_PREDATOR_BITE(3, "attack_predator_bite", false),
+        ATTACK_CRESCENT_TAIL(4, "attack_crescent_tail", false),
+        ATTACK_METEOR_TAIL_SLAM(5, "attack_meteor_tail_slam", false),
+        ATTACK_SKYWARD_HORN_TOSS(6, "attack_skyward_horn_toss", false),
+        // III. 4 Kỹ Năng Đặc Biệt (Fairy Tail 2D Magic Circles & 2.5x Scale)
+        SKILL_CRIMSON_ROAR(7, "skill_crimson_roar", false),
+        SKILL_ABYSSAL_GRAVITY(8, "skill_abyssal_gravity", false),
+        SKILL_ETERNAL_STARFALL(9, "skill_eternal_starfall", false),
+        SKILL_CRIMSON_BLITZ(10, "skill_crimson_blitz", false),
+        // IV. 3 Kiểu Đỡ Đòn & Phản Công
+        GUARD_AEGIS_WING(11, "guard_aegis_wing", true),
+        PARRY_HORN_CROSS(12, "parry_horn_cross", false),
+        EVADE_GALE_REPULSE(13, "evade_gale_repulse", false),
+        // V. Phase 2 "Hỏa Long Vô Form": 4 Chiêu Độc Quyền + Biến Hình
+        SKYFALL_INFERNO(14, "skyfall_inferno", false),
+        SCORCHED_EARTH_BEAM(15, "beam", false),
+        CATACLYSM_WING_DIVE(16, "dive", false),
+        ASHEN_SUPERNOVA(17, "supernova", false),
+        PHASE_CHANGE(18, "phase_change", false);
 
         public final int id;
         @Nullable
         public final String animKey;
+        public final boolean loopAnim;
 
-        SkillState(int id, @Nullable String animKey) {
+        SkillState(int id, @Nullable String animKey, boolean loopAnim) {
             this.id = id;
             this.animKey = animKey;
+            this.loopAnim = loopAnim;
         }
 
         public static SkillState byId(int id) {
@@ -163,19 +176,46 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             SynchedEntityData.defineId(CinderDragonBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_HOVERING =
             SynchedEntityData.defineId(CinderDragonBossEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Float> DATA_THROAT_GLOW =
+    private static final EntityDataAccessor<Boolean> DATA_SLEEPING =
+            SynchedEntityData.defineId(CinderDragonBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_RUNNING =
+            SynchedEntityData.defineId(CinderDragonBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> DATA_THROAT_EMISSIVE =
+            SynchedEntityData.defineId(CinderDragonBossEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_ACTION_SPEED =
             SynchedEntityData.defineId(CinderDragonBossEntity.class, EntityDataSerializers.FLOAT);
 
-    public static final int CUSTOM_DEATH_DURATION = 64; // 3.20s khớp `death` animation
+    public static final int CUSTOM_DEATH_DURATION = 44; // 2.20s khớp `dragon_death`
     private static volatile boolean debugLoggingEnabled = false;
 
-    // --- Proxy multipart ---
     private final List<CinderDragonHitboxPartEntity> hitboxParts = new ArrayList<>();
     private long lastPartHitTick = -1L;
     @Nullable
     private UUID lastPartHitAttacker = null;
 
-    // --- Vệt lửa tạm trên đất (3–4s, không phá khối) ---
+    /** Mũi lao năng lượng bắn từ 7 vòng phép 2D Fairy Tail trên không (Diệt Long Tinh Quang Trận). */
+    public static final class PendingStarfallSpear {
+        public final Vec3 originSky;
+        public final Vec3 targetGround;
+        public final float impactRadius;
+        public final float damage;
+        public int chargeTicksLeft;
+        public int flightTicksLeft;
+        public boolean launched;
+
+        public PendingStarfallSpear(Vec3 originSky, Vec3 targetGround, float impactRadius, float damage,
+                                    int chargeTicksLeft, int flightTicksLeft) {
+            this.originSky = originSky;
+            this.targetGround = targetGround;
+            this.impactRadius = impactRadius;
+            this.damage = damage;
+            this.chargeTicksLeft = chargeTicksLeft;
+            this.flightTicksLeft = flightTicksLeft;
+            this.launched = false;
+        }
+    }
+
+    /** Vệt lửa tạm trên đất cho Phase 2 (3–4s, không phá khối). */
     public static final class FirePatch {
         public final Vec3 pos;
         public final float radius;
@@ -190,27 +230,86 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         }
     }
 
+    private static final class TemporaryFireBlock {
+        final BlockPos pos;
+        int ticksLeft;
+
+        TemporaryFireBlock(BlockPos pos, int ticksLeft) {
+            this.pos = pos;
+            this.ticksLeft = ticksLeft;
+        }
+    }
+
+    private record DamageSample(long tick, float amount) {}
+
+    private final List<PendingStarfallSpear> pendingStarfallSpears = new ArrayList<>();
     private final List<FirePatch> activeFirePatches = new ArrayList<>();
+    private final List<TemporaryFireBlock> temporaryFireBlocks = new ArrayList<>();
+    private final Set<UUID> reflectedProjectileIds = new HashSet<>();
 
-    // --- Cooldown, chống lặp 3 lần & nghỉ giữa skill ---
+    private static final List<SkillState> ALL_MELEE_SKILLS = List.of(
+            SkillState.ATTACK_CRIMSON_CLAW,
+            SkillState.ATTACK_TWIN_CLAW_CROSS,
+            SkillState.ATTACK_PREDATOR_BITE,
+            SkillState.ATTACK_CRESCENT_TAIL,
+            SkillState.ATTACK_METEOR_TAIL_SLAM,
+            SkillState.ATTACK_SKYWARD_HORN_TOSS
+    );
+    private static final List<SkillState> PHASE1_SPECIAL_SKILLS = List.of(
+            SkillState.SKILL_ABYSSAL_GRAVITY,
+            SkillState.SKILL_CRIMSON_BLITZ
+    );
+    private static final List<SkillState> PHASE2_SPECIAL_SKILLS_BASE = List.of(
+            SkillState.SKILL_CRIMSON_ROAR,
+            SkillState.SKILL_ABYSSAL_GRAVITY,
+            SkillState.SKILL_ETERNAL_STARFALL,
+            SkillState.SKILL_CRIMSON_BLITZ,
+            SkillState.SKYFALL_INFERNO,
+            SkillState.SCORCHED_EARTH_BEAM,
+            SkillState.CATACLYSM_WING_DIVE
+    );
+
     private final Map<SkillState, Integer> skillCooldowns = new EnumMap<>(SkillState.class);
-    private SkillState lastSkill1 = SkillState.IDLE;
-    private SkillState lastSkill2 = SkillState.IDLE;
-    private int globalSkillRestTicks = 28;
+    private final List<SkillState> remainingSpecialSkills = new ArrayList<>();
+    private final Set<SkillState> usedSpecialInCycle = EnumSet.noneOf(SkillState.class);
+    private SkillState lastSpecialSkill = SkillState.IDLE;
+    private final List<SkillState> remainingMeleeSkills = new ArrayList<>();
+    private final Set<SkillState> usedMeleeInCycle = EnumSet.noneOf(SkillState.class);
+    private SkillState lastMeleeSkill = SkillState.IDLE;
+    private SkillState pendingChosenSpecial = SkillState.IDLE;
+    private SkillState pendingChosenMelee = SkillState.IDLE;
+    private int choiceExpireTicks = 0;
+    private int specialSkillRestTicks = 100; // Khởi đầu 5.0s, sau mỗi skill đặc biệt/phép nghỉ đúng 8.0s (160 ticks)
+    private int meleeAttackRestTicks = 30;   // Khởi đầu 1.5s, sau mỗi đòn vật lý nghỉ đúng 3.0s (60 ticks)
     private int outOfCombatTicks = 0;
+    private int sleepIdleTicks = 0;
 
-    // --- Chống kẹt địa hình > 3s ---
+    // --- Hắc Giác Gạt Kiếm (30% trên hit 3 trong 1.5s -> khựng 0.6s + nối thẳng Long Hàm Xé Xác 1.4x) ---
+    private final Deque<Long> recentMeleeHitTicks = new ArrayDeque<>();
+    private int parryInternalCooldown = 0;
+    private boolean pendingParryCounter = false;
+    @Nullable
+    private UUID parryAttackerUuid = null;
+
+    // --- Bạo Phong Bật Nhảy (> 15% máu trong 2.0s -> sóng 12b đẩy 10b + nhảy lùi 14b) ---
+    private final Deque<DamageSample> recentDamageSamples = new ArrayDeque<>();
+    private int repulseCooldownTicks = 0;
+    private boolean pendingGaleRepulse = false;
+
     private Vec3 lastAnchorPos = Vec3.ZERO;
     private int stuckTicks = 0;
 
-    // --- Góc đầu Client & vị trí mouth_flame thực tế ---
+    // --- Client head tracking, flight banking & mouth locator ---
     private float clientHeadYawDeg = 0.0f;
     private float clientHeadPitchDeg = 0.0f;
+    private float clientFlightBankDeg = 0.0f;
     private Vec3 clientMouthFlamePos = Vec3.ZERO;
     private boolean hasClientMouthFlamePos = false;
     private boolean customDeathStarted = false;
     private float lockedBreathYawDeg = 0.0f;
     private float breathSweepAngleDeg = 0.0f;
+    private float lockedBreathPitchDy = -0.06f;
+    private long lastFootstepTick = -100L;
 
     @SuppressWarnings("this-escape")
     public CinderDragonBossEntity(EntityType<? extends Monster> type, Level level) {
@@ -233,8 +332,8 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         CinderDragonConfig cfg = CinderDragonConfig.get();
         return createBaseBossAttributes()
                 .add(Attributes.MAX_HEALTH, VANILLA_SAFE_MAX_HEALTH_ATTR)
-                .add(Attributes.ATTACK_DAMAGE, cfg.savageBiteDamage)
-                .add(Attributes.ARMOR, 0.0) // Toàn bộ phòng thủ (P1=20, P2=34) quản lý thống nhất qua BossDefenseHolder!
+                .add(Attributes.ATTACK_DAMAGE, cfg.predatorBiteDamage)
+                .add(Attributes.ARMOR, 0.0)
                 .add(Attributes.ARMOR_TOUGHNESS, 0.0)
                 .add(Attributes.MOVEMENT_SPEED, cfg.baseMoveSpeed)
                 .add(Attributes.FOLLOW_RANGE, cfg.detectionRadius)
@@ -248,7 +347,10 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         builder.define(DATA_SKILL_STATE, SkillState.IDLE.id);
         builder.define(DATA_FLYING, false);
         builder.define(DATA_HOVERING, false);
-        builder.define(DATA_THROAT_GLOW, 0.0f);
+        builder.define(DATA_SLEEPING, false);
+        builder.define(DATA_RUNNING, false);
+        builder.define(DATA_THROAT_EMISSIVE, 0.0f);
+        builder.define(DATA_ACTION_SPEED, 1.0f);
     }
 
     @Override
@@ -261,38 +363,43 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         this.goalSelector.addGoal(0, new BossLockGoal(this));
         this.goalSelector.addGoal(1, new FloatGoal(this));
 
-        // 4 Chiêu độc quyền Phase 2 (ưu tiên cao khi đã Vô Form)
+        // IV. Ưu tiên cao nhất — 3 Cơ Chế Đỡ Đòn & Phản Công
+        this.goalSelector.addGoal(1, new CinderDragonSkillGoals.ParryHornCrossGoal(this));
+        this.goalSelector.addGoal(1, new CinderDragonSkillGoals.EvadeGaleRepulseGoal(this));
+        this.goalSelector.addGoal(2, new CinderDragonSkillGoals.AegisWingGuardGoal(this));
+
+        // V. Tuyệt kỹ Phase 2 (khi HP <= 25%)
         this.goalSelector.addGoal(2, new CinderDragonSkillGoals.AshenSupernovaGoal(this));
+
+        // III. Toàn bộ Kỹ Năng Đặc Biệt (đồng mức ưu tiên 3 + chọn xoay vòng công bằng theo trọng số, cách nhau ~8s!)
+        this.goalSelector.addGoal(3, new CinderDragonSkillGoals.CrimsonRoarGoal(this));
+        this.goalSelector.addGoal(3, new CinderDragonSkillGoals.EternalStarfallGoal(this));
+        this.goalSelector.addGoal(3, new CinderDragonSkillGoals.ScorchedEarthBeamGoal(this));
         this.goalSelector.addGoal(3, new CinderDragonSkillGoals.SkyfallInfernoGoal(this));
         this.goalSelector.addGoal(3, new CinderDragonSkillGoals.CataclysmWingDiveGoal(this));
-        this.goalSelector.addGoal(4, new CinderDragonSkillGoals.ScorchedEarthBeamGoal(this));
+        this.goalSelector.addGoal(3, new CinderDragonSkillGoals.CrimsonBlitzGoal(this));
+        this.goalSelector.addGoal(3, new CinderDragonSkillGoals.AbyssalGravityGoal(this));
 
-        // 6 Chiêu Phase 1 (dùng xuyên suốt cả 2 Phase, tốc độ & cooldown tăng mạnh ở Phase 2)
-        this.goalSelector.addGoal(5, new CinderDragonSkillGoals.CinderBreathGoal(this));
-        this.goalSelector.addGoal(5, new CinderDragonSkillGoals.TailCrescentSlamGoal(this));
-        this.goalSelector.addGoal(6, new CinderDragonSkillGoals.SavageBiteGoal(this));
-        this.goalSelector.addGoal(6, new CinderDragonSkillGoals.WingClawSweepGoal(this));
-        this.goalSelector.addGoal(7, new CinderDragonSkillGoals.WingedStompGoal(this));
-        this.goalSelector.addGoal(7, new CinderDragonSkillGoals.MagmaFireballBarrageGoal(this));
+        // II. 6 Đòn Đánh Vật Lý Thường (đồng mức ưu tiên 5 + chọn xoay vòng công bằng, cách nhau ~3s!)
+        this.goalSelector.addGoal(5, new CinderDragonSkillGoals.CrescentTailGoal(this));
+        this.goalSelector.addGoal(5, new CinderDragonSkillGoals.MeteorTailSlamGoal(this));
+        this.goalSelector.addGoal(5, new CinderDragonSkillGoals.SkywardHornTossGoal(this));
+        this.goalSelector.addGoal(5, new CinderDragonSkillGoals.PredatorBiteGoal(this));
+        this.goalSelector.addGoal(5, new CinderDragonSkillGoals.TwinClawCrossGoal(this));
+        this.goalSelector.addGoal(5, new CinderDragonSkillGoals.CrimsonClawGoal(this));
 
-        // Di chuyển chủ động kết hợp steering chống kẹt
-        this.goalSelector.addGoal(8, new CinderDragonSkillGoals.DragonChaseGoal(this));
-        this.goalSelector.addGoal(9, new SafeLookAtPlayerGoal(this, 48.0f));
-        this.goalSelector.addGoal(10, new SafeRandomLookGoal(this));
+        // Di chuyển
+        this.goalSelector.addGoal(7, new CinderDragonSkillGoals.DragonLocomotionGoal(this));
+        this.goalSelector.addGoal(8, new SafeLookAtPlayerGoal(this, 48.0f));
+        this.goalSelector.addGoal(9, new SafeRandomLookGoal(this));
 
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, false, false,
                 e -> e instanceof Player p && !p.isCreative() && !p.isSpectator()));
     }
 
-    // --- Kích thước & Culling AABB rộng bao trọn sải cánh ~38.5 block ---
-    public float getConfiguredScale() {
-        return CinderDragonConfig.get().getEffectiveScale();
-    }
-
-    public float getScaleRatio() {
-        return getConfiguredScale() / SCALE;
-    }
+    public float getConfiguredScale() { return CinderDragonConfig.get().getEffectiveScale(); }
+    public float getScaleRatio() { return getConfiguredScale() / SCALE; }
 
     @Override
     public EntityDimensions getDefaultDimensions(Pose pose) {
@@ -301,38 +408,38 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
                 .withEyeHeight(CORE_EYE_HEIGHT * r);
     }
 
-    // --- Nhịp bước chân trầm nặng + rung camera nhẹ ---
-    private long lastFootstepTick = -100L;
-
     @Override
     public AABB getBoundingBoxForCulling() {
         double r = getScaleRatio();
-        // Rộng hơn toàn bộ sải cánh ~31.5 block (bán kính ngang ~38 block, cao ~24 block) chống culling khi đứng dưới bụng ngước lên
-        return this.getBoundingBox().inflate(38.0 * r, 24.0 * r, 38.0 * r);
+        return this.getBoundingBox().inflate(42.0 * r, 26.0 * r, 42.0 * r);
     }
 
     @Override
-    protected int getDefaultSpawnEggFloor() {
-        return 18;
-    }
+    protected int getDefaultSpawnEggFloor() { return 18; }
 
     @Override
     public void configureForFloor(int floor, @Nullable BlockPos arenaCenter, boolean dungeonBoss) {
         super.configureForFloor(floor, arenaCenter, dungeonBoss);
         CinderDragonConfig cfg = CinderDragonConfig.get();
-        this.setCustomName(Component.translatable("entity.abyssalrpg.cinder_dragon")
-                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
-        this.bossEvent.setName(this.getDisplayName());
-        this.bossEvent.setColor(BossEvent.BossBarColor.YELLOW);
-
         boolean p2 = this.hasEnteredPhase2();
+        if (p2) {
+            this.setCustomName(Component.literal("🔥 Cinder Dragon — Hỏa Long Vô Form 🔥")
+                    .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+            this.bossEvent.setColor(BossEvent.BossBarColor.RED);
+        } else {
+            this.setCustomName(Component.translatable("entity.abyssalrpg.cinder_dragon")
+                    .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+            this.bossEvent.setColor(BossEvent.BossBarColor.YELLOW);
+        }
+        this.bossEvent.setName(this.getDisplayName());
+
         setBossDefense(computeTargetBossDefense(p2));
         initializeBossHealth(computeTargetBossMaxHealth(p2));
         syncStepHeight();
         applyPhase2AttributeModifiers(p2);
 
         var dmgInst = this.getAttribute(Attributes.ATTACK_DAMAGE);
-        if (dmgInst != null) dmgInst.setBaseValue(cfg.savageBiteDamage);
+        if (dmgInst != null) dmgInst.setBaseValue(cfg.predatorBiteDamage);
         var spdInst = this.getAttribute(Attributes.MOVEMENT_SPEED);
         if (spdInst != null) spdInst.setBaseValue(cfg.baseMoveSpeed);
         var followInst = this.getAttribute(Attributes.FOLLOW_RANGE);
@@ -343,11 +450,10 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
 
     private void syncStepHeight() {
         var step = this.getAttribute(Attributes.STEP_HEIGHT);
-        if (step != null) {
-            step.setBaseValue(CinderDragonConfig.get().stepHeight);
-        }
+        if (step != null) step.setBaseValue(CinderDragonConfig.get().stepHeight);
     }
 
+    // --- Công thức Phase 2 "Hỏa Long Vô Form" ---
     public float computeTargetBossMaxHealth(boolean phase2) {
         CinderDragonConfig cfg = CinderDragonConfig.get();
         return (float) (phase2 ? cfg.maxHealth * cfg.phase2HealthMultiplier : cfg.maxHealth);
@@ -358,10 +464,6 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         return (float) (phase2 ? cfg.defense * cfg.phase2DefenseMultiplier : cfg.defense);
     }
 
-    @Override public float getBossToughness() { return CinderDragonConfig.get().bossToughness; }
-    @Override public float getMaxDamageReduction() { return CinderDragonConfig.get().maxDamageReduction; }
-    @Override public float getMinDamagePerHit() { return CinderDragonConfig.get().minDamagePerHit; }
-
     public float scaleSkillDamage(float basePhase1Damage) {
         if (this.hasEnteredPhase2()) {
             return (float) (basePhase1Damage * CinderDragonConfig.get().phase2DamageMultiplier);
@@ -371,30 +473,52 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
 
     public int scaleCooldown(int basePhase1Ticks) {
         if (this.hasEnteredPhase2()) {
-            return Math.max(18, (int) Math.round(basePhase1Ticks / CinderDragonConfig.get().phase2CooldownDivisor));
+            return Math.max(16, (int) Math.round(basePhase1Ticks / CinderDragonConfig.get().phase2CooldownDivisor));
         }
         return basePhase1Ticks;
     }
 
-    public int computeDragonTelegraph(int baseTicks) {
-        return computeSafeTelegraph(baseTicks, CinderDragonConfig.get().minTelegraphTicks);
-    }
+    @Override public float getBossToughness() { return CinderDragonConfig.get().bossToughness; }
+    @Override public float getMaxDamageReduction() { return CinderDragonConfig.get().maxDamageReduction; }
+    @Override public float getMinDamagePerHit() { return CinderDragonConfig.get().minDamagePerHit; }
 
-    // --- Trạng thái đồng bộ ---
-    public SkillState getSkillState() {
-        return SkillState.byId(this.entityData.get(DATA_SKILL_STATE));
-    }
+    // --- Trạng thái đồng bộ & Khóa Góc Nhìn Đầu (`isCastingSkill`) ---
+    public SkillState getSkillState() { return SkillState.byId(this.entityData.get(DATA_SKILL_STATE)); }
 
     public void setSkillState(SkillState state) {
         this.entityData.set(DATA_SKILL_STATE, state.id);
+        if (state != SkillState.IDLE) {
+            setSleeping(false);
+            this.pendingChosenSpecial = SkillState.IDLE;
+            this.pendingChosenMelee = SkillState.IDLE;
+            this.choiceExpireTicks = 0;
+            if (isSpecialSkill(state)) {
+                this.remainingSpecialSkills.remove(state);
+                this.usedSpecialInCycle.add(state);
+                this.lastSpecialSkill = state;
+            } else if (isBasicMeleeAttack(state)) {
+                this.remainingMeleeSkills.remove(state);
+                this.usedMeleeInCycle.add(state);
+                this.lastMeleeSkill = state;
+            }
+        }
+        if (state != SkillState.GUARD_AEGIS_WING) this.reflectedProjectileIds.clear();
     }
 
-    public boolean isFlying() {
-        return this.entityData.get(DATA_FLYING);
+    /** Quy tắc I: Khi đang thi triển bất kỳ skill/đòn nào -> ép `netHeadPitch = 0`, tuyệt đối không cắm đầu! */
+    public boolean isCastingSkill() {
+        return getSkillState() != SkillState.IDLE
+                || this.isTransitioningPhase()
+                || this.isRotationLocked()
+                || this.isSleeping()
+                || this.isDeadOrDying();
     }
 
-    public boolean isHovering() {
-        return this.entityData.get(DATA_HOVERING);
+    public boolean isFlying() { return this.entityData.get(DATA_FLYING); }
+    public boolean isHovering() { return this.entityData.get(DATA_HOVERING); }
+
+    public void setFlying(boolean flying) {
+        setFlying(flying, false);
     }
 
     public void setFlying(boolean flying, boolean hovering) {
@@ -402,44 +526,103 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         this.entityData.set(DATA_FLYING, flying);
         this.entityData.set(DATA_HOVERING, flying && hovering);
         this.setNoGravity(flying);
-        if (flying && !prev && this.level() instanceof ServerLevel sl) {
-            sl.playSound(null, this.blockPosition(), ModSounds.CINDER_WING_FLAP, SoundSource.HOSTILE, 2.2f, 0.80f);
+        if (flying) {
+            setSleeping(false);
+            setRunning(false);
             this.fallDistance = 0.0f;
+            if (!prev && this.level() instanceof ServerLevel sl) {
+                sl.playSound(null, this.blockPosition(), ModSounds.CINDER_WING_FLAP, SoundSource.HOSTILE, 2.4f, 0.78f);
+            }
         }
     }
 
-    public float getThroatGlow() {
-        return this.entityData.get(DATA_THROAT_GLOW);
+    public boolean isSleeping() { return this.entityData.get(DATA_SLEEPING); }
+
+    public void setSleeping(boolean sleeping) {
+        if (this.entityData.get(DATA_SLEEPING) != sleeping) {
+            this.entityData.set(DATA_SLEEPING, sleeping);
+        }
+        if (!sleeping) this.sleepIdleTicks = 0;
     }
 
-    public void setThroatGlow(float glow) {
-        this.entityData.set(DATA_THROAT_GLOW, Mth.clamp(glow, 0.0f, 1.0f));
+    public boolean isRunning() { return this.entityData.get(DATA_RUNNING); }
+
+    public void setRunning(boolean running) {
+        if (this.entityData.get(DATA_RUNNING) != running) {
+            this.entityData.set(DATA_RUNNING, running);
+        }
     }
 
-    public void setBreathSweepState(float lockedYawDeg, float sweepOffsetDeg) {
+    /** Trạng thái Thiết Dực Bích (`guard_aegis_wing`). */
+    public boolean isWingGuarding() {
+        return getSkillState() == SkillState.GUARD_AEGIS_WING;
+    }
+
+    public float getThroatEmissive() { return this.entityData.get(DATA_THROAT_EMISSIVE); }
+
+    public void setThroatEmissive(float glow) {
+        this.entityData.set(DATA_THROAT_EMISSIVE, Mth.clamp(glow, 0.0f, 1.0f));
+    }
+
+    public float getActionSpeedMultiplier() { return this.entityData.get(DATA_ACTION_SPEED); }
+
+    public void setActionSpeedMultiplier(float mult) {
+        this.entityData.set(DATA_ACTION_SPEED, Mth.clamp(mult, 0.5f, 2.0f));
+    }
+
+    public void setBreathSweepState(float lockedYawDeg, float sweepOffsetDeg, float pitchDy) {
         this.lockedBreathYawDeg = lockedYawDeg;
         this.breathSweepAngleDeg = sweepOffsetDeg;
+        this.lockedBreathPitchDy = Mth.clamp(pitchDy, -0.22f, 0.14f);
     }
 
-    /** Tính tọa độ thế giới thật của locator `mouth_flame` theo góc thân/đầu hiện tại (khớp 100% với model V3!). */
+    // --- Tọa độ xương thế giới thật (khớp 100% `cinder_dragon.geo.json`) ---
     public Vec3 getMouthFlameWorldPos() {
         double sc = getConfiguredScale();
         Vec3 base = modelPointToWorld(0.0f, 17.1f, -47.4f, sc);
-        if (getSkillState() == SkillState.CINDER_BREATH && Math.abs(this.breathSweepAngleDeg) > 0.5f) {
+        if (getSkillState() == SkillState.SKILL_CRIMSON_ROAR && Math.abs(this.breathSweepAngleDeg) > 0.5f) {
             Vec3 pivot = modelPointToWorld(0.0f, 15.6f, -17.2f, sc);
             Vec3 rel = base.subtract(pivot);
-            return pivot.add(rotateY(rel, -Math.toRadians(this.breathSweepAngleDeg * 0.65f)));
+            return pivot.add(rotateY(rel, -Math.toRadians(this.breathSweepAngleDeg * 0.72f)));
         }
         return base;
+    }
+
+    public Vec3 getFrontPawsWorldPos() {
+        return modelPointToWorld(0.0f, 2.0f, -18.0f, getConfiguredScale());
+    }
+
+    public Vec3 getChestFrontWorldPos() {
+        return modelPointToWorld(0.0f, 11.5f, -20.0f, getConfiguredScale());
+    }
+
+    public Vec3 getTailTipWorldPos() {
+        return modelPointToWorld(0.0f, 3.0f, +64.0f, getConfiguredScale());
+    }
+
+    public Vec3 getRearAnchorWorldPos() {
+        return modelPointToWorld(0.0f, 2.0f, +24.0f, getConfiguredScale());
+    }
+
+    public Vec3 getLeftWingTipWorldPos() {
+        return modelPointToWorld(+36.0f, 13.0f, -10.0f, getConfiguredScale());
+    }
+
+    public Vec3 getRightWingTipWorldPos() {
+        return modelPointToWorld(-36.0f, 13.0f, -10.0f, getConfiguredScale());
     }
 
     public Vec3 getMouthFlameDirection() {
         double yawRad = (this.lockedBreathYawDeg + this.breathSweepAngleDeg) * Mth.DEG_TO_RAD;
         double dx = -Math.sin(yawRad);
         double dz = Math.cos(yawRad);
-        // Miệng rồng mới cao ~7.3 block -> chúc nhẹ xuống mặt đất (-0.22) để luồng lửa quét trọn người chơi dưới đất!
-        double dy = isFlying() ? -0.52 : -0.22;
+        double dy = isFlying() ? -0.45 : this.lockedBreathPitchDy;
         return new Vec3(dx, dy, dz).normalize();
+    }
+
+    public Vec3 getBodyForwardHorizontal() {
+        double rad = this.yBodyRot * Mth.DEG_TO_RAD;
+        return new Vec3(-Math.sin(rad), 0.0, Math.cos(rad)).normalize();
     }
 
     public void updateClientMouthFlamePos(double x, double y, double z) {
@@ -452,10 +635,12 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
     }
 
     public boolean isHeadLockedByAnimation() {
-        SkillState s = getSkillState();
-        return this.isRotationLocked()
-                || this.isDeadOrDying()
-                || s != SkillState.IDLE;
+        return isCastingSkill();
+    }
+
+    public void snapZeroClientHeadTracking() {
+        this.clientHeadYawDeg = 0.0f;
+        this.clientHeadPitchDeg = 0.0f;
     }
 
     public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg) {
@@ -463,46 +648,302 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         this.clientHeadPitchDeg = Mth.approach(this.clientHeadPitchDeg, targetPitchDeg, 3.5f);
     }
 
+    public float stepClientFlightBank(float targetBankDeg) {
+        this.clientFlightBankDeg = Mth.lerp(0.14f, this.clientFlightBankDeg, targetBankDeg);
+        return this.clientFlightBankDeg;
+    }
+
     public float getClientHeadYawDeg() { return this.clientHeadYawDeg; }
     public float getClientHeadPitchDeg() { return this.clientHeadPitchDeg; }
 
-    public static boolean isDebugLoggingEnabled() {
-        return debugLoggingEnabled || CinderDragonConfig.get().debugLogs;
+    public static boolean isDebugLoggingEnabled() { return debugLoggingEnabled || CinderDragonConfig.get().debugLogs; }
+    public static void setDebugLoggingEnabled(boolean enabled) { debugLoggingEnabled = enabled; }
+    public List<CinderDragonHitboxPartEntity> getActiveHitboxParts() { return this.hitboxParts; }
+
+    // --- Cờ phản xạ Đỡ Đòn & Phản Công ---
+    public boolean hasPendingParryCounter() {
+        return this.pendingParryCounter && !this.isRotationLocked() && !this.isTransitioningPhase() && this.isAlive();
     }
 
-    public static void setDebugLoggingEnabled(boolean enabled) {
-        debugLoggingEnabled = enabled;
+    @Nullable
+    public UUID consumePendingParryCounter() {
+        this.pendingParryCounter = false;
+        UUID id = this.parryAttackerUuid;
+        this.parryAttackerUuid = null;
+        return id;
     }
 
-    public List<CinderDragonHitboxPartEntity> getActiveHitboxParts() {
-        return this.hitboxParts;
+    public boolean hasPendingGaleRepulse() {
+        return this.pendingGaleRepulse && !this.isRotationLocked() && !this.isTransitioningPhase() && this.isAlive();
     }
 
-    // --- Cooldown & chọn skill chống lặp 3 lần ---
+    public void consumePendingGaleRepulse() {
+        this.pendingGaleRepulse = false;
+    }
+
+    /** Toàn bộ chiêu liên quan đến lửa được khóa khỏi Phase 1 và đẩy hoàn toàn sang Phase 2 ("Hỏa Long Vô Form")! */
+    public static boolean isFireSkill(SkillState state) {
+        return switch (state) {
+            case SKILL_CRIMSON_ROAR,
+                 SKILL_ETERNAL_STARFALL,
+                 SKYFALL_INFERNO,
+                 SCORCHED_EARTH_BEAM,
+                 CATACLYSM_WING_DIVE,
+                 ASHEN_SUPERNOVA -> true;
+            default -> false;
+        };
+    }
+
+    /** 6 Đòn đánh vật lý thường (nghỉ ~3s giữa các đòn). */
+    public static boolean isBasicMeleeAttack(SkillState state) {
+        return switch (state) {
+            case ATTACK_CRIMSON_CLAW,
+                 ATTACK_TWIN_CLAW_CROSS,
+                 ATTACK_PREDATOR_BITE,
+                 ATTACK_CRESCENT_TAIL,
+                 ATTACK_METEOR_TAIL_SLAM,
+                 ATTACK_SKYWARD_HORN_TOSS -> true;
+            default -> false;
+        };
+    }
+
+    /** Các kỹ năng đặc biệt / phép & lửa (nghỉ ~8s giữa các skill). */
+    public static boolean isSpecialSkill(SkillState state) {
+        return switch (state) {
+            case SKILL_CRIMSON_ROAR,
+                 SKILL_ABYSSAL_GRAVITY,
+                 SKILL_ETERNAL_STARFALL,
+                 SKILL_CRIMSON_BLITZ,
+                 SKYFALL_INFERNO,
+                 SCORCHED_EARTH_BEAM,
+                 CATACLYSM_WING_DIVE,
+                 ASHEN_SUPERNOVA -> true;
+            default -> false;
+        };
+    }
+
+    public boolean isSkillOffCooldown(SkillState state) {
+        if (isFireSkill(state) && !this.hasEnteredPhase2()) return false;
+        return this.skillCooldowns.getOrDefault(state, 0) <= 0;
+    }
+
     public boolean canUseSkill(SkillState state) {
-        if (this.isRotationLocked() || this.getSkillState() != SkillState.IDLE) return false;
-        if (this.globalSkillRestTicks > 0) return false;
+        if (isFireSkill(state) && !this.hasEnteredPhase2()) return false;
+        if (this.isRotationLocked() || this.isTransitioningPhase() || this.getSkillState() != SkillState.IDLE) return false;
+        if (this.pendingParryCounter || this.pendingGaleRepulse) return false;
         if (this.skillCooldowns.getOrDefault(state, 0) > 0) return false;
-        return !(this.lastSkill1 == state && this.lastSkill2 == state);
+        if (isSpecialSkill(state)) {
+            return this.specialSkillRestTicks <= 0 && this.pendingChosenSpecial == state;
+        }
+        if (isBasicMeleeAttack(state)) {
+            return this.meleeAttackRestTicks <= 0
+                    && this.pendingChosenSpecial == SkillState.IDLE
+                    && this.pendingChosenMelee == state;
+        }
+        return true;
     }
 
     public void markSkillUsed(SkillState state, int baseCooldownTicks) {
-        this.skillCooldowns.put(state, scaleCooldown(baseCooldownTicks));
-        this.lastSkill2 = this.lastSkill1;
-        this.lastSkill1 = state;
-        // Nghỉ giữa skill rút ngắn để tăng nhịp tấn công: Phase 1 = 0.7–1.2s (14–24t), Phase 2 = 0.4–0.75s (8–15t)
-        if (this.hasEnteredPhase2()) {
-            this.globalSkillRestTicks = 8 + this.random.nextInt(8);
+        CinderDragonConfig cfg = CinderDragonConfig.get();
+        if (isSpecialSkill(state)) {
+            this.skillCooldowns.put(state, 0);
+            this.specialSkillRestTicks = cfg.specialSkillIntervalTicks; // Đúng 8.0s (160 ticks) cả Phase 1 & Phase 2
+            this.meleeAttackRestTicks = Math.max(this.meleeAttackRestTicks, 36);
+        } else if (isBasicMeleeAttack(state)) {
+            this.skillCooldowns.put(state, 0);
+            this.meleeAttackRestTicks = cfg.meleeAttackIntervalTicks; // Đúng 3.0s (60 ticks) giữa các đòn vật lý
         } else {
-            this.globalSkillRestTicks = 14 + this.random.nextInt(11);
+            this.skillCooldowns.put(state, scaleCooldown(baseCooldownTicks));
+            this.meleeAttackRestTicks = Math.max(this.meleeAttackRestTicks, 36);
         }
     }
 
     public void markUltimateUsed() {
-        this.skillCooldowns.put(SkillState.ASHEN_SUPERNOVA, CinderDragonConfig.get().ultimateCooldownTicks);
-        this.lastSkill2 = this.lastSkill1;
-        this.lastSkill1 = SkillState.ASHEN_SUPERNOVA;
-        this.globalSkillRestTicks = 14;
+        CinderDragonConfig cfg = CinderDragonConfig.get();
+        this.skillCooldowns.put(SkillState.ASHEN_SUPERNOVA, 0);
+        this.specialSkillRestTicks = cfg.specialSkillIntervalTicks; // Đúng 8.0s (160 ticks)
+        this.meleeAttackRestTicks = Math.max(this.meleeAttackRestTicks, 36);
+    }
+
+    private int jitterInterval(int baseTicks, int halfSpread, int minTicks) {
+        int spread = Math.max(0, halfSpread);
+        int offset = spread > 0 ? (this.random.nextInt(spread * 2 + 1) - spread) : 0;
+        return Math.max(minTicks, baseTicks + offset);
+    }
+
+    /**
+     * Bộ điều phối xoay vòng chiêu không lặp (Shuffle-Bag):
+     * - Chiêu nguyên tố / đặc biệt: cách nhau đúng 5.0s (100 ticks), dùng hết toàn bộ chiêu trong vòng mới bắt đầu vòng mới ngẫu nhiên.
+     * - Đòn vật lý cận chiến: giữ nguyên khoảng cách ~1.3s (26 ticks), cũng xoay vòng hết các đòn trước khi lặp lại.
+     * - Giữ nguyên quy tắc khóa cứng: Phase 1 chỉ dùng chiêu phi-lửa, Phase 2 mở toàn bộ chiêu lửa, KHÔNG dùng Scorched Earth Breath khi < 18b!
+     */
+    private void tickFairSkillDispatcher(@Nullable LivingEntity target) {
+        if (this.choiceExpireTicks > 0) {
+            this.choiceExpireTicks--;
+            if (this.choiceExpireTicks <= 0) {
+                this.pendingChosenSpecial = SkillState.IDLE;
+                this.pendingChosenMelee = SkillState.IDLE;
+            }
+        }
+
+        if (target == null || !target.isAlive() || this.isFlying()
+                || this.isRotationLocked() || this.isTransitioningPhase()
+                || this.pendingParryCounter || this.pendingGaleRepulse
+                || getSkillState() != SkillState.IDLE) {
+            return;
+        }
+
+        Vec3 toT = target.position().subtract(this.position());
+        double centerDist = Math.hypot(toT.x, toT.z);
+        Vec3 fwd = getBodyForwardHorizontal();
+        double frontDot = centerDist > 1e-4 ? (toT.x * fwd.x + toT.z * fwd.z) / centerDist : 1.0;
+        double frontDist = Math.hypot(target.getX() - getFrontPawsWorldPos().x,
+                target.getZ() - getFrontPawsWorldPos().z);
+        double minFrontDist = Math.min(centerDist, frontDist);
+
+        boolean p2 = this.hasEnteredPhase2();
+        float hpRatio = this.getHealth() / Math.max(1.0f, this.getMaxHealth());
+        CinderDragonConfig cfg = CinderDragonConfig.get();
+
+        // 1. Ưu tiên Kỹ Năng Đặc Biệt / Nguyên Tố khi đủ nhịp 5.0s (100 ticks)
+        if (this.specialSkillRestTicks <= 0 && this.pendingChosenSpecial == SkillState.IDLE) {
+            List<SkillState> specialPool = new ArrayList<>(p2 ? PHASE2_SPECIAL_SKILLS_BASE : PHASE1_SPECIAL_SKILLS);
+            if (p2 && hpRatio <= cfg.ultimateHpThreshold) {
+                specialPool.add(SkillState.ASHEN_SUPERNOVA);
+            }
+
+            List<SkillState> specialEligible = new ArrayList<>();
+            if (centerDist <= 18.0 && isSkillOffCooldown(SkillState.SKILL_ABYSSAL_GRAVITY)) {
+                specialEligible.add(SkillState.SKILL_ABYSSAL_GRAVITY);
+            }
+            if (centerDist >= 8.0 && centerDist <= 38.0 && frontDot > 0.10
+                    && isSkillOffCooldown(SkillState.SKILL_CRIMSON_BLITZ)) {
+                specialEligible.add(SkillState.SKILL_CRIMSON_BLITZ);
+            }
+            if (p2) {
+                if (centerDist >= 6.0 && centerDist <= 38.0 && isSkillOffCooldown(SkillState.SKILL_CRIMSON_ROAR)) {
+                    specialEligible.add(SkillState.SKILL_CRIMSON_ROAR);
+                }
+                if (centerDist <= 42.0 && isSkillOffCooldown(SkillState.SKILL_ETERNAL_STARFALL)) {
+                    specialEligible.add(SkillState.SKILL_ETERNAL_STARFALL);
+                }
+                if (centerDist <= 44.0 && isSkillOffCooldown(SkillState.SKYFALL_INFERNO)) {
+                    specialEligible.add(SkillState.SKYFALL_INFERNO);
+                }
+                if (centerDist <= 42.0 && isSkillOffCooldown(SkillState.CATACLYSM_WING_DIVE)) {
+                    specialEligible.add(SkillState.CATACLYSM_WING_DIVE);
+                }
+                // KHÓA CỨNG KHÔNG dùng Scorched Earth Breath khi địch đứng quá sát (< 18 blocks)!
+                if (centerDist >= 18.0 && centerDist <= 46.0 * getScaleRatio()
+                        && isSkillOffCooldown(SkillState.SCORCHED_EARTH_BEAM)) {
+                    specialEligible.add(SkillState.SCORCHED_EARTH_BEAM);
+                }
+                if (hpRatio <= cfg.ultimateHpThreshold && centerDist <= 40.0
+                        && isSkillOffCooldown(SkillState.ASHEN_SUPERNOVA)) {
+                    specialEligible.add(SkillState.ASHEN_SUPERNOVA);
+                }
+            }
+
+            if (!specialEligible.isEmpty()) {
+                this.pendingChosenSpecial = pickFromCycleBag(
+                        this.remainingSpecialSkills, this.usedSpecialInCycle,
+                        specialPool, specialEligible, this.lastSpecialSkill);
+                this.pendingChosenMelee = SkillState.IDLE;
+                this.choiceExpireTicks = 12;
+                return;
+            }
+        }
+
+        // 2. 6 Đòn Đánh Vật Lý Thường (giữ nguyên nhịp ~1.3s + xoay vòng không lặp hết các đòn!)
+        if (this.meleeAttackRestTicks <= 0 && this.pendingChosenMelee == SkillState.IDLE) {
+            List<SkillState> meleeEligible = new ArrayList<>();
+            if (frontDot > 0.20 && minFrontDist <= 16.5 && isSkillOffCooldown(SkillState.ATTACK_CRIMSON_CLAW)) {
+                meleeEligible.add(SkillState.ATTACK_CRIMSON_CLAW);
+            }
+            if (frontDot > 0.35 && minFrontDist <= 16.5 && isSkillOffCooldown(SkillState.ATTACK_TWIN_CLAW_CROSS)) {
+                meleeEligible.add(SkillState.ATTACK_TWIN_CLAW_CROSS);
+            }
+            if (frontDot > 0.40 && centerDist >= 3.0 && centerDist <= 20.25
+                    && isSkillOffCooldown(SkillState.ATTACK_PREDATOR_BITE)) {
+                meleeEligible.add(SkillState.ATTACK_PREDATOR_BITE);
+            }
+            if (frontDot > 0.35 && minFrontDist <= 15.0 && isSkillOffCooldown(SkillState.ATTACK_SKYWARD_HORN_TOSS)) {
+                meleeEligible.add(SkillState.ATTACK_SKYWARD_HORN_TOSS);
+            }
+            if (frontDot < 0.25 && centerDist <= 24.0 && isSkillOffCooldown(SkillState.ATTACK_CRESCENT_TAIL)) {
+                meleeEligible.add(SkillState.ATTACK_CRESCENT_TAIL);
+            }
+            if (frontDot < -0.10 && centerDist >= 7.5 && centerDist <= 27.75
+                    && isSkillOffCooldown(SkillState.ATTACK_METEOR_TAIL_SLAM)) {
+                meleeEligible.add(SkillState.ATTACK_METEOR_TAIL_SLAM);
+            }
+
+            if (!meleeEligible.isEmpty()) {
+                this.pendingChosenMelee = pickFromCycleBag(
+                        this.remainingMeleeSkills, this.usedMeleeInCycle,
+                        ALL_MELEE_SKILLS, meleeEligible, this.lastMeleeSkill);
+                this.choiceExpireTicks = 10;
+            }
+        }
+    }
+
+    private void shuffleSkillList(List<SkillState> list) {
+        for (int i = list.size() - 1; i > 0; i--) {
+            int j = this.random.nextInt(i + 1);
+            SkillState tmp = list.get(i);
+            list.set(i, list.get(j));
+            list.set(j, tmp);
+        }
+    }
+
+    private SkillState pickFromCycleBag(List<SkillState> bag, Set<SkillState> usedInCycle,
+                                        List<SkillState> fullPool, List<SkillState> eligibleNow,
+                                        SkillState lastUsed) {
+        if (eligibleNow.isEmpty()) return SkillState.IDLE;
+
+        // Đồng bộ danh sách trong túi theo pool hiện tại (hỗ trợ tự nạp Ashen Supernova khi xuống <= 45% HP!)
+        bag.removeIf(s -> !fullPool.contains(s));
+        for (SkillState s : fullPool) {
+            if (!usedInCycle.contains(s) && !bag.contains(s)) {
+                bag.add(this.random.nextInt(bag.size() + 1), s);
+            }
+        }
+
+        // Chọn chiêu chưa dùng đầu tiên theo thứ tự ngẫu nhiên đang hợp tầm/điều kiện
+        for (SkillState s : bag) {
+            if (eligibleNow.contains(s)) {
+                return s;
+            }
+        }
+
+        // Hết toàn bộ chiêu hợp lệ trong vòng hiện tại -> mở vòng lặp mới bằng 1 chiêu ngẫu nhiên (tránh lặp liền kề!)
+        usedInCycle.clear();
+        bag.clear();
+        bag.addAll(fullPool);
+        shuffleSkillList(bag);
+
+        if (eligibleNow.size() > 1) {
+            for (SkillState s : bag) {
+                if (eligibleNow.contains(s) && s != lastUsed) {
+                    return s;
+                }
+            }
+        }
+        for (SkillState s : bag) {
+            if (eligibleNow.contains(s)) {
+                return s;
+            }
+        }
+        return eligibleNow.get(0);
+    }
+
+    public void addPendingStarfallSpear(Vec3 originSky, Vec3 targetGround, float impactRadius,
+                                        float damage, int chargeTicks, int flightTicks) {
+        if (this.pendingStarfallSpears.size() >= 24) {
+            this.pendingStarfallSpears.remove(0);
+        }
+        this.pendingStarfallSpears.add(new PendingStarfallSpear(
+                originSky, targetGround, impactRadius, damage, chargeTicks, flightTicks));
     }
 
     public void addFirePatch(Vec3 pos, float radius, int durationTicks, float tickDamage) {
@@ -513,42 +954,75 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
     }
 
     // =========================================================================
-    // TICK CHÍNH, MULTIPART PROXY SYNC, ANTI-STUCK & CHUYỂN PHASE 2 "VÔ FORM"
+    // TICK CHÍNH: KHÓA PITCH, PHASE 2, THIẾT DỰC BÍCH PHẢN ĐẠN, MƯA LAO, MULTIPART
     // =========================================================================
     @Override
     public void tick() {
         super.tick();
+
+        // Quy tắc I: Ép pitch đầu = 0 khi thi triển bất kỳ skill nào (chống 100% lỗi cắm đầu xuống đất)!
+        if (isCastingSkill()) {
+            this.setXRot(0.0f);
+            this.xRotO = 0.0f;
+        } else {
+            this.setXRot(Mth.clamp(this.getXRot(), -22.0f, 8.0f));
+        }
+
         if (!(this.level() instanceof ServerLevel sl)) return;
 
-        // 1. Giảm cooldown skill & rest (tăng tốc hồi chiêu 1.5x để tăng tần suất tấn công)
-        if (this.globalSkillRestTicks > 0 && getSkillState() == SkillState.IDLE) {
-            this.globalSkillRestTicks--;
+        if (!this.isTransitioningPhase() && !this.isRotationLocked()) {
+            if (this.specialSkillRestTicks > 0 && !isSpecialSkill(getSkillState())) {
+                this.specialSkillRestTicks--;
+            }
+            if (this.meleeAttackRestTicks > 0 && getSkillState() == SkillState.IDLE) {
+                this.meleeAttackRestTicks--;
+            }
         }
-        int cdStep = (this.tickCount % 2 == 0) ? 2 : 1;
+        if (this.parryInternalCooldown > 0) this.parryInternalCooldown--;
+        if (this.repulseCooldownTicks > 0) this.repulseCooldownTicks--;
+
         for (Map.Entry<SkillState, Integer> e : this.skillCooldowns.entrySet()) {
-            if (e.getValue() > 0) {
-                e.setValue(Math.max(0, e.getValue() - cdStep));
+            if (e.getValue() > 0) e.setValue(e.getValue() - 1);
+        }
+
+        if (this.isTransitioningPhase()) {
+            tickPhase2Transition(sl);
+        } else if (getSkillState() == SkillState.IDLE && getThroatEmissive() > 0.0f) {
+            setThroatEmissive(Math.max(0.0f, getThroatEmissive() - 0.10f));
+        }
+
+        LivingEntity target = this.getTarget();
+        tickFairSkillDispatcher(target);
+        boolean inCombat = (target != null && target.isAlive())
+                || getSkillState() != SkillState.IDLE
+                || isTransitioningPhase()
+                || isFlying()
+                || this.getDeltaMovement().horizontalDistanceSqr() > 0.004;
+        if (inCombat) {
+            if (isSleeping()) setSleeping(false);
+            this.sleepIdleTicks = 0;
+        } else {
+            this.sleepIdleTicks++;
+            if (this.sleepIdleTicks >= 80 && !isSleeping()) {
+                setSleeping(true);
             }
         }
 
-        // 2. Xử lý chuỗi biến hình Phase 2 "Vô Form" (5.5s bất tử, hồi đầy 4590 HP, bùng dung nham)
-        if (this.isTransitioningPhase()) {
-            tickPhase2Transition(sl);
-        } else if (getSkillState() == SkillState.IDLE && getThroatGlow() > 0.0f) {
-            setThroatGlow(Math.max(0.0f, getThroatGlow() - 0.08f));
+        // Thiết Dực Bích: phản ngược lại toàn bộ mũi tên / đạn bay vào mặt trước!
+        if (isWingGuarding()) {
+            reflectFrontalProjectiles(sl);
         }
 
-        // 3. Duy trì & đồng bộ 6 proxy hitbox multipart
         if (this.isAlive() && !this.isRemoved()) {
             ensureAndSyncHitboxParts(sl);
         } else {
             clearHitboxParts();
         }
 
-        // 4. Tick các vệt lửa trên đất (không phá khối)
+        tickPendingStarfallSpears(sl);
         tickFirePatches(sl);
+        tickTemporaryFireBlocks(sl);
 
-        // 5. Đồng bộ BossBar bán kính 112 block + hồi máu ngoài giao tranh
         CinderDragonConfig cfg = CinderDragonConfig.get();
         if (this.tickCount % 5 == 0) {
             syncBossBarPlayers(sl, cfg.bossBarRadius);
@@ -556,10 +1030,8 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         this.outOfCombatTicks = tickOutOfCombatRegen(sl, this.outOfCombatTicks,
                 cfg.outOfCombatHealRadius, cfg.outOfCombatHealDelayTicks, cfg.outOfCombatHealPerSecond);
 
-        // 6. Chống kẹt > 3s khi bám đuổi trên mặt đất
-        if (!isFlying() && !isRotationLocked() && getSkillState() == SkillState.IDLE) {
-            LivingEntity target = this.getTarget();
-            if (target != null && target.isAlive() && this.distanceToSqr(target) > 100.0) {
+        if (!isFlying() && !isRotationLocked() && !isTransitioningPhase() && getSkillState() == SkillState.IDLE) {
+            if (target != null && target.isAlive() && this.distanceToSqr(target) > 144.0) {
                 if (this.position().distanceToSqr(this.lastAnchorPos) < 1.2) {
                     this.stuckTicks++;
                     if (this.stuckTicks >= 60) {
@@ -567,7 +1039,7 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
                         Vec3 toTarget = target.position().subtract(this.position());
                         Vec3 h = new Vec3(toTarget.x, 0, toTarget.z);
                         if (h.lengthSqr() > 1e-4) {
-                            Vec3 step = h.normalize().scale(0.55);
+                            Vec3 step = h.normalize().scale(0.58);
                             this.setDeltaMovement(step.x, 0.45, step.z);
                             this.hurtMarked = true;
                         }
@@ -578,6 +1050,224 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
                 }
             } else {
                 this.stuckTicks = 0;
+            }
+        }
+    }
+
+    /** Phản ngược toàn bộ mũi tên / đạn bay từ phía trước khi đang bật Thiết Dực Bích! */
+    private void reflectFrontalProjectiles(ServerLevel level) {
+        double s = getScaleRatio();
+        Vec3 fwd = getBodyForwardHorizontal();
+        Vec3 shieldCenter = getChestFrontWorldPos().add(fwd.scale(4.5 * s));
+        AABB box = new AABB(
+                shieldCenter.x - 8.5 * s, shieldCenter.y - 6.0 * s, shieldCenter.z - 8.5 * s,
+                shieldCenter.x + 8.5 * s, shieldCenter.y + 6.5 * s, shieldCenter.z + 8.5 * s);
+        for (Projectile proj : level.getEntitiesOfClass(Projectile.class, box,
+                p -> p.isAlive() && p.getOwner() != this && !this.reflectedProjectileIds.contains(p.getUUID()))) {
+            Vec3 toProj = proj.position().subtract(this.position());
+            double h = Math.hypot(toProj.x, toProj.z);
+            double dot = h > 1e-4 ? (toProj.x * fwd.x + toProj.z * fwd.z) / h : 1.0;
+            if (dot > CinderDragonConfig.get().aegisWingDotThreshold) {
+                reflectSingleProjectile(level, proj);
+            }
+        }
+    }
+
+    private void reflectSingleProjectile(ServerLevel level, Projectile proj) {
+        this.reflectedProjectileIds.add(proj.getUUID());
+        Entity origOwner = proj.getOwner();
+        Vec3 reflDir;
+        if (origOwner != null && origOwner.isAlive()) {
+            reflDir = origOwner.position().add(0, origOwner.getBbHeight() * 0.5, 0)
+                    .subtract(proj.position()).normalize();
+        } else {
+            Vec3 vel = proj.getDeltaMovement();
+            reflDir = vel.lengthSqr() > 1e-4 ? vel.scale(-1.0).normalize() : getBodyForwardHorizontal();
+        }
+        double speed = Math.max(1.8, proj.getDeltaMovement().length() * 1.25);
+        proj.setOwner(this);
+        proj.setDeltaMovement(reflDir.scale(speed));
+        proj.hurtMarked = true;
+        ModNetworking.sendCinderDragonVfxNearby(level, CinderDragonVfxPayload.KIND_AEGIS_REFLECT_FLASH,
+                proj.position(), reflDir, 3.2f, isEnragedVisual());
+        level.playSound(null, proj.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.0f, 1.28f);
+        level.playSound(null, proj.blockPosition(), ModSounds.KATANA_PARRY, SoundSource.HOSTILE, 1.8f, 1.10f);
+    }
+
+    private void tickPendingStarfallSpears(ServerLevel level) {
+        if (this.pendingStarfallSpears.isEmpty()) return;
+        List<PendingStarfallSpear> snapshot = new ArrayList<>(this.pendingStarfallSpears);
+        for (PendingStarfallSpear spear : snapshot) {
+            if (!this.pendingStarfallSpears.contains(spear)) continue;
+            spear.chargeTicksLeft--;
+            if (spear.chargeTicksLeft > 0) continue;
+            this.pendingStarfallSpears.remove(spear);
+
+            // Phóng thực thể Tia Lửa (EternalFlareStreakEntity) trực tiếp từ tâm vòng phép 2D Fairy Tail trên không!
+            level.playSound(null, spear.originSky.x, spear.originSky.y, spear.originSky.z,
+                    ModSounds.CINDER_FIREBALL, SoundSource.HOSTILE, 2.2f, 1.18f);
+            EternalFlareStreakEntity.spawn(level, this, spear.originSky, spear.targetGround,
+                    spear.damage, isEnragedVisual());
+        }
+    }
+
+    /** Giữ tầm nhìn Cinder Dragon hoàn toàn sạch sẽ — TUYỆT ĐỐI KHÔNG spawn hạt khói đen `SMOKE`! */
+    @Override
+    protected void spawnAmbientAura(ServerLevel level) {
+        // Intentional no-op: no black smoke clutter.
+    }
+
+    /**
+     * Phun hạt lửa tối giản (`FLAME`, `SMALL_FLAME`, `LAVA` thưa — TUYỆT ĐỐI KHÔNG khói đen)
+     * và đốt cháy tạm thời ngẫu nhiên các ngọn lửa `Blocks.FIRE` trên bề mặt đất bị luồng lửa quét qua!
+     */
+    public void spawnBreathEmbersAndIgniteGround(ServerLevel level, Vec3 origin, Vec3 dir,
+                                                 double length, double maxRadius, boolean igniteGround) {
+        if (length < 2.0) return;
+
+        // 1. Hạt lửa & tàn lửa tối giản dọc theo luồng khạc (7 điểm thưa, không gây mù màn hình, 0 khói!)
+        int samples = 7;
+        for (int i = 1; i <= samples; i++) {
+            double frac = i / (double) samples;
+            double dist = 2.8 + frac * (length - 2.8);
+            double coneR = 0.45 + frac * maxRadius * 0.72;
+            Vec3 p = origin.add(dir.scale(dist));
+            double ox = (this.random.nextDouble() - 0.5) * coneR;
+            double oy = (this.random.nextDouble() - 0.5) * coneR * 0.65;
+            double oz = (this.random.nextDouble() - 0.5) * coneR;
+
+            level.sendParticles(ParticleTypes.FLAME, p.x + ox, p.y + oy, p.z + oz,
+                    1, coneR * 0.25, coneR * 0.18, coneR * 0.25, 0.035);
+            level.sendParticles(ParticleTypes.SMALL_FLAME, p.x - ox * 0.6, p.y - oy * 0.5, p.z - oz * 0.6,
+                    1, coneR * 0.30, coneR * 0.22, coneR * 0.30, 0.045);
+            if (this.random.nextFloat() < 0.34f) {
+                level.sendParticles(ParticleTypes.LAVA, p.x + ox * 0.5, p.y + oy * 0.5, p.z + oz * 0.5,
+                        1, 0.15, 0.15, 0.15, 0.04);
+            }
+        }
+
+        if (!igniteGround) return;
+
+        // 2. Raycast điểm luồng lửa chạm thẳng mặt đất/vật cản -> đặt lửa cháy tạm thời
+        Vec3 end = origin.add(dir.scale(length));
+        BlockHitResult hit = level.clip(new ClipContext(
+                origin, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        if (hit.getType() == HitResult.Type.BLOCK) {
+            BlockPos hitPos = hit.getBlockPos();
+            igniteTemporaryGroundFire(level, hitPos.above(), 55 + this.random.nextInt(35));
+            BlockPos jitter = hitPos.offset(this.random.nextInt(3) - 1, 0, this.random.nextInt(3) - 1);
+            igniteTemporaryGroundFire(level, jitter.above(), 45 + this.random.nextInt(35));
+        }
+
+        // 3. Ngẫu nhiên đặt thêm vài ngọn lửa `Blocks.FIRE` trên bề mặt block sát dưới luồng lửa quét qua
+        int groundChecks = 3;
+        for (int i = 0; i < groundChecks; i++) {
+            double dist = 5.0 + this.random.nextDouble() * Math.max(4.0, length - 6.0);
+            double coneR = 0.6 + (dist / length) * maxRadius * 0.85;
+            Vec3 pt = origin.add(dir.scale(dist));
+            int bx = Mth.floor(pt.x + (this.random.nextDouble() - 0.5) * coneR * 1.4);
+            int bz = Mth.floor(pt.z + (this.random.nextDouble() - 0.5) * coneR * 1.4);
+            int startY = Mth.floor(pt.y);
+            for (int dy = 0; dy <= 5; dy++) {
+                BlockPos firePos = new BlockPos(bx, startY - dy, bz);
+                BlockPos belowPos = firePos.below();
+                if (!level.isInWorldBounds(firePos) || !level.isInWorldBounds(belowPos)) break;
+                BlockState at = level.getBlockState(firePos);
+                BlockState below = level.getBlockState(belowPos);
+                if (at.isAir() && below.isFaceSturdy(level, belowPos, Direction.UP)) {
+                    if (this.random.nextFloat() < 0.58f) {
+                        igniteTemporaryGroundFire(level, firePos, 45 + this.random.nextInt(35));
+                    }
+                    break;
+                }
+                if (!at.isAir() && !at.is(Blocks.FIRE)) {
+                    break;
+                }
+            }
+        }
+    }
+
+    public void igniteTemporaryGroundFire(ServerLevel level, BlockPos pos, int durationTicks) {
+        if (!level.isInWorldBounds(pos)) return;
+        BlockState cur = level.getBlockState(pos);
+        if (cur.is(Blocks.FIRE)) {
+            for (TemporaryFireBlock tf : this.temporaryFireBlocks) {
+                if (tf.pos.equals(pos)) {
+                    tf.ticksLeft = Math.max(tf.ticksLeft, durationTicks);
+                    return;
+                }
+            }
+            return;
+        }
+        if (!cur.isAir()) return;
+        BlockPos belowPos = pos.below();
+        if (!level.isInWorldBounds(belowPos)) return;
+        BlockState below = level.getBlockState(belowPos);
+        if (!below.isFaceSturdy(level, belowPos, Direction.UP)) return;
+        BlockState fireState = Blocks.FIRE.defaultBlockState();
+        if (!fireState.canSurvive(level, pos)) return;
+
+        if (this.temporaryFireBlocks.size() >= 160) {
+            TemporaryFireBlock oldest = this.temporaryFireBlocks.remove(0);
+            if (level.getBlockState(oldest.pos).is(Blocks.FIRE)) {
+                level.setBlock(oldest.pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            }
+        }
+        level.setBlock(pos, fireState, Block.UPDATE_ALL);
+        this.temporaryFireBlocks.add(new TemporaryFireBlock(pos.immutable(), Math.max(20, durationTicks)));
+    }
+
+    private void tickTemporaryFireBlocks(ServerLevel level) {
+        if (this.temporaryFireBlocks.isEmpty()) return;
+        Iterator<TemporaryFireBlock> it = this.temporaryFireBlocks.iterator();
+        while (it.hasNext()) {
+            TemporaryFireBlock tf = it.next();
+            tf.ticksLeft--;
+            if (tf.ticksLeft <= 0) {
+                if (level.isLoaded(tf.pos) && level.getBlockState(tf.pos).is(Blocks.FIRE)) {
+                    level.setBlock(tf.pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                }
+                it.remove();
+            }
+        }
+    }
+
+    private void clearTemporaryFireBlocks() {
+        if (this.temporaryFireBlocks.isEmpty()) return;
+        if (this.level() instanceof ServerLevel sl) {
+            for (TemporaryFireBlock tf : this.temporaryFireBlocks) {
+                if (sl.isLoaded(tf.pos) && sl.getBlockState(tf.pos).is(Blocks.FIRE)) {
+                    sl.setBlock(tf.pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                }
+            }
+        }
+        this.temporaryFireBlocks.clear();
+    }
+
+    private void tickFirePatches(ServerLevel level) {
+        if (this.activeFirePatches.isEmpty()) return;
+        Iterator<FirePatch> it = this.activeFirePatches.iterator();
+        while (it.hasNext()) {
+            FirePatch fp = it.next();
+            fp.ticksLeft--;
+            if (fp.ticksLeft <= 0) {
+                it.remove();
+                continue;
+            }
+            if (fp.ticksLeft % 10 == 0) {
+                AABB box = new AABB(fp.pos.x - fp.radius, fp.pos.y - 1.0, fp.pos.z - fp.radius,
+                        fp.pos.x + fp.radius, fp.pos.y + 2.5, fp.pos.z + fp.radius);
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+                    if (p.position().distanceTo(fp.pos) <= fp.radius + 0.5) {
+                        com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                                p.hurt(this.damageSources().mobAttack(this), fp.tickDamage));
+                        p.igniteForSeconds(3);
+                    }
+                }
+            }
+            if (fp.ticksLeft % 14 == 0) {
+                ModNetworking.sendCinderDragonVfxNearby(level, CinderDragonVfxPayload.KIND_FIRE_PATCH,
+                        fp.pos, Vec3.ZERO, fp.radius, isEnragedVisual());
             }
         }
     }
@@ -605,6 +1295,7 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         }
         double totalScale = getConfiguredScale();
         boolean flying = isFlying();
+        boolean sleeping = isSleeping();
         for (int i = 0; i < MULTIPART_SPECS.length; i++) {
             CinderDragonHitboxPartEntity part = this.hitboxParts.get(i);
             PartSpec spec = MULTIPART_SPECS[i];
@@ -615,8 +1306,10 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
                 this.hitboxParts.set(i, part);
             }
             float yOff = spec.modelY();
-            if (flying && (spec.name().equals("wing_l") || spec.name().equals("wing_r"))) {
-                yOff += 6.0f; // Nâng hitbox cánh khớp dáng vỗ cánh khi bay
+            if (sleeping) {
+                yOff = Math.max(0.0f, yOff - 7.5f);
+            } else if (flying && (spec.name().equals("wing_l") || spec.name().equals("wing_r"))) {
+                yOff += 6.0f;
             }
             Vec3 wp = modelPointToWorld(spec.modelX(), yOff, spec.modelZ(), totalScale);
             part.setPartDimensions(spec.baseWidth() * ratio, spec.baseHeight() * ratio);
@@ -626,50 +1319,20 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
 
     public void clearHitboxParts() {
         for (CinderDragonHitboxPartEntity part : this.hitboxParts) {
-            if (part != null && !part.isRemoved()) {
-                part.discard();
-            }
+            if (part != null && !part.isRemoved()) part.discard();
         }
         this.hitboxParts.clear();
     }
 
-    private void tickFirePatches(ServerLevel level) {
-        if (this.activeFirePatches.isEmpty()) return;
-        Iterator<FirePatch> it = this.activeFirePatches.iterator();
-        while (it.hasNext()) {
-            FirePatch fp = it.next();
-            fp.ticksLeft--;
-            if (fp.ticksLeft <= 0) {
-                it.remove();
-                continue;
-            }
-            if (fp.ticksLeft % 10 == 0) {
-                AABB box = new AABB(fp.pos.x - fp.radius, fp.pos.y - 1.0, fp.pos.z - fp.radius,
-                        fp.pos.x + fp.radius, fp.pos.y + 2.5, fp.pos.z + fp.radius);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
-                    if (p.position().distanceTo(fp.pos) <= fp.radius + 0.5) {
-                        p.hurt(this.damageSources().mobAttack(this), fp.tickDamage);
-                        p.igniteForSeconds(3);
-                    }
-                }
-            }
-            if (fp.ticksLeft % 14 == 0) {
-                ModNetworking.sendCinderDragonVfxNearby(level, CinderDragonVfxPayload.KIND_FIRE_PATCH,
-                        fp.pos, Vec3.ZERO, fp.radius, isEnragedVisual());
-            }
-        }
-    }
-
     // =========================================================================
-    // SÁT THƯƠNG, MULTIPART FORWARDING & CHẶN CÁI CHẾT PHASE 2 "VÔ FORM"
+    // IV. 3 CƠ CHẾ ĐỠ ĐÒN / PHẢN CÔNG + PHASE 2 VÔ FORM DEATH-INTERCEPT
     // =========================================================================
     public boolean hurtFromPart(CinderDragonHitboxPartEntity part, DamageSource source, float amount) {
         if (this.level().isClientSide || !this.isAlive() || this.isRemoved()) return false;
         long now = this.level().getGameTime();
         UUID attackerId = source.getEntity() != null ? source.getEntity().getUUID() : null;
         if (now == this.lastPartHitTick && attackerId != null && attackerId.equals(this.lastPartHitAttacker)) {
-            return false; // Chống 1 nhát chém quét trúng đồng thời 2 proxy trong cùng 1 tick
+            return false;
         }
         this.lastPartHitTick = now;
         this.lastPartHitAttacker = attackerId;
@@ -677,7 +1340,7 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         float scaledAmount = amount * part.getDamageMultiplier();
         boolean result = this.hurt(source, scaledAmount);
         if (result) {
-            this.setDeltaMovement(this.getDeltaMovement().x * 0.0, this.getDeltaMovement().y, this.getDeltaMovement().z * 0.0);
+            this.setDeltaMovement(0.0, this.getDeltaMovement().y, 0.0);
         }
         return result;
     }
@@ -690,17 +1353,128 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         if (this.isTransitioningPhase() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             return false;
         }
-        if (!this.level().isClientSide
-                && !this.hasEnteredPhase2()
+        if (isSleeping()) {
+            setSleeping(false);
+        }
+
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel sl
                 && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            float est = estimatePostArmorDamage(source, amount);
-            float threshold = (float) Math.max(1.0, this.getMaxHealth() * CinderDragonConfig.get().phase2TriggerHpRatio);
-            if (this.getHealth() - est <= threshold) {
-                triggerPhase2Transition((ServerLevel) this.level());
-                return true;
+            CinderDragonConfig cfg = CinderDragonConfig.get();
+            Entity attackerEnt = source.getEntity();
+            boolean isProjectile = source.is(DamageTypeTags.IS_PROJECTILE) || source.getDirectEntity() instanceof Projectile;
+            boolean isDirectMelee = !isProjectile
+                    && source.getDirectEntity() instanceof LivingEntity directAttacker
+                    && directAttacker == attackerEnt;
+            boolean isRangedWave = !isDirectMelee && attackerEnt != null
+                    && attackerEnt.distanceToSqr(this) > 100.0; // > 10 blocks tầm xa / kiếm khí
+
+            // 1. Thiết Dực Bích (`guard_aegis_wing`): chặn 80% sát thương cận chiến & PHẢN NGƯỢC đạn/kiếm khí!
+            if (isWingGuarding() && computeAttackDotProduct(source) > cfg.aegisWingDotThreshold) {
+                Vec3 fwd = getBodyForwardHorizontal();
+                Vec3 shieldPos = getChestFrontWorldPos().add(fwd.scale(4.2 * getScaleRatio()));
+                ModNetworking.sendCinderDragonVfxNearby(sl, CinderDragonVfxPayload.KIND_AEGIS_REFLECT_FLASH,
+                        shieldPos, fwd, 4.5f, isEnragedVisual());
+                sl.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.2f, 0.88f);
+                if (isProjectile) {
+                    if (source.getDirectEntity() instanceof Projectile p && !this.reflectedProjectileIds.contains(p.getUUID())) {
+                        reflectSingleProjectile(sl, p);
+                    }
+                    return false;
+                }
+                if (isRangedWave) {
+                    if (attackerEnt instanceof LivingEntity livingAttacker && livingAttacker.isAlive()) {
+                        float reflectedDmg = Mth.clamp(amount * 0.45f, 4.0f, 36.0f);
+                        com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                                livingAttacker.hurt(this.damageSources().indirectMagic(this, this), reflectedDmg));
+                        sl.playSound(null, livingAttacker.blockPosition(), ModSounds.KATANA_PARRY, SoundSource.HOSTILE, 2.0f, 1.15f);
+                    }
+                    return false;
+                }
+                amount *= cfg.aegisWingDamageMultiplier; // Chặn 80% sát thương cận chiến!
+            }
+
+            // 2. Hắc Giác Gạt Kiếm (`parry_horn_cross`): 30% khi bị đánh cận chiến liên tục 3 hit trong 1.5s!
+            if (isDirectMelee && !isFlying() && !isWingGuarding()
+                    && getSkillState() == SkillState.IDLE
+                    && this.parryInternalCooldown <= 0
+                    && !this.pendingParryCounter) {
+                long now = sl.getGameTime();
+                while (!this.recentMeleeHitTicks.isEmpty() && (now - this.recentMeleeHitTicks.peekFirst()) > cfg.parryWindowTicks) {
+                    this.recentMeleeHitTicks.pollFirst();
+                }
+                this.recentMeleeHitTicks.addLast(now);
+                if (this.recentMeleeHitTicks.size() >= cfg.parryRequiredMeleeHits
+                        && this.random.nextFloat() < cfg.parryChance) {
+                    this.recentMeleeHitTicks.clear();
+                    this.parryInternalCooldown = cfg.parryInternalCooldown;
+                    this.pendingParryCounter = true;
+                    this.parryAttackerUuid = attackerEnt.getUUID();
+
+                    Vec3 sparkPos = attackerEnt.position().add(0, 1.5, 0)
+                            .lerp(getMouthFlameWorldPos(), 0.40);
+                    Vec3 dir = attackerEnt.position().subtract(this.position()).normalize();
+                    ModNetworking.sendCinderDragonVfxNearby(sl, CinderDragonVfxPayload.KIND_HORN_PARRY_CIRCLE,
+                            sparkPos, dir, 3.2f, isEnragedVisual());
+                    sl.playSound(null, this.blockPosition(), SoundEvents.ANVIL_PLACE, SoundSource.HOSTILE, 2.2f, 1.42f);
+                    sl.playSound(null, this.blockPosition(), ModSounds.KATANA_PARRY, SoundSource.HOSTILE, 2.4f, 0.80f);
+
+                    // Làm khựng đòn đánh người chơi trong 0.6s (12 ticks)!
+                    if (attackerEnt instanceof LivingEntity living) {
+                        int stagger = cfg.parryPlayerStaggerTicks;
+                        living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, stagger, 4, false, true, true));
+                        living.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, stagger, 4, false, true, true));
+                        living.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, stagger, 2, false, true, true));
+                        if (living instanceof Player p && !p.getMainHandItem().isEmpty()) {
+                            p.getCooldowns().addCooldown(p.getMainHandItem().getItem(), stagger);
+                        }
+                    }
+
+                    Vec3 push = new Vec3(dir.x, 0, dir.z);
+                    if (push.lengthSqr() > 1e-4) {
+                        push = push.normalize();
+                        attackerEnt.setDeltaMovement(attackerEnt.getDeltaMovement().add(push.x * 0.75, 0.25, push.z * 0.75));
+                        attackerEnt.hurtMarked = true;
+                    }
+                    return false;
+                }
+            }
+
+            // 3. Chặn cái chết Phase 1 -> Kích hoạt biến hình Phase 2 "Hỏa Long Vô Form"!
+            if (!this.hasEnteredPhase2()) {
+                float est = estimatePostArmorDamage(source, amount);
+                float threshold = (float) Math.max(1.0, this.getMaxHealth() * cfg.phase2TriggerHpRatio);
+                if (this.getHealth() - est <= threshold) {
+                    triggerPhase2Transition(sl);
+                    return true;
+                }
             }
         }
-        return super.hurt(source, amount);
+
+        float hpBefore = this.getHealth();
+        boolean hurtApplied = super.hurt(source, amount);
+
+        // 4. Bạo Phong Bật Nhảy (`evade_gale_repulse`): mất > 15% máu trong 2.0s!
+        if (hurtApplied && !this.level().isClientSide && this.level() instanceof ServerLevel sl
+                && this.isAlive() && !this.isFlying() && !this.isTransitioningPhase()
+                && this.repulseCooldownTicks <= 0 && !this.pendingGaleRepulse) {
+            float lost = Math.max(0.0f, hpBefore - this.getHealth());
+            if (lost > 0.01f) {
+                long now = sl.getGameTime();
+                CinderDragonConfig cfg = CinderDragonConfig.get();
+                this.recentDamageSamples.addLast(new DamageSample(now, lost));
+                while (!this.recentDamageSamples.isEmpty() && (now - this.recentDamageSamples.peekFirst().tick()) > cfg.repulseWindowTicks) {
+                    this.recentDamageSamples.pollFirst();
+                }
+                float totalLoss = 0.0f;
+                for (DamageSample ds : this.recentDamageSamples) totalLoss += ds.amount();
+                if (totalLoss > this.getMaxHealth() * cfg.repulseHpLossThreshold) {
+                    this.recentDamageSamples.clear();
+                    this.repulseCooldownTicks = cfg.repulseCooldown;
+                    this.pendingGaleRepulse = true;
+                }
+            }
+        }
+        return hurtApplied;
     }
 
     private void triggerPhase2Transition(ServerLevel level) {
@@ -709,7 +1483,17 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         this.phase = 2;
         this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
 
-        // Nếu đang bay thì hạ đáp an toàn ngay xuống mặt đất trước khi biến hình
+        this.pendingParryCounter = false;
+        this.parryAttackerUuid = null;
+        this.pendingGaleRepulse = false;
+        this.recentMeleeHitTicks.clear();
+        this.recentDamageSamples.clear();
+        this.pendingStarfallSpears.clear();
+        this.reflectedProjectileIds.clear();
+        setSleeping(false);
+        setRunning(false);
+        setActionSpeedMultiplier(1.0f);
+
         if (isFlying()) {
             Vec3 safe = findSafeLandingPosition(level, this.position(), this.position(), 8);
             this.setPos(safe.x, safe.y, safe.z);
@@ -725,10 +1509,10 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         this.setHealth(Math.max(1.0f, this.getHealth()));
 
         this.transitionStartHp = this.getHealth();
-        this.transitionTotalTicks = Math.max(100, cfg.phaseTransitionTicks); // 110 ticks = 5.5s
+        this.transitionTotalTicks = Math.max(100, cfg.phaseTransitionTicks);
         this.entityData.set(DATA_PHASE_TRANS_TICKS, this.transitionTotalTicks);
         setSkillState(SkillState.PHASE_CHANGE);
-        setThroatGlow(1.0f);
+        setThroatEmissive(1.0f);
 
         level.playSound(null, this.blockPosition(), ModSounds.CINDER_PHASE_CHANGE, SoundSource.HOSTILE, 3.2f, 0.74f);
         if (cfg.enableFootstepShake) {
@@ -747,14 +1531,12 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         int elapsed = this.transitionTotalTicks - rem;
         float progress = Mth.clamp((float) elapsed / Math.max(1, this.transitionTotalTicks), 0.0f, 1.0f);
 
-        // Hồi đầy dần lên 4590 HP (100%)
         float targetHp = Mth.lerp(progress, this.transitionStartHp, this.getMaxHealth());
         if (targetHp > this.getHealth()) {
             this.setHealth(targetHp);
         }
-        setThroatGlow(0.65f + 0.35f * Mth.sin(elapsed * 0.35f));
+        setThroatEmissive(0.65f + 0.35f * Mth.sin(elapsed * 0.35f));
 
-        // Đúng khoảnh khắc dang rộng sải cánh gầm vang (giây 3.0 = tick 60): bật texture enraged + glowmask + sóng nhiệt!
         if (elapsed == 60) {
             this.entityData.set(DATA_ENRAGED_VISUAL, true);
             this.bossEvent.setColor(BossEvent.BossBarColor.RED);
@@ -765,12 +1547,11 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             if (CinderDragonConfig.get().enableFootstepShake) {
                 ModNetworking.sendShakeNearby(level, this.position(), 88.0 * CinderDragonConfig.get().screenShakeRadiusMultiplier, 2.8f, 36);
             }
-            ShockwaveRingEntity.spawn(level, this.position().add(0, 1.2, 0), 20.0f * getScaleRatio(), COLOR_CINDER_ORANGE, 18);
             ModNetworking.sendCinderDragonVfxNearby(level, CinderDragonVfxPayload.KIND_PHASE_BURST,
-                    this.position().add(0, 3.6, 0), Vec3.ZERO, 20.0f * getScaleRatio(), true);
+                    this.position().add(0, 0.08, 0), Vec3.ZERO, 20.0f * getScaleRatio(), true);
         } else if (elapsed % 14 == 0) {
             ModNetworking.sendCinderDragonVfxNearby(level, CinderDragonVfxPayload.KIND_PHASE_BURST,
-                    this.position().add(0, 2.5, 0), Vec3.ZERO, 8.0f, elapsed >= 60);
+                    this.position().add(0, 0.08, 0), Vec3.ZERO, 9.0f * getScaleRatio(), elapsed >= 60);
         }
 
         if (isDebugLoggingEnabled() && elapsed % 15 == 0) {
@@ -786,12 +1567,19 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             setBossDefense(computeTargetBossDefense(true));
             applyPhase2AttributeModifiers(true);
             setSkillState(SkillState.IDLE);
-            setThroatGlow(0.35f);
-            this.globalSkillRestTicks = 12;
+            setThroatEmissive(0.35f);
+            this.remainingSpecialSkills.clear();
+            this.usedSpecialInCycle.clear();
+            this.lastSpecialSkill = SkillState.IDLE;
+            this.remainingMeleeSkills.clear();
+            this.usedMeleeInCycle.clear();
+            this.lastMeleeSkill = SkillState.IDLE;
+            this.pendingChosenSpecial = SkillState.IDLE;
+            this.pendingChosenMelee = SkillState.IDLE;
+            this.specialSkillRestTicks = 80; // 4.0s sau khi gầm biến hình -> tung chiêu lửa Phase 2 đầu tiên, sau đó cách nhau 8.0s!
+            this.meleeAttackRestTicks = 30;
             for (SkillState s : SkillState.values()) {
-                if (s != SkillState.ASHEN_SUPERNOVA) {
-                    this.skillCooldowns.put(s, 0);
-                }
+                this.skillCooldowns.put(s, 0);
             }
             snapSyncPrevAngles();
         }
@@ -806,11 +1594,29 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         }
     }
 
+    private double computeAttackDotProduct(DamageSource source) {
+        Vec3 srcPos = source.getSourcePosition();
+        if (srcPos == null && source.getEntity() != null) {
+            srcPos = source.getEntity().position();
+        }
+        if (srcPos == null) return 1.0;
+        Vec3 toSrc = srcPos.subtract(this.position());
+        double h = Math.hypot(toSrc.x, toSrc.z);
+        if (h < 1e-4) return 1.0;
+        Vec3 fwd = getBodyForwardHorizontal();
+        return (toSrc.x * fwd.x + toSrc.z * fwd.z) / h;
+    }
+
     @Override
     public void die(DamageSource source) {
         clearHitboxParts();
+        this.pendingStarfallSpears.clear();
         this.activeFirePatches.clear();
+        clearTemporaryFireBlocks();
+        this.reflectedProjectileIds.clear();
         setFlying(false, false);
+        setSleeping(false);
+        setRunning(false);
         setSkillState(SkillState.IDLE);
         super.die(source);
     }
@@ -818,7 +1624,9 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
     @Override
     public void kill() {
         clearHitboxParts();
+        this.pendingStarfallSpears.clear();
         this.activeFirePatches.clear();
+        clearTemporaryFireBlocks();
         super.kill();
     }
 
@@ -827,12 +1635,13 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         if (!this.customDeathStarted) {
             this.customDeathStarted = true;
             setFlying(false, false);
+            setSleeping(false);
             setSkillState(SkillState.IDLE);
             clearHitboxParts();
             if (this.level() instanceof ServerLevel sl) {
-                sl.playSound(null, this.blockPosition(), ModSounds.CINDER_DEATH, SoundSource.HOSTILE, 3.2f, 0.72f);
+                sl.playSound(null, this.blockPosition(), ModSounds.CINDER_DEATH, SoundSource.HOSTILE, 3.0f, 0.75f);
                 ModNetworking.sendCinderDragonVfxNearby(sl, CinderDragonVfxPayload.KIND_DEATH_BURST,
-                        this.position().add(0, 2.5, 0), Vec3.ZERO, 12.0f, isEnragedVisual());
+                        this.position().add(0, 2.0, 0), Vec3.ZERO, 12.0f, isEnragedVisual());
             }
         }
         this.deathTime++;
@@ -845,39 +1654,34 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
     @Override
     public void remove(RemovalReason reason) {
         clearHitboxParts();
+        this.pendingStarfallSpears.clear();
         this.activeFirePatches.clear();
+        clearTemporaryFireBlocks();
         super.remove(reason);
     }
 
-    // --- Âm thanh trầm vang (pitch 0.72–0.85) & bước chân nặng kèm rung camera nhẹ (tắt được trong config) ---
     @Override protected SoundEvent getAmbientSound() { return ModSounds.CINDER_AMBIENT; }
     @Override protected SoundEvent getHurtSound(DamageSource source) { return ModSounds.CINDER_HURT; }
     @Override protected SoundEvent getDeathSound() { return ModSounds.CINDER_DEATH; }
-    @Override protected float getSoundVolume() { return 2.6f; }
-
-    @Override
-    public float getVoicePitch() {
-        return 0.76f + (this.random.nextFloat() - this.random.nextFloat()) * 0.05f; // Trầm vang 0.72–0.81
-    }
+    @Override protected float getSoundVolume() { return 2.4f; }
+    @Override public float getVoicePitch() { return 0.76f + (this.random.nextFloat() - this.random.nextFloat()) * 0.05f; }
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        if (this.isFlying()) return;
+        if (this.isFlying() || this.isSleeping()) return;
         long now = this.level().getGameTime();
-        if (now - this.lastFootstepTick < 14L) return;
+        long minInterval = isRunning() ? 8L : 15L;
+        if (now - this.lastFootstepTick < minInterval) return;
         this.lastFootstepTick = now;
-        float pitch = 0.73f + this.random.nextFloat() * 0.09f; // 0.73–0.82 trầm nặng
-        this.playSound(ModSounds.CINDER_SLAM, 1.25f, pitch);
-        if (this.level() instanceof ServerLevel sl) {
-            CinderDragonConfig cfg = CinderDragonConfig.get();
-            if (cfg.enableFootstepShake) {
-                ModNetworking.sendShakeNearby(sl, this.position(),
-                        28.0 * cfg.screenShakeRadiusMultiplier * getScaleRatio(), 0.38f, 6);
-            }
+        float pitch = (isRunning() ? 0.80f : 0.72f) + this.random.nextFloat() * 0.08f;
+        this.playSound(ModSounds.CINDER_SLAM, isRunning() ? 1.4f : 1.2f, pitch);
+        if (this.level() instanceof ServerLevel sl && CinderDragonConfig.get().enableFootstepShake) {
+            ModNetworking.sendShakeNearby(sl, this.position(),
+                    28.0 * CinderDragonConfig.get().screenShakeRadiusMultiplier * getScaleRatio(),
+                    isRunning() ? 0.45f : 0.34f, 6);
         }
     }
 
-    // --- Lưu / Đọc NBT an toàn (không cộng dồn stat Phase 2 khi reload) ---
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
@@ -905,12 +1709,15 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             this.bossEvent.setName(this.getDisplayName());
         }
         this.skillCooldowns.put(SkillState.ASHEN_SUPERNOVA, Math.max(0, tag.getInt("CinderUltCd")));
-        setFlying(false, false); // Reload luôn đáp sạch tránh kẹt giữa không trung
+        setFlying(false, false);
+        setSleeping(false);
+        setRunning(false);
+        setActionSpeedMultiplier(1.0f);
         snapSyncPrevAngles();
     }
 
     // =========================================================================
-    // GECKOLIB 4.8.3 CONTROLLERS (ĐỒNG BỘ 0-TICK VỚI DragonAttackTiming)
+    // GECKOLIB 4.8.3 CONTROLLERS (25 ANIMATIONS ĐỒNG BỘ 0-TICK)
     // =========================================================================
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
@@ -921,8 +1728,14 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             if (this.isFlying()) {
                 return state.setAndContinue(this.isHovering() ? ANIM_HOVER : ANIM_FLY);
             }
+            if (this.isSleeping()) {
+                return state.setAndContinue(ANIM_SLEEP);
+            }
             boolean moving = state.isMoving() || this.getDeltaMovement().horizontalDistanceSqr() > 0.0025;
-            return state.setAndContinue(moving ? ANIM_WALK : ANIM_IDLE);
+            if (moving) {
+                return state.setAndContinue(this.isRunning() ? ANIM_RUN : ANIM_WALK);
+            }
+            return state.setAndContinue(ANIM_COMBAT_IDLE);
         }));
 
         AnimationController<CinderDragonBossEntity> actionCtrl = new AnimationController<>(this, "action", 1, state -> {
@@ -933,14 +1746,20 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             if (sk == SkillState.IDLE || sk.animKey == null) {
                 return PlayState.STOP;
             }
-            return state.setAndContinue(RawAnimation.begin().thenPlay("animation.cinder_dragon." + sk.animKey));
+            String fullKey = "animation.cinder_dragon." + sk.animKey;
+            RawAnimation anim = sk.loopAnim
+                    ? RawAnimation.begin().thenLoop(fullKey)
+                    : RawAnimation.begin().thenPlay(fullKey);
+            return state.setAndContinue(anim);
         });
         actionCtrl.setAnimationSpeedHandler(animatable ->
-                (double) DragonAttackTiming.getAnimSpeed(animatable.getSkillState(), animatable.hasEnteredPhase2()));
+                (double) DragonAttackTiming.getAnimSpeed(
+                        animatable.getSkillState(),
+                        animatable.hasEnteredPhase2(),
+                        animatable.getActionSpeedMultiplier()));
         controllers.add(actionCtrl);
     }
 
-    // --- MoveControl mượt không giật góc xoay ---
     private static final class DragonGroundMoveControl extends MoveControl {
         private final CinderDragonBossEntity dragon;
 
@@ -951,7 +1770,7 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
 
         @Override
         public void tick() {
-            if (dragon.isRotationLocked() || dragon.isFlying()) {
+            if (dragon.isRotationLocked() || dragon.isTransitioningPhase() || dragon.isFlying() || dragon.isSleeping()) {
                 this.operation = Operation.WAIT;
                 return;
             }
@@ -960,4 +1779,3 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         }
     }
 }
-

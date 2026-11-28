@@ -91,20 +91,23 @@ public class LaserBeamEntity extends Entity {
             double len = diff.length();
             Vec3 dir = len > 0.01 ? diff.normalize() : new Vec3(0, 0, 1);
             float hitR = getBeamRadius() * 2.2f;
-            for (double d = 1.0; d <= len; d += 1.8) {
+            for (double d = 0.0; d <= len; d += 1.6) {
                 Vec3 pt = start.add(dir.scale(d));
                 AABB box = new AABB(pt.x - hitR, pt.y - hitR, pt.z - hitR, pt.x + hitR, pt.y + hitR, pt.z + hitR);
                 if (owner instanceof Player pOwner) {
                     if (damagePerHit > 0.0f) {
                         for (LivingEntity target : serverLevel.getEntitiesOfClass(LivingEntity.class, box,
                                 e -> e != pOwner && e.isAlive())) {
-                            target.hurt(serverLevel.damageSources().playerAttack(pOwner), damagePerHit);
+                            com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                                    target.hurt(serverLevel.damageSources().playerAttack(pOwner), damagePerHit));
                             if (ignite) target.igniteForSeconds(5);
                         }
                     }
                 } else {
-                    for (Player victim : serverLevel.getEntitiesOfClass(Player.class, box, pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
-                        victim.hurt(owner instanceof LivingEntity l ? serverLevel.damageSources().mobAttack(l) : serverLevel.damageSources().magic(), damagePerHit);
+                    for (LivingEntity victim : serverLevel.getEntitiesOfClass(LivingEntity.class, box,
+                            e -> com.abyssalrpg.entity.AbstractAbyssalBoss.isValidProjectileVictim(owner, e))) {
+                        com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                                victim.hurt(owner instanceof LivingEntity l ? serverLevel.damageSources().mobAttack(l) : serverLevel.damageSources().magic(), damagePerHit));
                         if (ignite) victim.igniteForSeconds(5);
                     }
                 }

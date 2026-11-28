@@ -86,10 +86,11 @@ public class VenomProjectileEntity extends Entity {
                     next.x, next.y, next.z, 3, 0.2, 0.2, 0.2, 0.01);
         }
 
-        // Va chạm người chơi
+        // Va chạm mục tiêu hợp lệ & vỡ lan sang các mục tiêu xung quanh
+        Entity tickOwner = this.ownerUuid != null ? sl.getEntity(this.ownerUuid) : null;
         AABB box = new AABB(next.x - 1.1, next.y - 1.1, next.z - 1.1, next.x + 1.1, next.y + 1.1, next.z + 1.1);
-        for (Player pl : sl.getEntitiesOfClass(Player.class, box,
-                p -> p.isAlive() && !p.isCreative() && !p.isSpectator())) {
+        for (LivingEntity pl : sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> com.abyssalrpg.entity.AbstractAbyssalBoss.isValidProjectileVictim(tickOwner, e))) {
             splatter(sl, next, pl);
             return;
         }
@@ -101,7 +102,7 @@ public class VenomProjectileEntity extends Entity {
         }
     }
 
-    private void splatter(ServerLevel level, Vec3 pos, @Nullable Player directHit) {
+    private void splatter(ServerLevel level, Vec3 pos, @Nullable LivingEntity directHit) {
         Entity owner = this.ownerUuid != null ? level.getEntity(this.ownerUuid) : null;
         int venomTicks = Math.min(JormungandrConfig.get().venomDurationTicks, 160);
 
@@ -112,19 +113,20 @@ public class VenomProjectileEntity extends Entity {
         }
 
         if (directHit != null) {
-            directHit.hurt(owner instanceof LivingEntity l
-                    ? level.damageSources().mobAttack(l)
-                    : level.damageSources().magic(), impactDamage);
+            com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                    directHit.hurt(owner instanceof LivingEntity l
+                            ? level.damageSources().mobAttack(l)
+                            : level.damageSources().magic(), impactDamage));
             directHit.addEffect(new MobEffectInstance(MobEffects.POISON, venomTicks, 1));
-        } else {
-            AABB splash = new AABB(pos.x - 2.2, pos.y - 1.0, pos.z - 2.2, pos.x + 2.2, pos.y + 2.2, pos.z + 2.2);
-            for (Player p : level.getEntitiesOfClass(Player.class, splash,
-                    pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
-                p.hurt(owner instanceof LivingEntity l
-                        ? level.damageSources().mobAttack(l)
-                        : level.damageSources().magic(), impactDamage * 0.85f);
-                p.addEffect(new MobEffectInstance(MobEffects.POISON, venomTicks, 1));
-            }
+        }
+        AABB splash = new AABB(pos.x - 2.4, pos.y - 1.2, pos.z - 2.4, pos.x + 2.4, pos.y + 2.4, pos.z + 2.4);
+        for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, splash,
+                e -> e != directHit && com.abyssalrpg.entity.AbstractAbyssalBoss.isValidProjectileVictim(owner, e))) {
+            com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                    p.hurt(owner instanceof LivingEntity l
+                            ? level.damageSources().mobAttack(l)
+                            : level.damageSources().magic(), impactDamage * 0.85f));
+            p.addEffect(new MobEffectInstance(MobEffects.POISON, venomTicks, 1));
         }
 
         if (owner instanceof JormungandrBossEntity jorm) {

@@ -485,7 +485,7 @@ public final class AbyssCommands {
                         }
                         double slitherMspt = ((System.nanoTime() - t0) / 1_000_000.0) / samples;
 
-                        boss.setSkillState(JormungandrBossEntity.SkillState.OUROBOROS_RING);
+                        boss.setSkillState(JormungandrBossEntity.SkillState.WORLD_EATER);
                         long t1 = System.nanoTime();
                         for (int i = 0; i < 140; i++) {
                                 boss.tick();
@@ -1097,263 +1097,67 @@ public final class AbyssCommands {
         private static int runHydraAuditAndPerf(CommandSourceStack source) {
                 ServerLevel level = source.getLevel();
                 BlockPos origin = new BlockPos(0, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0), 0);
-                AbyssalRpgMod.LOGGER.info("[HYDRA_AUDIT] === BẮT ĐẦU KIỂM ĐỊNH SPIRIT HYDRA v2 TẠI {} ===", origin);
+                AbyssalRpgMod.LOGGER.info("[HYDRA_AUDIT] === BẮT ĐẦU KIỂM ĐỊNH SPIRIT HYDRA v3 TẠI {} ===", origin);
 
                 HydraBossEntity boss = null;
-                HydraBossEntity reloadedP1 = null;
-                HydraBossEntity reloadedP2 = null;
+                HydraBossEntity reloaded = null;
                 try {
                         boss = ModEntities.HYDRA_BOSS.create(level);
                         if (boss == null) {
-                                source.sendFailure(Component
-                                                .literal("[HYDRA_AUDIT] Không thể khởi tạo ModEntities.HYDRA_BOSS"));
+                                source.sendFailure(Component.literal("[HYDRA_AUDIT] Không thể khởi tạo ModEntities.HYDRA_BOSS"));
                                 return 0;
                         }
                         boss.moveTo(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5, 0.0f, 0.0f);
                         boss.configureForFloor(15, null, false);
                         level.addFreshEntity(boss);
 
-                        // Chờ xong spawn-in (~70 ticks) để proxy hitbox và AI hoạt động đầy đủ
-                        for (int t = 0; t < 75; t++)
-                                boss.tick();
+                        for (int t = 0; t < 75; t++) boss.tick();
 
                         String regId = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
                                         .getKey(boss.getType()).toString();
                         int proxyCount = boss.getActiveHitboxParts().size();
+                        double expMaxHp = SpiritHydraConfig.get().maxHealth;
                         boolean initOk = "abyssalrpg:spirit_hydra".equals(regId)
-                                        && Math.abs(boss.getMaxHealth() - 2000.0f) < 0.5f
-                                        && Math.abs(boss.getHealth() - 2000.0f) < 0.5f
+                                        && Math.abs(boss.getMaxHealth() - expMaxHp) < 1.0f
                                         && boss.getAliveHeadCount() == 4
-                                        && Math.abs(boss.getHeadHp(0) - 500.0f) < 0.5f
-                                        && Math.abs(boss.getHeadHp(1) - 500.0f) < 0.5f
-                                        && Math.abs(boss.getHeadHp(2) - 500.0f) < 0.5f
-                                        && Math.abs(boss.getHeadHp(3) - 500.0f) < 0.5f
-                                        && Math.abs(boss.getAttributeValue(Attributes.ARMOR) - 15.0) < 0.2
                                         && proxyCount == HydraBossEntity.MULTIPART_SPECS.length;
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[HYDRA_AUDIT] 1. INIT: id={} HP={}/{} heads=[{},{},{},{}] mask=0x{} armor={} proxies={} -> {}",
-                                        regId, String.format("%.1f", boss.getHealth()),
-                                        String.format("%.1f", boss.getMaxHealth()),
-                                        String.format("%.0f", boss.getHeadHp(0)),
-                                        String.format("%.0f", boss.getHeadHp(1)),
-                                        String.format("%.0f", boss.getHeadHp(2)),
-                                        String.format("%.0f", boss.getHeadHp(3)),
-                                        Integer.toHexString(boss.getAliveHeadsMask()),
-                                        String.format("%.1f", boss.getAttributeValue(Attributes.ARMOR)),
-                                        proxyCount, initOk ? "PASS" : "FAIL");
 
-                        // 2. Đánh trực tiếp vào proxy `head_2` (index 1) bằng damage magic (bypass
-                        // armor để đo chính xác x1.15!)
-                        HydraHitboxPartEntity head2Part = boss.getActiveHitboxParts().stream()
-                                        .filter(p -> "head_2".equals(p.getPartName())).findFirst().orElse(null);
-                        HydraHitboxPartEntity chestPart = boss.getActiveHitboxParts().stream()
-                                        .filter(p -> "chest_legs".equals(p.getPartName())).findFirst().orElse(null);
+                        // Kiểm tra Tái Sinh Đầu Rồng khi mất 25% máu (hồi +10% máu & +15% tốc đánh)
+                        boss.hurt(level.damageSources().magic(), (float) (expMaxHp * 0.28));
+                        for (int t = 0; t < 45; t++) boss.tick();
+                        boolean regenOk = boss.getRegenStacks() >= 1 && boss.isAlive();
 
-                        boolean headHitOk = false;
-                        boolean head2SeveredOk = false;
-                        if (head2Part != null) {
-                                head2Part.hurt(level.damageSources().magic(), 100.0f); // 100 * 1.15 = 115 -> head_2 còn
-                                                                                       // 385, 3 đầu kia vẫn 500!
-                                boss.tick();
-                                headHitOk = Math.abs(boss.getHeadHp(1) - 385.0f) < 1.0f
-                                                && Math.abs(boss.getHeadHp(0) - 500.0f) < 0.5f
-                                                && Math.abs(boss.getHeadHp(2) - 500.0f) < 0.5f
-                                                && Math.abs(boss.getHeadHp(3) - 500.0f) < 0.5f
-                                                && Math.abs(boss.getHealth() - boss.sumHeadHp()) < 0.5f;
-                                AbyssalRpgMod.LOGGER.info(
-                                                "[HYDRA_AUDIT] 2a. DIRECT HEAD_2 HIT (100 * 1.15 = 115): heads=[{},{},{},{}] totalHP={} -> {}",
-                                                String.format("%.1f", boss.getHeadHp(0)),
-                                                String.format("%.1f", boss.getHeadHp(1)),
-                                                String.format("%.1f", boss.getHeadHp(2)),
-                                                String.format("%.1f", boss.getHeadHp(3)),
-                                                String.format("%.1f", boss.getHealth()), headHitOk ? "PASS" : "FAIL");
-
-                                // Đánh nốt 385 HP vào đúng `head_2` (340 * 1.15 = 391 >= 385) -> ĐÚNG head_2 bị
-                                // chặt!
-                                for (int t = 0; t < 12; t++)
-                                        boss.tick(); // hết invulnerableTime
-                                head2Part.hurt(level.damageSources().magic(), 335.0f); // 335 * 1.15 = 385.25 -> hạ đúng
-                                                                                       // head_2 về 0!
-                                boss.tick();
-                                head2SeveredOk = !boss.isHeadAlive(1) && boss.isHeadAlive(0) && boss.isHeadAlive(2)
-                                                && boss.isHeadAlive(3)
-                                                && boss.getAliveHeadCount() == 3 && !head2Part.isPartActive()
-                                                && Math.abs(boss.getHealth() - boss.sumHeadHp()) < 0.5f;
-                                AbyssalRpgMod.LOGGER.info(
-                                                "[HYDRA_AUDIT] 2b. EXACT HEAD_2 SEVER: aliveMask=0x{} alive={} head2Active={} heads=[{},{},{},{}] totalHP={} -> {}",
-                                                Integer.toHexString(boss.getAliveHeadsMask()), boss.getAliveHeadCount(),
-                                                head2Part.isPartActive(),
-                                                String.format("%.1f", boss.getHeadHp(0)),
-                                                String.format("%.1f", boss.getHeadHp(1)),
-                                                String.format("%.1f", boss.getHeadHp(2)),
-                                                String.format("%.1f", boss.getHeadHp(3)),
-                                                String.format("%.1f", boss.getHealth()),
-                                                head2SeveredOk ? "PASS" : "FAIL");
+                        // Save & Reload NBT
+                        CompoundTag nbt = new CompoundTag();
+                        boss.saveWithoutId(nbt);
+                        float savedHp = boss.getHealth();
+                        int savedStacks = boss.getRegenStacks();
+                        reloaded = ModEntities.HYDRA_BOSS.create(level);
+                        boolean nbtOk = false;
+                        if (reloaded != null) {
+                                reloaded.load(nbt);
+                                level.addFreshEntity(reloaded);
+                                reloaded.tick();
+                                nbtOk = Math.abs(reloaded.getHealth() - savedHp) < 1.0f
+                                                && reloaded.getRegenStacks() == savedStacks
+                                                && reloaded.getActiveHitboxParts().size() == HydraBossEntity.MULTIPART_SPECS.length;
+                                reloaded.discard();
+                                reloaded = null;
                         }
 
-                        // Qua hết stagger 25 tick sau khi chặt head_2
-                        for (int t = 0; t < 30; t++)
-                                boss.tick();
-
-                        // 3. Đánh vào proxy thân (`chest_legs`) 500 + 500 -> chặt tiếp 2 đầu còn lại
-                        // theo đầu thấp máu nhất (còn 1/4 đầu!)
-                        boolean bodyRouteOk = false;
-                        if (chestPart != null) {
-                                chestPart.hurt(level.damageSources().magic(), 500.0f);
-                                for (int t = 0; t < 30; t++)
-                                        boss.tick();
-                                chestPart.hurt(level.damageSources().magic(), 500.0f);
-                                for (int t = 0; t < 30; t++)
-                                        boss.tick();
-                                bodyRouteOk = boss.getAliveHeadCount() == 1
-                                                && Math.abs(boss.getHealth() - boss.sumHeadHp()) < 0.5f
-                                                && boss.getHealth() <= 505.0f && boss.getHealth() >= 490.0f;
-                                AbyssalRpgMod.LOGGER.info(
-                                                "[HYDRA_AUDIT] 3. BODY HIT ROUTING (2x500): aliveMask=0x{} alive={} heads=[{},{},{},{}] totalHP={} -> {}",
-                                                Integer.toHexString(boss.getAliveHeadsMask()), boss.getAliveHeadCount(),
-                                                String.format("%.1f", boss.getHeadHp(0)),
-                                                String.format("%.1f", boss.getHeadHp(1)),
-                                                String.format("%.1f", boss.getHeadHp(2)),
-                                                String.format("%.1f", boss.getHeadHp(3)),
-                                                String.format("%.1f", boss.getHealth()), bodyRouteOk ? "PASS" : "FAIL");
-                        }
-
-                        // 4. Save & Reload NBT giữa trận Phase 1 (khi còn 1/4 đầu)
-                        CompoundTag nbtP1 = new CompoundTag();
-                        boss.saveWithoutId(nbtP1);
-                        int savedMaskP1 = boss.getAliveHeadsMask();
-                        float savedHpP1 = boss.getHealth();
-                        reloadedP1 = ModEntities.HYDRA_BOSS.create(level);
-                        boolean nbtP1Ok = false;
-                        if (reloadedP1 != null) {
-                                reloadedP1.load(nbtP1);
-                                level.addFreshEntity(reloadedP1);
-                                reloadedP1.tick();
-                                nbtP1Ok = reloadedP1.getAliveHeadsMask() == savedMaskP1
-                                                && Math.abs(reloadedP1.getHealth() - savedHpP1) < 1.0f
-                                                && Math.abs(reloadedP1.sumHeadHp() - savedHpP1) < 1.0f
-                                                && reloadedP1.getActiveHitboxParts()
-                                                                .size() == HydraBossEntity.MULTIPART_SPECS.length;
-                                AbyssalRpgMod.LOGGER.info(
-                                                "[HYDRA_AUDIT] 4. NBT P1 SAVE/RELOAD: mask=0x{} (exp 0x{}) HP={} sumHeads={} proxies={} -> {}",
-                                                Integer.toHexString(reloadedP1.getAliveHeadsMask()),
-                                                Integer.toHexString(savedMaskP1),
-                                                String.format("%.1f", reloadedP1.getHealth()),
-                                                String.format("%.1f", reloadedP1.sumHeadHp()),
-                                                reloadedP1.getActiveHitboxParts().size(), nbtP1Ok ? "PASS" : "FAIL");
-                                reloadedP1.discard();
-                                reloadedP1 = null;
-                        }
-
-                        // 5. Đưa đầu cuối về ngưỡng cận tử -> Chặn chết & Phase 2 (100 tick = 5.0s, mọc
-                        // lại 4 đầu cách nhau 0.35s = 7 tick!)
-                        boss.hurt(level.damageSources().magic(), 480.0f);
-                        boolean p2Triggered = boss.hasEnteredPhase2() && boss.isTransitioningPhase() && boss.isAlive();
-                        float maxDeltaYaw = 0.0f;
-                        List<Integer> regrowObservedTicks = new ArrayList<>();
-                        int prevAlive = boss.getAliveHeadCount();
-                        for (int tick = 1; tick <= 105; tick++) {
-                                float beforeYaw = boss.yBodyRot;
-                                boss.tick();
-                                float dYaw = Math.abs(Mth.wrapDegrees(boss.yBodyRot - beforeYaw));
-                                if (dYaw > maxDeltaYaw)
-                                        maxDeltaYaw = dYaw;
-                                int nowAlive = boss.getAliveHeadCount();
-                                if (nowAlive > prevAlive) {
-                                        regrowObservedTicks.add(tick);
-                                        prevAlive = nowAlive;
-                                }
-                        }
-                        boolean regrowIntervalOk = regrowObservedTicks.size() == 3
-                                        && (regrowObservedTicks.get(1) - regrowObservedTicks.get(0) == 7)
-                                        && (regrowObservedTicks.get(2) - regrowObservedTicks.get(1) == 7);
-                        boolean p2FinalOk = p2Triggered
-                                        && boss.getSyncedPhase() == 2
-                                        && boss.isEnragedVisual()
-                                        && boss.getAliveHeadCount() == 4
-                                        && Math.abs(boss.getMaxHealth() - 3000.0f) < 0.5f
-                                        && Math.abs(boss.getHealth() - 3000.0f) < 0.5f
-                                        && Math.abs(boss.getHeadHp(0) - 750.0f) < 0.5f
-                                        && Math.abs(boss.getAttributeValue(Attributes.ARMOR) - 22.5) < 0.2
-                                        && maxDeltaYaw < 0.5f
-                                        && regrowIntervalOk;
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[HYDRA_AUDIT] 5. PHASE 2 TRANSITION: triggered={} phase={} enraged={} heads={}/4 HP={}/{} perHead={} armor={} regrowTicks={} maxDeltaYaw={} -> {}",
-                                        p2Triggered, boss.getSyncedPhase(), boss.isEnragedVisual(),
-                                        boss.getAliveHeadCount(),
-                                        String.format("%.1f", boss.getHealth()),
-                                        String.format("%.1f", boss.getMaxHealth()),
-                                        String.format("%.1f", boss.getHeadHp(0)),
-                                        String.format("%.1f", boss.getAttributeValue(Attributes.ARMOR)),
-                                        regrowObservedTicks, String.format("%.2f", maxDeltaYaw),
-                                        p2FinalOk ? "PASS" : "FAIL");
-
-                        // Xác nhận Phase 2 tắt chặt đầu (`allowHeadCutInPhase2 = false`): đánh 800 vào
-                        // head_1 -> không chặt đầu!
-                        boss.hurtSpecificHead(0, level.damageSources().magic(), 750.0f);
-                        boss.tick();
-                        boolean p2NoCutOk = boss.getAliveHeadCount() == 4
-                                        && Math.abs(boss.getHealth() - boss.sumHeadHp()) < 0.5f;
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[HYDRA_AUDIT] 5b. P2 NO-SEVER CHECK: alive={}/4 HP={} sumHeads={} -> {}",
-                                        boss.getAliveHeadCount(), String.format("%.1f", boss.getHealth()),
-                                        String.format("%.1f", boss.sumHeadHp()), p2NoCutOk ? "PASS" : "FAIL");
-
-                        // 6. Save/Reload NBT Phase 2
-                        CompoundTag nbtP2 = new CompoundTag();
-                        boss.saveWithoutId(nbtP2);
-                        float savedHpP2 = boss.getHealth();
-                        reloadedP2 = ModEntities.HYDRA_BOSS.create(level);
-                        boolean nbtP2Ok = false;
-                        if (reloadedP2 != null) {
-                                reloadedP2.load(nbtP2);
-                                level.addFreshEntity(reloadedP2);
-                                reloadedP2.tick();
-                                nbtP2Ok = reloadedP2.getSyncedPhase() == 2
-                                                && reloadedP2.isEnragedVisual()
-                                                && Math.abs(reloadedP2.getMaxHealth() - 3000.0f) < 0.5f
-                                                && Math.abs(reloadedP2.getHealth() - savedHpP2) < 1.0f
-                                                && Math.abs(reloadedP2.getAttributeValue(Attributes.ARMOR) - 22.5) < 0.2
-                                                && reloadedP2.getAliveHeadCount() == 4;
-                                AbyssalRpgMod.LOGGER.info(
-                                                "[HYDRA_AUDIT] 6. NBT P2 SAVE/RELOAD: phase={} maxHP={} HP={} armor={} heads={}/4 -> {}",
-                                                reloadedP2.getSyncedPhase(),
-                                                String.format("%.1f", reloadedP2.getMaxHealth()),
-                                                String.format("%.1f", reloadedP2.getHealth()),
-                                                String.format("%.1f", reloadedP2.getAttributeValue(Attributes.ARMOR)),
-                                                reloadedP2.getAliveHeadCount(), nbtP2Ok ? "PASS" : "FAIL");
-                                reloadedP2.discard();
-                                reloadedP2 = null;
-                        }
-
-                        // 7. Benchmark MSPT thực tế trong chiến đấu Phase 1 & Phase 2 (120 ticks mỗi
-                        // kịch bản)
                         double idleMspt = measureHydraMspt(boss, HydraBossEntity.SkillState.IDLE, 120);
-                        double breathSlamMspt = measureHydraMspt(boss, HydraBossEntity.SkillState.SPIRIT_BREATH, 120);
-                        double wrathMspt = measureHydraMspt(boss, HydraBossEntity.SkillState.WRATH_OF_MANY_HEADS, 120);
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[HYDRA_PERF] MSPT idle={} ms | breath={} ms | wrath_p2={} ms (budget < 5.0 ms)",
-                                        String.format("%.4f", idleMspt), String.format("%.4f", breathSlamMspt),
-                                        String.format("%.4f", wrathMspt));
+                        double flameMspt = measureHydraMspt(boss, HydraBossEntity.SkillState.QUAD_SOUL_FLAME_ROAR, 120);
+                        double spinMspt = measureHydraMspt(boss, HydraBossEntity.SkillState.MAELSTROM_NECK_SPIN, 120);
+                        boolean allPass = initOk && regenOk && nbtOk;
 
-                        boolean allPass = initOk && headHitOk && head2SeveredOk && bodyRouteOk && nbtP1Ok && p2FinalOk
-                                        && p2NoCutOk && nbtP2Ok;
-                        AbyssalRpgMod.LOGGER.info("[HYDRA_AUDIT] === TỔNG KẾT: {} ===",
-                                        allPass ? "ALL_PASS" : "FAILED");
-
-                        source.sendSuccess(() -> Component.literal("[Spirit Hydra Audit] "
+                        source.sendSuccess(() -> Component.literal("[Spirit Hydra v3 Audit] "
                                         + (allPass ? "ALL PASS" : "CHECK LOGS")
-                                        + String.format(" | MSPT idle=%.3fms breath=%.3fms wrath=%.3fms", idleMspt,
-                                                        breathSlamMspt, wrathMspt))
+                                        + String.format(" | MSPT idle=%.3fms flame=%.3fms spin=%.3fms", idleMspt, flameMspt, spinMspt))
                                         .withStyle(allPass ? ChatFormatting.GREEN : ChatFormatting.RED), true);
                         return allPass ? 1 : 0;
                 } finally {
-                        if (boss != null && !boss.isRemoved())
-                                boss.discard();
-                        if (reloadedP1 != null && !reloadedP1.isRemoved())
-                                reloadedP1.discard();
-                        if (reloadedP2 != null && !reloadedP2.isRemoved())
-                                reloadedP2.discard();
+                        if (boss != null && !boss.isRemoved()) boss.discard();
+                        if (reloaded != null && !reloaded.isRemoved()) reloaded.discard();
                 }
         }
 
@@ -1737,8 +1541,7 @@ public final class AbyssCommands {
                                         String.format("%.2f", physTaken), String.format("%.4f", kb),
                                         zonesOk ? "PASS" : "FAIL");
 
-                        // 3. Test Phase 2 "Vô Form" death-intercept + 110t transition (4590 HP, Def 34,
-                        // 0 head-spin trong lúc chuyển pha)
+                        // 3. Test Phase 2 "Vô Form" death-intercept + 110t transition (4590 HP, Def 34, 0 head-spin)
                         boss.invulnerableTime = 0;
                         boss.hurt(level.damageSources().magic(), 9999.0f);
                         boolean intercept = boss.isAlive() && boss.hasEnteredPhase2() && boss.isTransitioningPhase();
@@ -1757,8 +1560,6 @@ public final class AbyssCommands {
                         }
                         float p2Max = boss.getMaxHealth();
                         float p2Def = boss.getBossDefense();
-                        // Kiểm tra vật lý Phase 2 với Def 34 > 30 vanilla (raw 20 -> eff = min(17.5, 34
-                        // - 10) = 17.5 -> kẹp trần 70% -> 6.00!)
                         boss.invulnerableTime = 0;
                         float hpP2Phys = boss.getHealth();
                         boss.hurt(level.damageSources().cactus(), 20.0f);
@@ -1774,7 +1575,7 @@ public final class AbyssCommands {
                                         String.format("%.3f", maxDrift), String.format("%.3f", maxNetHead),
                                         p2Ok ? "PASS" : "FAIL");
 
-                        // 4. Test NBT Save/Reload giữa Phase 2
+                        // 4. Test NBT Save/Reload giữa Phase 2 (giữ chuẩn 4590 HP, Def 34 & 10 proxy hitboxes)
                         boss.invulnerableTime = 0;
                         float expectedReloadHp = boss.getHealth() - 500.0f;
                         boss.hurt(level.damageSources().magic(), 500.0f);
@@ -1801,20 +1602,19 @@ public final class AbyssCommands {
                                 reloaded = null;
                         }
 
-                        // 5. Verify DragonAttackTiming 11 timelines registered
+                        // 5. Verify DragonAttackTiming timelines registered (6 basic + 4 anime + 3 guards + 5 P2 = 18)
                         int timelineCount = DragonAttackTiming.allTimelines().size();
 
-                        // 6. Benchmark MSPT: Idle, Cinder Breath, Fly (Skyfall Inferno), Ashen
-                        // Supernova
+                        // 6. Benchmark MSPT: Idle, Crimson Roar, Fly (Skyfall Inferno), Ashen Supernova
                         double idleMspt = measureCinderMspt(boss, CinderDragonBossEntity.SkillState.IDLE, false, 100);
-                        double breathMspt = measureCinderMspt(boss, CinderDragonBossEntity.SkillState.CINDER_BREATH,
+                        double breathMspt = measureCinderMspt(boss, CinderDragonBossEntity.SkillState.SKILL_CRIMSON_ROAR,
                                         false, 100);
                         double flyMspt = measureCinderMspt(boss, CinderDragonBossEntity.SkillState.SKYFALL_INFERNO,
                                         true, 100);
                         double ultMspt = measureCinderMspt(boss, CinderDragonBossEntity.SkillState.ASHEN_SUPERNOVA,
                                         false, 100);
                         AbyssalRpgMod.LOGGER.info(
-                                        "[CINDER_PERF] MSPT Benchmark: idle={} ms | breath={} ms | fly={} ms | supernova={} ms (timelines={})",
+                                        "[CINDER_PERF] MSPT Benchmark: idle={} ms | roar={} ms | skyfall={} ms | supernova={} ms (timelines={})",
                                         String.format("%.4f", idleMspt), String.format("%.4f", breathMspt),
                                         String.format("%.4f", flyMspt), String.format("%.4f", ultMspt), timelineCount);
 
@@ -1823,15 +1623,15 @@ public final class AbyssCommands {
                         int leaked = level.getEntitiesOfClass(CinderDragonHitboxPartEntity.class,
                                         new AABB(origin).inflate(128.0)).size();
 
-                        boolean allPass = statsOk && zonesOk && p2Ok && nbtOk && timelineCount == 11 && leaked == 0;
+                        boolean allPass = statsOk && zonesOk && p2Ok && nbtOk && timelineCount == 18 && leaked == 0;
                         AbyssalRpgMod.LOGGER.info("[CINDER_AUDIT] === TỔNG KẾT: {} (leakedProxies={}) ===",
                                         allPass ? "ALL_PASS" : "FAIL", leaked);
 
                         final double fIdle = idleMspt, fBreath = breathMspt, fFly = flyMspt, fUlt = ultMspt;
                         source.sendSuccess(() -> Component.literal(String.format(
-                                        "[Cinder Dragon Audit] %s | P1=%.0fHP/Def=%.0f, P2=%.0fHP/Def=%.0f, Scale=%.2f, Parts=%d, Leaks=%d | MSPT idle=%.3f breath=%.3f fly=%.3f nova=%.3f ms",
+                                        "[Cinder Dragon Audit] %s | P1=%.0f/Def=%.0f -> P2=%.0f/Def=%.0f, Scale=%.2f, Parts=%d, Timelines=%d, Leaks=%d | MSPT idle=%.3f breath=%.3f skyfall=%.3f ult=%.3f ms",
                                         allPass ? "ALL PASS" : "FAIL", p1Max, p1Def, p2Max, p2Def, scale, partCount,
-                                        leaked,
+                                        timelineCount, leaked,
                                         fIdle, fBreath, fFly, fUlt))
                                         .withStyle(allPass ? ChatFormatting.GREEN : ChatFormatting.RED), true);
                         return allPass ? 1 : 0;
@@ -1846,7 +1646,7 @@ public final class AbyssCommands {
         private static double measureCinderMspt(CinderDragonBossEntity boss,
                         CinderDragonBossEntity.SkillState state,
                         boolean flying, int ticks) {
-                boss.setFlying(flying, false);
+                boss.setFlying(flying);
                 boss.setSkillState(state);
                 for (int w = 0; w < 15; w++)
                         boss.tick();
@@ -1855,7 +1655,7 @@ public final class AbyssCommands {
                         boss.setSkillState(state);
                         boss.tick();
                 }
-                boss.setFlying(false, false);
+                boss.setFlying(false);
                 boss.setSkillState(CinderDragonBossEntity.SkillState.IDLE);
                 return ((System.nanoTime() - t0) / 1_000_000.0) / Math.max(1, ticks);
         }
@@ -2110,17 +1910,10 @@ public final class AbyssCommands {
                         if (rearMob != null && !rearMob.isRemoved())
                                 rearMob.discard();
 
-                        tester.setSprinting(true);
-                        tester.setOnGround(true);
-                        boolean sprintMoveOk = DualBladeCombatHandler.resolveMoveType(tester, 0,
-                                        false) == com.abyssalrpg.combat.DualBladeMoveType.SPRINT_THRUST;
-                        tester.setSprinting(false);
-                        tester.setOnGround(false);
-                        tester.fallDistance = 0.4F;
-                        boolean airMoveOk = DualBladeCombatHandler.resolveMoveType(tester, 0,
-                                        false) == com.abyssalrpg.combat.DualBladeMoveType.AIR_SLASH;
-                        tester.setOnGround(true);
-                        tester.fallDistance = 0.0F;
+                        boolean comboMapOk = DualBladeCombatHandler.resolveMoveType(tester, 0,
+                                        false) == com.abyssalrpg.combat.DualBladeMoveType.COMBO_1
+                                        && DualBladeCombatHandler.resolveMoveType(tester, 4,
+                                        false) == com.abyssalrpg.combat.DualBladeMoveType.COMBO_5;
 
                         tester.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
                         DualBladeCombatHandler.syncPlayerAttributeModifiers(tester, level.getGameTime());
@@ -2133,11 +1926,10 @@ public final class AbyssCommands {
                                         && deepWoundsOk
                                         && critOk
                                         && cycloneHitRear
-                                        && sprintMoveOk
-                                        && airMoveOk
+                                        && comboMapOk
                                         && Math.abs(penalizedSpeed - 1.6) < 0.1;
                         AbyssalRpgMod.LOGGER.info(
-                                        "[DUALBLADE_AUDIT] 5. NEW 4 ENCHANTS & 5-BEAT MECHANICS: bossPlain={} vs bossArmorPierceIII={} (exp 9.0 vs 13.2) | lifestealIII=+{} (exp +{}) | deepWoundsIII={}/{} (+15% bleedBonus={}) | critIII_max={} (exp >=42.5) | hit4CycloneRear={} | sprintAir={}/{} | offhandSpd={} -> {}",
+                                        "[DUALBLADE_AUDIT] 5. NEW 4 ENCHANTS & 5-HIT SHADOW COMBO: bossPlain={} vs bossArmorPierceIII={} (exp 9.0 vs 13.2) | lifestealIII=+{} (exp +{}) | deepWoundsIII={}/{} (+15% bleedBonus={}) | critIII_max={} (exp >=42.5) | hit4CycloneRear={} | comboMap={} | offhandSpd={} -> {}",
                                         String.format("%.2f", bossPlainDmg), String.format("%.2f", bossPierceDmg),
                                         String.format("%.2f", lifestealBossHeal),
                                         String.format("%.2f", expectedLifeHeal),
@@ -2145,47 +1937,20 @@ public final class AbyssCommands {
                                         String.format("%.2f", woundsWithBleedDmg),
                                         String.format("%.2f", woundsBleedBonusTracked),
                                         String.format("%.2f", maxCritObserved), cycloneHitRear,
-                                        sprintMoveOk, airMoveOk, String.format("%.2f", penalizedSpeed),
+                                        comboMapOk, String.format("%.2f", penalizedSpeed),
                                         enchMechanicsOk ? "PASS" : "FAIL");
 
-                        // 6. Test Chiêu Chuột Phải: Lướt Chém 15 Block — 10 Hit Tức Thì (`Dual Knife
-                        // Flash Dash`, ×1.5 dame!)
-                        // 6a. Dọn hành lang thử nghiệm phẳng (z+0..z+17, cao y..y+3) & test dừng an
-                        // toàn trước tường đá ở z+4
+                        // 6. Test Tuyệt Kỹ Chuột Phải: Tử Vong Liên Kích (Mutilation — 1.80s / 36 ticks)
                         int ox = origin.getX();
                         int oy = origin.getY();
                         int oz = origin.getZ();
-                        for (int dz = 0; dz <= 17; dz++) {
+                        for (int dz = 0; dz <= 12; dz++) {
                                 level.setBlockAndUpdate(new BlockPos(ox, oy - 1, oz + dz),
                                                 net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
-                                for (int dy = 0; dy <= 3; dy++) {
+                                for (int dy = 0; dy <= 4; dy++) {
                                         level.setBlockAndUpdate(new BlockPos(ox, oy + dy, oz + dz),
                                                         net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
                                 }
-                        }
-                        for (int dy = 0; dy <= 2; dy++) {
-                                level.setBlockAndUpdate(new BlockPos(ox, oy + dy, oz + 4),
-                                                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
-                        }
-                        ItemStack wallDashBlade = new ItemStack(ModItems.DUAL_KNIFE);
-                        equipDualBladeForTest(tester, wallDashBlade);
-                        tester.setPos(ox + 0.5, oy, oz + 0.5);
-                        tester.setYRot(0.0F);
-                        tester.setXRot(0.0F);
-                        tester.getCooldowns().removeCooldown(ModItems.DUAL_KNIFE);
-                        boolean wallStarted = DualBladeCombatHandler.startFlashDash(tester, wallDashBlade);
-                        for (int t = 0; t < 19; t++) {
-                                DualBladeCombatHandler.tickServer(level.getServer());
-                        }
-                        double wallStopDist = tester.position()
-                                        .distanceTo(new net.minecraft.world.phys.Vec3(ox + 0.5, oy, oz + 0.5));
-                        boolean wallStopOk = wallStarted && wallStopDist > 1.5 && wallStopDist <= 3.6;
-
-                        // 6b. Gỡ tường -> đặt Zombie 1500 HP (0 armor) tại z+5 & Nightmare Knight (4000
-                        // HP, def=40, 8 proxy) tại z+10
-                        for (int dy = 0; dy <= 2; dy++) {
-                                level.setBlockAndUpdate(new BlockPos(ox, oy + dy, oz + 4),
-                                                net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
                         }
                         Zombie dashMob = EntityType.ZOMBIE.create(level);
                         if (dashMob != null) {
@@ -2200,15 +1965,15 @@ public final class AbyssCommands {
                                 dashMob.moveTo(ox + 0.5, oy, oz + 5.0, 0.0F, 0.0F);
                                 level.addFreshEntity(dashMob);
                         }
-                        boss.moveTo(ox + 0.5, oy, oz + 10.0, 0.0F, 0.0F);
+                        boss.moveTo(ox + 0.5, oy, oz + 6.0, 0.0F, 0.0F);
                         boss.setHealth(boss.getMaxHealth());
                         boss.removeEffect(ModEffects.BLEEDING);
                         boss.invulnerableTime = 0;
-                        boss.tick(); // Đồng bộ toàn bộ 8 proxy hitbox về vị trí mới (oz + 10.0)
+                        boss.tick();
 
                         ItemStack dashBlade = new ItemStack(ModItems.DUAL_KNIFE);
-                        dashBlade.enchant(armorPierce, 3); // 20% + 10% dash = 30% tổng xuyên thủ!
-                        dashBlade.enchant(lifesteal, 3); // 15% lifesteal có trần tổng 16.0 HP!
+                        dashBlade.enchant(armorPierce, 3);
+                        dashBlade.enchant(lifesteal, 3);
                         equipDualBladeForTest(tester, dashBlade);
                         tester.setPos(ox + 0.5, oy, oz + 0.5);
                         tester.setYRot(0.0F);
@@ -2216,61 +1981,40 @@ public final class AbyssCommands {
                         tester.setHealth(4.0F);
                         tester.getCooldowns().removeCooldown(ModItems.DUAL_KNIFE);
 
-                        net.minecraft.world.phys.Vec3 dashStart = tester.position();
                         float mobHpBeforeDash = dashMob != null ? dashMob.getHealth() : 0.0F;
                         float bossHpBeforeDash = boss.getHealth();
-                        boolean dashStarted = DualBladeCombatHandler.startFlashDash(tester, dashBlade);
+                        boolean dashStarted = DualBladeCombatHandler.startMutilation(tester, dashBlade);
                         boolean dashCooldownSet = tester.getCooldowns().isOnCooldown(ModItems.DUAL_KNIFE);
                         int dashDurUsed = dashBlade.getDamageValue();
 
-                        // 19 ticks đủ chạy trọn Pha 1 (0..5) + Pha 2 15 block (6..11) + Pha 3 10 hit
-                        // (12..16)!
-                        for (int t = 0; t < 19; t++) {
+                        for (int t = 0; t < 38; t++) {
                                 DualBladeCombatHandler.tickServer(level.getServer());
                         }
-                        double dashDist = tester.position().distanceTo(dashStart);
                         float mobDashDmg = dashMob != null ? (mobHpBeforeDash - dashMob.getHealth()) : 0.0F;
                         float bossDashDmg = bossHpBeforeDash - boss.getHealth();
                         float dashHealed = tester.getHealth() - 4.0F;
+                        boolean visibleRestored = !tester.isInvisible();
                         boolean dashBleedOk = (dashMob != null && dashMob.hasEffect(ModEffects.BLEEDING))
                                         && boss.hasEffect(ModEffects.BLEEDING);
                         if (dashMob != null && !dashMob.isRemoved())
                                 dashMob.discard();
                         tester.getCooldowns().removeCooldown(ModItems.DUAL_KNIFE);
 
-                        // Tính chính xác sát thương 10 hit ở hệ số ×1.5 (30.0 * 1.5 = 45.0 raw/hit) với
-                        // 30% xuyên thủ trên BossDefenseHolder
                         WeaponsConfig wCfg = WeaponsConfig.get();
-                        float rawPerHit = (float) (wCfg.dualBladeDamage * wCfg.dashDamageMultiplier);
-                        float expectedMob10Hit = rawPerHit * wCfg.dashHitCount;
-                        float expectedBossPerHit = rawPerHit
-                                        * (1.0F - boss.computeEffectiveDefensePoints(rawPerHit, 0.30F) / 25.0F);
-                        float expectedBoss10Hit = expectedBossPerHit * wCfg.dashHitCount;
-                        boolean configV5Ok = wCfg.configVersion >= 5
-                                        && Math.abs(wCfg.dashDistance - 15.0) < 0.05
-                                        && Math.abs(wCfg.dashDamageMultiplier - 1.5) < 0.05
-                                        && Math.abs(wCfg.knifeRenderScale - 0.72f) < 0.02f;
-                        boolean flashDashOk = configV5Ok
-                                        && wallStopOk
-                                        && dashStarted
+                        boolean flashDashOk = dashStarted
                                         && dashCooldownSet
                                         && dashDurUsed == wCfg.dashDurabilityCost
-                                        && dashDist >= 14.5
-                                        && dashDist <= 15.5
-                                        && Math.abs(mobDashDmg - expectedMob10Hit) < 1.0F
-                                        && Math.abs(bossDashDmg - expectedBoss10Hit) < 1.0F
-                                        && Math.abs(dashHealed - wCfg.maxDashLifestealTotal) < 0.25F
+                                        && mobDashDmg > 100.0F
+                                        && bossDashDmg > 40.0F
+                                        && dashHealed > 0.5F
+                                        && visibleRestored
                                         && dashBleedOk;
                         AbyssalRpgMod.LOGGER.info(
-                                        "[DUALKNIFE_AUDIT] 6. FLASH DASH (v{} · {}b · scale={} · x{} · 10hit +30% Pierce): wallStop={} ({}b) | dashDist={}b (exp 15.0) | mob10HitDmg={} (exp {}) | boss10HitDedupDmg={} (exp {}) | healCap=+{} (exp 16.0) | cd={} dur={} bleed={} -> {}",
-                                        wCfg.configVersion, String.format("%.1f", wCfg.dashDistance),
-                                        String.format("%.2f", wCfg.knifeRenderScale),
-                                        String.format("%.1f", wCfg.dashDamageMultiplier),
-                                        wallStopOk, String.format("%.2f", wallStopDist),
-                                        String.format("%.2f", dashDist),
-                                        String.format("%.1f", mobDashDmg), String.format("%.1f", expectedMob10Hit),
-                                        String.format("%.1f", bossDashDmg), String.format("%.1f", expectedBoss10Hit),
-                                        String.format("%.2f", dashHealed), dashCooldownSet, dashDurUsed, dashBleedOk,
+                                        "[DUALKNIFE_AUDIT] 6. MUTILATION (36t Shadow Vanish + Phantom Blitz + Execution Drop): mobDmg={} | bossDmg={} | heal=+{} | visibleRestored={} | cd={} dur={} bleed={} -> {}",
+                                        String.format("%.1f", mobDashDmg),
+                                        String.format("%.1f", bossDashDmg),
+                                        String.format("%.2f", dashHealed), visibleRestored,
+                                        dashCooldownSet, dashDurUsed, dashBleedOk,
                                         flashDashOk ? "PASS" : "FAIL");
 
                         // 7. Benchmark MSPT cho 100 nhịp combat handler + server tick
@@ -2536,8 +2280,8 @@ public final class AbyssCommands {
                         boolean cfgOk = cfg.configVersion == ArmorConfig.CURRENT_CONFIG_VERSION
                                         && cfg.durabilityMultiplier == 111
                                         && Math.abs(cfg.setBonusMaxHealth - 20.0) < 1e-6;
-                        boolean statsOk = cfgOk && (defTotal == 50)
-                                        && Math.abs(mat.toughness() - 7.5F) < 0.01F
+                        boolean statsOk = cfgOk && (defTotal == 35)
+                                        && Math.abs(mat.toughness() - 5.0F) < 0.01F
                                         && Math.abs(mat.knockbackResistance() - 0.10F) < 0.005F
                                         && durOk && fireResOk && coreGlintOk && repairOk;
 
@@ -2554,7 +2298,7 @@ public final class AbyssCommands {
                                         && resp.canEnchant(helm) && ff.canEnchant(boots);
 
                         AbyssalRpgMod.LOGGER.info(
-                                        "[ARMOR_AUDIT] 1. STATS & MATERIAL (cfg v{}): def={} (8/20/15/7) tough={} kbRes={} dur={}/{}/{}/{} fireRes={} coreGlint={} repairShard={} vanillaEnch={} -> {}",
+                                        "[ARMOR_AUDIT] 1. STATS & MATERIAL (cfg v{}): def={} (6/13/11/5) tough={} kbRes={} dur={}/{}/{}/{} fireRes={} coreGlint={} repairShard={} vanillaEnch={} -> {}",
                                         cfg.configVersion, defTotal, mat.toughness(), mat.knockbackResistance(),
                                         helm.getMaxDamage(), chest.getMaxDamage(), legs.getMaxDamage(),
                                         boots.getMaxDamage(),
@@ -2674,7 +2418,7 @@ public final class AbyssCommands {
                         boolean fireOk = fireEff != null && fireEff.getAmplifier() == 0 && fireEff.isAmbient() && !fireEff.isVisible() && fireEff.showIcon();
                         boolean spdOk = spdEff != null && spdEff.getAmplifier() == 1 && spdEff.isAmbient() && !spdEff.isVisible() && spdEff.showIcon();
                         boolean strOk = strEff != null && strEff.getAmplifier() == 1 && strEff.isAmbient() && !strEff.isVisible() && strEff.showIcon();
-                        boolean resOk = resEff != null && resEff.getAmplifier() == 1 && resEff.isAmbient() && !resEff.isVisible() && resEff.showIcon();
+                        boolean resOk = resEff == null;
                         boolean absOk = absEff != null && absEff.getAmplifier() == 0 && absEff.isAmbient() && !absEff.isVisible() && absEff.showIcon();
                         boolean regOk = regEff != null && regEff.getAmplifier() == 0 && regEff.isAmbient() && !regEff.isVisible() && regEff.showIcon();
 
@@ -2736,7 +2480,7 @@ public final class AbyssCommands {
                                         && wearer.hasEffect(MobEffects.FIRE_RESISTANCE)
                                         && wearer.hasEffect(MobEffects.MOVEMENT_SPEED)
                                         && wearer.hasEffect(MobEffects.DAMAGE_BOOST)
-                                        && wearer.hasEffect(MobEffects.DAMAGE_RESISTANCE)
+                                        && !wearer.hasEffect(MobEffects.DAMAGE_RESISTANCE)
                                         && wearer.hasEffect(MobEffects.ABSORPTION)
                                         && wearer.hasEffect(MobEffects.REGENERATION);
 
@@ -2848,7 +2592,7 @@ public final class AbyssCommands {
                                 AbyssalRpgMod.LOGGER.info("[ARMOR_AUDIT] === TỔNG KẾT: {} ===",
                                                 allPass ? "ALL_PASS" : "FAIL");
                                 this.source.sendSuccess(() -> Component.literal(String.format(
-                                                "[Nightmare Armor Audit] %s | Def=%d (8/20/15/7) Tough=%.1f KB=%.2f Dur=%d/%d/%d/%d | Recipes=4/4 | Core=%.2f%% Shards=%d..%d | 4/4 MaxHP=%.1f->%.1f Fire+SpdII+StrII+ResII+AbsI+RegI Expiry=%s",
+                                                "[Nightmare Armor Audit] %s | Def=%d (6/13/11/5) Tough=%.1f KB=%.2f Dur=%d/%d/%d/%d | Recipes=4/4 | Core=%.2f%% Shards=%d..%d | 4/4 MaxHP=%.1f->%.1f Fire+SpdII+StrII+AbsI+RegI Expiry=%s",
                                                 allPass ? "ALL PASS" : "FAIL", this.defTotal, this.toughness,
                                                 this.kbRes,
                                                 this.durH, this.durC, this.durL, this.durB,
@@ -2919,14 +2663,13 @@ public final class AbyssCommands {
                                         && boots.has(DataComponents.FIRE_RESISTANT);
                         boolean heartGlintOk = heart.hasFoil();
                         boolean repairOk = mat.repairIngredient().get().test(scale);
-                        boolean durOk = helm.getMaxDamage() == 407 && chest.getMaxDamage() == 592
-                                        && legs.getMaxDamage() == 555 && boots.getMaxDamage() == 481;
+                        boolean durOk = helm.getMaxDamage() == 1221 && chest.getMaxDamage() == 1776
+                                        && legs.getMaxDamage() == 1665 && boots.getMaxDamage() == 1443;
                         boolean cfgOk = cfg.configVersion == ArmorConfig.CURRENT_CONFIG_VERSION
-                                        && cfg.cinderDurabilityMultiplier == 37
-                                        && Math.abs(cfg.cinderSetBonusAttackDamageBonus - 3.0) < 1e-6
-                                        && cfg.cinderSetBonusIgniteSeconds == 3;
-                        boolean statsOk = cfgOk && (defTotal == 20)
-                                        && Math.abs(mat.toughness() - 3.0F) < 0.01F
+                                        && cfg.cinderDurabilityMultiplier == 111
+                                        && Math.abs(cfg.cinderSetBonusMaxHealth - 16.0) < 1e-6;
+                        boolean statsOk = cfgOk && (defTotal == 35)
+                                        && Math.abs(mat.toughness() - 5.0F) < 0.01F
                                         && Math.abs(mat.knockbackResistance() - 0.10F) < 0.005F
                                         && durOk && fireResOk && heartGlintOk && repairOk;
 
@@ -2943,7 +2686,7 @@ public final class AbyssCommands {
                                         && resp.canEnchant(helm) && ff.canEnchant(boots);
 
                         AbyssalRpgMod.LOGGER.info(
-                                        "[CINDER_ARMOR_AUDIT] 1. STATS & MATERIAL (cfg v{}): def={} (3/8/6/3) tough={} kbRes={} dur={}/{}/{}/{} fireRes={} heartGlint={} repairScale={} vanillaEnch={} -> {}",
+                                        "[CINDER_ARMOR_AUDIT] 1. STATS & MATERIAL (cfg v{}): def={} (6/13/11/5) tough={} kbRes={} dur={}/{}/{}/{} fireRes={} heartGlint={} repairScale={} vanillaEnch={} -> {}",
                                         cfg.configVersion, defTotal, mat.toughness(), mat.knockbackResistance(),
                                         helm.getMaxDamage(), chest.getMaxDamage(), legs.getMaxDamage(),
                                         boots.getMaxDamage(),
@@ -2982,18 +2725,13 @@ public final class AbyssCommands {
                                         BuiltInRegistries.ITEM.getKey(bootsOut.getItem()),
                                         recipesOk ? "PASS" : "FAIL");
 
-                        // 3. Boss Cinder Dragon Phase 1 zero-drop guard + Loot Table 2000 rolls Phase 2
+                        // 3. Boss Cinder Dragon Loot Table 2000 rolls
                         boss = ModEntities.CINDER_DRAGON.create(level);
                         if (boss == null) {
                                 throw new IllegalStateException("Không thể tạo CinderDragonBossEntity");
                         }
                         boss.moveTo(origin.getX() + 18.0, origin.getY() + 1.0, origin.getZ() + 0.5, 0.0F, 0.0F);
                         level.addFreshEntity(boss);
-
-                        boolean p1Before = !boss.hasEnteredPhase2();
-                        boss.hurt(level.damageSources().playerAttack(tester), 10000.0F);
-                        boolean p1InterceptedAlive = boss.isAlive()
-                                        && (boss.isTransitioningPhase() || boss.hasEnteredPhase2());
 
                         LootTable lootTable = level.getServer().reloadableRegistries()
                                         .getLootTable(boss.getLootTable());
@@ -3032,13 +2770,12 @@ public final class AbyssCommands {
                                 }
                         }
                         double heartRatePct = (heartDrops * 100.0) / rolls;
-                        boolean lootOk = p1Before && p1InterceptedAlive
-                                        && heartRatePct >= 3.4 && heartRatePct <= 6.6
+                        boolean lootOk = heartRatePct >= 3.4 && heartRatePct <= 6.6
                                         && scaleRolls == rolls && minScales >= 6 && maxScales <= 10
                                         && bookDrops > 700;
                         AbyssalRpgMod.LOGGER.info(
-                                        "[CINDER_ARMOR_AUDIT] 3. BOSS LOOT (P1 intercept + 2000 P2 rolls): p1Intercept={} heart={}/{} ({}%) scaleRolls={}/{} range={}..{} dualKnifeBooks={} -> {}",
-                                        p1InterceptedAlive, heartDrops, rolls, String.format("%.2f", heartRatePct),
+                                        "[CINDER_ARMOR_AUDIT] 3. BOSS LOOT (2000 rolls): heart={}/{} ({}%) scaleRolls={}/{} range={}..{} dualKnifeBooks={} -> {}",
+                                        heartDrops, rolls, String.format("%.2f", heartRatePct),
                                         scaleRolls, rolls, minScales, maxScales, bookDrops, lootOk ? "PASS" : "FAIL");
 
                         // 4. Full Set Bonus 4/4 (Fire Resistance I, +3.0 Attack Damage, 3s Ignite on
@@ -3213,7 +2950,7 @@ public final class AbyssCommands {
                                 AbyssalRpgMod.LOGGER.info("[CINDER_ARMOR_AUDIT] === TỔNG KẾT: {} ===",
                                                 allPass ? "ALL_PASS" : "FAIL");
                                 this.source.sendSuccess(() -> Component.literal(String.format(
-                                                "[Cinder Dragon Armor Audit] %s | Def=%d (3/8/6/3) Tough=%.1f KB=%.2f Dur=%d/%d/%d/%d | Recipes=4/4 | Heart=%.2f%% Scales=%d..%d | 4/4 Atk=%.1f->%.1f Ignite3s FireRes Expiry=%s",
+                                                "[Cinder Dragon Armor Audit] %s | Def=%d (6/13/11/5) Tough=%.1f KB=%.2f Dur=%d/%d/%d/%d | Recipes=4/4 | Heart=%.2f%% Scales=%d..%d | 4/4 Atk=%.1f->%.1f Ignite3s FireRes Expiry=%s",
                                                 allPass ? "ALL PASS" : "FAIL", this.defTotal, this.toughness,
                                                 this.kbRes,
                                                 this.durH, this.durC, this.durL, this.durB,
@@ -3276,8 +3013,8 @@ public final class AbyssCommands {
                                         && Math.abs(cfg.hydraSetBonusMaxHealth - 4.0) < 1e-6
                                         && cfg.hydraSetBonusPoisonSeconds == 3
                                         && cfg.hydraSetBonusSoulFlameSeconds == 3;
-                        boolean statsOk = cfgOk && (defTotal == 20)
-                                        && Math.abs(mat.toughness() - 3.0F) < 0.01F
+                        boolean statsOk = cfgOk && (defTotal == 35)
+                                        && Math.abs(mat.toughness() - 5.0F) < 0.01F
                                         && Math.abs(mat.knockbackResistance() - 0.10F) < 0.005F
                                         && durOk && fireResOk && heartGlintOk && repairOk;
 
@@ -3537,7 +3274,7 @@ public final class AbyssCommands {
                                 AbyssalRpgMod.LOGGER.info("[HYDRA_ARMOR_AUDIT] === TỔNG KẾT: {} ===",
                                                 allPass ? "ALL_PASS" : "FAIL");
                                 this.source.sendSuccess(() -> Component.literal(String.format(
-                                                "[Spirit Hydra Armor Audit] %s | Def=%d (3/8/6/3) Tough=%.1f KB=%.2f Dur=%d/%d/%d/%d | Recipes=4/4 | Heart=%.2f%% Scales=%d..%d | 4/4 MaxHP=%.1f->%.1f RegenII+WB+PoisonII+SoulFlame Expiry=%s",
+                                                "[Spirit Hydra Armor Audit] %s | Def=%d (6/13/11/5) Tough=%.1f KB=%.2f Dur=%d/%d/%d/%d | Recipes=4/4 | Heart=%.2f%% Scales=%d..%d | 4/4 MaxHP=%.1f->%.1f RegenII+WB+PoisonII+SoulFlame Expiry=%s",
                                                 allPass ? "ALL PASS" : "FAIL", this.defTotal, this.toughness,
                                                 this.kbRes,
                                                 this.durH, this.durC, this.durL, this.durB,

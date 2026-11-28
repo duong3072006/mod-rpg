@@ -1,30 +1,35 @@
 package com.abyssalrpg.combat;
 
 /**
- * Danh sách chiêu thức đầy đủ của Dual Blade:
- * - `COMBO_1..COMBO_5`: Chuỗi 5 nhịp sắc nét (`11.5–14.0` tick có Pose Hold
- * 40%–80%).
- * - `SPRINT_THRUST` & `AIR_SLASH` (+ `SKILL_DASH` cắt ngang tiếp đất).
- * - Chiêu Chuột Phải "Crimson-Gold Flash Dash" 3 pha:
- * + `FLASH_DASH_CHARGE` (6.5t): Khuỵu thấp đổ người ~48°, duỗi thẳng 2 song đao
- * ra sau lưng nén đà!
- * + `FLASH_DASH_LAUNCH` (5.5t): Phóng lướt 10 block xuyên kẻ địch & boss với 2
- * dải Đỏ–Đen / Vàng–Đen song song!
- * + `FLASH_DASH_END` (7.0t): Hãm chân hạ thấp xoay chéo 2 kiếm dứt khoát khi 10
- * nhát chém bùng nổ!
+ * Bộ động tác chiến đấu đầy đủ phong cách **Sung Jin-Woo (Shadow Assassin)** cho Dual Knife:
+ * - **Chuỗi 5 Hit cơ bản (`COMBO_1..5`)**: Right Quick Slash → Left Reverse Uppercut → Twin Vital Strike (2 hit) → Shadow Spin Slash 360° → Ruler's Authority Slam.
+ * - **Tuyệt kỹ `[R]` — Tử Vong Liên Kích (`MUTILATION`, `1.80s` / `36t`)**: Shadow Vanish → Phantom Blitz → Execution Drop.
+ * - **4 Nhánh Combo Mở Rộng**:
+ *   1. `VITAL_STRIKE_RUSH` (`0.75s` / `15.5t`): Hit 1/2 + Giữ chuột → Nén bóng tối → Đâm liên hoàn 6 nhịp xuyên giáp → Đâm kép đẩy lùi + Bleeding/Wither.
+ *   2. `SHADOW_STEP_BACKSTAB` (`0.30s` / `6.5t`): Shift + Đánh → Tan bóng tối `0.15s` → Dịch chuyển sau lưng `1.5b`, xoay 180°, 2 tay cầm ngược cắt chữ X 100% Crit + Stun `0.5s`.
+ *   3. `RULERS_DAGGER_TOSS` (`0.85s` / `17.5t`): Hit 1/2 → Đợi `0.25s` → Đánh → Ném xoay 2 đoản đao bay 6b chém 4 hit rồi hút ngược về tay + dash chém dứt điểm.
+ *   4. `AIR_1_SPIN` / `AIR_2_WHEEL` / `AIR_3_METEOR`: Không chiến 3 nhịp (Xoay ngang lơ lửng → Cuộn dọc `Pitch +360°` vòng lửa tím → Lao cắm đầu `-1.4` nổ sóng bóng tối).
+ * - **Phản Công & Né Đỡ (`DAGGER_DEFLECT_PARRY`, `SHADOW_MIRAGE_DODGE`, `PARRY_LETHAL_COUNTER`)**:
+ *   + Đỡ chuẩn nhịp `0.18s` → Hất văng vũ khí địch + chĩa dao vào cổ họng mở khóa Phản Công Đoạt Mệnh; hoặc hóa bóng đen `0.20s` để lại Tàn Ảnh & lướt né `2.5b` quỳ một gối trước đòn diện rộng/chí mạng!
  */
 public enum DualBladeMoveType {
-    COMBO_1((byte) 0, 11.5F),
-    COMBO_2((byte) 1, 11.5F),
-    COMBO_3((byte) 2, 12.5F),
-    COMBO_4((byte) 3, 14.0F),
-    COMBO_5((byte) 4, 13.5F),
-    SPRINT_THRUST((byte) 5, 11.0F),
-    AIR_SLASH((byte) 6, 11.5F),
-    SKILL_DASH((byte) 7, 9.0F),
-    FLASH_DASH_CHARGE((byte) 8, 6.5F),
-    FLASH_DASH_LAUNCH((byte) 9, 6.5F),
-    FLASH_DASH_END((byte) 10, 7.0F);
+    COMBO_1((byte) 0, 5.0F),
+    COMBO_2((byte) 1, 5.0F),
+    COMBO_3((byte) 2, 5.8F),
+    COMBO_4((byte) 3, 6.6F),
+    COMBO_5((byte) 4, 9.2F),
+    MUTILATION_VANISH((byte) 5, 6.5F),
+    MUTILATION_BLITZ((byte) 6, 19.5F),
+    MUTILATION_DROP((byte) 7, 13.5F),
+    VITAL_STRIKE_RUSH((byte) 8, 15.5F),
+    SHADOW_STEP_BACKSTAB((byte) 9, 7.0F),
+    RULERS_DAGGER_TOSS((byte) 10, 17.5F),
+    AIR_1_SPIN((byte) 11, 5.0F),
+    AIR_2_WHEEL((byte) 12, 6.2F),
+    AIR_3_METEOR((byte) 13, 16.0F),
+    DAGGER_DEFLECT_PARRY((byte) 14, 5.5F),
+    SHADOW_MIRAGE_DODGE((byte) 15, 11.5F),
+    PARRY_LETHAL_COUNTER((byte) 16, 7.2F);
 
     public static final int MAIN_COMBO_COUNT = 5;
 
@@ -43,12 +48,18 @@ public enum DualBladeMoveType {
             case 2 -> COMBO_3;
             case 3 -> COMBO_4;
             case 4 -> COMBO_5;
-            case 5 -> SPRINT_THRUST;
-            case 6 -> AIR_SLASH;
-            case 7 -> SKILL_DASH;
-            case 8 -> FLASH_DASH_CHARGE;
-            case 9 -> FLASH_DASH_LAUNCH;
-            case 10 -> FLASH_DASH_END;
+            case 5 -> MUTILATION_VANISH;
+            case 6 -> MUTILATION_BLITZ;
+            case 7 -> MUTILATION_DROP;
+            case 8 -> VITAL_STRIKE_RUSH;
+            case 9 -> SHADOW_STEP_BACKSTAB;
+            case 10 -> RULERS_DAGGER_TOSS;
+            case 11 -> AIR_1_SPIN;
+            case 12 -> AIR_2_WHEEL;
+            case 13 -> AIR_3_METEOR;
+            case 14 -> DAGGER_DEFLECT_PARRY;
+            case 15 -> SHADOW_MIRAGE_DODGE;
+            case 16 -> PARRY_LETHAL_COUNTER;
             default -> COMBO_1;
         };
     }
@@ -63,11 +74,37 @@ public enum DualBladeMoveType {
         };
     }
 
-    public boolean isHeavyFinisherOrCyclone() {
-        return this == COMBO_4 || this == COMBO_5;
+    public static DualBladeMoveType aerialByIndex(int idx) {
+        return switch (Math.floorMod(idx, 3)) {
+            case 0 -> AIR_1_SPIN;
+            case 1 -> AIR_2_WHEEL;
+            default -> AIR_3_METEOR;
+        };
     }
 
-    public boolean isFlashDashPhase() {
-        return this == FLASH_DASH_CHARGE || this == FLASH_DASH_LAUNCH || this == FLASH_DASH_END;
+    public boolean isBasicCombo() {
+        return this.id >= 0 && this.id < MAIN_COMBO_COUNT;
+    }
+
+    public boolean isHeavyFinisherOrCyclone() {
+        return this == COMBO_4 || this == COMBO_5 || this == VITAL_STRIKE_RUSH
+                || this == RULERS_DAGGER_TOSS || this == AIR_3_METEOR || this == PARRY_LETHAL_COUNTER;
+    }
+
+    public boolean isMutilationPhase() {
+        return this == MUTILATION_VANISH || this == MUTILATION_BLITZ || this == MUTILATION_DROP;
+    }
+
+    public boolean isAerialMove() {
+        return this == AIR_1_SPIN || this == AIR_2_WHEEL || this == AIR_3_METEOR;
+    }
+
+    public boolean isGuardActionMove() {
+        return this == DAGGER_DEFLECT_PARRY || this == SHADOW_MIRAGE_DODGE;
+    }
+
+    public boolean isLockedSkill() {
+        return isMutilationPhase() || this == VITAL_STRIKE_RUSH
+                || this == RULERS_DAGGER_TOSS || this == AIR_3_METEOR;
     }
 }

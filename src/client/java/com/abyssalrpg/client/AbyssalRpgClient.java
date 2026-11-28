@@ -16,6 +16,7 @@ import com.abyssalrpg.client.renderer.FenrirGeoRenderer;
 import com.abyssalrpg.client.renderer.HydraHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.JormungandrGeoRenderer;
 import com.abyssalrpg.client.renderer.JormungandrHitboxPartRenderer;
+import com.abyssalrpg.client.renderer.KatanaItemRenderer;
 import com.abyssalrpg.client.renderer.LeviathanGeoRenderer;
 import com.abyssalrpg.client.renderer.NightmareArmorRenderer;
 import com.abyssalrpg.client.renderer.NightmareHitboxPartRenderer;
@@ -25,21 +26,29 @@ import com.abyssalrpg.client.renderer.SpiritHydraGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
+import com.abyssalrpg.client.anim.KatanaAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.renderer.vfx.AbyssalOrbRenderer;
+import com.abyssalrpg.client.renderer.vfx.CinderDragonVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.DualBladeTrailRenderer;
 import com.abyssalrpg.client.renderer.vfx.EnergySlashRenderer;
+import com.abyssalrpg.client.renderer.vfx.EternalFlareStreakRenderer;
 import com.abyssalrpg.client.renderer.vfx.ExcaliburVfxRenderer;
+import com.abyssalrpg.client.renderer.vfx.FenrirVfxRenderer;
+import com.abyssalrpg.client.renderer.vfx.JormungandrVfxRenderer;
+import com.abyssalrpg.client.renderer.vfx.KatanaVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.LaserBeamRenderer;
 import com.abyssalrpg.client.renderer.vfx.MagicCircleRenderer;
 import com.abyssalrpg.client.renderer.vfx.NightmareBoneSpikeRenderer;
 import com.abyssalrpg.client.renderer.vfx.SeveredHydraHeadRenderer;
 import com.abyssalrpg.client.renderer.vfx.ShockwaveRingRenderer;
+import com.abyssalrpg.client.renderer.vfx.SpiritHydraVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.TogetsuVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.VenomProjectileRenderer;
 import com.abyssalrpg.config.CerberusConfig;
 import com.abyssalrpg.config.CinderDragonConfig;
 import com.abyssalrpg.config.LeviathanConfig;
+import com.abyssalrpg.item.ExcaliburItem;
 import com.abyssalrpg.config.NightmareKnightConfig;
 import com.abyssalrpg.config.SpiritHydraConfig;
 import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
@@ -47,6 +56,7 @@ import com.abyssalrpg.entity.mythic.cerberus.CerberusForm;
 import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.item.CinderDragonArmorItem;
 import com.abyssalrpg.item.DualBladeItem;
+import com.abyssalrpg.item.KatanaItem;
 import com.abyssalrpg.item.NightmareArmorItem;
 import com.abyssalrpg.item.SpiritHydraArmorItem;
 import com.abyssalrpg.item.TogetsuItem;
@@ -55,9 +65,13 @@ import com.abyssalrpg.network.CinderDragonVfxPayload;
 import com.abyssalrpg.network.DualBladeComboPayload;
 import com.abyssalrpg.network.DualBladeDashVfxPayload;
 import com.abyssalrpg.network.DualBladeVfxPayload;
+import com.abyssalrpg.network.ExcaliburPassiveSyncPayload;
 import com.abyssalrpg.network.ExcaliburSyncPayload;
+import com.abyssalrpg.network.FenrirVfxPayload;
 import com.abyssalrpg.network.HydraVfxPayload;
 import com.abyssalrpg.network.JormungandrPathSyncPayload;
+import com.abyssalrpg.network.JormungandrVfxPayload;
+import com.abyssalrpg.network.KatanaSyncPayload;
 import com.abyssalrpg.network.LeviathanVfxPayload;
 import com.abyssalrpg.network.NightmareVfxPayload;
 import com.abyssalrpg.network.ScreenShakePayload;
@@ -81,6 +95,8 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
@@ -125,6 +141,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModEntities.SHOCKWAVE_RING, ShockwaveRingRenderer::new);
         EntityRendererRegistry.register(ModEntities.SEVERED_HYDRA_HEAD, SeveredHydraHeadRenderer::new);
         EntityRendererRegistry.register(ModEntities.NIGHTMARE_BONE_SPIKE, NightmareBoneSpikeRenderer::new);
+        EntityRendererRegistry.register(ModEntities.ETERNAL_FLARE_STREAK, EternalFlareStreakRenderer::new);
 
         BlockEntityRenderers.register(ModBlockEntities.ALTAR_EYE, AltarEyeRenderer::new);
         BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.MYTHIC_SUMMON_ALTAR, RenderType.cutout());
@@ -132,6 +149,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register(TogetsuHudRenderer::render);
         HudRenderCallback.EVENT.register(ExcaliburHudRenderer::render);
         TogetsuClientState.initKeybinds();
+        KatanaClientState.initKeybinds();
 
         // Đăng ký GeoItemRenderer 3D fullbright qua Fabric BuiltinItemRendererRegistry
         // (thuần client, 0 leak sang main)
@@ -142,6 +160,24 @@ public class AbyssalRpgClient implements ClientModInitializer {
                         dualBladeRendererHolder[0] = new DualBladeGeoRenderer();
                     }
                     dualBladeRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
+                });
+        // Predicate "blocking" cho dual_knife.json -> dual_knife_blocking.json (góc nhìn thứ 1 đan chéo chữ X ngay giữa tâm ngắm)
+        ItemProperties.register(ModItems.DUAL_KNIFE, ResourceLocation.withDefaultNamespace("blocking"),
+                (stack, level, entity, seed) -> {
+                    if (entity == null || !entity.isUsingItem()) {
+                        return 0.0F;
+                    }
+                    ItemStack useStack = entity.getUseItem();
+                    if (!useStack.is(ModItems.DUAL_KNIFE)) {
+                        return 0.0F;
+                    }
+                    if (useStack != stack && !ItemStack.isSameItemSameComponents(useStack, stack)) {
+                        return 0.0F;
+                    }
+                    if (DualBladeAnimManager.getAttackProgress(entity.getId(), 0.0F) > 0.001F) {
+                        return 0.0F;
+                    }
+                    return 1.0F;
                 });
 
         final TogetsuGeoRenderer[] togetsuRendererHolder = new TogetsuGeoRenderer[1];
@@ -161,10 +197,20 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     }
                     excaliburRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
                 });
+
+        final KatanaItemRenderer katanaRenderer = new KatanaItemRenderer();
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.KATANA,
+                (stack, mode, matrices, vertexConsumers, light, overlay) ->
+                        katanaRenderer.renderByItem(stack, mode, matrices, vertexConsumers, light, overlay));
+        KatanaItem.clientSheathKeyName = KatanaClientState::getSheathKeyDisplayName;
+        KatanaItem.clientIaidoKeyName = TogetsuClientState::getFuseKeyDisplayName;
+        KatanaItem.clientIaidoOnCooldown = KatanaClientState::isIaidoOnCooldown;
+        ExcaliburItem.clientUltKeyName = TogetsuClientState::getFuseKeyDisplayName;
         DualBladeItem.clientIsOffhandOccupied = () -> {
             LocalPlayer p = Minecraft.getInstance().player;
             return p != null && !p.getOffhandItem().isEmpty();
         };
+        DualBladeItem.clientSkillKeyName = TogetsuClientState::getFuseKeyDisplayName;
         TogetsuItem.clientSkillKeyName = TogetsuClientState::getSkillKeyDisplayName;
         TogetsuItem.clientFuseKeyName = TogetsuClientState::getFuseKeyDisplayName;
         TogetsuItem.clientColorKeyName = TogetsuClientState::getColorKeyDisplayName;
@@ -241,6 +287,11 @@ public class AbyssalRpgClient implements ClientModInitializer {
             DualBladeTrailRenderer.renderWorld(context, DualBladeAnimManager.getClientTick());
             TogetsuVfxRenderer.renderWorld(context, TogetsuAnimManager.getClientTick());
             ExcaliburVfxRenderer.renderWorld(context, ExcaliburAnimManager.getClientTick());
+            KatanaVfxRenderer.renderWorld(context, KatanaAnimManager.getClientTick());
+            CinderDragonVfxRenderer.renderWorld(context, KatanaAnimManager.getClientTick());
+            FenrirVfxRenderer.renderWorld(context, KatanaAnimManager.getClientTick());
+            SpiritHydraVfxRenderer.renderWorld(context, KatanaAnimManager.getClientTick());
+            JormungandrVfxRenderer.renderAll(context, KatanaAnimManager.getClientTick());
         });
 
         ClientPlayNetworking.registerGlobalReceiver(TogetsuSyncPayload.TYPE,
@@ -254,6 +305,17 @@ public class AbyssalRpgClient implements ClientModInitializer {
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
                         ExcaliburClientState.handleSyncPayload(context.client().level, payload);
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(ExcaliburPassiveSyncPayload.TYPE,
+                (payload, context) -> context.client().execute(() ->
+                        ExcaliburClientState.handlePassiveSync(payload)));
+
+        ClientPlayNetworking.registerGlobalReceiver(KatanaSyncPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        KatanaClientState.handleSyncPayload(context.client().level, payload);
                     }
                 }));
 
@@ -290,6 +352,13 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     }
                 }));
 
+        ClientPlayNetworking.registerGlobalReceiver(JormungandrVfxPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        JormungandrVfxRenderer.handlePayload(context.client().level, payload, KatanaAnimManager.getClientTick());
+                    }
+                }));
+
         ClientPlayNetworking.registerGlobalReceiver(NightmareVfxPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
@@ -300,7 +369,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(HydraVfxPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
-                        spawnClientHydraVfx(context.client().level, payload);
+                        SpiritHydraVfxRenderer.handlePayload(context.client().level, payload, KatanaAnimManager.getClientTick());
                     }
                 }));
 
@@ -325,12 +394,20 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     }
                 }));
 
+        ClientPlayNetworking.registerGlobalReceiver(FenrirVfxPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        FenrirVfxRenderer.handlePayload(context.client().level, payload, KatanaAnimManager.getClientTick());
+                    }
+                }));
+
         // Smooth Damped Boss-Impact Camera Screen Shake + Dual Blade Hold-to-Slash &
         // Bleeding Droplets
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             DualBladeClientState.tickClient(client);
             TogetsuClientState.tickClient(client);
             ExcaliburClientState.tickClient(client);
+            KatanaClientState.tickClient(client);
 
             LocalPlayer player = client.player;
             if (player == null || client.isPaused() || client.level == null)
@@ -501,147 +578,6 @@ public class AbyssalRpgClient implements ClientModInitializer {
                             p.y() + 0.15,
                             p.z() + (rng.nextDouble() - 0.5) * p.radius(),
                             0.0, 0.03, 0.0);
-                }
-            }
-            default -> {
-            }
-        }
-    }
-
-    private static final DustParticleOptions HYDRA_CYAN = new DustParticleOptions(new Vector3f(0.30f, 0.96f, 1.00f),
-            1.35f);
-    private static final DustParticleOptions HYDRA_ENRAGED = new DustParticleOptions(new Vector3f(0.72f, 0.44f, 1.00f),
-            1.45f);
-
-    /**
-     * Render VFX siêu nhẹ cho Spirit Hydra 4 đầu trực tiếp phía Client theo
-     * `SpiritHydraConfig.vfxQuality`:
-     * tận dụng tối đa vẻ đẹp glowmask fullbright, giới hạn số hạt gọn sắc để giữ
-     * FPS/MSPT cực mượt.
-     */
-    private static void spawnClientHydraVfx(ClientLevel level, HydraVfxPayload p) {
-        float mult = SpiritHydraConfig.get().getEffectiveParticleMultiplier();
-        if (mult <= 0.01f)
-            return;
-
-        RandomSource rng = level.random;
-        DustParticleOptions glowDust = p.enraged() ? HYDRA_ENRAGED : HYDRA_CYAN;
-        ParticleOptions soul = p.enraged() ? ParticleTypes.SCULK_SOUL : ParticleTypes.SOUL_FIRE_FLAME;
-
-        double dx = p.dirX(), dy = p.dirY(), dz = p.dirZ();
-        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        double ux = len > 1e-4 ? dx / len : 0.0;
-        double uz = len > 1e-4 ? dz / len : 1.0;
-
-        switch (p.kind()) {
-            case HydraVfxPayload.KIND_BITE_TELEGRAPH -> {
-                int steps = Math.max(4, Math.round(7 * (0.5f + mult * 0.6f)));
-                for (int i = 1; i <= steps; i++) {
-                    double frac = i / (double) steps;
-                    level.addParticle(glowDust, p.x() + dx * frac, p.y() + dy * frac, p.z() + dz * frac, 0.0, 0.01,
-                            0.0);
-                }
-            }
-            case HydraVfxPayload.KIND_BITE_IMPACT -> {
-                int count = Math.max(6, Math.round(12 * (0.6f + mult * 0.5f)));
-                level.addParticle(ParticleTypes.SWEEP_ATTACK, p.x(), p.y(), p.z(), 0.0, 0.0, 0.0);
-                for (int i = 0; i < count; i++) {
-                    double ang = (Math.PI * 2.0 * i) / count;
-                    level.addParticle(soul, p.x() + Math.cos(ang) * 0.8, p.y() + 0.3, p.z() + Math.sin(ang) * 0.8,
-                            Math.cos(ang) * 0.14, 0.08, Math.sin(ang) * 0.14);
-                }
-            }
-            case HydraVfxPayload.KIND_BREATH_TELEGRAPH -> {
-                int steps = Math.max(5, Math.round(8 * (0.5f + mult * 0.5f)));
-                for (int side = -1; side <= 1; side += 2) {
-                    double ang = side * Math.toRadians(28.0);
-                    double rx = ux * Math.cos(ang) - uz * Math.sin(ang);
-                    double rz = ux * Math.sin(ang) + uz * Math.cos(ang);
-                    for (int i = 1; i <= steps; i++) {
-                        double d = (p.radius() * i) / steps;
-                        level.addParticle(glowDust, p.x() + rx * d, p.y() - 0.5, p.z() + rz * d, 0.0, 0.01, 0.0);
-                    }
-                }
-            }
-            case HydraVfxPayload.KIND_BREATH_STREAM -> {
-                int count = Math.max(6, Math.round(14 * (0.55f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    double frac = (i + rng.nextDouble()) / count;
-                    double spread = (rng.nextDouble() - 0.5) * Math.toRadians(34.0);
-                    double rx = ux * Math.cos(spread) - uz * Math.sin(spread);
-                    double rz = ux * Math.sin(spread) + uz * Math.cos(spread);
-                    double d = 1.2 + frac * p.radius();
-                    level.addParticle((i % 2 == 0) ? soul : glowDust,
-                            p.x() + rx * d, p.y() - frac * 2.2, p.z() + rz * d,
-                            rx * 0.18, -0.02, rz * 0.18);
-                }
-            }
-            case HydraVfxPayload.KIND_SPIT_CHARGE -> {
-                int count = Math.max(3, Math.round(6 * (0.5f + mult * 0.5f)));
-                for (int i = 0; i < count; i++) {
-                    level.addParticle(glowDust,
-                            p.x() + (rng.nextDouble() - 0.5) * 1.2,
-                            p.y() + (rng.nextDouble() - 0.5) * 1.2,
-                            p.z() + (rng.nextDouble() - 0.5) * 1.2,
-                            0.0, 0.04, 0.0);
-                }
-            }
-            case HydraVfxPayload.KIND_SLAM_TELEGRAPH -> {
-                int rays = Math.max(5, Math.round(9 * (0.5f + mult * 0.5f)));
-                for (int i = 0; i < rays; i++) {
-                    double frac = (i / (double) Math.max(1, rays - 1)) * 2.0 - 1.0;
-                    double ang = frac * Math.toRadians(75.0);
-                    double rx = ux * Math.cos(ang) - uz * Math.sin(ang);
-                    double rz = ux * Math.sin(ang) + uz * Math.cos(ang);
-                    level.addParticle(glowDust, p.x() + rx * p.radius() * 0.85, p.y() + 0.35,
-                            p.z() + rz * p.radius() * 0.85, 0.0, 0.02, 0.0);
-                }
-            }
-            case HydraVfxPayload.KIND_SLAM_IMPACT, HydraVfxPayload.KIND_WRATH_IMPACT -> {
-                int count = Math.max(10, Math.round(20 * (0.55f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    double ang = (Math.PI * 2.0 * i) / count;
-                    double r = p.radius() * 0.55;
-                    level.addParticle((i % 2 == 0) ? soul : glowDust,
-                            p.x() + Math.cos(ang) * r, p.y() + 0.6, p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.22, 0.14, Math.sin(ang) * 0.22);
-                }
-            }
-            case HydraVfxPayload.KIND_HEAD_SEVER, HydraVfxPayload.KIND_HEAD_REGROW -> {
-                int count = Math.max(8, Math.round(16 * (0.6f + mult * 0.5f)));
-                for (int i = 0; i < count; i++) {
-                    double vx = (rng.nextDouble() - 0.5) * 0.28 + ux * 0.12;
-                    double vy = 0.08 + rng.nextDouble() * 0.20;
-                    double vz = (rng.nextDouble() - 0.5) * 0.28 + uz * 0.12;
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.SOUL : soul,
-                            p.x(), p.y(), p.z(), vx, vy, vz);
-                }
-            }
-            case HydraVfxPayload.KIND_NOVA_RING, HydraVfxPayload.KIND_WRATH_CHARGE,
-                    HydraVfxPayload.KIND_PHASE_PULSE -> {
-                int pts = Math.max(10, Math.round(22 * (0.5f + mult * 0.55f)));
-                for (int i = 0; i < pts; i++) {
-                    double ang = (Math.PI * 2.0 * i) / pts;
-                    level.addParticle((i % 2 == 0) ? soul : glowDust,
-                            p.x() + Math.cos(ang) * p.radius(), p.y() + 0.35, p.z() + Math.sin(ang) * p.radius(),
-                            0.0, 0.04, 0.0);
-                }
-            }
-            case HydraVfxPayload.KIND_CHAIN_LINE -> {
-                int steps = Math.max(6, Math.round(10 * (0.55f + mult * 0.5f)));
-                for (int i = 1; i <= steps; i++) {
-                    double frac = i / (double) steps;
-                    level.addParticle((i % 2 == 0) ? glowDust : soul,
-                            p.x() + dx * frac, p.y() + dy * frac, p.z() + dz * frac, 0.0, 0.01, 0.0);
-                }
-            }
-            case HydraVfxPayload.KIND_DEATH_BURST -> {
-                int count = Math.max(8, Math.round(14 * (0.55f + mult * 0.5f)));
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = rng.nextDouble() * p.radius();
-                    level.addParticle(ParticleTypes.SOUL, p.x() + Math.cos(ang) * r,
-                            p.y() + rng.nextDouble() * 3.0, p.z() + Math.sin(ang) * r, 0.0, 0.09, 0.0);
                 }
             }
             default -> {
@@ -1015,138 +951,26 @@ public class AbyssalRpgClient implements ClientModInitializer {
         }
     }
 
-    private static final DustParticleOptions CINDER_EMBER = new DustParticleOptions(new Vector3f(1.00f, 0.48f, 0.10f),
-            1.40f);
-    private static final DustParticleOptions CINDER_WHITE_HOT = new DustParticleOptions(
-            new Vector3f(1.00f, 0.92f, 0.56f), 1.50f);
-
     /**
-     * Render VFX siêu nhẹ của Cinder Dragon ngay phía Client theo
-     * `CinderDragonConfig.vfxQuality` (mặc định MINIMAL = 0.25):
-     * 0 vòng lặp `ServerLevel.sendParticles` trên server; cảnh báo rõ nét, tối ưu
-     * FPS cho máy tầm trung.
+     * Render VFX tối giản sắc nét & vòng phép thuật 2D kiểu Fairy Tail cho Boss Cinder Dragon qua `CinderDragonVfxRenderer`
+     * (không khói bụi rườm rà che màn hình).
      */
     private static void spawnClientCinderDragonVfx(ClientLevel level, CinderDragonVfxPayload p) {
+        CinderDragonVfxRenderer.handlePayload(level, p, KatanaAnimManager.getClientTick());
+
         float mult = CinderDragonConfig.get().getEffectiveParticleMultiplier();
         if (mult <= 0.01f)
             return;
 
         RandomSource rng = level.random;
-        DustParticleOptions warn = p.enraged() ? CINDER_WHITE_HOT : CINDER_EMBER;
-        double dx = p.dirX(), dy = p.dirY(), dz = p.dirZ();
-        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        double ux = len > 1e-4 ? dx / len : 0.0;
-        double uy = len > 1e-4 ? dy / len : 0.0;
-        double uz = len > 1e-4 ? dz / len : 1.0;
-
-        switch (p.kind()) {
-            case CinderDragonVfxPayload.KIND_BREATH_TELEGRAPH, CinderDragonVfxPayload.KIND_BEAM_CHARGE -> {
-                int steps = Math.max(5, Math.round(11 * (0.45f + mult * 0.55f)));
-                for (int i = 1; i <= steps; i++) {
-                    double d = (p.radius() * 0.75 * i) / steps;
-                    level.addParticle(warn, p.x() + ux * d, p.y() + uy * d, p.z() + uz * d, 0.0, 0.02, 0.0);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_BREATH_CONE -> {
-                int count = Math.max(8, Math.round(16 * (0.50f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    double frac = (i + rng.nextDouble()) / count;
-                    double spread = (rng.nextDouble() - 0.5) * Math.toRadians(32.0);
-                    double rx = ux * Math.cos(spread) - uz * Math.sin(spread);
-                    double rz = ux * Math.sin(spread) + uz * Math.cos(spread);
-                    double d = 1.4 + frac * p.radius();
-                    level.addParticle((i % 3 == 0) ? warn : ParticleTypes.FLAME,
-                            p.x() + rx * d, p.y() + uy * d + (rng.nextDouble() - 0.5) * 0.8, p.z() + rz * d,
-                            rx * 0.22, -0.02, rz * 0.22);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_BEAM_STREAM -> {
-                int count = Math.max(10, Math.round(18 * (0.55f + mult * 0.50f)));
-                for (int i = 1; i <= count; i++) {
-                    double d = (p.radius() * i) / count;
-                    level.addParticle((i % 2 == 0) ? CINDER_WHITE_HOT : ParticleTypes.FLAME,
-                            p.x() + ux * d, p.y() + uy * d, p.z() + uz * d,
-                            ux * 0.14, uy * 0.14, uz * 0.14);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_FIREBALL_TARGET, CinderDragonVfxPayload.KIND_DIVE_TARGET,
-                    CinderDragonVfxPayload.KIND_STOMP_RING, CinderDragonVfxPayload.KIND_SUPERNOVA_CHARGE -> {
-                int pts = Math.max(8, Math.round(18 * (0.45f + mult * 0.55f)));
-                for (int i = 0; i < pts; i++) {
-                    double ang = (Math.PI * 2.0 * i) / pts;
-                    level.addParticle((i % 2 == 0) ? warn : ParticleTypes.FLAME,
-                            p.x() + Math.cos(ang) * p.radius(), p.y() + 0.30, p.z() + Math.sin(ang) * p.radius(),
-                            0.0, 0.03, 0.0);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_FAN_TELEGRAPH -> {
-                int rays = Math.max(5, Math.round(10 * (0.45f + mult * 0.55f)));
-                for (int i = 0; i < rays; i++) {
-                    double frac = (i / (double) Math.max(1, rays - 1)) * 2.0 - 1.0;
-                    double ang = frac * Math.toRadians(68.0);
-                    double rx = ux * Math.cos(ang) - uz * Math.sin(ang);
-                    double rz = ux * Math.sin(ang) + uz * Math.cos(ang);
-                    level.addParticle(warn, p.x() + rx * p.radius() * 0.85, p.y() + 0.30,
-                            p.z() + rz * p.radius() * 0.85, 0.0, 0.02, 0.0);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_SKYFALL_STRIP -> {
-                int steps = Math.max(8, Math.round(14 * (0.50f + mult * 0.50f)));
-                for (int i = -steps / 2; i <= steps / 2; i++) {
-                    double d = (i / (double) Math.max(1, steps / 2)) * p.radius();
-                    level.addParticle(warn, p.x() + ux * d, p.y() + 0.25, p.z() + uz * d, 0.0, 0.03, 0.0);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_WING_SLASH, CinderDragonVfxPayload.KIND_TAIL_ARC -> {
-                int count = Math.max(7, Math.round(14 * (0.55f + mult * 0.50f)));
-                level.addParticle(ParticleTypes.SWEEP_ATTACK, p.x() + ux * 4.5, p.y() + 0.5, p.z() + uz * 4.5, 0.0, 0.0,
-                        0.0);
-                for (int i = 0; i < count; i++) {
-                    double frac = (i / (double) Math.max(1, count - 1)) * 2.0 - 1.0;
-                    double ang = frac * Math.toRadians(72.0);
-                    double rx = ux * Math.cos(ang) - uz * Math.sin(ang);
-                    double rz = ux * Math.sin(ang) + uz * Math.cos(ang);
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.FLAME : warn,
-                            p.x() + rx * p.radius() * 0.72, p.y() + 0.4, p.z() + rz * p.radius() * 0.72,
-                            rx * 0.16, 0.04, rz * 0.16);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_FIREBALL_IMPACT, CinderDragonVfxPayload.KIND_DIVE_IMPACT,
-                    CinderDragonVfxPayload.KIND_SUPERNOVA_BURST, CinderDragonVfxPayload.KIND_PHASE_BURST -> {
-                int count = Math.max(10, Math.round(22 * (0.55f + mult * 0.55f)));
-                if (p.kind() == CinderDragonVfxPayload.KIND_SUPERNOVA_BURST
-                        || p.kind() == CinderDragonVfxPayload.KIND_DIVE_IMPACT) {
-                    level.addParticle(ParticleTypes.EXPLOSION_EMITTER, p.x(), p.y() + 1.5, p.z(), 0.0, 0.0, 0.0);
-                }
-                for (int i = 0; i < count; i++) {
-                    double ang = (Math.PI * 2.0 * i) / count;
-                    double r = p.radius() * (0.30 + 0.65 * rng.nextDouble());
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.FLAME : warn,
-                            p.x() + Math.cos(ang) * r, p.y() + 0.5 + rng.nextDouble() * 1.8, p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.22, 0.14, Math.sin(ang) * 0.22);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_FIRE_PATCH -> {
-                int count = Math.max(2, Math.round(4 * (0.40f + mult * 0.60f)));
-                for (int i = 0; i < count; i++) {
-                    level.addParticle(ParticleTypes.FLAME,
-                            p.x() + (rng.nextDouble() - 0.5) * p.radius() * 1.5,
-                            p.y() + 0.15,
-                            p.z() + (rng.nextDouble() - 0.5) * p.radius() * 1.5,
-                            0.0, 0.03, 0.0);
-                }
-            }
-            case CinderDragonVfxPayload.KIND_DEATH_BURST -> {
-                int count = Math.max(8, Math.round(16 * (0.50f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = rng.nextDouble() * p.radius();
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.CAMPFIRE_COSY_SMOKE : ParticleTypes.FLAME,
-                            p.x() + Math.cos(ang) * r, p.y() + rng.nextDouble() * 2.5, p.z() + Math.sin(ang) * r,
-                            0.0, 0.08, 0.0);
-                }
-            }
-            default -> {
+        if (p.kind() == CinderDragonVfxPayload.KIND_FIRE_PATCH) {
+            int count = Math.max(2, Math.round(4 * mult));
+            for (int i = 0; i < count; i++) {
+                level.addParticle(ParticleTypes.FLAME,
+                        p.x() + (rng.nextDouble() - 0.5) * p.radius() * 1.4,
+                        p.y() + 0.12,
+                        p.z() + (rng.nextDouble() - 0.5) * p.radius() * 1.4,
+                        0.0, 0.03, 0.0);
             }
         }
     }

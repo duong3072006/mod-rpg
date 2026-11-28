@@ -7,6 +7,7 @@ import com.abyssalrpg.item.CinderDragonArmorItem;
 import com.abyssalrpg.item.CinderDragonHeartItem;
 import com.abyssalrpg.item.DualBladeItem;
 import com.abyssalrpg.item.ExcaliburItem;
+import com.abyssalrpg.item.KatanaItem;
 import com.abyssalrpg.item.NightmareArmorItem;
 import com.abyssalrpg.item.NightmareCoreItem;
 import com.abyssalrpg.item.SpiritHydraArmorItem;
@@ -86,10 +87,11 @@ public final class ModItems {
     public static Item CERBERUS_LEGGINGS;
     public static Item CERBERUS_BOOTS;
 
-    // Signature Two-Handed Weapons (`abyssalrpg:dual_knife`, `abyssalrpg:togetsu`, & `abyssalrpg:excalibur`)
+    // Signature Two-Handed Weapons (`abyssalrpg:dual_knife`, `abyssalrpg:togetsu`, `abyssalrpg:excalibur`, & `abyssalrpg:katana`)
     public static Item DUAL_KNIFE;
     public static Item TOGETSU;
     public static Item EXCALIBUR;
+    public static Item KATANA;
 
     // Boss Spawn Eggs (8 Colossal & Mid-Tier GeckoLib Bosses)
     public static Item CINDER_DRAGON_SPAWN_EGG;
@@ -130,6 +132,7 @@ public final class ModItems {
         DUAL_KNIFE = register("dual_knife", new DualBladeItem());
         TOGETSU = register("togetsu", new TogetsuItem());
         EXCALIBUR = register("excalibur", new ExcaliburItem());
+        KATANA = register("katana", new KatanaItem());
 
         CINDER_DRAGON_SPAWN_EGG = register("cinder_dragon_spawn_egg",
                 new SpawnEggItem(ModEntities.CINDER_DRAGON, 0x3D3530, 0xD43818, new Item.Properties()));

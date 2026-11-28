@@ -1,6 +1,7 @@
 package com.abyssalrpg.entity.mythic;
 
 import com.abyssalrpg.AbyssalRpgMod;
+import com.abyssalrpg.combat.KatanaCombatHandler;
 import com.abyssalrpg.config.JormungandrConfig;
 import com.abyssalrpg.entity.mythic.jormungandr.JormungandrHitboxPartEntity;
 import com.abyssalrpg.entity.mythic.jormungandr.JormungandrHitboxPartEntity.PartZone;
@@ -8,11 +9,12 @@ import com.abyssalrpg.entity.mythic.jormungandr.JormungandrSkillGoals;
 import com.abyssalrpg.entity.mythic.jormungandr.SerpentPath;
 import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
 import com.abyssalrpg.network.JormungandrPathSyncPayload;
+import com.abyssalrpg.network.JormungandrVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModSounds;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -22,7 +24,6 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -33,6 +34,7 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -46,8 +48,10 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -56,153 +60,231 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * BOSS JÖRMUNGANDR — Rắn Hổ Mang Thần Thoại Khổng Lồ (GeckoLib 4.8.3 + Kiến
- * trúc thân phẳng SerpentPath).
+ * BOSS JÖRMUNGANDR v4 — Rắn Hổ Mang Thần Thoại Khổng Lồ (GeckoLib 4.8.3, Rig 2 nhánh từ `pivot_center`).
  *
- * Tái sử dụng trọn bộ hạ tầng dùng chung của mod:
- * - {@link AbstractGeoMythicBoss}: chuẩn hóa góc chống xoay đầu, khóa chuyển
- * phase, hồi máu ngoài giao tranh.
- * - {@link com.abyssalrpg.api.BossHealthHolder} + `LivingEntityMixin`: máu tối
- * đa 1800 -> 2520 vượt trần 1024.
- * - {@link com.abyssalrpg.api.BossDefenseHolder} + override
- * `getDamageAfterArmorAbsorb`: phòng thủ 30 -> 42 vượt trần 30.
- * - {@link SerpentPath} + {@link JormungandrPathSyncPayload}: Server tính đường
- * dẫn thân (cuộn, ngẩng cổ,
- * Constrict Coil, Ouroboros Ring có lỗ hổng quay chậm) và đồng bộ 20 điểm lượng
- * tử hóa sang Client mỗi 2 tick.
- * - 12 Proxy Hitbox vô hình ({@link JormungandrHitboxPartEntity}) dọc thân với
- * hệ số sát thương theo vùng:
- * Đầu ×1.5, Thân ×1.0, 1/3 cuối đuôi ×0.75.
+ * Kiến trúc hoàn chỉnh theo thiết kế:
+ * - Model 2 nhánh xương ngược chiều từ `pivot_center`:
+ *     + Nhánh trên (5 đốt): `pivot_center -> chest -> neck_1 -> neck_2 -> head` (kèm `jaw`, `tongue`, `hood_left`, `hood_right`, `horn_l/r`).
+ *     + Nhánh dưới (8 đốt + đuôi): `pivot_center -> body_1..8 -> tail_tip`.
+ * - Locomotion & Rest: `serpent_combat_idle`, `serpent_sleep` (mắt giảm sáng 20%), `serpent_slither_walk`, `serpent_sprint_charge`, `serpent_burrow`.
+ * - 5-Hit Melee Combo (giãn nhịp 3.0s / 60t, túi xoay vòng không lặp, aim chuẩn vào người chơi + lan mục tiêu).
+ * - 8 Kỹ Năng Đặc Biệt Anime (vòng phép 2D Fairy Tail, luồng lửa độc UV-Scrolling 35b, giãn nhịp 8.0s / 160t, xoay vòng không lặp).
+ * - 3 Thế Đỡ Đòn & Phản Công: Khiên Bạnh Cổ Hổ Mang (giảm 80%, phản 35% x 3 gai độc),
+ *   Lắc Đầu Gạt Kiếm (35% Parry -> nối Hit 1 tốc +50%), Lột Xác Thuấn Di (mất > 15% HP / 2.0s -> vỏ xác + thuấn di 10b sau lưng quật Hit 3!).
  */
 public class JormungandrBossEntity extends AbstractGeoMythicBoss {
-    // --- Hằng số tên bone PHẲNG & locator hiệu ứng ---
+    // --- Hằng số tên xương Rig 2 nhánh v4 ---
+    public static final String PIVOT_CENTER_BONE = "pivot_center";
+    public static final String CHEST_BONE = "chest";
+    public static final String NECK_1_BONE = "neck_1";
+    public static final String NECK_2_BONE = "neck_2";
     public static final String HEAD_BONE = "head";
     public static final String JAW_BONE = "jaw";
     public static final String TONGUE_BONE = "tongue";
     public static final String HORN_L_BONE = "horn_l";
     public static final String HORN_R_BONE = "horn_r";
-    public static final String HOOD_L_BONE = "hood_l";
-    public static final String HOOD_R_BONE = "hood_r";
-    public static final String SEGMENT_PREFIX = "segment_"; // segment_1 .. segment_54 (phẳng, không cha-con)
+    public static final String HOOD_L_BONE = "hood_left";
+    public static final String HOOD_R_BONE = "hood_right";
+    public static final String BODY_PREFIX = "body_"; // body_1 .. body_8
     public static final String TAIL_TIP_BONE = "tail_tip";
     public static final String LOC_MOUTH_VENOM = "mouth_venom";
-    public static final String LOC_HOOD_L_EDGE = "hood_l_edge";
-    public static final String LOC_HOOD_R_EDGE = "hood_r_edge";
     public static final String LOC_TAIL_TIP_FX = "tail_tip_fx";
 
-    /** Hitbox chính nhỏ quanh vùng đầu để collision nhẹ, không lag chunk. */
-    public static final float CORE_HEAD_WIDTH = 2.4f;
-    public static final float CORE_HEAD_HEIGHT = 2.4f;
-    public static final float CORE_EYE_HEIGHT = 1.8f;
+    public static final float CORE_HEAD_WIDTH = 3.2f;
+    public static final float CORE_HEAD_HEIGHT = 4.6f;
+    public static final float CORE_EYE_HEIGHT = 3.8f;
 
-    // --- Màu VFX (tông rắn hổ mang đen bóng / tím mang cổ / độc xanh-tím) ---
-    public static final int COLOR_SERPENT_VIOLET = 0x8A74D9;
-    public static final int COLOR_HOOD_LAVENDER = 0xB7A6EE;
+    // --- Bảng màu VFX Jörmungandr ---
+    public static final int COLOR_SERPENT_VIOLET = 0x8A2CE2;
+    public static final int COLOR_HOOD_LAVENDER = 0xC688FF;
     public static final int COLOR_VENOM_GREEN = 0x7CE64F;
-    public static final int COLOR_CRIMSON_EYE = 0xE01818;
-    public static final int COLOR_ENRAGED_WHITE_VIOLET = 0xDFB8FF;
+    public static final int COLOR_CRIMSON_EYE = 0xE81838;
+    public static final int COLOR_ENRAGED_WHITE_VIOLET = 0xEEB8FF;
 
     private static final ResourceLocation PHASE2_DAMAGE_MOD_ID = AbyssalRpgMod.id("jormungandr_phase2_damage");
     private static final ResourceLocation PHASE2_SPEED_MOD_ID = AbyssalRpgMod.id("jormungandr_phase2_speed");
 
-    // --- 17 Animation theo danh sách mục 9.5 ---
-    private static final RawAnimation ANIM_IDLE_COIL = RawAnimation.begin().thenLoop("animation.jormungandr.idle_coil");
-    private static final RawAnimation ANIM_REAR_UP = RawAnimation.begin().thenLoop("animation.jormungandr.rear_up");
-    private static final RawAnimation ANIM_SLITHER = RawAnimation.begin().thenLoop("animation.jormungandr.slither");
-    private static final RawAnimation ANIM_DEATH = RawAnimation.begin().thenPlayAndHold("animation.jormungandr.death");
+    // --- 24 Animation GeckoLib 4.8.3 đồng bộ 100% tên trong `jormungandr.animation.json` ---
+    private static final RawAnimation ANIM_COMBAT_IDLE = RawAnimation.begin().thenLoop("serpent_combat_idle");
+    private static final RawAnimation ANIM_SLEEP = RawAnimation.begin().thenLoop("serpent_sleep");
+    private static final RawAnimation ANIM_SLITHER_WALK = RawAnimation.begin().thenLoop("serpent_slither_walk");
+    private static final RawAnimation ANIM_SPRINT_CHARGE = RawAnimation.begin().thenLoop("serpent_sprint_charge");
+    private static final RawAnimation ANIM_DEATH = RawAnimation.begin().thenPlayAndHold("serpent_death");
 
-    private static final RawAnimation ANIM_STRIKE = RawAnimation.begin().thenPlay("animation.jormungandr.strike");
-    private static final RawAnimation ANIM_SPIT = RawAnimation.begin().thenPlay("animation.jormungandr.spit");
-    private static final RawAnimation ANIM_TAIL_SLAM = RawAnimation.begin().thenPlay("animation.jormungandr.tail_slam");
-    private static final RawAnimation ANIM_CONSTRICT = RawAnimation.begin().thenPlay("animation.jormungandr.constrict");
-    private static final RawAnimation ANIM_FLARE = RawAnimation.begin().thenPlay("animation.jormungandr.flare");
-    private static final RawAnimation ANIM_BURROW = RawAnimation.begin().thenPlay("animation.jormungandr.burrow");
-    private static final RawAnimation ANIM_EMERGE = RawAnimation.begin().thenPlay("animation.jormungandr.emerge");
-    private static final RawAnimation ANIM_RAPID_STRIKE = RawAnimation.begin()
-            .thenPlay("animation.jormungandr.rapid_strike");
-    private static final RawAnimation ANIM_NOVA = RawAnimation.begin().thenPlay("animation.jormungandr.nova");
-    private static final RawAnimation ANIM_RAIN = RawAnimation.begin().thenPlay("animation.jormungandr.rain");
-    private static final RawAnimation ANIM_OUROBOROS = RawAnimation.begin().thenPlay("animation.jormungandr.ouroboros");
-    private static final RawAnimation ANIM_PHASE_CHANGE = RawAnimation.begin()
-            .thenPlay("animation.jormungandr.phase_change");
-    private static final RawAnimation ANIM_GROW = RawAnimation.begin().thenPlay("animation.jormungandr.grow");
+    private static final RawAnimation ANIM_BURROW = RawAnimation.begin().thenPlay("serpent_burrow");
+    private static final RawAnimation ANIM_EMERGE = RawAnimation.begin().thenPlay("serpent_emerge");
+    private static final RawAnimation ANIM_VIPER_STRIKE = RawAnimation.begin().thenPlay("serpent_viper_strike");
+    private static final RawAnimation ANIM_HOOD_SWEEP = RawAnimation.begin().thenPlay("serpent_hood_sweep");
+    private static final RawAnimation ANIM_TAIL_WHIP = RawAnimation.begin().thenPlay("serpent_tail_whip");
+    private static final RawAnimation ANIM_TAIL_SPEAR_SLAM = RawAnimation.begin().thenPlay("serpent_tail_spear_slam");
+    private static final RawAnimation ANIM_CONSTRICTOR_SPIN = RawAnimation.begin().thenPlay("serpent_constrictor_spin");
+
+    private static final RawAnimation ANIM_VENOM_ROAR = RawAnimation.begin().thenPlay("serpent_venom_roar");
+    private static final RawAnimation ANIM_FANG_BARRAGE = RawAnimation.begin().thenPlay("serpent_fang_barrage");
+    private static final RawAnimation ANIM_SUBTERRANEAN_AMBUSH = RawAnimation.begin().thenPlay("serpent_subterranean_ambush");
+    private static final RawAnimation ANIM_COILING_DEATH_DOMAIN = RawAnimation.begin().thenPlay("serpent_coiling_death_domain");
+    private static final RawAnimation ANIM_HOOD_GALE_SLASH = RawAnimation.begin().thenPlay("serpent_hood_gale_slash");
+    private static final RawAnimation ANIM_PHANTOM_MIRAGE = RawAnimation.begin().thenPlay("serpent_phantom_mirage");
+    private static final RawAnimation ANIM_GORGON_GLARE = RawAnimation.begin().thenPlay("serpent_gorgon_glare");
+    private static final RawAnimation ANIM_WORLD_EATER = RawAnimation.begin().thenPlay("serpent_world_eater");
+
+    private static final RawAnimation ANIM_HOOD_AEGIS = RawAnimation.begin().thenPlay("serpent_hood_aegis");
+    private static final RawAnimation ANIM_FANG_DEFLECT = RawAnimation.begin().thenPlay("serpent_fang_deflect");
+    private static final RawAnimation ANIM_SHED_SKIN_SLIP = RawAnimation.begin().thenPlay("serpent_shed_skin_slip");
+    private static final RawAnimation ANIM_PHASE_CHANGE = RawAnimation.begin().thenPlay("serpent_phase_change");
 
     public enum SkillState {
         IDLE(0),
-        // Phase 1 (6 skill)
-        STRIKE_BITE(1),
-        VENOM_SPIT(2),
-        TAIL_SLAM(3),
-        CONSTRICT_COIL(4),
-        HOOD_FLARE(5),
-        BURROW(6),
-        // Phase 2 (4 skill mới/nâng cấp)
-        TOXIC_NOVA(7),
-        RAPID_STRIKE(8),
-        VENOM_RAIN(9),
-        OUROBOROS_RING(10),
-        // Hệ thống
-        PHASE_CHANGE(11),
-        DEATH(12);
+        // III. 5-Hit Melee Combo
+        VIPER_STRIKE(1),
+        HOOD_SWEEP(2),
+        TAIL_WHIP(3),
+        TAIL_SPEAR_SLAM(4),
+        CONSTRICTOR_SPIN(5),
+        // IV. 8 Anime & Mythic Serpent Skills
+        VENOM_ROAR(6),
+        FANG_BARRAGE(7),
+        SUBTERRANEAN_AMBUSH(8),
+        COILING_DEATH_DOMAIN(9),
+        HOOD_GALE_SLASH(10),
+        PHANTOM_MIRAGE(11),
+        GORGON_GLARE(12),
+        WORLD_EATER(13),
+        // V. 3 Guard & Counter Mechanics
+        HOOD_AEGIS(14),
+        FANG_DEFLECT(15),
+        SHED_SKIN_SLIP(16),
+        // System
+        PHASE_CHANGE(17),
+        DEATH(18);
 
         public final int id;
-
-        SkillState(int id) {
-            this.id = id;
-        }
+        SkillState(int id) { this.id = id; }
 
         public static SkillState byId(int id) {
             for (SkillState s : values()) {
-                if (s.id == id)
-                    return s;
+                if (s.id == id) return s;
             }
             return IDLE;
         }
     }
 
-    private static final EntityDataAccessor<Integer> DATA_SKILL_STATE = SynchedEntityData
-            .defineId(JormungandrBossEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> DATA_ACTIVE_SEGMENTS = SynchedEntityData
-            .defineId(JormungandrBossEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> DATA_BURROWED = SynchedEntityData
-            .defineId(JormungandrBossEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Boolean> DATA_HEAD_ANIM_LOCKED = SynchedEntityData
-            .defineId(JormungandrBossEntity.class, EntityDataSerializers.BOOLEAN);
+    public static final SkillState[] ALL_MELEE_COMBO = {
+            SkillState.VIPER_STRIKE,
+            SkillState.HOOD_SWEEP,
+            SkillState.TAIL_WHIP,
+            SkillState.TAIL_SPEAR_SLAM,
+            SkillState.CONSTRICTOR_SPIN
+    };
+
+    public static final SkillState[] ALL_MAGIC_SKILLS = {
+            SkillState.VENOM_ROAR,
+            SkillState.FANG_BARRAGE,
+            SkillState.SUBTERRANEAN_AMBUSH,
+            SkillState.COILING_DEATH_DOMAIN,
+            SkillState.HOOD_GALE_SLASH,
+            SkillState.PHANTOM_MIRAGE,
+            SkillState.GORGON_GLARE,
+            SkillState.WORLD_EATER
+    };
+
+    private static final EntityDataAccessor<Integer> DATA_SKILL_STATE = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_ACTIVE_SEGMENTS = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_BURROWED = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_SLEEPING = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_SPRINTING = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_HEAD_ANIM_LOCKED = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> DATA_ACTION_SPEED = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.FLOAT);
+
+    // --- Tọa độ proxy hitbox trong không gian model v4 (pivot_center -> upper & lower branch) ---
+    private record ProxyBoneSpec(PartZone zone, float mx, float my, float mz, float diameterBlocks) {}
+    private static final ProxyBoneSpec[] PROXY_SPECS = {
+            new ProxyBoneSpec(PartZone.HEAD,  0.0f, 82.0f, -26.0f, 3.2f),  // 0: Cụm Đầu (điểm yếu x1.5!)
+            new ProxyBoneSpec(PartZone.BODY,  0.0f, 68.0f, -15.0f, 2.3f),  // 1: neck_2
+            new ProxyBoneSpec(PartZone.BODY,  0.0f, 44.0f, -13.0f, 2.4f),  // 2: neck_1
+            new ProxyBoneSpec(PartZone.BODY,  0.0f, 20.0f,  -8.0f, 2.5f),  // 3: chest
+            new ProxyBoneSpec(PartZone.BODY,  0.0f, 14.0f,   2.0f, 2.6f),  // 4: pivot_center
+            new ProxyBoneSpec(PartZone.BODY,  0.0f, 13.0f,  24.0f, 2.4f),  // 5: body_1
+            new ProxyBoneSpec(PartZone.BODY,  0.0f, 12.0f,  46.0f, 2.3f),  // 6: body_2
+            new ProxyBoneSpec(PartZone.BODY,  0.0f, 11.0f,  68.0f, 2.1f),  // 7: body_3
+            new ProxyBoneSpec(PartZone.TAIL,  0.0f, 10.0f,  92.0f, 1.9f),  // 8: body_4-5 (đuôi x0.75)
+            new ProxyBoneSpec(PartZone.TAIL,  0.0f,  8.5f, 120.0f, 1.7f),  // 9: body_6
+            new ProxyBoneSpec(PartZone.TAIL,  0.0f,  7.0f, 150.0f, 1.5f),  // 10: body_7-8
+            new ProxyBoneSpec(PartZone.TAIL,  0.0f,  5.5f, 186.0f, 1.3f),  // 11: tail_tip
+    };
 
     private static volatile boolean debugLoggingEnabled = false;
 
+    // Giữ tương thích với các command/helper cũ
     private final SerpentPath serpentPath = new SerpentPath();
     private final List<JormungandrHitboxPartEntity> proxyParts = new ArrayList<>();
     private final EnumMap<SkillState, Integer> skillCooldowns = new EnumMap<>(SkillState.class);
     private final List<VenomPuddle> venomPuddles = new ArrayList<>();
+    private final List<ActiveGaleBlade> activeGaleBlades = new ArrayList<>();
+    private final Map<BlockPos, Long> tempFireBlocks = new HashMap<>();
     private final Map<UUID, Long> contactHitCooldowns = new HashMap<>();
 
-    private SkillState lastSkill1 = SkillState.IDLE;
-    private SkillState lastSkill2 = SkillState.IDLE;
-    private int globalSkillRestTicks = 30;
-    private boolean phase2StatsApplied = false;
-    private boolean pathInitialized = false;
-    private boolean wantRearUp = true;
-    private int outOfCombatTicks = 0;
+    // --- Khoảng cách nhịp chiến đấu chuẩn Fel (Vật lý 3.0s / 60t, Skill Phép 8.0s / 160t) & Túi xoay vòng không lặp ---
+    public static final int MELEE_ATTACK_INTERVAL_TICKS = 60;
+    public static final int MAGIC_SKILL_INTERVAL_TICKS = 160;
+    private final List<SkillState> remainingMeleeBag = new ArrayList<>();
+    private final Set<SkillState> usedMeleeInCycle = EnumSet.noneOf(SkillState.class);
+    private SkillState lastMeleeSkill = SkillState.IDLE;
 
-    // Chống kẹt địa hình > 3 giây (60 ticks)
+    private final List<SkillState> remainingMagicBag = new ArrayList<>();
+    private final Set<SkillState> usedMagicInCycle = EnumSet.noneOf(SkillState.class);
+    private SkillState lastMagicSkill = SkillState.IDLE;
+
+    private int globalSkillRestTicks = 18;
+    private int meleeIntervalTicks = 25;
+    private int magicIntervalTicks = 90;
+    private boolean phase2StatsApplied = false;
+    private int outOfCombatTicks = 0;
+    private int calmSleepTicks = 0;
+
+    // --- Theo dõi 3 Thế Đỡ Đòn & Phản Công ---
+    private int consecutiveHeadHits = 0;
+    private long lastHeadHitTick = -100L;
+    private int fangDeflectCooldownTicks = 0;
+    private int shedSkinCooldownTicks = 0;
+    private int hoodAegisCooldownTicks = 0;
+    private int hoodAegisReflectCooldown = 0;
+    private boolean pendingFangDeflect = false;
+    private boolean pendingShedSkinSlip = false;
+    private boolean pendingHoodAegis = false;
+    @Nullable private UUID counterAttackerId = null;
+
+    // Cửa sổ trượt 40 ticks (2.0s) đo lượng máu mất để kích hoạt Lột Xác Thuấn Di (> 15% HP)
+    private record RecentDamage(long tick, float amount) {}
+    private final Deque<RecentDamage> recentDamageWindow = new ArrayDeque<>();
+
+    // Chống double-hit qua proxy chồng nhau
+    private long lastPartHitTick = -1L;
+    @Nullable private UUID lastPartHitAttacker = null;
+
+    // Chống kẹt địa hình
     private Vec3 lastProgressPos = Vec3.ZERO;
     private int stuckTicks = 0;
     private int stuckRecoveryCooldown = 0;
 
-    // Chống double-hit qua 2 proxy chồng nhau trong cùng 1 tick
-    private long lastPartHitTick = -1L;
-    @Nullable
-    private UUID lastPartHitAttacker = null;
+    // Cache vị trí bone thật trên Client (capture từ GeoBone worldPosition trong renderer!)
+    private volatile Vec3 clientMouthWorldPos = null;
+    private volatile Vec3 clientTailTipWorldPos = null;
 
     private static final class VenomPuddle {
         final Vec3 pos;
@@ -218,9 +300,25 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         }
     }
 
+    private static final class ActiveGaleBlade {
+        Vec3 pos;
+        final Vec3 dir;
+        final double maxDist;
+        final float damage;
+        double traveled = 0.0;
+        final Set<UUID> hit = new HashSet<>();
+
+        ActiveGaleBlade(Vec3 start, Vec3 dir, double maxDist, float damage) {
+            this.pos = start;
+            this.dir = dir;
+            this.maxDist = maxDist;
+            this.damage = damage;
+        }
+    }
+
     @SuppressWarnings("this-escape")
     public JormungandrBossEntity(EntityType<? extends Monster> type, Level level) {
-        super(type, level, BossEvent.BossBarColor.BLUE);
+        super(type, level, BossEvent.BossBarColor.PURPLE);
         this.moveControl = new SerpentSteeringMoveControl(this);
         this.xpReward = 1800;
         this.noCulling = true;
@@ -232,7 +330,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         JormungandrConfig cfg = JormungandrConfig.get();
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, VANILLA_SAFE_MAX_HEALTH_ATTR)
-                .add(Attributes.ATTACK_DAMAGE, cfg.strikeBiteDamage)
+                .add(Attributes.ATTACK_DAMAGE, cfg.viperStrikeDamage)
                 .add(Attributes.ARMOR, 0.0)
                 .add(Attributes.ARMOR_TOUGHNESS, 0.0)
                 .add(Attributes.MOVEMENT_SPEED, cfg.baseMoveSpeed)
@@ -248,7 +346,10 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         builder.define(DATA_SKILL_STATE, SkillState.IDLE.id);
         builder.define(DATA_ACTIVE_SEGMENTS, JormungandrConfig.get().segmentCountPhase1);
         builder.define(DATA_BURROWED, false);
+        builder.define(DATA_SLEEPING, false);
+        builder.define(DATA_SPRINTING, false);
         builder.define(DATA_HEAD_ANIM_LOCKED, false);
+        builder.define(DATA_ACTION_SPEED, 1.0f);
     }
 
     @Override
@@ -256,8 +357,8 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         this.goalSelector.addGoal(0, new BossLockGoal(this));
         this.goalSelector.addGoal(0, new FloatGoal(this));
         JormungandrSkillGoals.registerAll(this, this.goalSelector);
-        this.goalSelector.addGoal(5, new SafeLookAtPlayerGoal(this, 56.0f));
-        this.goalSelector.addGoal(6, new SafeRandomLookGoal(this));
+        this.goalSelector.addGoal(6, new SafeLookAtPlayerGoal(this, 56.0f));
+        this.goalSelector.addGoal(7, new SafeRandomLookGoal(this));
 
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
@@ -266,7 +367,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     private void applyConfiguredPhase1BaseStats() {
         JormungandrConfig cfg = JormungandrConfig.get();
         setAttr(Attributes.MAX_HEALTH, VANILLA_SAFE_MAX_HEALTH_ATTR);
-        setAttr(Attributes.ATTACK_DAMAGE, cfg.strikeBiteDamage);
+        setAttr(Attributes.ATTACK_DAMAGE, cfg.viperStrikeDamage);
         setAttr(Attributes.ARMOR, 0.0);
         setAttr(Attributes.ARMOR_TOUGHNESS, 0.0);
         setAttr(Attributes.MOVEMENT_SPEED, cfg.baseMoveSpeed);
@@ -295,7 +396,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         this.setCustomName(title);
         this.setCustomNameVisible(true);
         this.bossEvent.setName(title);
-        this.bossEvent.setColor(BossEvent.BossBarColor.BLUE);
+        this.bossEvent.setColor(BossEvent.BossBarColor.PURPLE);
         this.triggerSummonEntrance();
     }
 
@@ -305,194 +406,232 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
                 .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD);
     }
 
-    // --- BossDefenseHolder hooks ---
-    @Override
-    public float getBossToughness() {
-        return JormungandrConfig.get().bossToughness;
-    }
+    @Override public float getBossToughness() { return JormungandrConfig.get().bossToughness; }
+    @Override public float getMaxDamageReduction() { return JormungandrConfig.get().maxDamageReduction; }
+    @Override public float getMinDamagePerHit() { return JormungandrConfig.get().minDamagePerHit; }
 
-    @Override
-    public float getMaxDamageReduction() {
-        return JormungandrConfig.get().maxDamageReduction;
-    }
-
-    @Override
-    public float getMinDamagePerHit() {
-        return JormungandrConfig.get().minDamagePerHit;
-    }
-
-    // --- Hitbox nhỏ ở đầu (đồng bộ theo headScaleMultiplier) + Culling box bao trọn toàn bộ SerpentPath ---
     @Override
     public EntityDimensions getDefaultDimensions(Pose pose) {
-        float hsc = JormungandrConfig.get().getEffectiveHeadScale();
-        return EntityDimensions.scalable(CORE_HEAD_WIDTH * hsc, CORE_HEAD_HEIGHT * hsc)
-                .withEyeHeight(CORE_EYE_HEIGHT * hsc);
+        float sc = getTotalRenderScale();
+        return EntityDimensions.scalable(CORE_HEAD_WIDTH * (sc * 0.65f), CORE_HEAD_HEIGHT * (sc * 0.72f))
+                .withEyeHeight(CORE_EYE_HEIGHT * (sc * 0.72f));
     }
 
     @Override
     public AABB getBoundingBoxForCulling() {
-        return this.serpentPath.computeTotalBoundingBox(this.position());
+        float r = 24.0f * getTotalRenderScale();
+        return new AABB(this.getX() - r, this.getY() - 8.0, this.getZ() - r,
+                this.getX() + r, this.getY() + 18.0 * getTotalRenderScale(), this.getZ() + r);
     }
 
-    // --- Accessors ---
-    public SerpentPath getSerpentPath() {
-        return this.serpentPath;
+    // --- Accessors & Rig Coordinate Helpers ---
+    public float getTotalRenderScale() {
+        float base = JormungandrConfig.get().getEffectiveVisualScale();
+        return (this.phase >= 2 || this.hasEnteredPhase2) ? base * JormungandrConfig.get().lengthFactorPhase2 : base;
     }
 
-    public SkillState getSkillState() {
-        return SkillState.byId(this.entityData.get(DATA_SKILL_STATE));
-    }
-
-    public void setSkillState(SkillState st) {
-        this.entityData.set(DATA_SKILL_STATE, st.id);
-    }
-
-    public int getActiveSegmentCount() {
-        return this.entityData.get(DATA_ACTIVE_SEGMENTS);
-    }
-
-    public void setActiveSegmentCount(int count) {
-        int clamped = Mth.clamp(count, 8, SerpentPath.N_MAX);
-        this.entityData.set(DATA_ACTIVE_SEGMENTS, clamped);
-        this.serpentPath.setActiveSegments(clamped);
-    }
-
-    public boolean isBurrowed() {
-        return this.entityData.get(DATA_BURROWED);
-    }
-
-    public void setBurrowed(boolean burrowed) {
-        this.entityData.set(DATA_BURROWED, burrowed);
-    }
-
-    public void setWantRearUp(boolean rear) {
-        this.wantRearUp = rear;
-    }
-
-    public boolean isWantingRearUp() {
-        return this.wantRearUp;
-    }
-
-    public boolean isHeadLockedByAnimation() {
-        if (this.isRotationLocked() || !this.isAlive() || isBurrowed())
-            return true;
-        if (this.entityData.get(DATA_HEAD_ANIM_LOCKED))
-            return true;
-        SkillState st = getSkillState();
-        return st == SkillState.STRIKE_BITE
-                || st == SkillState.VENOM_SPIT
-                || st == SkillState.HOOD_FLARE
-                || st == SkillState.RAPID_STRIKE
-                || st == SkillState.TOXIC_NOVA
-                || st == SkillState.VENOM_RAIN
-                || st == SkillState.OUROBOROS_RING
-                || st == SkillState.PHASE_CHANGE
-                || st == SkillState.DEATH;
-    }
-
-    public void setHeadAnimationLocked(boolean locked) {
-        this.entityData.set(DATA_HEAD_ANIM_LOCKED, locked);
-    }
-
-    public float getPhaseThicknessFactor() {
-        if (this.phase >= 2 || this.hasEnteredPhase2) {
-            return JormungandrConfig.get().phase2ThicknessScale;
-        }
-        return 1.0f;
-    }
-
-    public float getEffectiveThicknessScale() {
-        return JormungandrConfig.get().getEffectiveVisualScale() * getPhaseThicknessFactor();
-    }
-
-    /** Vị trí miệng thực tế trong thế giới (đồng bộ theo `visualScaleMultiplier * headScaleMultiplier`) cho skill phun độc. */
-    public Vec3 getMouthWorldPos() {
-        JormungandrConfig cfg = JormungandrConfig.get();
-        Vec3 headNode = this.serpentPath.getServerNode(0);
+    /** Chuyển tọa độ điểm model Bedrock (1/16 block, -Z hướng trước, +X trái) sang tọa độ thế giới theo yaw thân! */
+    public Vec3 serpentModelPointToWorld(float mx, float my, float mz) {
+        float sc = getTotalRenderScale();
+        double pxToBlk = sc / 16.0;
         double rad = this.yBodyRot * Mth.DEG_TO_RAD;
         double fwdX = -Math.sin(rad);
         double fwdZ = Math.cos(rad);
-        double hScale = cfg.getEffectiveHeadScale();
-        double offFwd = 1.62 * hScale;
-        return new Vec3(headNode.x + fwdX * offFwd, headNode.y - 0.30 * hScale, headNode.z + fwdZ * offFwd);
+        double leftX = -Math.cos(rad);
+        double leftZ = -Math.sin(rad);
+        double wx = this.getX() + (leftX * mx + fwdX * (-mz)) * pxToBlk;
+        double wy = this.getY() + my * pxToBlk;
+        double wz = this.getZ() + (leftZ * mx + fwdZ * (-mz)) * pxToBlk;
+        return new Vec3(wx, wy, wz);
     }
 
-    /** Tắt khói ambient rời rạc kế thừa từ lớp cha — toàn bộ VFX của Jörmungandr gắn chặt theo locator bộ phận. */
+    public Vec3 getBodyForwardHorizontal() {
+        double rad = this.yBodyRot * Mth.DEG_TO_RAD;
+        return new Vec3(-Math.sin(rad), 0.0, Math.cos(rad)).normalize();
+    }
+
+    /** Vị trí miệng thực tế (`mouth_venom` ở đầu cổ vươn cao) để bắn Hắc Độc Long Hống, Ánh Nhìn Gorgon & 7 Mũi Nanh! */
+    public Vec3 getMouthWorldPos() {
+        if (this.level().isClientSide && this.clientMouthWorldPos != null) {
+            return this.clientMouthWorldPos;
+        }
+        return serpentModelPointToWorld(0.0f, 77.2f, -41.8f);
+    }
+
+    /** Vị trí chóp đuôi thực tế trong thế giới. */
+    public Vec3 getTailTipWorldPos() {
+        if (this.level().isClientSide && this.clientTailTipWorldPos != null) {
+            return this.clientTailTipWorldPos;
+        }
+        return serpentModelPointToWorld(0.0f, 6.0f, 200.0f);
+    }
+
+    public void updateClientCapturedBones(@Nullable Vec3 mouthPos, @Nullable Vec3 tailPos) {
+        if (mouthPos != null) this.clientMouthWorldPos = mouthPos;
+        if (tailPos != null) this.clientTailTipWorldPos = tailPos;
+    }
+
+    public SerpentPath getSerpentPath() { return this.serpentPath; }
+    public SkillState getSkillState() { return SkillState.byId(this.entityData.get(DATA_SKILL_STATE)); }
+    public void setSkillState(SkillState st) { this.entityData.set(DATA_SKILL_STATE, st.id); }
+    public int getActiveSegmentCount() { return this.entityData.get(DATA_ACTIVE_SEGMENTS); }
+    public void setActiveSegmentCount(int count) { this.entityData.set(DATA_ACTIVE_SEGMENTS, Mth.clamp(count, 8, 54)); }
+    public boolean isBurrowed() { return this.entityData.get(DATA_BURROWED); }
+    public void setBurrowed(boolean burrowed) { this.entityData.set(DATA_BURROWED, burrowed); }
+    public boolean isSerpentSleeping() { return this.entityData.get(DATA_SLEEPING); }
+    public void setSerpentSleeping(boolean sleeping) { this.entityData.set(DATA_SLEEPING, sleeping); }
+    public boolean isSprintingCharge() { return this.entityData.get(DATA_SPRINTING); }
+    public void setSprintingCharge(boolean sprinting) { this.entityData.set(DATA_SPRINTING, sprinting); }
+    public float getActionSpeedMultiplier() { return this.entityData.get(DATA_ACTION_SPEED); }
+    public void setActionSpeedMultiplier(float spd) { this.entityData.set(DATA_ACTION_SPEED, Mth.clamp(spd, 0.5f, 2.5f)); }
+    public void setWantRearUp(boolean rear) { /* Giữ chữ ký tương thích */ }
+    public void setHeadAnimationLocked(boolean locked) { this.entityData.set(DATA_HEAD_ANIM_LOCKED, locked); }
+
+    public boolean isHeadLockedByAnimation() {
+        if (this.isRotationLocked() || !this.isAlive() || isBurrowed() || isSerpentSleeping()) return true;
+        if (this.entityData.get(DATA_HEAD_ANIM_LOCKED)) return true;
+        SkillState st = getSkillState();
+        return st != SkillState.IDLE;
+    }
+
+    public float getPhaseThicknessFactor() {
+        return (this.phase >= 2 || this.hasEnteredPhase2) ? JormungandrConfig.get().phase2ThicknessScale : 1.0f;
+    }
+
+    public boolean isGorgonGlareActive() {
+        return getSkillState() == SkillState.GORGON_GLARE;
+    }
+
     @Override
     protected void spawnAmbientAura(ServerLevel level) {
-        // Không sinh particle trôi lơ lửng không gắn vào bộ phận
+        // Sạch sẽ 0 khói bụi!
     }
 
-    public static boolean isDebugLoggingEnabled() {
-        return debugLoggingEnabled || JormungandrConfig.get().debugLogs;
-    }
+    public static boolean isDebugLoggingEnabled() { return debugLoggingEnabled || JormungandrConfig.get().debugLogs; }
+    public static void setDebugLoggingEnabled(boolean enabled) { debugLoggingEnabled = enabled; }
+    public List<JormungandrHitboxPartEntity> getActiveProxyParts() { return this.proxyParts; }
+    public int getGlobalSkillRestTicks() { return this.globalSkillRestTicks; }
+    public void setGlobalSkillRestTicks(int ticks) { this.globalSkillRestTicks = Math.max(0, ticks); }
+    public int getSkillCooldown(SkillState state) { return this.skillCooldowns.getOrDefault(state, 0); }
+    public boolean isSkillReady(SkillState state) { return getSkillCooldown(state) <= 0; }
 
-    public static void setDebugLoggingEnabled(boolean enabled) {
-        debugLoggingEnabled = enabled;
-    }
-
-    public List<JormungandrHitboxPartEntity> getActiveProxyParts() {
-        return this.proxyParts;
-    }
-
-    public int getGlobalSkillRestTicks() {
-        return this.globalSkillRestTicks;
-    }
-
-    public void setGlobalSkillRestTicks(int ticks) {
-        this.globalSkillRestTicks = ticks <= 0 ? 0 : Math.max(8, Math.round(ticks * 0.65f));
-    }
-
-    public int getSkillCooldown(SkillState state) {
-        return this.skillCooldowns.getOrDefault(state, 0);
-    }
-
-    public boolean isSkillReady(SkillState state) {
-        return getSkillCooldown(state) <= 0;
-    }
-
-    public void setSkillCooldown(SkillState state, int phase1Ticks) {
-        int ticks;
-        if (state == SkillState.OUROBOROS_RING) {
-            ticks = Math.max(400, phase1Ticks); // Ultimate cố định tối đa mỗi 60 giây
-        } else if (this.phase >= 2 || this.hasEnteredPhase2) {
-            ticks = Math.max(25, (int) Math.round(phase1Ticks / JormungandrConfig.get().phase2StatMultiplier));
-        } else {
-            ticks = Math.max(30, phase1Ticks);
-        }
+    public void setSkillCooldown(SkillState state, int baseTicks) {
+        int ticks = (this.phase >= 2 || this.hasEnteredPhase2)
+                ? Math.max(20, (int) Math.round(baseTicks / JormungandrConfig.get().phase2StatMultiplier))
+                : Math.max(24, baseTicks);
         this.skillCooldowns.put(state, ticks);
     }
 
-    public boolean isBlockedByRepeatLimit(SkillState candidate) {
-        return candidate != SkillState.IDLE && candidate == this.lastSkill1 && candidate == this.lastSkill2;
-    }
-
-    public void recordUsedSkill(SkillState skill) {
-        this.lastSkill2 = this.lastSkill1;
-        this.lastSkill1 = skill;
-    }
-
     public float scaledDamage(float phase1Damage) {
-        if (this.phase >= 2 || this.hasEnteredPhase2) {
-            return (float) (phase1Damage * JormungandrConfig.get().phase2StatMultiplier);
-        }
-        return phase1Damage;
+        return (this.phase >= 2 || this.hasEnteredPhase2)
+                ? (float) (phase1Damage * JormungandrConfig.get().phase2StatMultiplier)
+                : phase1Damage;
     }
 
-    public int scaledTelegraph(int phase1Ticks) {
-        JormungandrConfig cfg = JormungandrConfig.get();
-        if (this.phase >= 2 || this.hasEnteredPhase2) {
-            return Math.max(cfg.minTelegraphTicks, Math.round(phase1Ticks / 1.30f));
-        }
-        return Math.max(16, phase1Ticks); // Phase 1 telegraph 0.8 - 1.8 giây
+    public static boolean isMeleeSkill(SkillState state) {
+        return state == SkillState.VIPER_STRIKE
+                || state == SkillState.HOOD_SWEEP
+                || state == SkillState.TAIL_WHIP
+                || state == SkillState.TAIL_SPEAR_SLAM
+                || state == SkillState.CONSTRICTOR_SPIN;
     }
+
+    public boolean isMeleeIntervalReady() { return this.meleeIntervalTicks <= 0; }
+    public boolean isMagicIntervalReady() { return this.magicIntervalTicks <= 0; }
+
+    // --- Túi xoay vòng không lặp cho 5 Đòn Vật Lý & 8 Kỹ Năng Phép ---
+    private void shuffleList(List<SkillState> list) {
+        for (int i = list.size() - 1; i > 0; i--) {
+            int j = this.random.nextInt(i + 1);
+            SkillState tmp = list.get(i);
+            list.set(i, list.get(j));
+            list.set(j, tmp);
+        }
+    }
+
+    public SkillState pickNextMeleeFromCycle(List<SkillState> eligible, @Nullable SkillState preferred) {
+        SkillState chosen = pickFromCycleBag(this.remainingMeleeBag, this.usedMeleeInCycle, ALL_MELEE_COMBO, eligible, this.lastMeleeSkill, preferred);
+        if (chosen != SkillState.IDLE) {
+            this.remainingMeleeBag.remove(chosen);
+            this.usedMeleeInCycle.add(chosen);
+            this.lastMeleeSkill = chosen;
+        }
+        return chosen;
+    }
+
+    public SkillState pickNextMagicFromCycle(List<SkillState> eligible, @Nullable SkillState preferred) {
+        SkillState chosen = pickFromCycleBag(this.remainingMagicBag, this.usedMagicInCycle, ALL_MAGIC_SKILLS, eligible, this.lastMagicSkill, preferred);
+        if (chosen != SkillState.IDLE) {
+            this.remainingMagicBag.remove(chosen);
+            this.usedMagicInCycle.add(chosen);
+            this.lastMagicSkill = chosen;
+        }
+        return chosen;
+    }
+
+    private SkillState pickFromCycleBag(List<SkillState> bag, Set<SkillState> usedInCycle,
+                                        SkillState[] fullPool, List<SkillState> eligibleNow,
+                                        SkillState lastUsed, @Nullable SkillState preferred) {
+        if (eligibleNow.isEmpty()) return SkillState.IDLE;
+        for (SkillState s : fullPool) {
+            if (!usedInCycle.contains(s) && !bag.contains(s)) {
+                bag.add(this.random.nextInt(bag.size() + 1), s);
+            }
+        }
+        if (preferred != null && bag.contains(preferred) && eligibleNow.contains(preferred)) return preferred;
+        for (SkillState s : bag) {
+            if (eligibleNow.contains(s)) return s;
+        }
+        // Đã dùng hết vòng -> xáo ngẫu nhiên mở vòng mới!
+        usedInCycle.clear();
+        bag.clear();
+        Collections.addAll(bag, fullPool);
+        shuffleList(bag);
+        if (preferred != null && eligibleNow.contains(preferred) && (preferred != lastUsed || eligibleNow.size() <= 1)) return preferred;
+        if (eligibleNow.size() > 1) {
+            for (SkillState s : bag) {
+                if (eligibleNow.contains(s) && s != lastUsed) return s;
+            }
+        }
+        for (SkillState s : bag) {
+            if (eligibleNow.contains(s)) return s;
+        }
+        return SkillState.IDLE;
+    }
+
+    // --- Accessor cho 3 thế đỡ đòn / phản công ---
+    public boolean hasPendingFangDeflect() { return this.pendingFangDeflect; }
+    public boolean hasPendingShedSkinSlip() { return this.pendingShedSkinSlip; }
+    public boolean hasPendingHoodAegis() { return this.pendingHoodAegis; }
+    public boolean isHoodAegisReady() { return this.hoodAegisCooldownTicks <= 0; }
+
+    @Nullable
+    public UUID consumeCounterAttackerId() {
+        UUID id = this.counterAttackerId;
+        this.counterAttackerId = null;
+        return id;
+    }
+
+    public void consumePendingFangDeflect() { this.pendingFangDeflect = false; }
+    public void consumePendingShedSkinSlip() { this.pendingShedSkinSlip = false; }
+    public void consumePendingHoodAegis() { this.pendingHoodAegis = false; }
 
     public void finishSkill(int restTicks) {
+        SkillState finished = getSkillState();
         setHeadAnimationLocked(false);
         setBurrowed(false);
-        this.serpentPath.setOverrideNone();
+        setActionSpeedMultiplier(1.0f);
         setSkillState(SkillState.IDLE);
-        setGlobalSkillRestTicks(restTicks);
+        if (isMeleeSkill(finished)) {
+            this.meleeIntervalTicks = MELEE_ATTACK_INTERVAL_TICKS; // Đúng 3.0s giữa các đòn vật lý
+        } else if (finished != SkillState.IDLE
+                && finished != SkillState.HOOD_AEGIS
+                && finished != SkillState.FANG_DEFLECT
+                && finished != SkillState.SHED_SKIN_SLIP) {
+            this.magicIntervalTicks = MAGIC_SKILL_INTERVAL_TICKS;  // Đúng 8.0s giữa các skill phép
+            this.meleeIntervalTicks = Math.max(this.meleeIntervalTicks, 36);
+        }
+        this.globalSkillRestTicks = Math.max(8, Math.min(18, restTicks));
         snapSyncPrevAngles();
     }
 
@@ -501,89 +640,98 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     }
 
     public void playScaledSound(ServerLevel level, SoundEvent sound, float vol, float pitch) {
-        level.playSound(null, this.getX(), this.getY() + 2.5, this.getZ(), sound, SoundSource.HOSTILE, vol * 1.8f,
-                pitch);
+        level.playSound(null, this.getX(), this.getY() + 3.0, this.getZ(), sound, SoundSource.HOSTILE, vol * 1.8f, pitch);
+    }
+
+    @Override
+    public void announceToNearbyWithRadius(ServerLevel level, Component msg, double radius) {
+        super.announceToNearbyWithRadius(level, msg, radius);
     }
 
     public void resetPathAfterSnap(Vec3 pos) {
-        this.serpentPath.resetAt(pos, this.yBodyRot, getActiveSegmentCount(), JormungandrConfig.get().getScaledSegmentSpacing());
         this.snapSyncPrevAngles();
-        if (this.level() instanceof ServerLevel sl) {
-            broadcastPathSync(sl);
-        }
     }
 
     public void applyClientPathSync(JormungandrPathSyncPayload payload) {
-        this.serpentPath.applyClientSyncPayload(payload, this.level().getGameTime());
+        // Giữ tương thích gói tin cũ (rig v4 dùng trực tiếp xương phân cấp GeckoLib)
+    }
+
+    public void spawnGaleBlade(Vec3 origin, Vec3 dir, double maxDist, float damage) {
+        this.activeGaleBlades.add(new ActiveGaleBlade(origin, dir.normalize(), maxDist, damage));
+    }
+
+    public void addVenomPuddle(Vec3 pos, float radius, float tickDamage, int durationTicks) {
+        int max = JormungandrConfig.get().maxVenomPuddles;
+        while (this.venomPuddles.size() >= max) {
+            this.venomPuddles.remove(0);
+        }
+        this.venomPuddles.add(new VenomPuddle(pos, radius, tickDamage, durationTicks));
+    }
+
+    public void igniteTemporaryVenomFire(ServerLevel level, BlockPos center, int durationTicks) {
+        BlockState soulFire = Blocks.SOUL_FIRE.defaultBlockState();
+        BlockState fire = Blocks.FIRE.defaultBlockState();
+        long expire = level.getGameTime() + durationTicks;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            int ox = attempt == 0 ? 0 : (this.random.nextInt(3) - 1);
+            int oz = attempt == 0 ? 0 : (this.random.nextInt(3) - 1);
+            int gy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, center.getX() + ox, center.getZ() + oz);
+            BlockPos fp = new BlockPos(center.getX() + ox, gy, center.getZ() + oz);
+            if (!level.isInWorldBounds(fp) || !level.isInWorldBounds(fp.below())) continue;
+            if (!level.isEmptyBlock(fp)) continue;
+            if (!level.getBlockState(fp.below()).isFaceSturdy(level, fp.below(), Direction.UP)) continue;
+            if (this.tempFireBlocks.size() >= 96) break;
+            BlockState toPlace = soulFire.canSurvive(level, fp) ? soulFire : (fire.canSurvive(level, fp) ? fire : null);
+            if (toPlace != null) {
+                level.setBlock(fp, toPlace, Block.UPDATE_ALL);
+                this.tempFireBlocks.put(fp.immutable(), expire);
+            }
+        }
     }
 
     // =========================================================================
-    // HỆ THỐNG 12 PROXY HITBOX DỌC SERPENTPATH (ĐẦU x1.5, THÂN x1.0, ĐUÔI x0.75)
+    // HỆ THỐNG 12 PROXY HITBOX DỌC RIG 2 NHÁNH (HEAD x1.5 / BODY x1.0 / TAIL x0.75)
     // =========================================================================
     private void ensureAndSyncProxyParts(ServerLevel level) {
-        JormungandrConfig cfg = JormungandrConfig.get();
-        int desired = cfg.proxyCount;
-        int activeSegs = getActiveSegmentCount();
-        boolean activeHit = this.serpentPath.getBurrowDepth() < 0.70f;
+        int desired = PROXY_SPECS.length;
+        boolean activeHit = !isBurrowed();
+        float sc = getTotalRenderScale();
 
         if (this.proxyParts.size() != desired) {
             discardAllProxyParts();
             for (int i = 0; i < desired; i++) {
-                PartZone z = zoneForProxy(i, desired);
-                this.proxyParts.add(JormungandrHitboxPartEntity.create(level, this, i, z, 2.0f));
+                this.proxyParts.add(JormungandrHitboxPartEntity.create(level, this, i, PROXY_SPECS[i].zone(), 2.0f));
             }
         }
 
+        boolean sleeping = isSerpentSleeping();
         for (int i = 0; i < desired; i++) {
             JormungandrHitboxPartEntity part = this.proxyParts.get(i);
-            PartZone zone = zoneForProxy(i, desired);
+            ProxyBoneSpec spec = PROXY_SPECS[i];
             if (part == null || part.isRemoved()) {
-                part = JormungandrHitboxPartEntity.create(level, this, i, zone, 2.0f);
+                part = JormungandrHitboxPartEntity.create(level, this, i, spec.zone(), 2.0f);
                 this.proxyParts.set(i, part);
             }
-            part.setZone(zone);
+            part.setZone(spec.zone());
             part.setProxyActive(activeHit);
 
-            // Rải đều từ đốt 0 (đầu) -> đốt cuối (đuôi), đồng bộ đúng theo visualScaleMultiplier
-            double frac = i / (double) Math.max(1, desired - 1);
-            int nodeIdx = Mth.clamp((int) Math.round(frac * (activeSegs + 1)), 0, activeSegs + 1);
-            Vec3 nodePos = this.serpentPath.getServerNode(nodeIdx);
-            float vScale = cfg.getEffectiveVisualScale();
-            float diameter = Math.max(1.1f * vScale, this.serpentPath.computeRadiusAt(nodeIdx, cfg) * 2.05f * getPhaseThicknessFactor());
-            if (zone == PartZone.HEAD) {
-                diameter = Math.max(2.6f * cfg.getEffectiveHeadScale(), diameter * cfg.headScaleMultiplier);
-            }
-            part.setPartSize(diameter, diameter);
-            part.syncCenterFromPath(nodePos.x, nodePos.y, nodePos.z, this.yBodyRot);
+            float my = sleeping ? Math.min(spec.my(), 18.0f) : spec.my();
+            Vec3 wp = serpentModelPointToWorld(spec.mx(), my, spec.mz());
+            float diam = spec.diameterBlocks() * (sc * 0.72f);
+            part.setPartSize(diam, diam);
+            part.syncCenterFromPath(wp.x, wp.y, wp.z, this.yBodyRot);
         }
-    }
-
-    private static PartZone zoneForProxy(int proxyIdx, int totalProxies) {
-        if (proxyIdx == 0)
-            return PartZone.HEAD;
-        // 1/3 cuối đuôi chịu x0.75 sát thương
-        if (proxyIdx >= (totalProxies * 2) / 3)
-            return PartZone.TAIL;
-        return PartZone.BODY;
     }
 
     private void discardAllProxyParts() {
         for (JormungandrHitboxPartEntity p : this.proxyParts) {
-            if (p != null && !p.isRemoved()) {
-                p.discard();
-            }
+            if (p != null && !p.isRemoved()) p.discard();
         }
         this.proxyParts.clear();
     }
 
-    /**
-     * Chuyển tiếp sát thương từ proxy hitbox dọc thân về Boss chính với hệ số vùng
-     * (Head x1.5 / Body x1.0 / Tail x0.75).
-     */
     public boolean hurtFromPart(JormungandrHitboxPartEntity part, DamageSource source, float amount) {
-        if (this.level().isClientSide || !this.isAlive()) {
-            return false;
-        }
+        if (this.level().isClientSide || !this.isAlive()) return false;
         long now = this.level().getGameTime();
         UUID attackerId = source.getEntity() != null ? source.getEntity().getUUID() : null;
         if (now == this.lastPartHitTick && attackerId != null && attackerId.equals(this.lastPartHitAttacker)) {
@@ -592,59 +740,164 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         this.lastPartHitTick = now;
         this.lastPartHitAttacker = attackerId;
 
-        float mult = part.getZoneDamageMultiplier();
-        float scaledAmt = amount * mult;
-        if (isDebugLoggingEnabled()) {
-            AbyssalRpgMod.LOGGER.info(
-                    "[Jormungandr#{} MULTIPART] proxy#{} zone={} mult={} raw={} -> scaled={} source={}",
-                    this.getId(), part.getProxyIndex(), part.getZone().label,
-                    String.format("%.2f", mult), String.format("%.2f", amount), String.format("%.2f", scaledAmt),
-                    source.getMsgId());
+        // Kiểm tra Parry Lắc Đầu Gạt Kiếm (35% khi đánh liên tiếp vào ĐẦU/CỔ!)
+        boolean hitHeadOrNeck = (part.getZone() == PartZone.HEAD || part.getProxyIndex() <= 2);
+        if (hitHeadOrNeck && tryTriggerFangDeflect(source)) {
+            return false;
         }
+
+        float scaledAmt = amount * part.getZoneDamageMultiplier();
         return this.hurt(source, scaledAmt);
     }
 
     // =========================================================================
-    // SÁT THƯƠNG, MIỄN NHIỄM ĐỘC & CHẶN CÁI CHẾT CHUYỂN PHASE 2
+    // SÁT THƯƠNG, MIỄN ĐỘC & 3 THẾ ĐỠ ĐÒN / PHẢN CÔNG (AEGIS, FANG PARRY, SHED-SKIN)
     // =========================================================================
     @Override
     public boolean canBeAffected(MobEffectInstance effect) {
-        if (effect.is(MobEffects.POISON)) {
-            return false; // Miễn nhiễm độc 100%
-        }
+        if (effect.is(MobEffects.POISON)) return false;
         return super.canBeAffected(effect);
+    }
+
+    private boolean isFrontalAttack(DamageSource source) {
+        Entity atk = source.getEntity();
+        if (atk == null) return false;
+        Vec3 toAtk = atk.position().subtract(this.position());
+        double h = Math.hypot(toAtk.x, toAtk.z);
+        if (h < 1e-4) return true;
+        Vec3 fwd = getBodyForwardHorizontal();
+        return ((toAtk.x / h) * fwd.x + (toAtk.z / h) * fwd.z) > 0.15;
+    }
+
+    /** V.2. Lắc Đầu Gạt Kiếm (35% Parry khi bị đánh liên tục cận chiến vào đầu/cổ -> nối Hit 1 nhanh +50%!). */
+    private boolean tryTriggerFangDeflect(DamageSource source) {
+        if (this.level().isClientSide || this.isTransitioningPhase() || isBurrowed()) return false;
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || source.is(DamageTypeTags.IS_PROJECTILE)) return false;
+        if (!(source.getEntity() instanceof LivingEntity attacker) || !attacker.isAlive()) return false;
+        if (this.fangDeflectCooldownTicks > 0 || getSkillState() != SkillState.IDLE) return false;
+        if (this.distanceTo(attacker) > 12.0) return false;
+
+        long now = this.level().getGameTime();
+        if (now - this.lastHeadHitTick <= 70L) {
+            this.consecutiveHeadHits++;
+        } else {
+            this.consecutiveHeadHits = 1;
+        }
+        this.lastHeadHitTick = now;
+
+        if (this.consecutiveHeadHits >= 2 && this.random.nextFloat() < JormungandrConfig.get().fangDeflectChance) {
+            this.consecutiveHeadHits = 0;
+            this.fangDeflectCooldownTicks = 140; // 7 giây hồi nội tại
+            this.pendingFangDeflect = true;
+            this.counterAttackerId = attacker.getUUID();
+            setSerpentSleeping(false);
+
+            if (this.level() instanceof ServerLevel sl) {
+                Vec3 sparkPos = getMouthWorldPos().lerp(attacker.position().add(0, 1.3, 0), 0.45);
+                Vec3 dir = horizontalAimToward(attacker, getBodyForwardHorizontal());
+                sl.playSound(null, BlockPos.containing(sparkPos), SoundEvents.ANVIL_PLACE, SoundSource.HOSTILE, 2.0f, 1.48f);
+                sl.playSound(null, BlockPos.containing(sparkPos), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.4f, 1.15f);
+                ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_FANG_DEFLECT_SPARK, sparkPos, dir, 4.2f, 0);
+                // Đẩy nhẹ người tấn công khi bị gạt vũ khí
+                attacker.setDeltaMovement(attacker.getDeltaMovement().add(dir.x * 0.85, 0.25, dir.z * 0.85));
+                attacker.hurtMarked = true;
+            }
+            return true;
+        }
+        return false;
     }
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (this.isSpawningIn() || this.isTransitioningPhase()) {
-            return false;
-        }
+        if (this.isSpawningIn() || this.isTransitioningPhase()) return false;
         if (source.is(DamageTypeTags.IS_FIRE)
                 || source.is(DamageTypeTags.IS_DROWNING)
                 || source.is(DamageTypeTags.IS_FALL)) {
             return false;
         }
-        if (isBurrowed() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+        if (isBurrowed() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return false;
+
+        if (!this.level().isClientSide && isSerpentSleeping()) {
+            setSerpentSleeping(false);
+            this.calmSleepTicks = 0;
+        }
+
+        // V.2. Lắc Đầu Gạt Kiếm nếu đánh cận chiến trực tiếp vào thân đầu
+        if (!this.level().isClientSide && isFrontalAttack(source) && tryTriggerFangDeflect(source)) {
             return false;
         }
 
-        if (!this.level().isClientSide && !this.hasEnteredPhase2
-                && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            float threshold = Math.max(1.0f,
-                    (float) (this.getMaxHealth() * JormungandrConfig.get().phase2TriggerHpRatio));
-            float estDmg = estimatePostArmorDamage(source, amount);
+        // V.1. Khiên Bạnh Cổ Hổ Mang (Cobra Hood Aegis): giảm 80% sát thương phía trước & phản 35% bằng 3 gai độc!
+        float effectiveAmount = amount;
+        if (!this.level().isClientSide
+                && getSkillState() == SkillState.HOOD_AEGIS
+                && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                && isFrontalAttack(source)) {
+            JormungandrConfig cfg = JormungandrConfig.get();
+            effectiveAmount = amount * (1.0f - cfg.hoodAegisReduction); // Giảm 80%!
+            if (this.level() instanceof ServerLevel sl) {
+                sl.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.2f, 0.85f);
+                if (this.hoodAegisReflectCooldown <= 0 && source.getEntity() instanceof LivingEntity attacker && isValidBossVictim(attacker)) {
+                    this.hoodAegisReflectCooldown = 8;
+                    float totalReflect = Math.max(4.0f, amount * cfg.hoodAegisReflectRatio);
+                    Vec3 shieldCenter = serpentModelPointToWorld(0.0f, 48.0f, -24.0f);
+                    Vec3 toAtk = attacker.position().add(0, 1.0, 0).subtract(shieldCenter);
+                    // Bắn ngược 3 gai độc nhỏ phản 35% sát thương vào người tấn công!
+                    for (int s = -1; s <= 1; s++) {
+                        Vec3 spread = rotateY(toAtk, Math.toRadians(s * 8.0));
+                        ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_HOOD_AEGIS_SPIKE,
+                                shieldCenter.add(0, s * 0.45, 0), spread, 1.0f, s + 1);
+                    }
+                    KatanaCombatHandler.runUnparryableMagic(() ->
+                            attacker.hurt(this.damageSources().mobAttack(this), totalReflect));
+                    attacker.addEffect(new MobEffectInstance(MobEffects.POISON, 60, 1));
+                }
+            }
+        }
+
+        // Chặn cái chết chuyển Phase 2
+        if (!this.level().isClientSide && !this.hasEnteredPhase2 && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            float threshold = Math.max(1.0f, (float) (this.getMaxHealth() * JormungandrConfig.get().phase2TriggerHpRatio));
+            float estDmg = estimatePostArmorDamage(source, effectiveAmount);
             if (this.getHealth() - estDmg <= threshold || this.getHealth() <= threshold) {
                 triggerPhase2Transition(threshold);
                 return false;
             }
         }
 
-        boolean ok = super.hurt(source, amount);
-        if (ok) {
+        float hpBefore = this.getHealth();
+        boolean ok = super.hurt(source, effectiveAmount);
+        if (ok && !this.level().isClientSide) {
             this.outOfCombatTicks = 0;
+            float lost = Math.max(0.0f, hpBefore - this.getHealth());
+            if (lost > 0.01f && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+                recordRecentDamageAndCheckShedSkin(source, lost);
+            }
         }
         return ok;
+    }
+
+    /** V.3. Lột Xác Thuấn Di: nếu mất > 15% máu tối đa trong 2.0s (40 ticks) -> để lại vỏ xác & thuấn di 10b sau lưng! */
+    private void recordRecentDamageAndCheckShedSkin(DamageSource source, float lostHp) {
+        long now = this.level().getGameTime();
+        this.recentDamageWindow.addLast(new RecentDamage(now, lostHp));
+        while (!this.recentDamageWindow.isEmpty() && (now - this.recentDamageWindow.peekFirst().tick()) > 40L) {
+            this.recentDamageWindow.removeFirst();
+        }
+        if (this.shedSkinCooldownTicks > 0 || this.isTransitioningPhase() || isBurrowed() || this.pendingShedSkinSlip) {
+            return;
+        }
+        float sum = 0.0f;
+        for (RecentDamage rd : this.recentDamageWindow) sum += rd.amount();
+        float triggerThreshold = this.getMaxHealth() * JormungandrConfig.get().shedSkinHpLossRatio;
+        if (sum >= triggerThreshold) {
+            this.recentDamageWindow.clear();
+            this.shedSkinCooldownTicks = 220; // 11 giây hồi chiêu
+            this.pendingShedSkinSlip = true;
+            if (source.getEntity() instanceof LivingEntity le && le.isAlive()) {
+                this.counterAttackerId = le.getUUID();
+            }
+        }
     }
 
     @Override
@@ -659,13 +912,13 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         this.transitionStartHp = Math.max(1.0f, Math.min(this.getHealth(), minFloorHp));
         this.setHealth(this.transitionStartHp);
 
-        this.transitionTotalTicks = cfg.phaseTransitionTicks; // 110 ticks = 5.5 giây
+        this.transitionTotalTicks = cfg.phaseTransitionTicks;
         this.entityData.set(DATA_PHASE_TRANS_TICKS, this.transitionTotalTicks);
         this.setSkillState(SkillState.PHASE_CHANGE);
         this.setHeadAnimationLocked(true);
         this.setBurrowed(false);
-        this.wantRearUp = true;
-        this.serpentPath.setOverrideNone();
+        this.setSerpentSleeping(false);
+        this.setSprintingCharge(false);
 
         lockCurrentRotation();
         this.getNavigation().stop();
@@ -677,15 +930,14 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             ModNetworking.sendShakeNearby(sl, this.position(), 72.0, 2.4f, 45);
             ShockwaveRingEntity.spawn(sl, this.position(), 20.0f, COLOR_SERPENT_VIOLET, 20);
             announceToNearbyWithRadius(sl, Component.literal(
-                    "☠ JÖRMUNGANDR lột xác cuồng bạo — thân rắn kéo dài ×1.4 và bùng phát sức mạnh PHASE 2!")
+                    "☠ JÖRMUNGANDR lột xác cuồng bạo — bùng phát Xà Thần PHASE 2!")
                     .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD), cfg.bossBarRadius);
         }
     }
 
     private void tickPhaseTransition(ServerLevel level) {
         int ticksLeft = this.entityData.get(DATA_PHASE_TRANS_TICKS);
-        if (ticksLeft <= 0)
-            return;
+        if (ticksLeft <= 0) return;
 
         JormungandrConfig cfg = JormungandrConfig.get();
         this.setDeltaMovement(Vec3.ZERO);
@@ -695,51 +947,19 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         int elapsed = this.transitionTotalTicks - ticksLeft;
         float progress = Mth.clamp((float) elapsed / Math.max(1, this.transitionTotalTicks), 0.0f, 1.0f);
 
-        // Hồi dần HP lên 2520
         float targetP2MaxHp = (float) (cfg.maxHealth * cfg.phase2StatMultiplier);
-        if (getBossMaxHealth() < targetP2MaxHp - 1.0f) {
-            setBossMaxHealth(targetP2MaxHp);
-        }
+        if (getBossMaxHealth() < targetP2MaxHp - 1.0f) setBossMaxHealth(targetP2MaxHp);
         float desiredHp = Mth.lerp(progress, this.transitionStartHp, targetP2MaxHp);
-        if (desiredHp > this.getHealth()) {
-            this.setHealth(Math.min(targetP2MaxHp, desiredHp));
-        }
+        if (desiredHp > this.getHealth()) this.setHealth(Math.min(targetP2MaxHp, desiredHp));
 
-        // Kéo dài thân dần từ đuôi (28 -> 39 đốt) kèm sóng lượn & lột da rơi vảy
-        int p1Segs = cfg.segmentCountPhase1;
-        int p2Segs = Mth.clamp(Math.round(p1Segs * cfg.lengthFactorPhase2), p1Segs, SerpentPath.N_MAX);
-        int curSegs = Math.round(Mth.lerp(progress, p1Segs, p2Segs));
-        if (curSegs != getActiveSegmentCount()) {
-            setActiveSegmentCount(curSegs);
-            if (elapsed == Math.round(this.transitionTotalTicks * 0.45f)) {
-                this.playActionAnim("grow");
-            }
-        }
-
-        // Mốc 35%: Lột da (vảy cũ văng thành particle) -> đổi texture Enraged + BossBar
-        // tím-đỏ
         if (elapsed == Math.round(this.transitionTotalTicks * 0.35f)) {
             this.entityData.set(DATA_ENRAGED_VISUAL, true);
             this.bossEvent.setColor(BossEvent.BossBarColor.PURPLE);
             playScaledSound(level, ModSounds.JORMUNGANDR_ROAR, 2.3f, 0.68f);
             ModNetworking.sendShakeNearby(level, this.position(), 76.0, 2.8f, 32);
             ShockwaveRingEntity.spawn(level, this.position(), 24.0f, COLOR_ENRAGED_WHITE_VIOLET, 18);
-            for (int i = 0; i <= getActiveSegmentCount(); i += 3) {
-                Vec3 p = this.serpentPath.getServerNode(i);
-                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BLACKSTONE.defaultBlockState()),
-                        p.x, p.y + 0.5, p.z, 8, 0.9, 0.6, 0.9, 0.16);
-                level.sendParticles(ParticleTypes.DRAGON_BREATH, p.x, p.y + 0.6, p.z, 6, 0.8, 0.5, 0.8, 0.04);
-            }
+            level.sendParticles(ParticleTypes.DRAGON_BREATH, this.getX(), this.getY() + 3.0, this.getZ(), 24, 3.0, 2.5, 3.0, 0.06);
         }
-
-        if (ticksLeft % 4 == 0) {
-            Vec3 tail = this.serpentPath.getTailTipPos();
-            level.sendParticles(ParticleTypes.DRAGON_BREATH, tail.x, tail.y + 0.5, tail.z, 6, 0.8, 0.5, 0.8, 0.03);
-            level.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY() + 4.0, this.getZ(), 4, 1.5, 1.8, 1.5,
-                    0.04);
-        }
-
-        logSerpentDebug("PHASE_TRANS", ticksLeft);
 
         ticksLeft--;
         this.entityData.set(DATA_PHASE_TRANS_TICKS, ticksLeft);
@@ -747,7 +967,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             finalizePhase2Stats(true);
             this.setSkillState(SkillState.IDLE);
             this.setHeadAnimationLocked(false);
-            this.setGlobalSkillRestTicks(24);
+            this.setGlobalSkillRestTicks(18);
             this.snapSyncPrevAngles();
             playScaledSound(level, ModSounds.JORMUNGANDR_FLARE, 2.2f, 0.72f);
             ShockwaveRingEntity.spawn(level, this.position(), 26.0f, COLOR_HOOD_LAVENDER, 18);
@@ -763,101 +983,60 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         this.entityData.set(DATA_ENRAGED_VISUAL, true);
         this.bossEvent.setColor(BossEvent.BossBarColor.PURPLE);
 
-        int p2Segs = Mth.clamp(Math.round(cfg.segmentCountPhase1 * cfg.lengthFactorPhase2),
-                cfg.segmentCountPhase1, SerpentPath.N_MAX);
-        setActiveSegmentCount(p2Segs);
-
         float p2MaxHp = (float) (cfg.maxHealth * cfg.phase2StatMultiplier);
         setBossMaxHealth(p2MaxHp);
-        if (healToFull) {
-            this.setHealth(p2MaxHp);
-        }
+        if (healToFull) this.setHealth(p2MaxHp);
+        setBossDefense((float) (cfg.defense * cfg.phase2StatMultiplier));
 
-        // Defense 30 -> 42 (vẫn bị kẹp bởi maxDamageReduction = 0.75)
-        float p2Def = (float) (cfg.defense * cfg.phase2StatMultiplier);
-        setBossDefense(p2Def);
-
-        double addMult = Math.max(0.0, cfg.phase2StatMultiplier - 1.0); // +0.40 -> x1.40
+        double addMult = Math.max(0.0, cfg.phase2StatMultiplier - 1.0);
         applyPermanentMultiplier(Attributes.ATTACK_DAMAGE, PHASE2_DAMAGE_MOD_ID, addMult);
         applyPermanentMultiplier(Attributes.MOVEMENT_SPEED, PHASE2_SPEED_MOD_ID, addMult);
+        this.refreshDimensions();
     }
 
     // =========================================================================
-    // VÒNG LẶP SERVER AI, VŨNG ĐỘC, SÁT THƯƠNG TIẾP XÚC THÂN & ĐỒNG BỘ PAYLOAD
+    // VÒNG LẶP SERVER AI, KIẾM KHÍ CHỮ X, VŨNG ĐỘC, LỬA TẠM THỜI & NGỦ KHI RẢNH
     // =========================================================================
-    public void addVenomPuddle(Vec3 pos, float radius, float tickDamage, int durationTicks) {
-        int max = JormungandrConfig.get().maxVenomPuddles;
-        while (this.venomPuddles.size() >= max) {
-            this.venomPuddles.remove(0);
-        }
-        this.venomPuddles.add(new VenomPuddle(pos, radius, tickDamage, durationTicks));
-    }
-
-    public void logSerpentDebug(String tag, int extraInfo) {
-        if (!isDebugLoggingEnabled())
-            return;
-        float sampleDmg = 15.0f;
-        AbyssalRpgMod.LOGGER.info(
-                "[Jormungandr#{} {} t={}] yaw={} (prev={}) body={} (prev={}) head={} (prev={}) netHead={} | segs={} len={}m | def={} effPts={} red={}% | proxies={} HP={}/{}",
-                this.getId(), tag, extraInfo,
-                String.format("%.2f", this.getYRot()), String.format("%.2f", this.yRotO),
-                String.format("%.2f", this.yBodyRot), String.format("%.2f", this.yBodyRotO),
-                String.format("%.2f", this.yHeadRot), String.format("%.2f", this.yHeadRotO),
-                String.format("%.2f", Mth.wrapDegrees(this.yHeadRot - this.yBodyRot)),
-                getActiveSegmentCount(), String.format("%.1f", this.serpentPath.getTotalLengthBlocks()),
-                String.format("%.1f", getBossDefense()),
-                String.format("%.2f", computeEffectiveDefensePoints(sampleDmg)),
-                String.format("%.1f", computeEffectiveDamageReduction(sampleDmg) * 100.0f),
-                this.proxyParts.size(),
-                String.format("%.1f", this.getHealth()), String.format("%.1f", this.getMaxHealth()));
-    }
-
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        if (!(this.level() instanceof ServerLevel sl))
-            return;
+        if (!(this.level() instanceof ServerLevel sl)) return;
         JormungandrConfig cfg = JormungandrConfig.get();
 
-        if (!this.pathInitialized) {
-            this.pathInitialized = true;
-            this.serpentPath.resetAt(this.position(), this.yBodyRot, getActiveSegmentCount(), cfg.getScaledSegmentSpacing());
-        }
-
         syncBossBarPlayers(sl, cfg.bossBarRadius);
-
-        // Cập nhật SerpentPath mỗi tick (Server nguồn chân lý)
-        double horizSpeed = this.getDeltaMovement().horizontalDistance();
-        boolean rearFlag = this.wantRearUp || isTransitioningPhase()
-                || getSkillState() == SkillState.STRIKE_BITE
-                || getSkillState() == SkillState.VENOM_SPIT
-                || getSkillState() == SkillState.HOOD_FLARE
-                || getSkillState() == SkillState.TOXIC_NOVA
-                || getSkillState() == SkillState.VENOM_RAIN;
-        this.serpentPath.tickServer(sl, this.position(), this.yBodyRot, horizSpeed, rearFlag, isBurrowed());
-
-        // Đồng bộ 12 proxy hitbox bám theo SerpentPath mỗi tick
         ensureAndSyncProxyParts(sl);
 
-        // Gửi custom payload SerpentPath mỗi 2 tick cho tất cả người chơi đang theo dõi
-        // trong 192 block
-        if (this.tickCount % 2 == 0) {
-            broadcastPathSync(sl);
-        }
+        if (this.isSpawningIn()) return;
 
-        if (this.isSpawningIn()) {
-            return;
-        }
+        if (this.fangDeflectCooldownTicks > 0) this.fangDeflectCooldownTicks--;
+        if (this.shedSkinCooldownTicks > 0) this.shedSkinCooldownTicks--;
+        if (this.hoodAegisCooldownTicks > 0) this.hoodAegisCooldownTicks--;
+        if (this.hoodAegisReflectCooldown > 0) this.hoodAegisReflectCooldown--;
+        if (this.stuckRecoveryCooldown > 0) this.stuckRecoveryCooldown--;
 
-        if (this.globalSkillRestTicks > 0)
-            this.globalSkillRestTicks--;
-        if (this.stuckRecoveryCooldown > 0)
-            this.stuckRecoveryCooldown--;
+        if (getSkillState() == SkillState.IDLE && !this.isTransitioningPhase()) {
+            if (this.globalSkillRestTicks > 0) this.globalSkillRestTicks--;
+            if (this.meleeIntervalTicks > 0) this.meleeIntervalTicks--;
+            if (this.magicIntervalTicks > 0) this.magicIntervalTicks--;
+        }
         if (!this.skillCooldowns.isEmpty()) {
             int cdStep = (this.tickCount % 2 == 0) ? 2 : 1;
             for (Map.Entry<SkillState, Integer> e : this.skillCooldowns.entrySet()) {
-                if (e.getValue() > 0)
-                    e.setValue(Math.max(0, e.getValue() - cdStep));
+                if (e.getValue() > 0) e.setValue(Math.max(0, e.getValue() - cdStep));
+            }
+        }
+
+        // Chuyển đổi dáng Ngủ / Cuộn tròn (`serpent_sleep`) khi ngoài giao tranh
+        LivingEntity curTarget = this.getTarget();
+        if (curTarget != null && curTarget.isAlive()) {
+            this.calmSleepTicks = 0;
+            if (isSerpentSleeping()) setSerpentSleeping(false);
+        } else if (getSkillState() == SkillState.IDLE && !this.isTransitioningPhase()) {
+            this.calmSleepTicks++;
+            if (this.calmSleepTicks >= 80 && !isSerpentSleeping()) {
+                setSerpentSleeping(true);
+                setSprintingCharge(false);
+                this.getNavigation().stop();
             }
         }
 
@@ -866,30 +1045,41 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             return;
         }
 
-        // Sát thương tiếp xúc thân nhẹ (6 HP / P2 8.4 HP, cooldown 20 tick mỗi người)
-        if (!isBurrowed() && this.tickCount % 3 == 0 && cfg.contactDamage > 0.0f) {
+        if (!isBurrowed() && !isSerpentSleeping() && this.tickCount % 4 == 0 && cfg.contactDamage > 0.0f) {
             tickBodyContactDamage(sl, cfg);
         }
-
+        tickActiveGaleBlades(sl);
         tickVenomPuddles(sl, cfg);
+        tickTemporaryFires(sl);
 
         this.outOfCombatTicks = tickOutOfCombatRegen(
                 sl, this.outOfCombatTicks,
                 cfg.outOfCombatHealRadius, cfg.outOfCombatHealDelayTicks, cfg.outOfCombatHealPerSecond);
-
         tickStuckRecovery(sl);
-
-        if (isDebugLoggingEnabled() && this.tickCount % 20 == 0) {
-            logSerpentDebug("TICK", this.tickCount);
-        }
     }
 
-    private void broadcastPathSync(ServerLevel level) {
-        JormungandrPathSyncPayload payload = this.serpentPath.buildSyncPayload(this.getId(), this.position());
-        double maxDistSq = 192.0 * 192.0;
-        for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(this) <= maxDistSq) {
-                ServerPlayNetworking.send(player, payload);
+    private void tickActiveGaleBlades(ServerLevel level) {
+        if (this.activeGaleBlades.isEmpty()) return;
+        Iterator<ActiveGaleBlade> it = this.activeGaleBlades.iterator();
+        while (it.hasNext()) {
+            ActiveGaleBlade b = it.next();
+            double step = 1.85;
+            b.pos = b.pos.add(b.dir.scale(step));
+            b.traveled += step;
+
+            AABB box = new AABB(b.pos.x - 3.6, b.pos.y - 2.4, b.pos.z - 3.6,
+                    b.pos.x + 3.6, b.pos.y + 3.6, b.pos.z + 3.6);
+            for (LivingEntity v : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+                if (b.hit.add(v.getUUID())) {
+                    KatanaCombatHandler.runUnparryableMagic(() ->
+                            v.hurt(this.damageSources().mobAttack(this), b.damage));
+                    v.addEffect(new MobEffectInstance(MobEffects.POISON, 80, 1));
+                    v.setDeltaMovement(v.getDeltaMovement().add(b.dir.x * 0.95, 0.34, b.dir.z * 0.95));
+                    v.hurtMarked = true;
+                }
+            }
+            if (b.traveled >= b.maxDist) {
+                it.remove();
             }
         }
     }
@@ -897,28 +1087,18 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     private void tickBodyContactDamage(ServerLevel level, JormungandrConfig cfg) {
         long now = level.getGameTime();
         float dmg = scaledDamage(cfg.contactDamage);
-        boolean ouroboros = (getSkillState() == SkillState.OUROBOROS_RING);
-        int poisonTicks = Math.min(80, cfg.venomDurationTicks / 2);
-
         for (JormungandrHitboxPartEntity part : this.proxyParts) {
-            if (part == null || part.isRemoved() || !part.isPickable())
-                continue;
-            AABB box = part.getBoundingBox().inflate(0.25);
-            for (Player p : level.getEntitiesOfClass(Player.class, box,
-                    pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+            if (part == null || part.isRemoved() || !part.isPickable()) continue;
+            AABB box = part.getBoundingBox().inflate(0.2);
+            for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
                 long lastHit = this.contactHitCooldowns.getOrDefault(p.getUUID(), -1000L);
-                if (now - lastHit < cfg.contactCooldownTicks)
-                    continue;
+                if (now - lastHit < cfg.contactCooldownTicks) continue;
                 this.contactHitCooldowns.put(p.getUUID(), now);
                 p.hurt(level.damageSources().mobAttack(this), dmg);
                 Vec3 away = p.position().subtract(part.position());
-                Vec3 horiz = new Vec3(away.x, 0.0, away.z);
-                Vec3 dir = horiz.lengthSqr() > 1e-4 ? horiz.normalize() : new Vec3(0, 0, 1);
-                p.setDeltaMovement(p.getDeltaMovement().add(dir.x * 0.45, 0.22, dir.z * 0.45));
+                double h = Math.max(0.1, Math.hypot(away.x, away.z));
+                p.setDeltaMovement(p.getDeltaMovement().add((away.x / h) * 0.42, 0.20, (away.z / h) * 0.42));
                 p.hurtMarked = true;
-                if (ouroboros) {
-                    p.addEffect(new MobEffectInstance(MobEffects.POISON, poisonTicks, 1));
-                }
             }
         }
         if (this.contactHitCooldowns.size() > 64) {
@@ -927,35 +1107,66 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     }
 
     private void tickVenomPuddles(ServerLevel level, JormungandrConfig cfg) {
-        if (this.venomPuddles.isEmpty())
-            return;
+        if (this.venomPuddles.isEmpty()) return;
         int poisonTicks = Math.min(80, cfg.venomDurationTicks / 2);
-        Iterator<VenomPuddle> it = this.venomPuddles.iterator();
-        while (it.hasNext()) {
-            VenomPuddle puddle = it.next();
+        List<VenomPuddle> snapshot = new ArrayList<>(this.venomPuddles);
+        for (VenomPuddle puddle : snapshot) {
+            if (!this.venomPuddles.contains(puddle)) continue;
             puddle.ticksLeft--;
             if (puddle.ticksLeft <= 0) {
-                it.remove();
+                this.venomPuddles.remove(puddle);
                 continue;
             }
-            if (puddle.ticksLeft % 4 == 0) {
-                level.sendParticles(ParticleTypes.ITEM_SLIME,
-                        puddle.pos.x, puddle.pos.y + 0.1, puddle.pos.z,
-                        4, puddle.radius * 0.65, 0.05, puddle.radius * 0.65, 0.01);
+            if (puddle.ticksLeft % 6 == 0) {
+                level.sendParticles(ParticleTypes.DRAGON_BREATH,
+                        puddle.pos.x, puddle.pos.y + 0.14, puddle.pos.z,
+                        3, puddle.radius * 0.55, 0.05, puddle.radius * 0.55, 0.01);
             }
-            if (puddle.ticksLeft % 15 == 0) {
+            if (puddle.ticksLeft % 14 == 0) {
                 AABB box = new AABB(
-                        puddle.pos.x - puddle.radius, puddle.pos.y - 0.5, puddle.pos.z - puddle.radius,
-                        puddle.pos.x + puddle.radius, puddle.pos.y + 1.8, puddle.pos.z + puddle.radius);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                        puddle.pos.x - puddle.radius, puddle.pos.y - 0.8, puddle.pos.z - puddle.radius,
+                        puddle.pos.x + puddle.radius, puddle.pos.y + 2.2, puddle.pos.z + puddle.radius);
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
                     if (Math.hypot(p.getX() - puddle.pos.x, p.getZ() - puddle.pos.z) <= puddle.radius) {
-                        p.hurt(level.damageSources().mobAttack(this), puddle.tickDamage);
+                        KatanaCombatHandler.runUnparryableMagic(() ->
+                                p.hurt(level.damageSources().mobAttack(this), puddle.tickDamage));
                         p.addEffect(new MobEffectInstance(MobEffects.POISON, poisonTicks, 1));
                     }
                 }
             }
         }
+    }
+
+    private void tickTemporaryFires(ServerLevel level) {
+        if (this.tempFireBlocks.isEmpty()) return;
+        long now = level.getGameTime();
+        Iterator<Map.Entry<BlockPos, Long>> it = this.tempFireBlocks.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<BlockPos, Long> e = it.next();
+            if (now >= e.getValue()) {
+                if (level.isLoaded(e.getKey())) {
+                    BlockState st = level.getBlockState(e.getKey());
+                    if (st.is(Blocks.SOUL_FIRE) || st.is(Blocks.FIRE)) {
+                        level.setBlock(e.getKey(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    }
+                }
+                it.remove();
+            }
+        }
+    }
+
+    private void clearTemporaryFires() {
+        if (this.level() instanceof ServerLevel sl && !this.tempFireBlocks.isEmpty()) {
+            for (BlockPos pos : this.tempFireBlocks.keySet()) {
+                if (sl.isLoaded(pos)) {
+                    BlockState st = sl.getBlockState(pos);
+                    if (st.is(Blocks.SOUL_FIRE) || st.is(Blocks.FIRE)) {
+                        sl.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    }
+                }
+            }
+        }
+        this.tempFireBlocks.clear();
     }
 
     private void tickStuckRecovery(ServerLevel level) {
@@ -966,7 +1177,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             return;
         }
         double dist = this.distanceTo(target);
-        if (dist <= 9.0 || dist > JormungandrConfig.get().detectionRadius) {
+        if (dist <= 11.0 || dist > JormungandrConfig.get().detectionRadius) {
             this.stuckTicks = 0;
             this.lastProgressPos = this.position();
             return;
@@ -980,15 +1191,12 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         if (this.stuckTicks >= 60 && this.stuckRecoveryCooldown <= 0) {
             this.stuckTicks = 0;
             this.stuckRecoveryCooldown = 100;
-            Vec3 toT = target.position().subtract(this.position());
-            Vec3 h = new Vec3(toT.x, 0.0, toT.z);
-            Vec3 dir = h.lengthSqr() > 1e-4 ? h.normalize() : new Vec3(0, 0, 1);
-            Vec3 desired = this.position().add(dir.scale(Math.min(12.0, Math.max(6.0, dist - 7.0))));
+            Vec3 dir = horizontalAimToward(target, getBodyForwardHorizontal());
+            Vec3 desired = this.position().add(dir.scale(Math.min(12.0, Math.max(6.0, dist - 8.0))));
             Vec3 safe = findSafeLandingPosition(level, desired, this.position(), 7);
             if (safe.distanceToSqr(this.position()) > 4.0) {
                 this.teleportTo(safe.x, safe.y, safe.z);
                 facePositionImmediately(target.position());
-                resetPathAfterSnap(safe);
             }
             this.lastProgressPos = this.position();
         }
@@ -999,9 +1207,12 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         this.setSkillState(SkillState.DEATH);
         this.setHeadAnimationLocked(true);
         this.setBurrowed(false);
-        this.serpentPath.setOverrideNone();
+        this.setSerpentSleeping(false);
+        this.setSprintingCharge(false);
         discardAllProxyParts();
         this.venomPuddles.clear();
+        this.activeGaleBlades.clear();
+        clearTemporaryFires();
         if (this.level() instanceof ServerLevel sl) {
             playScaledSound(sl, ModSounds.JORMUNGANDR_DEATH, 2.4f, 0.72f);
             ModNetworking.sendShakeNearby(sl, this.position(), 72.0, 2.6f, 36);
@@ -1012,34 +1223,21 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     @Override
     public void remove(RemovalReason reason) {
         discardAllProxyParts();
+        this.activeGaleBlades.clear();
+        clearTemporaryFires();
         super.remove(reason);
     }
 
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return ModSounds.JORMUNGANDR_AMBIENT;
-    }
+    @Override protected SoundEvent getAmbientSound() { return ModSounds.JORMUNGANDR_AMBIENT; }
+    @Override protected SoundEvent getHurtSound(DamageSource source) { return SoundEvents.RAVAGER_HURT; }
+    @Override protected SoundEvent getDeathSound() { return ModSounds.JORMUNGANDR_DEATH; }
 
-    @Override
-    protected SoundEvent getHurtSound(DamageSource source) {
-        return SoundEvents.RAVAGER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return ModSounds.JORMUNGANDR_DEATH;
-    }
-
-    // =========================================================================
-    // NBT SAVE / LOAD (KHÔI PHỤC PHASE 2, ĐỘ DÀI THÂN, DEFENSE, TEXTURE, BOSSBAR)
-    // =========================================================================
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         saveSharedGeoBossData(tag);
         tag.putBoolean("JormPhase2Applied", this.phase2StatsApplied);
         tag.putInt("JormActiveSegments", getActiveSegmentCount());
-        tag.putInt("JormUltimateCd", getSkillCooldown(SkillState.OUROBOROS_RING));
     }
 
     @Override
@@ -1047,13 +1245,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         super.readAdditionalSaveData(tag);
         loadSharedGeoBossData(tag, null, null, null, null, null, null);
         this.phase2StatsApplied = tag.getBoolean("JormPhase2Applied");
-        if (tag.contains("JormActiveSegments")) {
-            setActiveSegmentCount(tag.getInt("JormActiveSegments"));
-        }
-        if (tag.contains("JormUltimateCd")) {
-            this.skillCooldowns.put(SkillState.OUROBOROS_RING, Math.max(0, tag.getInt("JormUltimateCd")));
-        }
-
+        if (tag.contains("JormActiveSegments")) setActiveSegmentCount(tag.getInt("JormActiveSegments"));
         if (this.hasEnteredPhase2 && !this.isTransitioningPhase()) {
             float savedHp = this.getHealth();
             finalizePhase2Stats(false);
@@ -1061,12 +1253,11 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         } else if (getBossDefense() <= 0.0f) {
             setBossDefense(JormungandrConfig.get().defense);
         }
-        this.pathInitialized = false;
         this.snapSyncPrevAngles();
     }
 
     // =========================================================================
-    // ĐĂNG KÝ GECKOLIB CONTROLLERS (MOVEMENT + 14 ACTION TRIGGERABLE)
+    // ĐĂNG KÝ GECKOLIB CONTROLLERS (LOCOMOTION/SLEEP + 19 ACTION TRIGGERABLE)
     // =========================================================================
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
@@ -1074,37 +1265,48 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             if (!this.isAlive() || getSkillState() == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);
             }
-            if (this.isTransitioningPhase()) {
-                return state.setAndContinue(ANIM_REAR_UP);
+            if (getSkillState() != SkillState.IDLE) {
+                return PlayState.STOP;
+            }
+            if (isSerpentSleeping()) {
+                return state.setAndContinue(ANIM_SLEEP);
+            }
+            if (isSprintingCharge()) {
+                return state.setAndContinue(ANIM_SPRINT_CHARGE);
             }
             if (state.isMoving() || this.getDeltaMovement().horizontalDistanceSqr() > 0.004) {
-                return state.setAndContinue(ANIM_SLITHER);
+                return state.setAndContinue(ANIM_SLITHER_WALK);
             }
-            if (this.getTarget() != null || this.serpentPath.getRaiseBlend() > 0.65f) {
-                return state.setAndContinue(ANIM_REAR_UP);
-            }
-            return state.setAndContinue(ANIM_IDLE_COIL);
+            return state.setAndContinue(ANIM_COMBAT_IDLE);
         }));
 
-        controllers.add(new AnimationController<>(this, "action", 3, state -> PlayState.STOP)
-                .triggerableAnim("strike", ANIM_STRIKE)
-                .triggerableAnim("spit", ANIM_SPIT)
-                .triggerableAnim("tail_slam", ANIM_TAIL_SLAM)
-                .triggerableAnim("constrict", ANIM_CONSTRICT)
-                .triggerableAnim("flare", ANIM_FLARE)
+        controllers.add(new AnimationController<>(this, "action", 3, state -> {
+            state.getController().setAnimationSpeed(getActionSpeedMultiplier());
+            return PlayState.STOP;
+        })
                 .triggerableAnim("burrow", ANIM_BURROW)
                 .triggerableAnim("emerge", ANIM_EMERGE)
-                .triggerableAnim("rapid_strike", ANIM_RAPID_STRIKE)
-                .triggerableAnim("nova", ANIM_NOVA)
-                .triggerableAnim("rain", ANIM_RAIN)
-                .triggerableAnim("ouroboros", ANIM_OUROBOROS)
-                .triggerableAnim("phase_change", ANIM_PHASE_CHANGE)
-                .triggerableAnim("grow", ANIM_GROW));
+                .triggerableAnim("viper_strike", ANIM_VIPER_STRIKE)
+                .triggerableAnim("hood_sweep", ANIM_HOOD_SWEEP)
+                .triggerableAnim("tail_whip", ANIM_TAIL_WHIP)
+                .triggerableAnim("tail_spear_slam", ANIM_TAIL_SPEAR_SLAM)
+                .triggerableAnim("constrictor_spin", ANIM_CONSTRICTOR_SPIN)
+                .triggerableAnim("venom_roar", ANIM_VENOM_ROAR)
+                .triggerableAnim("fang_barrage", ANIM_FANG_BARRAGE)
+                .triggerableAnim("subterranean_ambush", ANIM_SUBTERRANEAN_AMBUSH)
+                .triggerableAnim("coiling_death_domain", ANIM_COILING_DEATH_DOMAIN)
+                .triggerableAnim("hood_gale_slash", ANIM_HOOD_GALE_SLASH)
+                .triggerableAnim("phantom_mirage", ANIM_PHANTOM_MIRAGE)
+                .triggerableAnim("gorgon_glare", ANIM_GORGON_GLARE)
+                .triggerableAnim("world_eater", ANIM_WORLD_EATER)
+                .triggerableAnim("hood_aegis", ANIM_HOOD_AEGIS)
+                .triggerableAnim("fang_deflect", ANIM_FANG_DEFLECT)
+                .triggerableAnim("shed_skin_slip", ANIM_SHED_SKIN_SLIP)
+                .triggerableAnim("phase_change", ANIM_PHASE_CHANGE));
     }
 
     // =========================================================================
-    // DIRECT-STEERING MOVE CONTROL VỚI GIA TỐC & BÁN KÍNH QUAY TỐI THIỂU CHỐNG GẬP
-    // THÂN
+    // DIRECT-STEERING MOVE CONTROL (MƯỢT, KHÔNG QUAY VÒNG, TRÁNH TƯỜNG)
     // =========================================================================
     public static final class SerpentSteeringMoveControl extends MoveControl {
         private final JormungandrBossEntity boss;
@@ -1117,15 +1319,14 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
 
         @Override
         public void tick() {
-            if (boss.isRotationLocked()) {
+            if (boss.isRotationLocked() || boss.isSerpentSleeping()) {
                 this.currentSpeed = 0.0f;
                 boss.setZza(0.0f);
                 boss.setXxa(0.0f);
                 return;
             }
             if (this.operation != Operation.MOVE_TO) {
-                // Giảm tốc mượt khi dừng
-                this.currentSpeed = Mth.lerp(0.20f, this.currentSpeed, 0.0f);
+                this.currentSpeed = Mth.lerp(0.22f, this.currentSpeed, 0.0f);
                 boss.setZza(this.currentSpeed);
                 return;
             }
@@ -1133,26 +1334,18 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
 
             double dx = this.wantedX - boss.getX();
             double dz = this.wantedZ - boss.getZ();
-            if (dx * dx + dz * dz < 0.25) {
-                this.currentSpeed = Mth.lerp(0.25f, this.currentSpeed, 0.0f);
+            if (dx * dx + dz * dz < 0.36) {
+                this.currentSpeed = Mth.lerp(0.28f, this.currentSpeed, 0.0f);
                 boss.setZza(this.currentSpeed);
                 return;
             }
 
             Vec3 desiredDir = new Vec3(dx, 0.0, dz).normalize();
             Vec3 steerDir = avoidSolidWall(desiredDir);
-
-            // Gia tốc mượt tới tốc độ mục tiêu
             float targetSpeed = (float) (this.speedModifier * boss.getAttributeValue(Attributes.MOVEMENT_SPEED));
-            this.currentSpeed = Mth.lerp(0.16f, this.currentSpeed, targetSpeed);
+            this.currentSpeed = Mth.lerp(0.18f, this.currentSpeed, targetSpeed);
 
-            // Giới hạn bán kính quay tối thiểu theo độ dày thân đã scale (`R_min = scaledDiameter * 1.45`) -> không gập gấp!
-            JormungandrConfig cfg = JormungandrConfig.get();
-            double minTurnRadius = Math.max(2.6, cfg.getScaledBaseBodyDiameter() * 1.45);
-            float physicalMaxDeg = (float) (Math.toDegrees(Math.max(0.18, this.currentSpeed) / minTurnRadius));
-            float baseMaxTurn = Mth.clamp(physicalMaxDeg * 1.35f, 4.5f, 8.5f);
-
-            boss.smoothRotateToward(steerDir, baseMaxTurn, (float) cfg.phase2TurnSpeedMultiplier);
+            boss.smoothRotateToward(steerDir, 7.5f, (float) JormungandrConfig.get().phase2TurnSpeedMultiplier);
             boss.setSpeed(this.currentSpeed);
             boss.setZza(this.currentSpeed);
 
@@ -1162,23 +1355,19 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         }
 
         private Vec3 avoidSolidWall(Vec3 dir) {
-            if (!isSolidWallAhead(dir, 2.8))
-                return dir;
+            if (!isSolidWallAhead(dir, 2.8)) return dir;
             Vec3 left = rotateY(dir, Math.toRadians(50.0));
             Vec3 right = rotateY(dir, Math.toRadians(-50.0));
             boolean lBlk = isSolidWallAhead(left, 3.0);
             boolean rBlk = isSolidWallAhead(right, 3.0);
-            if (!lBlk && rBlk)
-                return left;
-            if (!rBlk && lBlk)
-                return right;
+            if (!lBlk && rBlk) return left;
+            if (!rBlk && lBlk) return right;
             return (boss.getId() % 2 == 0) ? left : right;
         }
 
         private boolean isStepAhead(Vec3 dir) {
             Level lvl = boss.level();
-            BlockPos ahead = BlockPos.containing(boss.getX() + dir.x * 2.2, boss.getY() + 0.5,
-                    boss.getZ() + dir.z * 2.2);
+            BlockPos ahead = BlockPos.containing(boss.getX() + dir.x * 2.2, boss.getY() + 0.5, boss.getZ() + dir.z * 2.2);
             BlockState st = lvl.getBlockState(ahead);
             boolean blocked = !st.getCollisionShape(lvl, ahead).isEmpty() && !st.is(BlockTags.LEAVES);
             boolean openAbove = lvl.getBlockState(ahead.above(3)).getCollisionShape(lvl, ahead.above(3)).isEmpty();
@@ -1187,8 +1376,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
 
         private boolean isSolidWallAhead(Vec3 dir, double dist) {
             Level lvl = boss.level();
-            BlockPos base = BlockPos.containing(boss.getX() + dir.x * dist, boss.getY() + 0.8,
-                    boss.getZ() + dir.z * dist);
+            BlockPos base = BlockPos.containing(boss.getX() + dir.x * dist, boss.getY() + 0.8, boss.getZ() + dir.z * dist);
             int solid = 0;
             for (int y = 0; y < 4; y++) {
                 BlockState st = lvl.getBlockState(base.above(y));

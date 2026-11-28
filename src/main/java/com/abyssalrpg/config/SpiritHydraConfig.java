@@ -13,17 +13,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Cấu hình JSON cho Boss Spirit Hydra 4 Đầu (lưu tại `config/abyssalrpg_spirit_hydra.json`, phiên bản v2).
- *
- * - Phase 1: 2000 HP chia đều đúng 4 đầu (`4 x 500 HP`), Armor `15`, Toughness `6`, đòn nặng `30`.
- * - Đánh trúng trực tiếp từng đầu/cổ nhân `headHitDamageMultiplier = 1.15` trừ thẳng vào đầu đó;
- *   đánh thân/chân/đuôi trừ vào đầu còn sống có máu thấp nhất.
- * - Mỗi đầu bị chặt tăng `+8%` tốc độ ra đòn cho các đầu còn lại.
- * - Phase 2 "Cuồng bạo": cận tử (`<= 5%` hoặc `<= 1 HP`) -> bất tử `5.0s`, hồi `3000 HP` (`x1.5`, tương đương `750 HP/đầu`),
- *   mọc lại cả 4 đầu cách nhau `0.35s` (`7 ticks`), Armor `22.5`, đòn nặng `45`, mặc định `allowHeadCutInPhase2 = false`.
+ * Cấu hình JSON cho Boss Spirit Hydra 4 Đầu v3 (`config/abyssalrpg_spirit_hydra.json`):
+ * - Tầm kích hoạt 2.5x: cận chiến 10–16 blocks (đuôi 18–20b), kỹ năng ma pháp 18–40 blocks.
+ * - Nhịp chiến đấu đồng bộ chuẩn Fel/Cinder:
+ *   + Kỹ năng nguyên tố/ma pháp: cách nhau đúng 5.0s (`100 ticks`), xoay vòng không lặp hết toàn bộ chiêu mới mở vòng ngẫu nhiên mới.
+ *   + Đòn đánh vật lý cận chiến: cách nhau `1.4s` (`28 ticks`), xoay vòng đủ 6 đòn không lặp.
+ * - Tái Sinh Đầu Rồng: mỗi mốc mất 25% máu (75% / 50% / 25% HP) gục cổ bốc lửa xanh 2.0s -> mọc lại với vòng phép Fairy Tail 2D,
+ *   hồi +10% máu & tăng +15% tốc độ đánh cộng dồn!
+ * - Sát thương cân bằng cho bộ giáp 35 Giáp (6/13/11/5), Toughness 5.0/món, Boss Xuyên Giáp 20%.
  */
 public final class SpiritHydraConfig {
-    private static final int CURRENT_CONFIG_VERSION = 2;
+    private static final int CURRENT_CONFIG_VERSION = 4;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance()
             .getConfigDir()
@@ -38,70 +38,61 @@ public final class SpiritHydraConfig {
 
     private static SpiritHydraConfig INSTANCE = createDefault();
 
-    /** Mặc định `0` để file config v1 cũ (không có trường `configVersion`) luôn được tự động migrate lên v2! */
     public int configVersion = 0;
 
-    // --- Hệ số kích thước ngang / nhỉnh nhẹ Leviathan (`SCALE = 2.5f`, `visualScaleMultiplier = 1.15f`) ---
+    // --- Hệ số kích thước ngang / nhỉnh nhẹ Leviathan ---
     public float scale = 2.5f;
     public float visualScaleMultiplier = 1.15f;
 
-    // --- Chỉ số cơ bản Phase 1 (2000 HP chia đều 4 đầu = 500 HP/đầu) ---
-    public double phase1MaxHealth = 2000.0;       // Phase 2 (x1.5) -> 3000 HP (750 HP/đầu)
-    public double armor = 15.0;                   // Phase 2 (x1.5) -> 22.5
-    public double armorToughness = 6.0;
+    // --- Chỉ số tổng (3200 HP chia 4 đầu = 800 HP/đầu; +3 lần tái sinh +10% HP) ---
+    public double maxHealth = 3200.0;
+    public float bossDefense = 24.0f;
+    public double armor = 18.0;
+    public double armorToughness = 10.0;
     public double knockbackResistance = 1.0;
-    public double baseMoveSpeed = 0.30;
-    public double stepHeight = 2.5;
+    public double baseMoveSpeed = 0.31;
+    public double stepHeight = 2.6;
     public double detectionRadius = 96.0;
-    public double bossBarRadius = 104.0;
-    public int maxActiveWisps = 6;
+    public double bossBarRadius = 112.0;
 
-    // --- Cơ chế 4 đầu (500 HP/đầu) & chặt đầu ---
-    public double headHitDamageMultiplier = 1.15;     // x1.15 khi đánh trực tiếp vào proxy đầu/cổ
-    public int headSeverDelayTicks = 6;               // Khoảng cách chặt nối tiếp nếu 1 đòn lớn hạ nhiều đầu (~0.3s)
-    public int headSeverStaggerTicks = 25;            // Khựng đau bất tử khi mất đầu (`1.25s`, khớp `head_cut` = 25t)
-    public double hydraFangDropChance = 0.85;         // Tỉ lệ rơi Spirit Hydra Fang khi chặt từng đầu
-    public double attackSpeedBonusPerLostHead = 0.08; // +8% tốc độ đánh mỗi đầu bị chặt
-    public boolean allowHeadCutInPhase2 = false;      // Tắt chặt đầu ở Phase 2 theo mặc định
+    // --- Nhịp chiến đấu đồng bộ chuẩn Fel (Phép 8.0s / Vật lý 3.0s) ---
+    public int magicSkillIntervalTicks = 160;         // Đúng 8.0s (160t) giữa các kỹ năng ma pháp
+    public int meleeAttackIntervalTicks = 60;         // Đúng 3.0s (60t) giữa các đòn vật lý cận chiến
 
-    // --- Cơ chế Phase 2 "Cuồng bạo" cận tử ---
-    public double phase2TriggerHpRatio = 0.05;        // <= 5% Phase 1 maxHP (100 HP) hoặc <= 1 HP
-    public double phase2StatMultiplier = 1.50;        // HP 2000->3000; Giáp 15->22.5; ST 30->45; Tốc chạy x1.5
-    public float phase2AttackAnimSpeed = 1.18f;       // Tốc độ phát anim đánh Phase 2 đồng bộ 0-tick Server <-> Client
-    public double phase2TurnSpeedMultiplier = 1.25;
-    public int phaseTransitionTicks = 100;            // 5.0 giây bất tử (khớp 1:1 `phase_change` = 5.00s)
-    public int headRegrowIntervalTicks = 7;           // Mọc lại từng đầu cách nhau đúng 0.35s (7 ticks)
-    public int minTelegraphTicks = 8;
+    // --- Cơ chế 4 Đầu & Tái Sinh Đầu Rồng (mỗi 25% HP mất -> gục 2.0s -> hồi +10% HP, +15% tốc đánh) ---
+    public double headHitDamageMultiplier = 1.15;     // x1.15 khi đánh trực tiếp vào đầu/cổ
+    public double regenHealFraction = 0.10;           // +10% maxHP mỗi lần tái sinh
+    public double regenSpeedBonusPerStack = 0.15;     // +15% tốc độ đánh mỗi lần tái sinh (tối đa 3 tầng = +45%)
 
-    // --- Sát thương Phase 1 (Phase 2 tự nhân `phase2StatMultiplier = 1.5x`) ---
-    public float meleeDamage = 15.0f;                 // Đòn thường: 15 (P2: 22.5)
-    public float headSlotBiteDamage = 18.0f;          // Đòn cắn độc lập từng đầu: 18 (P2: 27)
-    public float tripleBiteDamage = 30.0f;            // Đòn nặng: 30 (P2: 45)
-    public float spiritBreathTickDamage = 14.0f;      // Quét hơi hồn: 14/tick (P2: 21)
-    public float soulSpitDamage = 16.0f;              // Cầu hồn parabol: 16 (P2: 24)
-    public float tailBodySlamDamage = 30.0f;          // Quật đuôi/đập thân nặng: 30 (P2: 45)
-    public float allHeadBarrageDamage = 16.0f;        // Mưa đạn hồn (P2 x1.5 = 24)
-    public float spiritNovaDamage = 20.0f;            // Sóng tròn nhảy né (P2 x1.5 = 30)
-    public float soulChainPullDamage = 12.0f;         // Xích kéo (P2 x1.5 = 18)
-    public float soulChainBiteDamage = 30.0f;         // Cắn bồi sau xích (P2 x1.5 = 45)
-    public float wrathOfManyHeadsDamage = 30.0f;      // Ultimate 360° (P2 x1.5 = 45)
+    // --- Sát thương 6 Đòn Đánh Thường Cận Chiến (cân bằng 1–2 tim lên Giáp 35 + 20% Xuyên Giáp) ---
+    public float twinHeadBiteDamage = 15.0f;          // 2 nhịp x 15
+    public float sweepingFangWhipDamage = 21.0f;      // Quét ngang 150°
+    public float quadSpearThrustDamage = 25.0f;       // 4 đầu đâm hội tụ
+    public float colossalTailSweepDamage = 23.0f;     // Quét đuôi 220°
+    public float spikedTailSlamDamage = 26.0f;        // Đập đuôi dọc tạo đường nứt xanh
+    public float soulPincerClampDamage = 22.0f;       // Gọng kìm kẹp giữa + Stun 0.8s
 
-    // --- Cooldown Phase 1 (ticks, Phase 2 chia 1.5) ---
-    public int tripleBiteCooldown = 105;
-    public int spiritBreathCooldown = 145;
-    public int soulSpitCooldown = 135;
-    public int tailBodySlamCooldown = 125;
-    public int summonWispsCooldown = 340;
-    public int allHeadBarrageCooldown = 210;
-    public int spiritNovaCooldown = 195;
-    public int soulChainCooldown = 205;
-    public int wrathCooldown = 1200;                  // 60 giây (Ultimate HP < 20%)
+    // --- Sát thương 7 Kỹ Năng Ma Pháp (cân bằng 2–3 tim lên Giáp 35 + 20% Xuyên Giáp) ---
+    public float quadFlameTickDamage = 11.0f;         // 4 luồng lửa linh hồn quét chéo 35b
+    public float abyssalPrisonDamage = 31.0f;         // Ma pháp trận Băng Ngục r=12b + gai pha lê trói chân
+    public float soulfireMeteorDamage = 24.0f;        // 8 tia sao băng linh hồn từ 8 vòng phép trời
+    public float soulFirePatchTickDamage = 5.0f;      // Lửa xanh mặt đất
+    public float convergenceBeamTickDamage = 13.0f;   // Chùm tia hội tụ 40b
+    public float quadSlamShockwaveDamage = 32.0f;     // 4 vòng sóng chấn động giao thoa
+    public float soulChainPullDamage = 10.0f;         // Đòn xích móc kéo
+    public float soulChainChompDamage = 24.0f;        // 3 đầu cắn bồi sau khi kéo vào
+    public float maelstromSpinTickDamage = 12.0f;     // Lốc xoáy mang gai 360° r=14b
 
-    // --- Tối ưu hiệu ứng chống lag (ưu tiên glowmask fullbright, gom VFX qua payload nhẹ) ---
-    public VfxQuality vfxQuality = VfxQuality.MINIMAL;
-    public float particleMultiplier = 0.25f;
+    // --- 3 Cơ Chế Đỡ Đòn & Phản Dame ---
+    public float phalanxDamageMultiplier = 0.20f;     // Bức Tường Tứ Cổ: giảm 80% sát thương nhận vào
+    public float phalanxReflectFraction = 0.45f;      // Phản ngược 45% sát thương dưới dạng gai xanh
+    public float fangParryChance = 0.35f;             // Gạt Kiếm Độc Nha: 35% đỡ cận chiến phía trước
+    public float fangParryCounterDamage = 28.0f;      // Đầu giữa cắn phản công tốc độ +50%
+    public float tailCounterLashDamage = 22.0f;       // Quật Đuôi Phản Kích (3 hit sau lưng -> hất 12b ra trước)
 
-    // --- Debug xoay đầu, bể máu 4 đầu & proxy hitbox (/hydra debug) ---
+    // --- Tối ưu hiệu ứng & debug ---
+    public VfxQuality vfxQuality = VfxQuality.LOW;
+    public float particleMultiplier = 0.30f;
     public boolean debugRotationLogs = false;
 
     private static SpiritHydraConfig createDefault() {
@@ -115,7 +106,7 @@ public final class SpiritHydraConfig {
     }
 
     public float getEffectiveParticleMultiplier() {
-        float qMult = switch (this.vfxQuality == null ? VfxQuality.MINIMAL : this.vfxQuality) {
+        float qMult = switch (this.vfxQuality == null ? VfxQuality.LOW : this.vfxQuality) {
             case MINIMAL -> 0.55f;
             case LOW -> 0.75f;
             case MEDIUM -> 1.0f;
@@ -134,7 +125,7 @@ public final class SpiritHydraConfig {
                     INSTANCE = loaded;
                     if (migrated) {
                         save();
-                        AbyssalRpgMod.LOGGER.info("Đã nâng cấp cấu hình Spirit Hydra lên v{} (2000 HP / 4 đầu, visualScaleMultiplier=1.15, regrow=7t)", CURRENT_CONFIG_VERSION);
+                        AbyssalRpgMod.LOGGER.info("Đã nâng cấp cấu hình Spirit Hydra lên v{} (3200 HP / 4 đầu, magic 5.0s, melee 1.4s)", CURRENT_CONFIG_VERSION);
                     } else {
                         AbyssalRpgMod.LOGGER.info("Đã nạp cấu hình Spirit Hydra v{} từ {}", loaded.configVersion, CONFIG_PATH);
                     }
@@ -164,41 +155,36 @@ public final class SpiritHydraConfig {
             return false;
         }
         this.configVersion = CURRENT_CONFIG_VERSION;
-        this.phase1MaxHealth = 2000.0;
-        this.visualScaleMultiplier = 1.15f;
-        this.headHitDamageMultiplier = 1.15;
-        this.hydraFangDropChance = 0.85;
-        this.attackSpeedBonusPerLostHead = 0.08;
-        this.headRegrowIntervalTicks = 7;
-        this.allowHeadCutInPhase2 = false;
-        this.phase2AttackAnimSpeed = 1.18f;
-        this.vfxQuality = VfxQuality.MINIMAL;
-        this.particleMultiplier = 0.25f;
+        this.maxHealth = 3200.0;
+        this.bossDefense = 24.0f;
+        this.armor = 18.0;
+        this.armorToughness = 10.0;
+        this.magicSkillIntervalTicks = 160;
+        this.meleeAttackIntervalTicks = 60;
+        this.regenHealFraction = 0.10;
+        this.regenSpeedBonusPerStack = 0.15;
+        this.phalanxDamageMultiplier = 0.20f;
+        this.phalanxReflectFraction = 0.45f;
+        this.fangParryChance = 0.35f;
         return true;
     }
 
     private void sanitize() {
         this.scale = Math.max(0.5f, Math.min(6.0f, this.scale));
         this.visualScaleMultiplier = Math.max(0.6f, Math.min(2.5f, this.visualScaleMultiplier));
-        this.phase1MaxHealth = Math.max(400.0, Math.min(50000.0, this.phase1MaxHealth));
-        this.armor = Math.max(0.0, Math.min(20.0, this.armor));
+        this.maxHealth = Math.max(800.0, Math.min(50000.0, this.maxHealth));
+        this.bossDefense = Math.max(0.0f, Math.min(100.0f, this.bossDefense));
+        this.armor = Math.max(0.0, Math.min(30.0, this.armor));
         this.headHitDamageMultiplier = Math.max(1.0, Math.min(2.5, this.headHitDamageMultiplier));
-        this.headSeverDelayTicks = Math.max(2, Math.min(40, this.headSeverDelayTicks));
-        this.headSeverStaggerTicks = Math.max(10, Math.min(60, this.headSeverStaggerTicks));
-        this.hydraFangDropChance = Math.max(0.0, Math.min(1.0, this.hydraFangDropChance));
-        this.attackSpeedBonusPerLostHead = Math.max(0.0, Math.min(0.25, this.attackSpeedBonusPerLostHead));
-        this.phase2TriggerHpRatio = Math.max(0.005, Math.min(0.25, this.phase2TriggerHpRatio));
-        this.phase2StatMultiplier = Math.max(1.0, Math.min(3.0, this.phase2StatMultiplier));
-        this.phase2AttackAnimSpeed = Math.max(1.0f, Math.min(1.40f, this.phase2AttackAnimSpeed));
-        this.phase2TurnSpeedMultiplier = Math.max(1.0, Math.min(2.0, this.phase2TurnSpeedMultiplier));
-        this.phaseTransitionTicks = Math.max(80, Math.min(120, this.phaseTransitionTicks));
-        this.headRegrowIntervalTicks = Math.max(2, Math.min(20, this.headRegrowIntervalTicks));
-        this.minTelegraphTicks = Math.max(8, Math.min(40, this.minTelegraphTicks));
-        this.maxActiveWisps = Math.max(1, Math.min(12, this.maxActiveWisps));
+        this.magicSkillIntervalTicks = Math.max(40, Math.min(400, this.magicSkillIntervalTicks));
+        this.meleeAttackIntervalTicks = Math.max(12, Math.min(120, this.meleeAttackIntervalTicks));
+        this.regenHealFraction = Math.max(0.02, Math.min(0.35, this.regenHealFraction));
+        this.regenSpeedBonusPerStack = Math.max(0.0, Math.min(0.40, this.regenSpeedBonusPerStack));
+        this.phalanxDamageMultiplier = Math.max(0.05f, Math.min(0.50f, this.phalanxDamageMultiplier));
+        this.phalanxReflectFraction = Math.max(0.10f, Math.min(1.0f, this.phalanxReflectFraction));
+        this.fangParryChance = Math.max(0.0f, Math.min(0.85f, this.fangParryChance));
         this.bossBarRadius = Math.max(64.0, Math.min(256.0, this.bossBarRadius));
         this.particleMultiplier = Math.max(0.0f, Math.min(2.0f, this.particleMultiplier));
-        if (this.vfxQuality == null) {
-            this.vfxQuality = VfxQuality.MINIMAL;
-        }
+        if (this.vfxQuality == null) this.vfxQuality = VfxQuality.LOW;
     }
 }

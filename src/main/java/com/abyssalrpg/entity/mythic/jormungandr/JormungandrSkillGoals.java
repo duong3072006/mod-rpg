@@ -1,29 +1,37 @@
 package com.abyssalrpg.entity.mythic.jormungandr;
 
+import com.abyssalrpg.combat.KatanaCombatHandler;
 import com.abyssalrpg.config.JormungandrConfig;
 import com.abyssalrpg.entity.mythic.AbstractGeoMythicBoss;
 import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
 import com.abyssalrpg.entity.mythic.JormungandrBossEntity.SkillState;
-import com.abyssalrpg.entity.vfx.MagicCircleEntity;
-import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
+import com.abyssalrpg.network.JormungandrVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModSounds;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import org.joml.Vector3f;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -33,50 +41,78 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Toàn bộ 10 kỹ năng (6 Phase 1 + 4 Phase 2 bao gồm Ultimate "Ouroboros Ring" bản đầy đủ thu nhỏ vòng + lỗ hổng quay chậm),
- * bộ chọn skill chống lặp 3 lần và AI steering trực tiếp của Boss Jörmungandr.
+ * Toàn bộ hệ thống AI & Kỹ Năng v4 cho Boss Rắn Hổ Mang Thần Thoại Jörmungandr:
+ * - III. 5-Hit Melee Combo (tầm 2.5x: 10–18 blocks, giãn nhịp 3.0s/60t, aim thẳng mục tiêu, gây lan AoE!):
+ *     1. Độc Nha Phóng Kích (Viper Strike — 0–12b)
+ *     2. Hắc Giác Hoành Tảo (Hood Sweep — 0–10b, cung 150°)
+ *     3. Cự Vĩ Quất Roi (Colossal Tail Whip — 0–16b, cung 200°)
+ *     4. Thiết Vĩ Giáng Đỉnh (Tail Spear Slam — 8–18b, nứt đất tím)
+ *     5. Mãng Xà Cuộn Siết (Constrictor Spin — r=12b, xoay 360°)
+ * - IV. 8 Kỹ Năng Đặc Biệt Anime (giãn nhịp 8.0s/160t, vòng phép 2D Fairy Tail, gây lan đa mục tiêu!):
+ *     1. Hắc Độc Long Hống (Abyssal Venom Roar — 3 vòng phép + luồng lửa độc UV-Scrolling 35b)
+ *     2. Độc Nha Mưa Rơi (Venom Fang Barrage — 7 vòng phép trời + 7 mũi nanh)
+ *     3. Địa Long Đột Kích (Subterranean Ambush — độn thổ đuổi vòng đỏ -> phóng vọt -85° đớp)
+ *     4. Tử Vong Triền Nhiễu (Coiling Death Domain — đại trận 14b + gai vảy đen trồi mặt đất)
+ *     5. Bạo Phong Bạnh Cổ (Cobra Hood Gale Slash — 2 kiếm khí chữ X bay 30b)
+ *     6. Huyễn Ảnh Phân Thân Xà (Phantom Serpent Mirage — 2 bóng ma kẹp sườn + boss cắn trực diện)
+ *     7. Áp Lực Thần Xà (Gorgon's Crimson Glare — vòng phép con mắt đỏ + nón 22b hóa đá 2.0s nếu nhìn boss!)
+ *     8. Tận Thế Xà Thần (World-Eater — Tuyệt Kỹ bật nhảy há hàm 75° + nổ năng lượng r=18b!)
+ * - V. 3 Thế Đỡ Đòn & Phản Công:
+ *     1. Khiên Bạnh Cổ Hổ Mang (Hood Aegis — giảm 80% + phản 35% bằng 3 gai độc)
+ *     2. Lắc Đầu Gạt Kiếm (Fang Deflect — 35% Parry -> nối thẳng Hit 1 nhanh +50%!)
+ *     3. Lột Xác Thuấn Di (Shed-Skin Slip — mất >15% HP/2s -> để lại vỏ xác + thuấn di 10b sau lưng quật Hit 3!)
  */
 public final class JormungandrSkillGoals {
     private JormungandrSkillGoals() {}
 
-    public static void registerAll(JormungandrBossEntity boss, GoalSelector selector) {
-        // Priority 1: 6 Kỹ năng Phase 1
-        selector.addGoal(1, new StrikeBiteGoal(boss));
-        selector.addGoal(1, new VenomSpitGoal(boss));
-        selector.addGoal(1, new TailSlamGoal(boss));
-        selector.addGoal(1, new ConstrictCoilGoal(boss));
-        selector.addGoal(1, new HoodFlareGoal(boss));
-        selector.addGoal(1, new BurrowGoal(boss));
+    public static void registerAll(JormungandrBossEntity boss, GoalSelector goals) {
+        // Ưu tiên 1: 3 Thế Đỡ Đòn & Phản Công
+        goals.addGoal(1, new ShedSkinSlipGoal(boss));
+        goals.addGoal(1, new FangDeflectCounterGoal(boss));
+        goals.addGoal(1, new HoodAegisGoal(boss));
 
-        // Priority 1: 4 Kỹ năng Phase 2 "Cuồng bạo"
-        selector.addGoal(1, new ToxicNovaGoal(boss));
-        selector.addGoal(1, new RapidStrikeGoal(boss));
-        selector.addGoal(1, new VenomRainGoal(boss));
-        selector.addGoal(1, new OuroborosRingGoal(boss));
+        // Ưu tiên 2: 5 Đòn Đánh Thường & 8 Kỹ Năng Đặc Biệt
+        goals.addGoal(2, new ViperStrikeGoal(boss));
+        goals.addGoal(2, new HoodSweepGoal(boss));
+        goals.addGoal(2, new TailWhipGoal(boss));
+        goals.addGoal(2, new TailSpearSlamGoal(boss));
+        goals.addGoal(2, new ConstrictorSpinGoal(boss));
 
-        // Priority 2: Bộ chọn skill theo khoảng cách, trọng số, cooldown, không lặp 3 lần liên tiếp
-        selector.addGoal(2, new JormungandrSkillSelectorGoal(boss));
+        goals.addGoal(2, new VenomRoarGoal(boss));
+        goals.addGoal(2, new FangBarrageGoal(boss));
+        goals.addGoal(2, new SubterraneanAmbushGoal(boss));
+        goals.addGoal(2, new CoilingDeathDomainGoal(boss));
+        goals.addGoal(2, new HoodGaleSlashGoal(boss));
+        goals.addGoal(2, new PhantomMirageGoal(boss));
+        goals.addGoal(2, new GorgonGlareGoal(boss));
+        goals.addGoal(2, new WorldEaterGoal(boss));
 
-        // Priority 3: Di chuyển steering trực tiếp
-        selector.addGoal(3, new JormungandrDirectChaseGoal(boss));
+        // Ưu tiên 3: Bộ chọn kỹ năng thông minh (túi xoay vòng không lặp, giãn nhịp 3s vật lý / 8s phép)
+        goals.addGoal(3, new SerpentSkillSelectorGoal(boss));
+        // Ưu tiên 4: Trườn truy đuổi (`serpent_slither_walk` / `serpent_sprint_charge` với hysteresis chống quay vòng)
+        goals.addGoal(4, new SerpentChaseGoal(boss));
     }
 
-    private abstract static class BaseJormSkillGoal extends Goal {
+    // =========================================================================
+    // LỚP CHA CHUNG CHO MỌI SKILL JÖRMUNGANDR
+    // =========================================================================
+    private abstract static class BaseSerpentSkillGoal extends Goal {
         protected final JormungandrBossEntity boss;
-        protected final SkillState state;
+        protected final SkillState ownedState;
         protected final String animKey;
-        protected int ticks = 0;
+        protected int tick = 0;
 
-        protected BaseJormSkillGoal(JormungandrBossEntity boss, SkillState state, String animKey) {
+        BaseSerpentSkillGoal(JormungandrBossEntity boss, SkillState ownedState, String animKey) {
             this.boss = boss;
-            this.state = state;
+            this.ownedState = ownedState;
             this.animKey = animKey;
             this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
 
         @Override
         public boolean canUse() {
-            return boss.isAlive() && !boss.isRotationLocked() && boss.getSkillState() == state;
+            return boss.isAlive() && !boss.isRotationLocked() && !boss.isTransitioningPhase()
+                    && boss.getSkillState() == ownedState;
         }
 
         @Override
@@ -86,50 +122,56 @@ public final class JormungandrSkillGoals {
 
         @Override
         public void start() {
-            this.ticks = 0;
+            this.tick = 0;
+            boss.setSerpentSleeping(false);
+            boss.setSprintingCharge(false);
             boss.getNavigation().stop();
+            boss.setActionSpeedMultiplier(1.0f);
+            boss.setHeadAnimationLocked(true);
             if (animKey != null && !animKey.isEmpty()) {
                 boss.playActionAnim(animKey);
             }
+            onSkillStart();
         }
 
-        @Override
-        public void stop() {
-            boss.setHeadAnimationLocked(false);
-            boss.setBurrowed(false);
-            boss.getSerpentPath().setOverrideNone();
-            if (boss.getSkillState() == state) {
-                boss.setSkillState(SkillState.IDLE);
-            }
-        }
+        protected void onSkillStart() {}
 
         @Override
         public void tick() {
             if (!(boss.level() instanceof ServerLevel sl)) return;
-            ticks++;
-            onSkillTick(sl, boss.getTarget(), ticks);
+            this.tick++;
+            onSkillTick(sl, boss.getTarget(), this.tick);
         }
 
-        protected abstract void onSkillTick(ServerLevel level, LivingEntity target, int t);
+        protected abstract void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t);
 
-        protected void completeStandardRest() {
-            int rest = 30 + boss.getRandom().nextInt(21); // 1.5 - 2.5 giây
-            boss.finishSkill(rest);
-        }
-
-        protected void faceTarget(LivingEntity target, float baseDegPerTick) {
-            if (target != null && target.isAlive()) {
-                boss.smoothRotateToward(target.position().subtract(boss.position()),
-                        baseDegPerTick, (float) JormungandrConfig.get().phase2TurnSpeedMultiplier);
+        @Override
+        public void stop() {
+            if (boss.getSkillState() == ownedState) {
+                boss.finishSkill(12);
             }
         }
 
-        protected Vec3 horizontalForward(LivingEntity target) {
-            Vec3 v = (target != null && target.isAlive())
-                    ? target.position().subtract(boss.position())
-                    : boss.getLookAngle();
-            Vec3 h = new Vec3(v.x, 0.0, v.z);
-            return h.lengthSqr() > 1e-4 ? h.normalize() : new Vec3(0, 0, 1);
+        protected void faceTarget(@Nullable LivingEntity target, float degPerTick) {
+            if (target != null && target.isAlive()) {
+                boss.smoothRotateToward(target.position().subtract(boss.position()),
+                        degPerTick, (float) JormungandrConfig.get().phase2TurnSpeedMultiplier);
+            }
+        }
+
+        protected Vec3 aimHoriz(@Nullable LivingEntity target) {
+            return boss.horizontalAimToward(target, boss.getBodyForwardHorizontal());
+        }
+
+        protected void applyVenom(LivingEntity v, int ticksCap) {
+            int dur = Math.min(ticksCap, JormungandrConfig.get().venomDurationTicks);
+            if (dur > 0) v.addEffect(new MobEffectInstance(MobEffects.POISON, dur, 1));
+        }
+
+        protected Vec3 groundAt(ServerLevel level, double x, double z, double hintY) {
+            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(x), Mth.floor(z));
+            if (Math.abs(y - hintY) > 12.0) y = Mth.floor(hintY);
+            return new Vec3(x, y, z);
         }
 
         protected static Vec3 rotateY(Vec3 v, double rad) {
@@ -137,711 +179,978 @@ public final class JormungandrSkillGoals {
             return new Vec3(v.x * c - v.z * s, v.y, v.x * s + v.z * c);
         }
 
-        protected static final DustParticleOptions TELEGRAPH_VIOLET =
-                new DustParticleOptions(new Vector3f(0.68f, 0.45f, 0.96f), 1.35f);
-        protected static final DustParticleOptions TELEGRAPH_ENRAGED =
-                new DustParticleOptions(new Vector3f(0.88f, 0.54f, 1.00f), 1.55f);
-
-        protected void spawnLineTelegraph(ServerLevel level, Vec3 start, Vec3 dir, double len, double step) {
-            int n = Math.min(18, Math.max(4, (int) (len / step)));
-            DustParticleOptions dust = boss.isEnragedVisual() ? TELEGRAPH_ENRAGED : TELEGRAPH_VIOLET;
-            for (int i = 1; i <= n; i++) {
-                Vec3 p = start.add(dir.scale(i * step));
-                level.sendParticles(dust, p.x, p.y + 0.25, p.z, 2, 0.22, 0.04, 0.22, 0.0);
+        protected void damageFan(ServerLevel level, Vec3 origin, Vec3 dir, double range, double halfAngleDeg,
+                                 float dmg, double knockHoriz, double knockUp, boolean magic, boolean resetIframes) {
+            double cosLim = Math.cos(Math.toRadians(halfAngleDeg));
+            AABB box = new AABB(origin.x - range, origin.y - 3.0, origin.z - range,
+                    origin.x + range, origin.y + 6.5, origin.z + range);
+            for (LivingEntity v : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                Vec3 rel = v.position().subtract(origin);
+                double h = Math.hypot(rel.x, rel.z);
+                if (h > range) continue;
+                if (h > 3.2 && halfAngleDeg < 179.0) {
+                    double dot = (rel.x * dir.x + rel.z * dir.z) / h;
+                    if (dot < cosLim) continue;
+                }
+                if (resetIframes) v.invulnerableTime = 0;
+                if (magic) {
+                    KatanaCombatHandler.runUnparryableMagic(() -> v.hurt(level.damageSources().mobAttack(boss), dmg));
+                } else {
+                    v.hurt(level.damageSources().mobAttack(boss), dmg);
+                }
+                if (knockHoriz > 0.0 || knockUp > 0.0) {
+                    Vec3 kb = h > 0.1 ? new Vec3(rel.x / h, 0.0, rel.z / h) : dir;
+                    v.setDeltaMovement(v.getDeltaMovement().add(kb.x * knockHoriz, knockUp, kb.z * knockHoriz));
+                    v.hurtMarked = true;
+                }
             }
         }
 
-        protected void applyVenom(Player p, int ticksCap) {
-            int dur = Math.min(ticksCap, JormungandrConfig.get().venomDurationTicks);
-            if (dur > 0) {
-                p.addEffect(new MobEffectInstance(MobEffects.POISON, dur, 1));
+        protected void damageRadius(ServerLevel level, Vec3 center, double radius, float dmg,
+                                    double knockHoriz, double knockUp, boolean magic, boolean venom) {
+            AABB box = new AABB(center.x - radius, center.y - 3.0, center.z - radius,
+                    center.x + radius, center.y + 7.0, center.z + radius);
+            for (LivingEntity v : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                double h = Math.hypot(v.getX() - center.x, v.getZ() - center.z);
+                if (h > radius) continue;
+                if (magic) {
+                    KatanaCombatHandler.runUnparryableMagic(() -> v.hurt(level.damageSources().mobAttack(boss), dmg));
+                } else {
+                    v.hurt(level.damageSources().mobAttack(boss), dmg);
+                }
+                if (venom) applyVenom(v, 100);
+                if (knockHoriz > 0.0 || knockUp > 0.0) {
+                    Vec3 away = v.position().subtract(center);
+                    double len = Math.max(0.1, Math.hypot(away.x, away.z));
+                    v.setDeltaMovement(v.getDeltaMovement().add((away.x / len) * knockHoriz, knockUp, (away.z / len) * knockHoriz));
+                    v.hurtMarked = true;
+                }
             }
         }
 
-        protected Vec3 groundAt(ServerLevel level, double x, double z, double hintY) {
-            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(x), Mth.floor(z));
-            if (Math.abs(y - hintY) > 10.0) y = Mth.floor(hintY);
-            return new Vec3(x, y, z);
+        protected boolean hasLineOfSight(ServerLevel level, Vec3 from, Vec3 to) {
+            HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
+            return hit.getType() == HitResult.Type.MISS;
         }
     }
 
     // =========================================================================
-    // 1. STRIKE BITE — Ngẩng cổ, xòe mang, lùi đầu telegraph -> phóng thẳng đòn nặng (22 / P2 30.8)
+    // III. COMBO ĐÁNH THƯỜNG 5 NHỊP (TẦM 2.5x, AIM CHUẨN MỤC TIÊU, GÂY LAN AoE!)
     // =========================================================================
-    private static final class StrikeBiteGoal extends BaseJormSkillGoal {
-        private Vec3 lockedFwd = new Vec3(0, 0, 1);
-        private int telegraphTicks = 22;
 
-        StrikeBiteGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.STRIKE_BITE, "strike");
+    /** Hit 1: Độc Nha Phóng Kích (Viper Strike — 0.85s / 17t): kéo gập cổ chữ Z -> phóng cắn 12b + sóng đỏ tím! */
+    private static final class ViperStrikeGoal extends BaseSerpentSkillGoal {
+        ViperStrikeGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.VIPER_STRIKE, "viper_strike");
         }
 
         @Override
-        public void start() {
-            super.start();
-            this.telegraphTicks = boss.scaledTelegraph(22);
-            this.lockedFwd = horizontalForward(boss.getTarget());
-            boss.setWantRearUp(true);
-            boss.setHeadAnimationLocked(true);
-        }
-
-        @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            float sMult = JormungandrConfig.get().visualScaleMultiplier;
-            double reach = 15.0 * sMult;
-            if (t < telegraphTicks) {
-                if (t < telegraphTicks - 6) {
-                    faceTarget(target, 6.0f);
-                    this.lockedFwd = horizontalForward(target);
-                }
-                if (t % 2 == 0) {
-                    spawnLineTelegraph(level, boss.position(), lockedFwd, reach, 1.5 * sMult);
-                }
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t < 8) {
+                faceTarget(target, 16.0f);
                 return;
             }
-            if (t == telegraphTicks) {
-                boss.setWantRearUp(false);
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_STRIKE, 2.0f, 0.78f);
-                ModNetworking.sendShakeNearby(level, boss.position(), 36.0 * sMult, 1.6f, 12);
-                // Phóng đầu lao thẳng theo đường thẳng báo trước
-                boss.setDeltaMovement(lockedFwd.x * 1.45, 0.12, lockedFwd.z * 1.45);
-                boss.hurtMarked = true;
+            if (t == 8) {
+                if (target != null && target.isAlive()) boss.facePositionImmediately(target.position());
+                Vec3 dir = aimHoriz(target);
+                double strikeDist = (target != null && target.isAlive())
+                        ? Mth.clamp(Math.hypot(target.getX() - boss.getX(), target.getZ() - boss.getZ()), 1.5, 11.5)
+                        : 7.5;
+                Vec3 bitePt = boss.position().add(dir.scale(strikeDist));
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_STRIKE, 2.2f, 0.88f);
+                ModNetworking.sendShakeNearby(level, bitePt, 36.0, 1.5f, 10);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_VIPER_STRIKE_SHOCK,
+                        bitePt, dir, 4.6f, 0);
 
-                float dmg = boss.scaledDamage(JormungandrConfig.get().strikeBiteDamage);
-                double halfW = 2.1 * sMult;
+                float dmg = boss.scaledDamage(JormungandrConfig.get().viperStrikeDamage);
+                Vec3 right = new Vec3(-dir.z, 0.0, dir.x);
+                // Quét dọc hành lang phóng đầu 0..12.5b để không bao giờ trượt ở mọi cự ly gần/trung!
                 Set<UUID> hit = new HashSet<>();
-                for (double d = 1.5 * sMult; d <= reach; d += 2.0 * sMult) {
-                    Vec3 p = boss.position().add(lockedFwd.scale(d));
-                    level.sendParticles(ParticleTypes.CRIT, p.x, p.y + 1.4 * sMult, p.z, 4, 0.5, 0.4, 0.5, 0.05);
-                    AABB box = new AABB(p.x - halfW, p.y - 1.0, p.z - halfW, p.x + halfW, p.y + 4.2 * sMult, p.z + halfW);
-                    for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                            v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
-                        if (hit.add(pl.getUUID())) {
-                            pl.hurt(level.damageSources().mobAttack(boss), dmg);
-                            applyVenom(pl, 120);
-                            pl.setDeltaMovement(pl.getDeltaMovement().add(lockedFwd.x * 1.1, 0.45, lockedFwd.z * 1.1));
-                            pl.hurtMarked = true;
+                for (double d = 0.0; d <= 12.5; d += 2.2) {
+                    Vec3 p = boss.position().add(dir.scale(d));
+                    AABB box = new AABB(p.x - 3.2, boss.getY() - 2.0, p.z - 3.2, p.x + 3.2, boss.getY() + 5.5, p.z + 3.2);
+                    for (LivingEntity v : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                        if (hit.add(v.getUUID())) {
+                            v.hurt(level.damageSources().mobAttack(boss), dmg);
+                            applyVenom(v, 100);
+                            // Giật mạnh sang ngang đúng mô tả Viper Strike!
+                            v.setDeltaMovement(v.getDeltaMovement().add(right.x * 1.15 + dir.x * 0.45, 0.36, right.z * 1.15 + dir.z * 0.45));
+                            v.hurtMarked = true;
                         }
                     }
                 }
             }
-            if (t >= telegraphTicks + 14) {
-                boss.setSkillCooldown(SkillState.STRIKE_BITE, JormungandrConfig.get().strikeBiteCooldown);
-                completeStandardRest();
+            if (t >= 17) {
+                boss.finishSkill(10);
             }
         }
     }
 
-    // =========================================================================
-    // 2. VENOM SPIT — Nhổ 3 cầu độc parabol tạo vũng độc nhỏ (bán kính 2, 4.5s, Poison II)
-    // =========================================================================
-    private static final class VenomSpitGoal extends BaseJormSkillGoal {
-        private int fireTick = 18;
-
-        VenomSpitGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.VENOM_SPIT, "spit");
+    /** Hit 2: Hắc Giác Hoành Tảo (Hood Sweep — 0.85s / 17t): vặn ngực -65° -> +65°, vệt chém tím đỏ 150° (0–10b)! */
+    private static final class HoodSweepGoal extends BaseSerpentSkillGoal {
+        HoodSweepGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.HOOD_SWEEP, "hood_sweep");
         }
 
         @Override
-        public void start() {
-            super.start();
-            this.fireTick = boss.scaledTelegraph(18);
-            boss.setWantRearUp(true);
-            boss.setHeadAnimationLocked(true);
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t < 8) {
+                faceTarget(target, 16.0f);
+                return;
+            }
+            if (t == 8) {
+                if (target != null && target.isAlive()) boss.facePositionImmediately(target.position());
+                Vec3 dir = aimHoriz(target);
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_FLARE, 2.0f, 1.05f);
+                level.playSound(null, boss.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 2.5f, 0.72f);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_HOOD_SWEEP_ARC,
+                        boss.position(), dir, 10.8f, 0);
+
+                float dmg = boss.scaledDamage(JormungandrConfig.get().hoodSweepDamage);
+                damageFan(level, boss.position(), dir, 10.8, 78.0, dmg, 1.05, 0.30, false, false);
+            }
+            if (t >= 17) boss.finishSkill(10);
+        }
+    }
+
+    /** Hit 3: Cự Vĩ Quất Roi (Colossal Tail Whip — 1.00s / 20t): quét đuôi cung 200° sát cỏ (0–16b), hất văng ngang! */
+    private static final class TailWhipGoal extends BaseSerpentSkillGoal {
+        TailWhipGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.TAIL_WHIP, "tail_whip");
         }
 
         @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            faceTarget(target, 6.0f);
-            if (t == fireTick) {
-                JormungandrConfig cfg = JormungandrConfig.get();
-                Vec3 headPos = boss.getMouthWorldPos();
-                Vec3 targetPos = (target != null && target.isAlive())
-                        ? target.position().add(0.0, 0.8, 0.0)
-                        : headPos.add(horizontalForward(null).scale(16.0));
-                Vec3 diff = targetPos.subtract(headPos);
-                double horiz = Math.max(4.0, Math.hypot(diff.x, diff.z));
-                double flightTicks = Mth.clamp(horiz / 0.85, 16.0, 40.0);
-                Vec3 baseVel = new Vec3(
-                        diff.x / flightTicks,
-                        (diff.y + 0.5 * 0.055 * flightTicks * flightTicks) / flightTicks,
-                        diff.z / flightTicks
-                );
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t == 11) {
+                Vec3 sweepDir = aimHoriz(target);
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.2f, 0.85f);
+                level.playSound(null, boss.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 2.8f, 0.58f);
+                ModNetworking.sendShakeNearby(level, boss.position(), 44.0, 1.65f, 12);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_TAIL_WHIP_ARC,
+                        boss.position(), sweepDir, 16.5f, 0);
 
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SPIT, 1.9f, 0.85f);
-                float dmg = boss.scaledDamage(cfg.venomSpitDamage);
-                float puddleDmg = boss.scaledDamage(cfg.venomPuddleTickDamage);
-                for (int i = -1; i <= 1; i++) {
-                    Vec3 spread = rotateY(new Vec3(baseVel.x, 0, baseVel.z), Math.toRadians(i * 11.0));
-                    Vec3 vel = new Vec3(spread.x, baseVel.y + (i == 0 ? 0.0 : 0.05), spread.z);
-                    VenomProjectileEntity.spawn(level, boss, headPos, vel, dmg, puddleDmg, boss.isEnragedVisual());
+                float dmg = boss.scaledDamage(JormungandrConfig.get().tailWhipDamage);
+                damageFan(level, boss.position(), sweepDir, 16.5, 105.0, dmg, 1.65, 0.48, false, false);
+            }
+            if (t >= 20) boss.finishSkill(12);
+        }
+    }
+
+    /** Hit 4: Thiết Vĩ Giáng Đỉnh (Tail Spear Slam — 1.05s / 21t): dựng đuôi -> quật dọc như giáo (8–18b), đường nứt tím! */
+    private static final class TailSpearSlamGoal extends BaseSerpentSkillGoal {
+        TailSpearSlamGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.TAIL_SPEAR_SLAM, "tail_spear_slam");
+        }
+
+        @Override
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t == 12) {
+                Vec3 dir = aimHoriz(target);
+                double slamDist = (target != null && target.isAlive())
+                        ? Mth.clamp(Math.hypot(target.getX() - boss.getX(), target.getZ() - boss.getZ()), 2.5, 18.0)
+                        : 12.5;
+                Vec3 impact = groundAt(level, boss.getX() + dir.x * slamDist, boss.getZ() + dir.z * slamDist, boss.getY());
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.5f, 0.65f);
+                ModNetworking.sendShakeNearby(level, impact, 52.0, 2.1f, 14);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_TAIL_SPEAR_CRACK,
+                        impact, dir, 11.5f, 0);
+
+                float dmg = boss.scaledDamage(JormungandrConfig.get().tailSpearSlamDamage);
+                damageRadius(level, impact, 7.6, dmg, 1.15, 0.62, false, false);
+            }
+            if (t >= 21) boss.finishSkill(12);
+        }
+    }
+
+    /** Hit 5: Mãng Xà Cuộn Siết (Constrictor Spin — 1.00s / 20t): xoay tròn 360° r=12b, hút nhẹ rồi hất tung! */
+    private static final class ConstrictorSpinGoal extends BaseSerpentSkillGoal {
+        ConstrictorSpinGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.CONSTRICTOR_SPIN, "constrictor_spin");
+        }
+
+        @Override
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t == 6) {
+                // Hút nhẹ mục tiêu quanh 12.5 blocks vào giữa vòng xoay
+                AABB box = boss.getBoundingBox().inflate(12.5);
+                for (LivingEntity v : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                    Vec3 pull = boss.position().subtract(v.position());
+                    double h = Math.hypot(pull.x, pull.z);
+                    if (h > 2.0 && h <= 12.5) {
+                        v.setDeltaMovement(v.getDeltaMovement().add((pull.x / h) * 0.85, 0.14, (pull.z / h) * 0.85));
+                        v.hurtMarked = true;
+                    }
                 }
             }
-            if (t >= fireTick + 14) {
-                boss.setSkillCooldown(SkillState.VENOM_SPIT, JormungandrConfig.get().venomSpitCooldown);
-                completeStandardRest();
+            if (t == 11) {
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.4f, 0.78f);
+                level.playSound(null, boss.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 2.6f, 0.68f);
+                ModNetworking.sendShakeNearby(level, boss.position(), 48.0, 1.9f, 12);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_CONSTRICTOR_RING,
+                        boss.position(), boss.getBodyForwardHorizontal(), 12.4f, 0);
+
+                float dmg = boss.scaledDamage(JormungandrConfig.get().constrictorSpinDamage);
+                damageRadius(level, boss.position(), 12.4, dmg, 0.95, 0.82, false, true);
             }
+            if (t >= 20) boss.finishSkill(12);
         }
     }
 
     // =========================================================================
-    // 3. TAIL SLAM — Quật đuôi quét hình quạt rộng phía sau, hất tung, đòn nặng (22 / P2 30.8)
+    // IV. 8 KỸ NĂNG ĐẶC BIỆT (FAIRY TAIL 2D CIRCLES & MYTHIC SERPENT SKILLS)
     // =========================================================================
-    private static final class TailSlamGoal extends BaseJormSkillGoal {
-        private Vec3 tailOrigin = Vec3.ZERO;
-        private Vec3 sweepDir = new Vec3(0, 0, -1);
-        private int slamTick = 24;
 
-        TailSlamGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.TAIL_SLAM, "tail_slam");
+    /** Skill 1: Hắc Độc Long Hống (Abyssal Venom Roar — 2.20s / 44t): 3 vòng phép Fairy Tail + luồng lửa độc 35b! */
+    private static final class VenomRoarGoal extends BaseSerpentSkillGoal {
+        private Vec3 baseAimDir = new Vec3(0, 0, 1);
+
+        VenomRoarGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.VENOM_ROAR, "venom_roar");
         }
 
         @Override
-        public void start() {
-            super.start();
-            this.slamTick = boss.scaledTelegraph(24);
-            this.tailOrigin = boss.getSerpentPath().getTailTipPos();
+        protected void onSkillStart() {
             LivingEntity t = boss.getTarget();
-            Vec3 toT = (t != null) ? t.position().subtract(this.tailOrigin) : boss.getLookAngle().scale(-1.0);
-            Vec3 h = new Vec3(toT.x, 0.0, toT.z);
-            this.sweepDir = h.lengthSqr() > 1e-4 ? h.normalize() : new Vec3(0, 0, -1);
+            this.baseAimDir = aimHoriz(t);
+            if (boss.level() instanceof ServerLevel sl) {
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_ROAR, 2.4f, 0.72f);
+            }
         }
 
         @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            float sMult = JormungandrConfig.get().visualScaleMultiplier;
-            double range = 13.0 * sMult;
-            if (t < slamTick) {
-                if (t % 3 == 0) {
-                    DustParticleOptions dust = boss.isEnragedVisual() ? TELEGRAPH_ENRAGED : TELEGRAPH_VIOLET;
-                    for (int r = -3; r <= 3; r++) {
-                        Vec3 ray = rotateY(sweepDir, Math.toRadians(r * 22.0));
-                        for (double d = 3.0 * sMult; d <= range * 0.92; d += 3.0 * sMult) {
-                            Vec3 p = tailOrigin.add(ray.scale(d));
-                            level.sendParticles(dust, p.x, tailOrigin.y + 0.25, p.z, 1, 0.18, 0.04, 0.18, 0.0);
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            Vec3 mouth = boss.getMouthWorldPos();
+            if (t < 14) {
+                faceTarget(target, 14.0f);
+                if (target != null && target.isAlive()) {
+                    Vec3 aim3D = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(mouth);
+                    if (aim3D.lengthSqr() > 1e-4) this.baseAimDir = aim3D.normalize();
+                }
+                if (t == 6) {
+                    // 3 vòng phép 2D kiểu Fairy Tail tím-đỏ xếp dọc trục bắn trước mõm!
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_VENOM_ROAR_CIRCLES,
+                            mouth.add(baseAimDir.scale(1.8)), baseAimDir, 3.8f, 0);
+                }
+                return;
+            }
+            if (t >= 14 && t <= 38) {
+                // Cập nhật hướng 3D trực tiếp vào mục tiêu + quét ngang nhẹ (±22°) để cả cận sát & tầm xa đều trúng!
+                if (target != null && target.isAlive()) {
+                    Vec3 liveAim = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(mouth);
+                    if (liveAim.lengthSqr() > 1e-4) {
+                        this.baseAimDir = this.baseAimDir.lerp(liveAim.normalize(), 0.25).normalize();
+                        faceTarget(target, 9.0f);
+                    }
+                }
+                double sweepProgress = (t - 14) / 24.0;
+                double sweepDeg = Mth.lerp(sweepProgress, -18.0, 18.0);
+                Vec3 beamDir = rotateY(this.baseAimDir, Math.toRadians(sweepDeg)).normalize();
+                double beamLen = 35.0;
+
+                if (t == 14) {
+                    boss.playScaledSound(level, ModSounds.JORMUNGANDR_SPIT, 2.8f, 0.62f);
+                    ModNetworking.sendShakeNearby(level, boss.position(), 58.0, 1.8f, 18);
+                }
+                if ((t - 14) % 2 == 0) {
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_VENOM_ROAR_BEAM,
+                            mouth.add(beamDir.scale(1.0)), beamDir, (float) beamLen, 0);
+                }
+                if ((t - 14) % 4 == 0) {
+                    float dmg = boss.scaledDamage(JormungandrConfig.get().venomRoarTickDamage);
+                    Vec3 end = mouth.add(beamDir.scale(beamLen));
+                    AABB box = new AABB(mouth, end).inflate(3.4);
+                    for (LivingEntity v : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                        Vec3 center = v.position().add(0, v.getBbHeight() * 0.5, 0);
+                        Vec3 rel = center.subtract(mouth);
+                        double proj = Mth.clamp(rel.dot(beamDir), 0.0, beamLen);
+                        Vec3 closest = mouth.add(beamDir.scale(proj));
+                        if (closest.distanceTo(center) <= 3.1 && hasLineOfSight(level, mouth, center)) {
+                            KatanaCombatHandler.runUnparryableMagic(() ->
+                                    v.hurt(level.damageSources().mobAttack(boss), dmg));
+                            v.igniteForSeconds(4);
+                            applyVenom(v, 100);
+                            v.setDeltaMovement(v.getDeltaMovement().add(beamDir.x * 0.45, 0.14, beamDir.z * 0.45));
+                            v.hurtMarked = true;
                         }
                     }
-                }
-                return;
-            }
-            if (t == slamTick) {
-                float dmg = boss.scaledDamage(JormungandrConfig.get().tailSlamDamage);
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.2f, 0.65f);
-                ModNetworking.sendShakeNearby(level, tailOrigin, 44.0 * sMult, 2.2f, 16);
-                ShockwaveRingEntity.spawn(level, tailOrigin, (float) range, JormungandrBossEntity.COLOR_SERPENT_VIOLET, 14);
-
-                double cosLim = Math.cos(Math.toRadians(80.0));
-                AABB box = new AABB(tailOrigin.x - range, tailOrigin.y - 2.5, tailOrigin.z - range,
-                        tailOrigin.x + range, tailOrigin.y + 6.0 * sMult, tailOrigin.z + range);
-                for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                        v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
-                    Vec3 diff = new Vec3(pl.getX() - tailOrigin.x, 0.0, pl.getZ() - tailOrigin.z);
-                    double dist = diff.length();
-                    if (dist > range) continue;
-                    if (dist > 1.5 && diff.normalize().dot(sweepDir) < cosLim) continue;
-                    pl.hurt(level.damageSources().mobAttack(boss), dmg);
-                    Vec3 push = dist > 0.2 ? diff.normalize() : sweepDir;
-                    pl.setDeltaMovement(pl.getDeltaMovement().add(push.x * 1.4, 0.92, push.z * 1.4));
-                    pl.hurtMarked = true;
-                }
-            }
-            if (t >= slamTick + 14) {
-                boss.setSkillCooldown(SkillState.TAIL_SLAM, JormungandrConfig.get().tailSlamCooldown);
-                completeStandardRest();
-            }
-        }
-    }
-
-    // =========================================================================
-    // 4. CONSTRICT COIL — Thân cuộn thành vòng bán kính 8 block quanh người chơi, siết dần 2.5s
-    // =========================================================================
-    private static final class ConstrictCoilGoal extends BaseJormSkillGoal {
-        private Vec3 center = Vec3.ZERO;
-        private int telegraphTicks = 18;
-        private static final int CONSTRICT_TICKS = 50; // 2.5 giây
-
-        ConstrictCoilGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.CONSTRICT_COIL, "constrict");
-        }
-
-        @Override
-        public void start() {
-            super.start();
-            this.telegraphTicks = boss.scaledTelegraph(18);
-            LivingEntity t = boss.getTarget();
-            this.center = (t != null) ? t.position() : boss.position();
-            if (boss.level() instanceof ServerLevel sl) {
-                float r = (float) JormungandrConfig.get().getScaledConstrictRadius();
-                MagicCircleEntity.spawn(sl, boss, center, r, telegraphTicks + CONSTRICT_TICKS,
-                        JormungandrBossEntity.COLOR_SERPENT_VIOLET, 0.0f, false, false);
-            }
-        }
-
-        @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            JormungandrConfig cfg = JormungandrConfig.get();
-            float sMult = cfg.visualScaleMultiplier;
-            float startR = (float) cfg.getScaledConstrictRadius();
-            if (t < telegraphTicks) {
-                faceTarget(target, 5.0f);
-                return;
-            }
-            int elapsed = t - telegraphTicks;
-            if (elapsed <= CONSTRICT_TICKS) {
-                float frac = elapsed / (float) CONSTRICT_TICKS;
-                float curR = Mth.lerp(frac, startR, 3.0f * sMult);
-                // Thân rắn thực tế cuộn & siết quanh `center` qua SerpentPath!
-                boss.getSerpentPath().setConstrictRing(center, curR);
-                if (elapsed % 8 == 0) {
-                    boss.playScaledSound(level, ModSounds.JORMUNGANDR_AMBIENT, 1.5f, 0.72f + frac * 0.25f);
-                }
-            }
-            if (elapsed == CONSTRICT_TICKS) {
-                float dmg = boss.scaledDamage(cfg.constrictDamage);
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.0f, 0.78f);
-                ModNetworking.sendShakeNearby(level, center, 38.0 * sMult, 1.8f, 14);
-                ShockwaveRingEntity.spawn(level, center, 5.5f * sMult, JormungandrBossEntity.COLOR_HOOD_LAVENDER, 14);
-
-                double hitR = 3.8 * sMult;
-                AABB box = new AABB(center.x - hitR - 0.5, center.y - 2.0, center.z - hitR - 0.5,
-                        center.x + hitR + 0.5, center.y + 4.0 * sMult, center.z + hitR + 0.5);
-                for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                        v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
-                    if (Math.hypot(pl.getX() - center.x, pl.getZ() - center.z) <= hitR) {
-                        pl.hurt(level.damageSources().mobAttack(boss), dmg);
-                        applyVenom(pl, 100);
-                        pl.setDeltaMovement(pl.getDeltaMovement().add(0.0, 0.75, 0.0));
-                        pl.hurtMarked = true;
+                    // Để lại ngọn lửa tím/xanh độc trên mặt cỏ dọc đường quét (tự tắt sau 5s, không phá map!)
+                    for (double d = 6.0; d <= 30.0; d += 8.0) {
+                        Vec3 g = groundAt(level, mouth.x + beamDir.x * d, mouth.z + beamDir.z * d, boss.getY());
+                        boss.igniteTemporaryVenomFire(level, BlockPos.containing(g), 100);
+                        boss.addVenomPuddle(g, 2.4f, boss.scaledDamage(JormungandrConfig.get().venomFirePatchTickDamage), 90);
                     }
                 }
-                boss.getSerpentPath().setOverrideNone();
             }
-            if (elapsed >= CONSTRICT_TICKS + 12) {
-                boss.setSkillCooldown(SkillState.CONSTRICT_COIL, JormungandrConfig.get().constrictCooldown);
-                completeStandardRest();
-            }
+            if (t >= 44) boss.finishSkill(14);
         }
     }
 
-    // =========================================================================
-    // 5. HOOD FLARE — Xòe mang cổ tạo sóng đẩy lùi quanh đầu + Slowness I (2s)
-    // =========================================================================
-    private static final class HoodFlareGoal extends BaseJormSkillGoal {
-        private int flareTick = 16;
+    /** Skill 2: Độc Nha Mưa Rơi (Venom Fang Barrage — 1.60s / 32t): ngửa đầu -65°, 7 vòng phép trời bắn 7 mũi nanh! */
+    private static final class FangBarrageGoal extends BaseSerpentSkillGoal {
+        private final List<Vec3> skyPoints = new ArrayList<>();
+        private final List<Vec3> groundTargets = new ArrayList<>();
 
-        HoodFlareGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.HOOD_FLARE, "flare");
+        FangBarrageGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.FANG_BARRAGE, "fang_barrage");
         }
 
         @Override
-        public void start() {
-            super.start();
-            this.flareTick = boss.scaledTelegraph(16);
-            boss.setWantRearUp(true);
-            boss.setHeadAnimationLocked(true);
+        protected void onSkillStart() {
+            skyPoints.clear();
+            groundTargets.clear();
+            if (boss.level() instanceof ServerLevel sl) {
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_ROAR, 2.6f, 1.35f); // Tiếng rít chói tai!
+            }
         }
 
         @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            faceTarget(target, 6.0f);
-            if (t == flareTick) {
-                float sMult = JormungandrConfig.get().visualScaleMultiplier;
-                Vec3 origin = boss.position();
-                float dmg = boss.scaledDamage(JormungandrConfig.get().hoodFlareDamage);
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_FLARE, 2.2f, 0.85f);
-                ModNetworking.sendShakeNearby(level, origin, 42.0 * sMult, 1.5f, 12);
-                ShockwaveRingEntity.spawn(level, origin.add(0, 1.8 * sMult, 0), 12.0f * sMult, JormungandrBossEntity.COLOR_HOOD_LAVENDER, 14);
-
-                double radius = 11.5 * sMult;
-                AABB box = new AABB(origin.x - radius, origin.y - 2.0, origin.z - radius,
-                        origin.x + radius, origin.y + 8.0 * sMult, origin.z + radius);
-                for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                        v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
-                    double dist = Math.hypot(pl.getX() - origin.x, pl.getZ() - origin.z);
-                    if (dist > radius) continue;
-                    pl.hurt(level.damageSources().mobAttack(boss), dmg);
-                    pl.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0)); // Slowness I 2 giây
-                    Vec3 away = new Vec3(pl.getX() - origin.x, 0.0, pl.getZ() - origin.z);
-                    Vec3 dir = away.lengthSqr() > 1e-4 ? away.normalize() : new Vec3(0, 0, 1);
-                    pl.setDeltaMovement(pl.getDeltaMovement().add(dir.x * 1.65, 0.48, dir.z * 1.65));
-                    pl.hurtMarked = true;
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            faceTarget(target, 8.0f);
+            if (t == 8) {
+                Vec3 center = (target != null && target.isAlive()) ? target.position() : boss.position().add(aimHoriz(null).scale(14.0));
+                for (int i = 0; i < 7; i++) {
+                    double ang = (Math.PI * 2.0 * i) / 7.0;
+                    double rad = (i == 0) ? 0.5 : (3.2 + (i % 3) * 2.2);
+                    Vec3 g = groundAt(level, center.x + Math.cos(ang) * rad, center.z + Math.sin(ang) * rad, center.y);
+                    Vec3 sky = g.add((level.random.nextDouble() - 0.5) * 4.0, 15.0 + (i % 3) * 2.0, (level.random.nextDouble() - 0.5) * 4.0);
+                    skyPoints.add(sky);
+                    groundTargets.add(g);
+                    // 7 vòng phép thuật 2D màu tím đen trên không trung!
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_FANG_BARRAGE_CIRCLE,
+                            sky, Vec3.ZERO, 2.8f, i);
                 }
             }
-            if (t >= flareTick + 14) {
-                boss.setSkillCooldown(SkillState.HOOD_FLARE, JormungandrConfig.get().hoodFlareCooldown);
-                completeStandardRest();
+            // Phóng liên tiếp 7 mũi nanh sắc lẹm cắm thẳng xuống vị trí người chơi (từ t=12..24, mỗi 2t 1 mũi!)
+            if (t >= 12 && t <= 24 && (t - 12) % 2 == 0) {
+                int idx = (t - 12) / 2;
+                if (idx < skyPoints.size()) {
+                    Vec3 sky = skyPoints.get(idx);
+                    Vec3 impact = (idx == 0 && target != null && target.isAlive())
+                            ? target.position()
+                            : groundTargets.get(idx);
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_FANG_BARRAGE_STREAK,
+                            sky, impact.subtract(sky), 1.0f, idx);
+                    level.playSound(null, BlockPos.containing(impact), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.HOSTILE, 1.5f, 1.35f);
+                    float dmg = boss.scaledDamage(JormungandrConfig.get().fangBarrageDamage);
+                    damageRadius(level, impact, 4.2, dmg, 0.65, 0.38, true, true);
+                    boss.igniteTemporaryVenomFire(level, BlockPos.containing(impact), 90);
+                    boss.addVenomPuddle(impact, 2.8f, boss.scaledDamage(JormungandrConfig.get().venomFirePatchTickDamage), 90);
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_VENOM_FIRE_PATCH,
+                            impact, Vec3.ZERO, 3.0f, 90);
+                }
             }
+            if (t >= 32) boss.finishSkill(14);
         }
     }
 
-    // =========================================================================
-    // 6. BURROW — Lặn xuống đất (không phá khối), di chuyển ngầm 1.5-2s có vệt bụi -> trồi lên đòn nặng
-    // =========================================================================
-    private static final class BurrowGoal extends BaseJormSkillGoal {
-        private static final int SUBMERGE_TICK = 16;
-        private static final int WARN_TICK = 46;    // Sau 1.5s di chuyển ngầm -> khóa điểm & cảnh báo 1.0s (20 ticks)
-        private static final int EMERGE_TICK = 66;
-        private Vec3 emergePos = Vec3.ZERO;
+    /** Skill 3: Địa Long Đột Kích (Subterranean Ambush — 2.40s / 48t): độn thổ 0.8s -> vòng đỏ đuổi 0.8s -> vọt -85° đớp! */
+    private static final class SubterraneanAmbushGoal extends BaseSerpentSkillGoal {
+        private Vec3 ambushPos = Vec3.ZERO;
 
-        BurrowGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.BURROW, "burrow");
+        SubterraneanAmbushGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.SUBTERRANEAN_AMBUSH, "subterranean_ambush");
         }
 
         @Override
-        public void start() {
-            super.start();
-            this.emergePos = boss.position();
-            boss.setWantRearUp(false);
+        protected void onSkillStart() {
+            this.ambushPos = boss.getTarget() != null ? boss.getTarget().position() : boss.position();
             if (boss.level() instanceof ServerLevel sl) {
-                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_BURROW, 2.0f, 0.65f);
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_BURROW, 2.2f, 0.65f);
             }
         }
 
         @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            if (t == SUBMERGE_TICK) {
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t == 15) {
                 boss.setBurrowed(true);
                 level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.DIRT.defaultBlockState()),
-                        boss.getX(), boss.getY() + 0.5, boss.getZ(), 28, 1.5, 0.6, 1.5, 0.14);
-            } else if (t > SUBMERGE_TICK && t < WARN_TICK) {
-                // Di chuyển ngầm mượt về phía mục tiêu kèm vệt nứt/bụi trên mặt đất
-                if (target != null && target.isAlive()) {
-                    Vec3 diff = target.position().subtract(boss.position());
-                    Vec3 h = new Vec3(diff.x, 0.0, diff.z);
-                    if (h.length() > 1.2) {
-                        Vec3 step = h.normalize().scale(0.85);
-                        Vec3 next = groundAt(level, boss.getX() + step.x, boss.getZ() + step.z, boss.getY());
-                        boss.setPos(next.x, next.y, next.z);
-                    }
-                    this.emergePos = AbstractGeoMythicBoss.findSafeLandingPosition(level, target.position(), boss.position(), 5);
+                        boss.getX(), boss.getY() + 0.5, boss.getZ(), 20, 1.6, 0.5, 1.6, 0.14);
+            }
+            // 0.80s - 1.60s (16..31t): Vòng phép 2D đỏ tím đuổi theo sát dưới chân người chơi!
+            if (t >= 16 && t <= 31) {
+                if (target != null && target.isAlive() && t <= 27) {
+                    this.ambushPos = AbstractGeoMythicBoss.findSafeLandingPosition(level, target.position(), boss.position(), 5);
                 }
                 if (t % 3 == 0) {
-                    level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.COARSE_DIRT.defaultBlockState()),
-                            boss.getX(), boss.getY() + 0.2, boss.getZ(), 10, 1.1, 0.2, 1.1, 0.12);
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_AMBUSH_TRACK_CIRCLE,
+                            ambushPos, Vec3.ZERO, 5.2f, 0);
                 }
-            } else if (t == WARN_TICK) {
-                float sMult = JormungandrConfig.get().visualScaleMultiplier;
-                // Khóa vị trí trồi lên + hiện vòng cảnh báo trước đúng 1.0 giây (20 ticks)
-                MagicCircleEntity.spawn(level, boss, emergePos, 6.0f * sMult, EMERGE_TICK - WARN_TICK,
-                        JormungandrBossEntity.COLOR_CRIMSON_EYE, 0.0f, false, false);
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_BURROW, 1.8f, 0.85f);
-            } else if (t > WARN_TICK && t < EMERGE_TICK) {
-                if (t % 3 == 0) {
-                    level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.STONE.defaultBlockState()),
-                            emergePos.x, emergePos.y + 0.2, emergePos.z, 10, 2.4, 0.25, 2.4, 0.14);
-                }
-            } else if (t == EMERGE_TICK) {
-                float sMult = JormungandrConfig.get().visualScaleMultiplier;
+                return;
+            }
+            // 1.60s (32t): Phóng vọt thẳng từ lòng đất lên trời (-85°) đớp trọn mục tiêu!
+            if (t == 32) {
                 boss.setBurrowed(false);
-                boss.teleportTo(emergePos.x, emergePos.y, emergePos.z);
-                if (target != null) boss.facePositionImmediately(target.position());
-                boss.resetPathAfterSnap(emergePos);
-                boss.setWantRearUp(true);
-                boss.playActionAnim("emerge");
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.4f, 0.62f);
-                ModNetworking.sendShakeNearby(level, emergePos, 52.0 * sMult, 2.6f, 20);
-                ShockwaveRingEntity.spawn(level, emergePos, 11.0f * sMult, JormungandrBossEntity.COLOR_SERPENT_VIOLET, 16);
-                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.DEEPSLATE.defaultBlockState()),
-                        emergePos.x, emergePos.y + 1.0, emergePos.z, 40, 2.8 * sMult, 1.8 * sMult, 2.8 * sMult, 0.24);
+                boss.teleportTo(ambushPos.x, ambushPos.y, ambushPos.z);
+                if (target != null && target.isAlive()) boss.facePositionImmediately(target.position());
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_STRIKE, 2.8f, 0.62f);
+                ModNetworking.sendShakeNearby(level, ambushPos, 60.0, 2.6f, 18);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_AMBUSH_ERUPT,
+                        ambushPos, Vec3.ZERO, 8.8f, 0);
 
-                float dmg = boss.scaledDamage(JormungandrConfig.get().burrowEruptionDamage);
-                double hitR = 6.2 * sMult;
-                AABB box = new AABB(emergePos.x - hitR - 0.4, emergePos.y - 2.0, emergePos.z - hitR - 0.4,
-                        emergePos.x + hitR + 0.4, emergePos.y + 6.0 * sMult, emergePos.z + hitR + 0.4);
-                for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                        v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
-                    if (Math.hypot(pl.getX() - emergePos.x, pl.getZ() - emergePos.z) <= hitR) {
-                        pl.hurt(level.damageSources().mobAttack(boss), dmg);
-                        applyVenom(pl, 120);
-                        pl.setDeltaMovement(pl.getDeltaMovement().add(0.0, 1.05, 0.0));
-                        pl.hurtMarked = true;
-                    }
-                }
+                float dmg = boss.scaledDamage(JormungandrConfig.get().subterraneanAmbushDamage);
+                damageRadius(level, ambushPos, 6.8, dmg, 0.90, 1.15, true, true);
             }
-            if (t >= EMERGE_TICK + 18) {
-                boss.setSkillCooldown(SkillState.BURROW, JormungandrConfig.get().burrowCooldown);
-                completeStandardRest();
+            // 2.25s (45t): Rơi mạnh xuống đất tạo sóng xung kích thứ 2!
+            if (t == 45) {
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.4f, 0.68f);
+                ModNetworking.sendShakeNearby(level, boss.position(), 52.0, 1.8f, 12);
+                damageRadius(level, boss.position(), 8.5, boss.scaledDamage(JormungandrConfig.get().subterraneanAmbushDamage * 0.65f),
+                        1.10, 0.45, true, false);
             }
+            if (t >= 48) boss.finishSkill(14);
         }
     }
 
-    // =========================================================================
-    // 7. TOXIC NOVA (Phase 2) — Sương độc mở rộng thành vòng tròn từ đầu (nhảy để né)
-    // =========================================================================
-    private static final class ToxicNovaGoal extends BaseJormSkillGoal {
-        private int novaTick = 18;
-        private final Set<UUID> hit = new HashSet<>();
+    /** Skill 4: Tử Vong Triền Nhiễu (Coiling Death Domain — 1.80s / 36t): đại trận 2D r=14b -> trồi gai vảy đen! */
+    private static final class CoilingDeathDomainGoal extends BaseSerpentSkillGoal {
+        private Vec3 domainCenter = Vec3.ZERO;
 
-        ToxicNovaGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.TOXIC_NOVA, "nova");
+        CoilingDeathDomainGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.COILING_DEATH_DOMAIN, "coiling_death_domain");
         }
 
         @Override
-        public void start() {
-            super.start();
-            this.novaTick = boss.scaledTelegraph(18);
-            this.hit.clear();
-            boss.setWantRearUp(true);
-            boss.setHeadAnimationLocked(true);
-            if (boss.level() instanceof ServerLevel sl) {
-                float sMult = JormungandrConfig.get().visualScaleMultiplier;
-                MagicCircleEntity.spawn(sl, boss, boss.position(), 16.0f * sMult, novaTick,
-                        JormungandrBossEntity.COLOR_VENOM_GREEN, 0.0f, false, false);
-            }
+        protected void onSkillStart() {
+            LivingEntity t = boss.getTarget();
+            this.domainCenter = (t != null && t.isAlive()) ? t.position() : boss.position();
         }
 
         @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            float sMult = JormungandrConfig.get().visualScaleMultiplier;
-            if (t == novaTick) {
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SPIT, 2.2f, 0.60f);
-                ShockwaveRingEntity.spawn(level, boss.position(), 18.0f * sMult, JormungandrBossEntity.COLOR_VENOM_GREEN, 20);
-            }
-            if (t >= novaTick && t <= novaTick + 18) {
-                float r = (2.0f + ((t - novaTick) / 18.0f) * 16.0f) * sMult;
-                float dmg = boss.scaledDamage(JormungandrConfig.get().toxicNovaDamage);
-                Vec3 c = boss.position();
-                AABB box = new AABB(c.x - r - 1.5, c.y - 1.0, c.z - r - 1.5, c.x + r + 1.5, c.y + 1.65, c.z + r + 1.5);
-                for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                        v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
-                    double dist = Math.hypot(pl.getX() - c.x, pl.getZ() - c.z);
-                    // Sóng tầm thấp (<= 1.45 block trên mặt đất) -> người chơi NHẢY ĐÚNG LÚC sẽ né hoàn toàn!
-                    if (Math.abs(dist - r) <= 1.8 && pl.getY() <= c.y + 1.15 && hit.add(pl.getUUID())) {
-                        pl.hurt(level.damageSources().mobAttack(boss), dmg);
-                        applyVenom(pl, 80); // Poison II ngắn (4 giây)
-                    }
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t == 6) {
+                // Trượt nhanh áp sát mép vòng vây & quay đầu vào tâm đại ma pháp trận!
+                Vec3 dirToCenter = domainCenter.subtract(boss.position());
+                double h = Math.hypot(dirToCenter.x, dirToCenter.z);
+                if (h > 11.0 && h < 34.0) {
+                    Vec3 edge = domainCenter.subtract(new Vec3(dirToCenter.x / h, 0.0, dirToCenter.z / h).scale(10.0));
+                    Vec3 safe = AbstractGeoMythicBoss.findSafeLandingPosition(level, edge, boss.position(), 5);
+                    boss.teleportTo(safe.x, safe.y, safe.z);
                 }
+                boss.facePositionImmediately(domainCenter);
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_FLARE, 2.6f, 0.72f);
+                // Đại ma pháp trận 2D phẳng kiểu Fairy Tail bán kính 14 blocks!
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_COILING_DOMAIN_CIRCLE,
+                        domainCenter, Vec3.ZERO, 14.0f, 0);
             }
-            if (t >= novaTick + 24) {
-                boss.setSkillCooldown(SkillState.TOXIC_NOVA, JormungandrConfig.get().toxicNovaCooldown);
-                completeStandardRest();
+            // Sau 0.70s (t = 20): hàng loạt gai vảy đen sắc nhọn trồi lên đâm xuyên MỌI mục tiêu trong bán kính 14b!
+            if (t == 20) {
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.8f, 0.62f);
+                level.playSound(null, BlockPos.containing(domainCenter), SoundEvents.BONE_BLOCK_BREAK, SoundSource.HOSTILE, 2.4f, 0.58f);
+                ModNetworking.sendShakeNearby(level, domainCenter, 68.0, 2.4f, 18);
+
+                for (int i = 0; i < 16; i++) {
+                    double ang = (Math.PI * 2.0 * i) / 16.0;
+                    double rad = (i % 2 == 0) ? 5.5 : 11.2;
+                    Vec3 spPos = groundAt(level, domainCenter.x + Math.cos(ang) * rad, domainCenter.z + Math.sin(ang) * rad, domainCenter.y);
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_COILING_DOMAIN_SPIKE,
+                            spPos, Vec3.ZERO, 5.8f + (i % 3) * 0.8f, i);
+                }
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_COILING_DOMAIN_SPIKE,
+                        domainCenter, Vec3.ZERO, 7.2f, 99);
+
+                float dmg = boss.scaledDamage(JormungandrConfig.get().coilingDeathDamage);
+                damageRadius(level, domainCenter, 14.0, dmg, 0.75, 0.88, true, true);
             }
+            if (t >= 36) boss.finishSkill(14);
         }
     }
 
-    // =========================================================================
-    // 8. RAPID STRIKE (Phase 2) — Chuỗi 3 đòn Strike Bite liên tiếp, mỗi đòn có telegraph ngắn riêng
-    // =========================================================================
-    private static final class RapidStrikeGoal extends BaseJormSkillGoal {
-        private static final int[] STRIKE_TICKS = { 16, 36, 56 };
-        private Vec3 strikeFwd = new Vec3(0, 0, 1);
-
-        RapidStrikeGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.RAPID_STRIKE, "rapid_strike");
+    /** Skill 5: Bạo Phong Bạnh Cổ (Cobra Hood Gale Slash — 1.30s / 26t): 2 lưỡi liềm kiếm khí chữ X bay 30 blocks! */
+    private static final class HoodGaleSlashGoal extends BaseSerpentSkillGoal {
+        HoodGaleSlashGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.HOOD_GALE_SLASH, "hood_gale_slash");
         }
 
         @Override
-        public void start() {
-            super.start();
-            boss.setWantRearUp(true);
-            boss.setHeadAnimationLocked(true);
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t < 19) faceTarget(target, 14.0f);
+            if (t == 9 || t == 18) {
+                int idx = (t == 9) ? 0 : 1;
+                if (target != null && target.isAlive()) boss.facePositionImmediately(target.position());
+                Vec3 origin = boss.serpentModelPointToWorld(idx == 0 ? 18.0f : -18.0f, 52.0f, -20.0f);
+                Vec3 aim = (target != null && target.isAlive())
+                        ? target.position().add(0, 1.0, 0).subtract(origin).normalize()
+                        : boss.getBodyForwardHorizontal();
+                Vec3 flatAim = new Vec3(aim.x, Mth.clamp(aim.y, -0.25, 0.25), aim.z).normalize();
+
+                float dmg = boss.scaledDamage(JormungandrConfig.get().hoodGaleSlashDamage);
+                boss.spawnGaleBlade(origin, flatAim, 30.0, dmg);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_HOOD_GALE_SLASH,
+                        origin, flatAim, 30.0f, idx);
+                level.playSound(null, boss.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 2.8f, idx == 0 ? 0.92f : 0.78f);
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_FLARE, 2.0f, 1.12f);
+            }
+            if (t >= 26) boss.finishSkill(12);
+        }
+    }
+
+    /** Skill 6: Huyễn Ảnh Phân Thân Xà (Phantom Serpent Mirage — 1.50s / 30t): 2 bóng ma hai sườn + boss thật cắn kẹp! */
+    private static final class PhantomMirageGoal extends BaseSerpentSkillGoal {
+        PhantomMirageGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.PHANTOM_MIRAGE, "phantom_mirage");
         }
 
         @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            faceTarget(target, 8.0f);
-            this.strikeFwd = horizontalForward(target);
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t < 18) faceTarget(target, 14.0f);
+            if (t == 12) {
+                // Triệu hồi 2 bóng ma rắn đen mờ hai bên sườn lao vào kẹp mục tiêu!
+                Vec3 tgtPos = (target != null && target.isAlive()) ? target.position() : boss.position().add(aimHoriz(null).scale(10.0));
+                Vec3 fwd = aimHoriz(target);
+                Vec3 right = new Vec3(-fwd.z, 0.0, fwd.x);
+                Vec3 leftSpawn = tgtPos.subtract(right.scale(10.5));
+                Vec3 rightSpawn = tgtPos.add(right.scale(10.5));
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_PHANTOM_MIRAGE_LUNGE,
+                        leftSpawn, tgtPos.subtract(leftSpawn), 1.4f, 0);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_PHANTOM_MIRAGE_LUNGE,
+                        rightSpawn, tgtPos.subtract(rightSpawn), 1.4f, 1);
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_FLARE, 2.3f, 1.18f);
+            }
+            if (t == 19) {
+                // Cả 2 bóng ma & đòn cắn chính diện của boss thật đồng loạt kẹp nát mục tiêu!
+                if (target != null && target.isAlive()) boss.facePositionImmediately(target.position());
+                Vec3 dir = aimHoriz(target);
+                double strikeDist = (target != null && target.isAlive())
+                        ? Mth.clamp(Math.hypot(target.getX() - boss.getX(), target.getZ() - boss.getZ()), 1.5, 14.0)
+                        : 9.0;
+                Vec3 clampCenter = boss.position().add(dir.scale(strikeDist));
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_STRIKE, 2.6f, 0.80f);
+                ModNetworking.sendShakeNearby(level, clampCenter, 48.0, 2.0f, 12);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_VIPER_STRIKE_SHOCK,
+                        clampCenter, dir, 6.2f, 0);
 
-            float sMult = JormungandrConfig.get().visualScaleMultiplier;
-            double reach = 14.0 * sMult;
-            for (int st : STRIKE_TICKS) {
-                if (t == st - 10 || t == st - 5) {
-                    spawnLineTelegraph(level, boss.position(), strikeFwd, reach, 1.8 * sMult);
-                }
-                if (t == st) {
-                    float dmg = boss.scaledDamage(JormungandrConfig.get().rapidStrikeDamage);
-                    boss.playScaledSound(level, ModSounds.JORMUNGANDR_STRIKE, 2.0f, 0.90f);
-                    boss.setDeltaMovement(strikeFwd.x * 1.15, 0.1, strikeFwd.z * 1.15);
-                    boss.hurtMarked = true;
+                float mirageDmg = boss.scaledDamage(JormungandrConfig.get().phantomMirageDamage);
+                // Đòn kẹp từ 2 bóng ma + cú đớp trực diện (gây lan toàn bộ mục tiêu trong vùng kẹp!)
+                damageRadius(level, clampCenter, 6.4, mirageDmg * 1.45f, 0.45, 0.48, true, true);
+            }
+            if (t >= 30) boss.finishSkill(14);
+        }
+    }
 
-                    double halfW = 2.0 * sMult;
-                    Set<UUID> hit = new HashSet<>();
-                    for (double d = 1.5 * sMult; d <= reach; d += 2.2 * sMult) {
-                        Vec3 p = boss.position().add(strikeFwd.scale(d));
-                        AABB box = new AABB(p.x - halfW, p.y - 1.0, p.z - halfW, p.x + halfW, p.y + 4.0 * sMult, p.z + halfW);
-                        for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                                v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
-                            if (hit.add(pl.getUUID())) {
-                                pl.hurt(level.damageSources().mobAttack(boss), dmg);
-                                applyVenom(pl, 100);
+    /** Skill 7: Áp Lực Thần Xà (Gorgon's Crimson Glare — 1.40s / 28t): nón ánh sáng đỏ 22b, hóa đá Stun 2.0s nếu nhìn boss! */
+    private static final class GorgonGlareGoal extends BaseSerpentSkillGoal {
+        GorgonGlareGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.GORGON_GLARE, "gorgon_glare");
+        }
+
+        @Override
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t < 11) faceTarget(target, 15.0f);
+            if (t == 11) {
+                if (target != null && target.isAlive()) boss.facePositionImmediately(target.position());
+                Vec3 eyeOrigin = boss.getMouthWorldPos().add(0, 1.2, 0);
+                Vec3 aim = (target != null && target.isAlive())
+                        ? target.position().add(0, target.getEyeHeight(), 0).subtract(eyeOrigin).normalize()
+                        : boss.getBodyForwardHorizontal();
+                double range = 22.0;
+
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_ROAR, 2.6f, 1.28f);
+                level.playSound(null, boss.blockPosition(), SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.HOSTILE, 2.0f, 0.82f);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_GORGON_EYE_CIRCLE,
+                        eyeOrigin.add(aim.scale(1.6)), aim, (float) range, 0);
+
+                float dmg = boss.scaledDamage(JormungandrConfig.get().gorgonGlareDamage);
+                double cosCone = Math.cos(Math.toRadians(34.0));
+                AABB box = new AABB(eyeOrigin.x - range, boss.getY() - 3.0, eyeOrigin.z - range,
+                        eyeOrigin.x + range, eyeOrigin.y + 8.0, eyeOrigin.z + range);
+                for (LivingEntity v : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                    Vec3 toV = v.position().add(0, v.getEyeHeight(), 0).subtract(eyeOrigin);
+                    double dist = toV.length();
+                    if (dist > range || dist < 0.1) continue;
+                    Vec3 dirToV = toV.scale(1.0 / dist);
+                    if (dist > 3.5 && dirToV.dot(aim) < cosCone) continue;
+
+                    // Kiểm tra người chơi có đang nhìn thẳng về phía boss không!
+                    boolean lookingAtBoss = true;
+                    if (v instanceof Player pl) {
+                        Vec3 plLook = pl.getLookAngle().normalize();
+                        Vec3 toBoss = eyeOrigin.subtract(pl.getEyePosition()).normalize();
+                        lookingAtBoss = plLook.dot(toBoss) >= 0.35;
+                    }
+                    if (lookingAtBoss) {
+                        // Hóa đá / Choáng: Stun + Slowness V trong 2.0s (40 ticks)!
+                        KatanaCombatHandler.runUnparryableMagic(() ->
+                                v.hurt(level.damageSources().mobAttack(boss), dmg));
+                        v.setDeltaMovement(0.0, Math.min(0.0, v.getDeltaMovement().y), 0.0);
+                        v.hurtMarked = true;
+                        v.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 4, false, true, true));
+                        v.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 40, 4, false, true, true));
+                        v.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 40, 0, false, true, true));
+                        if (v instanceof Player pl) {
+                            pl.displayClientMessage(Component.literal("👁 Ánh Nhìn Gorgon của Jörmungandr đã hóa đá bạn!")
+                                    .withStyle(ChatFormatting.RED, ChatFormatting.BOLD), true);
+                            if (!pl.getMainHandItem().isEmpty()) {
+                                pl.getCooldowns().addCooldown(pl.getMainHandItem().getItem(), 40);
                             }
+                        }
+                    } else {
+                        // Đã quay mặt đi -> tránh hoàn toàn hóa đá, chỉ chịu chấn động nhẹ!
+                        KatanaCombatHandler.runUnparryableMagic(() ->
+                                v.hurt(level.damageSources().mobAttack(boss), dmg * 0.30f));
+                    }
+                }
+            }
+            if (t >= 28) boss.finishSkill(14);
+        }
+    }
+
+    /** Skill 8: Tận Thế Xà Thần (Jörmungandr's World-Eater — Tuyệt Kỹ 2.80s / 56t): nhảy cao, há hàm 75° + đại vòng phép, cắm đầu nổ r=18b! */
+    private static final class WorldEaterGoal extends BaseSerpentSkillGoal {
+        private Vec3 dropPos = Vec3.ZERO;
+
+        WorldEaterGoal(JormungandrBossEntity boss) {
+            super(boss, SkillState.WORLD_EATER, "world_eater");
+        }
+
+        @Override
+        protected void onSkillStart() {
+            LivingEntity t = boss.getTarget();
+            this.dropPos = (t != null && t.isAlive()) ? t.position() : boss.position();
+            if (boss.level() instanceof ServerLevel sl) {
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_PHASE_CHANGE, 3.0f, 0.65f);
+                boss.announceToNearbyWithRadius(sl, Component.literal("☠ TUYỆT KỸ: TẬN THẾ XÀ THẦN — WORLD-EATER! ☠")
+                        .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD), JormungandrConfig.get().bossBarRadius);
+            }
+        }
+
+        @Override
+        protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, int t) {
+            if (t <= 28 && target != null && target.isAlive()) {
+                faceTarget(target, 12.0f);
+                this.dropPos = AbstractGeoMythicBoss.findSafeLandingPosition(level, target.position(), boss.position(), 5);
+            }
+            // Bật nhảy vút lên không trung (t=12..28) -> xoay đại vòng phép 2D trước miệng đang há 75°!
+            if (t == 12) {
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_ROAR, 3.0f, 0.58f);
+            }
+            if (t >= 12 && t <= 28) {
+                Vec3 apex = dropPos.add(0, 12.5, 0);
+                boss.setDeltaMovement(apex.subtract(boss.position()).scale(0.18));
+                boss.hurtMarked = true;
+                if (t == 20) {
+                    Vec3 mouth = boss.getMouthWorldPos();
+                    Vec3 downDir = dropPos.subtract(mouth).normalize();
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_WORLD_EATER_MAW_CIRCLE,
+                            mouth.add(downDir.scale(2.2)), downDir, 6.2f, 0);
+                    ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_AMBUSH_TRACK_CIRCLE,
+                            dropPos, Vec3.ZERO, 18.0f, 0);
+                }
+                return;
+            }
+            // Lao cắm đầu xuống mục tiêu (t=29..38)
+            if (t >= 29 && t <= 38) {
+                Vec3 dive = dropPos.subtract(boss.position());
+                if (dive.lengthSqr() > 0.25) {
+                    boss.setDeltaMovement(dive.normalize().scale(2.4));
+                    boss.hurtMarked = true;
+                }
+            }
+            // t = 39 (1.95s): Cắm đầu chạm đất -> vụ nổ năng lượng tím đỏ bán kính 18 blocks!
+            if (t == 39) {
+                boss.teleportTo(dropPos.x, dropPos.y, dropPos.z);
+                boss.setDeltaMovement(Vec3.ZERO);
+                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 3.4f, 0.52f);
+                level.playSound(null, BlockPos.containing(dropPos), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 3.2f, 0.58f);
+                ModNetworking.sendShakeNearby(level, dropPos, 96.0, 3.4f, 26);
+                ModNetworking.sendJormungandrVfxNearby(level, JormungandrVfxPayload.KIND_WORLD_EATER_EXPLOSION,
+                        dropPos, Vec3.ZERO, 18.0f, 0);
+
+                float dmg = boss.scaledDamage(JormungandrConfig.get().worldEaterDamage);
+                damageRadius(level, dropPos, 18.0, dmg, 1.75, 1.05, true, true);
+            }
+            if (t >= 56) {
+                boss.setSkillCooldown(SkillState.WORLD_EATER, JormungandrConfig.get().ultimateCooldownTicks);
+                boss.finishSkill(18);
+            }
+        }
+    }
+
+    // =========================================================================
+    // V. 3 THẾ ĐỠ ĐÒN & PHẢN CÔNG (SERPENT GUARD & COUNTER)
+    // =========================================================================
+
+    /** V.1. Khiên Bạnh Cổ Hổ Mang (`serpent_hood_aegis`, 1.50s / 30t): khép bạnh cổ chắn phía trước, giảm 80% + phản 35% x 3 gai độc! */
+    private static final class HoodAegisGoal extends Goal {
+        private final JormungandrBossEntity boss;
+        private int t = 0;
+
+        HoodAegisGoal(JormungandrBossEntity boss) {
+            this.boss = boss;
+            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (!boss.isAlive() || boss.isRotationLocked() || boss.isTransitioningPhase()) return false;
+            if (boss.getSkillState() != SkillState.IDLE || !boss.isHoodAegisReady()) return false;
+            LivingEntity target = boss.getTarget();
+            if (target == null || !target.isAlive() || !(boss.level() instanceof ServerLevel sl)) return false;
+
+            // Kích hoạt khi có đạn bay tới từ phía trước hoặc người chơi đang tụ lực/bắn cung!
+            AABB scan = boss.getBoundingBox().inflate(22.0);
+            for (Projectile proj : sl.getEntitiesOfClass(Projectile.class, scan,
+                    p -> p.isAlive() && p.getOwner() != boss && p.getDeltaMovement().lengthSqr() > 0.04)) {
+                Vec3 toBoss = boss.position().add(0, 3.0, 0).subtract(proj.position()).normalize();
+                if (proj.getDeltaMovement().normalize().dot(toBoss) > 0.30) return true;
+            }
+            return boss.hasPendingHoodAegis();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return boss.isAlive() && !boss.isRotationLocked() && !boss.isTransitioningPhase()
+                    && boss.getSkillState() == SkillState.HOOD_AEGIS && t < 30;
+        }
+
+        @Override
+        public void start() {
+            boss.consumePendingHoodAegis();
+            this.t = 0;
+            boss.setSerpentSleeping(false);
+            boss.setSprintingCharge(false);
+            boss.getNavigation().stop();
+            boss.setSkillState(SkillState.HOOD_AEGIS);
+            boss.playActionAnim("hood_aegis");
+            if (boss.level() instanceof ServerLevel sl) {
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_FLARE, 2.2f, 0.78f);
+                Vec3 fwd = boss.horizontalAimToward(boss.getTarget(), boss.getBodyForwardHorizontal());
+                Vec3 shieldPos = boss.serpentModelPointToWorld(0.0f, 48.0f, -26.0f);
+                ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_HOOD_AEGIS_SHIELD,
+                        shieldPos, fwd, 4.8f, 0);
+            }
+        }
+
+        @Override
+        public void tick() {
+            t++;
+            LivingEntity target = boss.getTarget();
+            if (target != null && target.isAlive()) {
+                boss.smoothRotateToward(target.position().subtract(boss.position()), 14.0f, 1.25f);
+            }
+            if (t == 15 && boss.level() instanceof ServerLevel sl) {
+                Vec3 fwd = boss.getBodyForwardHorizontal();
+                Vec3 shieldPos = boss.serpentModelPointToWorld(0.0f, 48.0f, -26.0f);
+                ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_HOOD_AEGIS_SHIELD,
+                        shieldPos, fwd, 4.8f, 0);
+            }
+        }
+
+        @Override
+        public void stop() {
+            boss.setSkillCooldown(SkillState.HOOD_AEGIS, 180);
+            if (boss.getSkillState() == SkillState.HOOD_AEGIS) {
+                boss.finishSkill(10);
+            }
+        }
+    }
+
+    /** V.2. Lắc Đầu Gạt Kiếm (`serpent_fang_deflect` 0.80s -> nối thẳng `Viper Strike` tốc độ +50%!). */
+    private static final class FangDeflectCounterGoal extends Goal {
+        private final JormungandrBossEntity boss;
+        private int stage = 0; // 0 = 0.0..0.4s (8t) Parry, 1 = 1.5x Viper Strike (11t)
+        private int t = 0;
+        @Nullable private UUID attackerId = null;
+
+        FangDeflectCounterGoal(JormungandrBossEntity boss) {
+            this.boss = boss;
+            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return boss.isAlive() && !boss.isRotationLocked() && !boss.isTransitioningPhase()
+                    && boss.hasPendingFangDeflect();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            if (!boss.isAlive() || boss.isRotationLocked() || boss.isTransitioningPhase()) return false;
+            return (stage == 0 && t < 8) || (stage == 1 && t < 12);
+        }
+
+        @Override
+        public void start() {
+            boss.consumePendingFangDeflect();
+            this.attackerId = boss.consumeCounterAttackerId();
+            this.stage = 0;
+            this.t = 0;
+            boss.setSerpentSleeping(false);
+            boss.setSprintingCharge(false);
+            boss.getNavigation().stop();
+            boss.setActionSpeedMultiplier(1.0f);
+            boss.setSkillState(SkillState.FANG_DEFLECT);
+            boss.playActionAnim("fang_deflect");
+        }
+
+        @Override
+        public void tick() {
+            if (!(boss.level() instanceof ServerLevel sl)) return;
+            t++;
+            LivingEntity target = resolveAttacker(sl);
+            if (target != null && target.isAlive()) {
+                boss.smoothRotateToward(target.position().subtract(boss.position()), 20.0f, 1.3f);
+            }
+
+            if (stage == 0) {
+                if (t >= 8) {
+                    // Nối thẳng Độc Nha Phóng Kích (Hit 1) với tốc độ TĂNG +50% (1.5x)!
+                    stage = 1;
+                    t = 0;
+                    boss.setActionSpeedMultiplier(1.50f);
+                    boss.setSkillState(SkillState.VIPER_STRIKE);
+                    boss.playActionAnim("viper_strike");
+                }
+                return;
+            }
+            if (t == 5) { // 8 / 1.5 ≈ 5 ticks -> cắn siêu tốc!
+                if (target != null && target.isAlive()) boss.facePositionImmediately(target.position());
+                Vec3 dir = boss.horizontalAimToward(target, boss.getBodyForwardHorizontal());
+                double strikeDist = (target != null && target.isAlive())
+                        ? Mth.clamp(Math.hypot(target.getX() - boss.getX(), target.getZ() - boss.getZ()), 1.5, 12.0)
+                        : 7.5;
+                Vec3 bitePt = boss.position().add(dir.scale(strikeDist));
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_STRIKE, 2.5f, 1.12f);
+                ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_VIPER_STRIKE_SHOCK,
+                        bitePt, dir, 5.0f, 0);
+                float dmg = boss.scaledDamage(JormungandrConfig.get().viperStrikeDamage * 1.15f);
+                Set<UUID> hit = new HashSet<>();
+                for (double d = 0.0; d <= 12.5; d += 2.2) {
+                    Vec3 p = boss.position().add(dir.scale(d));
+                    AABB box = new AABB(p.x - 3.4, boss.getY() - 2.0, p.z - 3.4, p.x + 3.4, boss.getY() + 5.5, p.z + 3.4);
+                    for (LivingEntity v : sl.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                        if (hit.add(v.getUUID())) {
+                            v.invulnerableTime = 0;
+                            v.hurt(sl.damageSources().mobAttack(boss), dmg);
+                            v.addEffect(new MobEffectInstance(MobEffects.POISON, 100, 1));
+                            v.setDeltaMovement(v.getDeltaMovement().add(dir.x * 1.05, 0.38, dir.z * 1.05));
+                            v.hurtMarked = true;
                         }
                     }
                 }
             }
-            if (t >= 70) {
-                boss.setSkillCooldown(SkillState.RAPID_STRIKE, JormungandrConfig.get().rapidStrikeCooldown);
-                completeStandardRest();
-            }
+        }
+
+        @Nullable
+        private LivingEntity resolveAttacker(ServerLevel sl) {
+            if (attackerId != null && sl.getEntity(attackerId) instanceof LivingEntity le && le.isAlive()) return le;
+            return boss.getTarget();
+        }
+
+        @Override
+        public void stop() {
+            boss.setActionSpeedMultiplier(1.0f);
+            boss.finishSkill(10);
         }
     }
 
-    // =========================================================================
-    // 9. VENOM RAIN (Phase 2) — Mưa cầu độc rơi quanh người chơi, có vòng cảnh báo dưới đất
-    // =========================================================================
-    private static final class VenomRainGoal extends BaseJormSkillGoal {
-        private int startTick = 16;
+    /** V.3. Lột Xác Thuấn Di (`serpent_shed_skin_slip` 0.90s): để lại vỏ xác rắn mờ tím đen -> thuấn di 10b sau lưng quật Hit 3! */
+    private static final class ShedSkinSlipGoal extends Goal {
+        private final JormungandrBossEntity boss;
+        private int t = 0;
+        @Nullable private UUID attackerId = null;
 
-        VenomRainGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.VENOM_RAIN, "rain");
+        ShedSkinSlipGoal(JormungandrBossEntity boss) {
+            this.boss = boss;
+            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return boss.isAlive() && !boss.isRotationLocked() && !boss.isTransitioningPhase()
+                    && boss.hasPendingShedSkinSlip();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return boss.isAlive() && !boss.isRotationLocked() && !boss.isTransitioningPhase()
+                    && boss.getSkillState() == SkillState.SHED_SKIN_SLIP && t < 18;
         }
 
         @Override
         public void start() {
-            super.start();
-            this.startTick = boss.scaledTelegraph(16);
-            boss.setWantRearUp(true);
-            boss.setHeadAnimationLocked(true);
-        }
+            boss.consumePendingShedSkinSlip();
+            this.attackerId = boss.consumeCounterAttackerId();
+            this.t = 0;
+            boss.setSerpentSleeping(false);
+            boss.setSprintingCharge(false);
+            boss.getNavigation().stop();
+            boss.setSkillState(SkillState.SHED_SKIN_SLIP);
+            boss.playActionAnim("shed_skin_slip");
 
-        @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            faceTarget(target, 5.0f);
-            if (t == startTick || t == startTick + 16) {
-                JormungandrConfig cfg = JormungandrConfig.get();
-                Vec3 center = (target != null && target.isAlive()) ? target.position() : boss.position();
-                float dmg = boss.scaledDamage(cfg.venomRainDamage);
-                float puddleDmg = boss.scaledDamage(cfg.venomPuddleTickDamage);
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SPIT, 2.1f, 0.72f);
-
-                // 2 đợt × 4 cầu = 8 cầu tối đa -> MSPT rất nhẹ
-                for (int i = 0; i < 4; i++) {
-                    double ang = (Math.PI * 2.0 * i / 4.0) + level.random.nextDouble() * 0.8;
-                    double r = (i == 0) ? 0.6 : (3.0 + level.random.nextDouble() * 7.5);
-                    Vec3 g = groundAt(level, center.x + Math.cos(ang) * r, center.z + Math.sin(ang) * r, center.y);
-                    MagicCircleEntity.spawn(level, boss, g, 2.2f, 20,
-                            JormungandrBossEntity.COLOR_VENOM_GREEN, 0.0f, false, false);
-                    Vec3 sky = g.add(0.0, 14.0, 0.0);
-                    VenomProjectileEntity.spawn(level, boss, sky, new Vec3(0.0, -0.25, 0.0), dmg, puddleDmg, true);
-                }
-            }
-            if (t >= startTick + 32) {
-                boss.setSkillCooldown(SkillState.VENOM_RAIN, JormungandrConfig.get().venomRainCooldown);
-                completeStandardRest();
-            }
-        }
-    }
-
-    // =========================================================================
-    // 10. ULTIMATE "OUROBOROS RING" (Phase 2, HP < 20%, tối đa mỗi 60s)
-    //     Bản ĐẦY ĐỦ: Lặn -> trồi tạo vòng bán kính 14 block CÓ 1 LỖ HỔNG >= 6.5 block quay chậm,
-    //     thu nhỏ dần trong 5.5 giây -> chốt phóng đầu vào tâm (đòn nặng + vòng cảnh báo)!
-    // =========================================================================
-    private static final class OuroborosRingGoal extends BaseJormSkillGoal {
-        private static final int BURROW_TICKS = 16;
-        private static final int RING_DURATION = 110;  // 5.5 giây vòng thu nhỏ dần + lỗ hổng quay chậm
-        private static final int CENTER_WARN_TICKS = 22;
-        private Vec3 ringCenter = Vec3.ZERO;
-        private float gapAngleRad = 0.0f;
-
-        OuroborosRingGoal(JormungandrBossEntity boss) {
-            super(boss, SkillState.OUROBOROS_RING, "ouroboros");
-        }
-
-        @Override
-        public void start() {
-            super.start();
-            LivingEntity t = boss.getTarget();
-            this.ringCenter = (t != null) ? t.position() : boss.position();
-            this.gapAngleRad = boss.getRandom().nextFloat() * Mth.TWO_PI;
-            boss.setHeadAnimationLocked(true);
-            boss.setBurrowed(true);
             if (boss.level() instanceof ServerLevel sl) {
-                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_ROAR, 2.5f, 0.58f);
-                ModNetworking.sendShakeNearby(sl, ringCenter, 80.0, 2.2f, 20);
+                // Để lại lớp vỏ xác rắn mờ màu tím đen tại vị trí cũ!
+                ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_SHED_SKIN_HUSK,
+                        boss.position(), boss.getBodyForwardHorizontal(), 1.8f, 0);
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_BURROW, 2.2f, 1.22f);
             }
         }
 
         @Override
-        protected void onSkillTick(ServerLevel level, LivingEntity target, int t) {
-            JormungandrConfig cfg = JormungandrConfig.get();
-            float sMult = cfg.visualScaleMultiplier;
-            float startR = (float) cfg.getScaledOuroborosRadius();
-            float gapW = (float) cfg.getScaledOuroborosGapWidth();
-
-            if (t < BURROW_TICKS) {
-                return;
+        public void tick() {
+            if (!(boss.level() instanceof ServerLevel sl)) return;
+            t++;
+            LivingEntity target = resolveTarget(sl);
+            if (t == 6 && target != null && target.isAlive()) {
+                // Thuấn di vòng ra sau lưng người chơi 10 blocks!
+                Vec3 look = target.getLookAngle().multiply(1.0, 0.0, 1.0);
+                if (look.lengthSqr() < 1e-4) look = new Vec3(0.0, 0.0, 1.0);
+                else look = look.normalize();
+                Vec3 behind = target.position().subtract(look.scale(10.0));
+                Vec3 safe = AbstractGeoMythicBoss.findSafeLandingPosition(sl, behind, boss.position(), 6);
+                boss.teleportTo(safe.x, safe.y, safe.z);
+                boss.facePositionImmediately(target.position());
+                boss.playActionAnim("tail_whip");
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_FLARE, 2.2f, 1.15f);
             }
-            if (t == BURROW_TICKS) {
-                boss.setBurrowed(false);
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_SLAM, 2.4f, 0.62f);
-                ShockwaveRingEntity.spawn(level, ringCenter, startR, JormungandrBossEntity.COLOR_ENRAGED_WHITE_VIOLET, 22);
-            }
-
-            int ringT = t - BURROW_TICKS;
-            if (ringT >= 0 && ringT <= RING_DURATION) {
-                float frac = ringT / (float) RING_DURATION;
-                // Thu nhỏ dần đồng bộ theo visualScaleMultiplier; lỗ hổng rộng >= 6.5 * sMult quay chậm
-                float curR = Mth.lerp(frac, startR, 5.5f * sMult);
-                this.gapAngleRad = (this.gapAngleRad + 0.038f) % Mth.TWO_PI;
-                boss.getSerpentPath().setOuroborosRing(ringCenter, curR, this.gapAngleRad, gapW);
-
-                // Gắn vị trí thực thể đầu về đầu vòng để culling & sound luôn đúng tâm giao tranh
-                Vec3 headNode = boss.getSerpentPath().getServerNode(0);
-                boss.setPos(headNode.x, headNode.y, headNode.z);
-                boss.facePositionImmediately(ringCenter);
-
-                // Dấu hiệu xanh sáng rõ trên mặt đất ở LỖ HỔNG giúp người chơi nhìn rõ đường thoát!
-                if (ringT % 4 == 0) {
-                    double gx = ringCenter.x + Math.cos(gapAngleRad) * curR;
-                    double gz = ringCenter.z + Math.sin(gapAngleRad) * curR;
-                    level.sendParticles(ParticleTypes.END_ROD, gx, ringCenter.y + 0.6, gz, 5, 1.2, 0.4, 1.2, 0.02);
-                }
-                if (ringT == RING_DURATION - CENTER_WARN_TICKS) {
-                    MagicCircleEntity.spawn(level, boss, ringCenter, 6.2f * sMult, CENTER_WARN_TICKS,
-                            JormungandrBossEntity.COLOR_CRIMSON_EYE, 0.0f, false, false);
-                }
-                return;
-            }
-
-            if (ringT == RING_DURATION + 1) {
-                // Đòn chốt cuối: phóng đầu thẳng vào tâm vòng (đòn nặng 30.8!)
-                boss.getSerpentPath().setOverrideNone();
-                boss.teleportTo(ringCenter.x, ringCenter.y, ringCenter.z);
-                boss.resetPathAfterSnap(ringCenter);
-                boss.playActionAnim("strike");
-                boss.playScaledSound(level, ModSounds.JORMUNGANDR_STRIKE, 2.6f, 0.58f);
-                ModNetworking.sendShakeNearby(level, ringCenter, 84.0 * sMult, 3.2f, 26);
-                ShockwaveRingEntity.spawn(level, ringCenter, 12.0f * sMult, JormungandrBossEntity.COLOR_CRIMSON_EYE, 18);
-
-                float dmg = boss.scaledDamage(cfg.ouroborosCenterStrikeDamage);
-                double hitR = 6.2 * sMult;
-                AABB box = new AABB(ringCenter.x - hitR - 0.5, ringCenter.y - 2.0, ringCenter.z - hitR - 0.5,
-                        ringCenter.x + hitR + 0.5, ringCenter.y + 5.5 * sMult, ringCenter.z + hitR + 0.5);
-                for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                        v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
-                    if (Math.hypot(pl.getX() - ringCenter.x, pl.getZ() - ringCenter.z) <= hitR) {
-                        pl.hurt(level.damageSources().mobAttack(boss), dmg);
-                        applyVenom(pl, 160);
-                        pl.setDeltaMovement(pl.getDeltaMovement().add(0.0, 1.0, 0.0));
-                        pl.hurtMarked = true;
+            if (t == 13) {
+                // Tung ngay đòn Cự Vĩ Quất Roi (Hit 3) quật ngã người chơi!
+                Vec3 sweepDir = boss.horizontalAimToward(target, boss.getBodyForwardHorizontal());
+                boss.playScaledSound(sl, ModSounds.JORMUNGANDR_SLAM, 2.4f, 0.80f);
+                sl.playSound(null, boss.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 2.8f, 0.58f);
+                ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_TAIL_WHIP_ARC,
+                        boss.position(), sweepDir, 16.5f, 0);
+                float dmg = boss.scaledDamage(JormungandrConfig.get().tailWhipDamage);
+                AABB box = boss.getBoundingBox().inflate(16.5);
+                for (LivingEntity v : sl.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                    double h = Math.hypot(v.getX() - boss.getX(), v.getZ() - boss.getZ());
+                    if (h <= 16.5) {
+                        v.hurt(sl.damageSources().mobAttack(boss), dmg);
+                        Vec3 away = v.position().subtract(boss.position());
+                        double al = Math.max(0.1, Math.hypot(away.x, away.z));
+                        v.setDeltaMovement(v.getDeltaMovement().add((away.x / al) * 1.75, 0.58, (away.z / al) * 1.75));
+                        v.hurtMarked = true;
                     }
                 }
             }
+        }
 
-            if (ringT >= RING_DURATION + 18) {
-                boss.setSkillCooldown(SkillState.OUROBOROS_RING, cfg.ultimateCooldownTicks);
-                completeStandardRest();
-            }
+        @Nullable
+        private LivingEntity resolveTarget(ServerLevel sl) {
+            if (attackerId != null && sl.getEntity(attackerId) instanceof LivingEntity le && le.isAlive()) return le;
+            return boss.getTarget();
+        }
+
+        @Override
+        public void stop() {
+            boss.finishSkill(12);
         }
     }
 
     // =========================================================================
-    // BỘ CHỌN KỸ NĂNG (KHOẢNG CÁCH, TRỌNG SỐ, COOLDOWN, KHÔNG LẶP 3 LẦN LIÊN TIẾP)
+    // BỘ CHỌN KỸ NĂNG THÔNG MINH (TÚI XOAY VÒNG KHÔNG LẶP — 3.0s VẬT LÝ / 8.0s PHÉP!)
     // =========================================================================
-    private static final class JormungandrSkillSelectorGoal extends Goal {
+    private static final class SerpentSkillSelectorGoal extends Goal {
         private final JormungandrBossEntity boss;
-        private record Candidate(SkillState state, int weight) {}
 
-        JormungandrSkillSelectorGoal(JormungandrBossEntity boss) {
+        SerpentSkillSelectorGoal(JormungandrBossEntity boss) {
             this.boss = boss;
         }
 
         @Override
         public boolean canUse() {
-            if (!boss.isAlive() || boss.isRotationLocked()) return false;
-            if (boss.getSkillState() != SkillState.IDLE) return false;
-            if (boss.getGlobalSkillRestTicks() > 0) return false;
+            if (!boss.isAlive() || boss.isRotationLocked() || boss.isTransitioningPhase()) return false;
+            if (boss.getSkillState() != SkillState.IDLE || boss.getGlobalSkillRestTicks() > 0) return false;
+            if (!boss.isMagicIntervalReady() && !boss.isMeleeIntervalReady()) return false;
             LivingEntity t = boss.getTarget();
             return t != null && t.isAlive() && boss.distanceTo(t) <= JormungandrConfig.get().detectionRadius;
         }
@@ -849,95 +1158,106 @@ public final class JormungandrSkillGoals {
         @Override
         public void start() {
             LivingEntity target = boss.getTarget();
-            if (target == null) return;
-            double dist = boss.distanceTo(target);
-            boolean p2 = boss.getSyncedPhase() >= 2 || boss.hasEnteredPhase2();
-            JormungandrConfig cfg = JormungandrConfig.get();
+            if (target == null || !target.isAlive()) return;
+            Vec3 toT = target.position().subtract(boss.position());
+            double dist = Math.hypot(toT.x, toT.z);
+            Vec3 fwd = boss.getBodyForwardHorizontal();
+            double dot = dist > 1e-4 ? ((toT.x / dist) * fwd.x + (toT.z / dist) * fwd.z) : 1.0;
 
-            // Ưu tiên Ultimate "Ouroboros Ring" khi Phase 2 + HP < 20% + hết hồi chiêu 60s
-            if (p2 && (boss.getHealth() / Math.max(1.0f, boss.getMaxHealth())) < cfg.ultimateHpThreshold
-                    && boss.isSkillReady(SkillState.OUROBOROS_RING) && dist <= 32.0) {
-                boss.recordUsedSkill(SkillState.OUROBOROS_RING);
-                boss.setSkillState(SkillState.OUROBOROS_RING);
-                return;
-            }
+            // 1. Ưu tiên 8 Kỹ Năng Đặc Biệt khi đủ nhịp phép 8.0s (160 ticks) — xoay vòng không lặp!
+            if (boss.isMagicIntervalReady() && dist <= 36.0) {
+                List<SkillState> eligible = new ArrayList<>();
+                if (dist <= 34.0) eligible.add(SkillState.VENOM_ROAR);
+                if (dist <= 36.0) eligible.add(SkillState.FANG_BARRAGE);
+                if (dist >= 5.0 && dist <= 32.0) eligible.add(SkillState.SUBTERRANEAN_AMBUSH);
+                if (dist <= 22.0) eligible.add(SkillState.COILING_DEATH_DOMAIN);
+                if (dist <= 30.0) eligible.add(SkillState.HOOD_GALE_SLASH);
+                if (dist <= 18.0) eligible.add(SkillState.PHANTOM_MIRAGE);
+                if (dist <= 22.0) eligible.add(SkillState.GORGON_GLARE);
+                if (boss.isSkillReady(SkillState.WORLD_EATER) && dist <= 32.0) eligible.add(SkillState.WORLD_EATER);
 
-            float sMult = cfg.visualScaleMultiplier;
-            List<Candidate> pool = new ArrayList<>();
-            if (dist <= 15.0 * sMult) addIfReady(pool, SkillState.STRIKE_BITE, 34);
-            if (dist <= 11.0 * sMult) addIfReady(pool, SkillState.HOOD_FLARE, 24);
-            if (dist >= 7.0 * sMult && dist <= 34.0 * sMult) addIfReady(pool, SkillState.VENOM_SPIT, 28);
-            if (dist <= 18.0 * sMult) addIfReady(pool, SkillState.CONSTRICT_COIL, 22);
-            if (dist >= 10.0 * sMult && dist <= 36.0 * sMult) addIfReady(pool, SkillState.BURROW, 22);
-            if (boss.getSerpentPath().getTailTipPos().distanceTo(target.position()) <= 13.0 * sMult) {
-                addIfReady(pool, SkillState.TAIL_SLAM, 36);
-            }
-
-            if (p2) {
-                if (dist <= 15.5 * sMult) addIfReady(pool, SkillState.RAPID_STRIKE, 38);
-                if (dist <= 16.5 * sMult) addIfReady(pool, SkillState.TOXIC_NOVA, 32);
-                if (dist >= 8.0 * sMult && dist <= 38.0 * sMult) addIfReady(pool, SkillState.VENOM_RAIN, 30);
-            }
-
-            if (pool.isEmpty()) return;
-            int sum = 0;
-            for (Candidate c : pool) sum += c.weight;
-            int roll = boss.getRandom().nextInt(sum);
-            SkillState chosen = pool.get(0).state;
-            for (Candidate c : pool) {
-                roll -= c.weight;
-                if (roll < 0) {
-                    chosen = c.state;
-                    break;
+                SkillState chosenMagic = boss.pickNextMagicFromCycle(eligible, null);
+                if (chosenMagic != SkillState.IDLE) {
+                    boss.setSkillState(chosenMagic);
+                    return;
                 }
             }
-            boss.recordUsedSkill(chosen);
-            boss.setSkillState(chosen);
-        }
 
-        private void addIfReady(List<Candidate> pool, SkillState st, int weight) {
-            if (boss.isSkillReady(st) && !boss.isBlockedByRepeatLimit(st)) {
-                pool.add(new Candidate(st, weight));
+            // 2. 5 Đòn Đánh Thường Vật Lý (giãn nhịp 3.0s / 60 ticks) — xoay vòng đủ 5 đòn không lặp!
+            if (boss.isMeleeIntervalReady() && dist <= 18.0) {
+                List<SkillState> eligible = new ArrayList<>();
+                if (dist <= 12.5) eligible.add(SkillState.VIPER_STRIKE);
+                if (dist <= 10.8) eligible.add(SkillState.HOOD_SWEEP);
+                if (dist <= 16.5) eligible.add(SkillState.TAIL_WHIP);
+                if (dist >= 6.0 && dist <= 18.0) eligible.add(SkillState.TAIL_SPEAR_SLAM);
+                if (dist <= 12.4) eligible.add(SkillState.CONSTRICTOR_SPIN);
+
+                SkillState preferred = null;
+                if (dot < -0.15 && dist <= 16.5) preferred = SkillState.TAIL_WHIP;
+                else if (dist <= 10.5 && dot > 0.25) preferred = SkillState.HOOD_SWEEP;
+                else if (dist >= 10.5 && dist <= 18.0) preferred = SkillState.TAIL_SPEAR_SLAM;
+
+                SkillState chosenMelee = boss.pickNextMeleeFromCycle(eligible, preferred);
+                if (chosenMelee != SkillState.IDLE) {
+                    boss.setSkillState(chosenMelee);
+                }
             }
         }
     }
 
     // =========================================================================
-    // DIRECT-STEERING CHASE GOAL (HẠ ĐẦU TRƯỜN KHI ĐUỔI, NGẨNG CỔ KHI ĐỨNG CHỜ)
+    // TRUY ĐUỔI MƯỢT (`serpent_slither_walk` / `serpent_sprint_charge` CÓ HYSTERESIS)
     // =========================================================================
-    private static final class JormungandrDirectChaseGoal extends Goal {
+    private static final class SerpentChaseGoal extends Goal {
         private final JormungandrBossEntity boss;
+        private boolean chasing = false;
 
-        JormungandrDirectChaseGoal(JormungandrBossEntity boss) {
+        SerpentChaseGoal(JormungandrBossEntity boss) {
             this.boss = boss;
             this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
 
         @Override
         public boolean canUse() {
-            if (!boss.isAlive() || boss.isRotationLocked()) return false;
+            if (!boss.isAlive() || boss.isRotationLocked() || boss.isTransitioningPhase()) return false;
             if (boss.getSkillState() != SkillState.IDLE) return false;
             LivingEntity t = boss.getTarget();
             return t != null && t.isAlive();
         }
 
         @Override
-        public boolean canContinueToUse() { return canUse(); }
+        public boolean canContinueToUse() {
+            return canUse();
+        }
+
+        @Override
+        public void stop() {
+            this.chasing = false;
+            boss.setSprintingCharge(false);
+        }
 
         @Override
         public void tick() {
             LivingEntity target = boss.getTarget();
             if (target == null || !target.isAlive()) return;
-            double dist = boss.distanceTo(target);
-            if (dist > 9.0) {
-                boss.setWantRearUp(false); // Hạ đầu sát đất trườn nhanh
-                boss.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), 1.15);
-            } else {
-                boss.setWantRearUp(true); // Dừng ngẩng cổ hổ mang đe dọa & chờ skill
-                boss.smoothRotateToward(target.position().subtract(boss.position()),
-                        6.0f, (float) JormungandrConfig.get().phase2TurnSpeedMultiplier);
+            double dist = Math.hypot(target.getX() - boss.getX(), target.getZ() - boss.getZ());
+
+            // Hysteresis 8.5b / 11.0b chống giật & quay vòng tại chỗ
+            if (!chasing && dist > 11.0) chasing = true;
+            else if (chasing && dist < 8.5) chasing = false;
+
+            if (!chasing) {
+                boss.setSprintingCharge(false);
+                boss.smoothRotateToward(target.position().subtract(boss.position()), 6.5f,
+                        (float) JormungandrConfig.get().phase2TurnSpeedMultiplier);
+                return;
             }
+
+            // Chạy nước rút (`serpent_sprint_charge`) khi cách xa > 15.5b (nhả ở < 12.5b)
+            boolean sprint = boss.isSprintingCharge() ? (dist > 12.5) : (dist > 15.5);
+            boss.setSprintingCharge(sprint);
+            double speed = sprint ? 1.55 : 1.15;
+            boss.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), speed);
         }
     }
 }
-

@@ -162,13 +162,16 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
     private static volatile boolean debugLoggingEnabled = false;
     private volatile Vec3 clientHeadWorldPos = null;
 
-    // --- Quản lý cooldown riêng & chống lặp 3 lần ---
+    // --- Khoảng cách nhịp chiến đấu chuẩn Fel (Vật lý 3.0s / Skill phép 8.0s) ---
+    public static final int MELEE_ATTACK_INTERVAL_TICKS = 60;  // 3.0s (TAIL_SLAM, BITE_CHARGE)
+    public static final int MAGIC_SKILL_INTERVAL_TICKS = 160;  // 8.0s (ENERGY_BEAM, WHIRLPOOL, ROAR, STORM, TIDAL_WRATH)
     private final Map<SkillState, Integer> skillCooldowns = new EnumMap<>(SkillState.class);
     private final Set<UUID> activeMinions = new HashSet<>();
     private SkillState lastSkill1 = SkillState.IDLE;
     private SkillState lastSkill2 = SkillState.IDLE;
-    private int globalSkillRestTicks = 28;
-    private int meleeCooldownTicks = 0;
+    private int globalSkillRestTicks = 20;
+    private int meleeCooldownTicks = 30;
+    private int magicCooldownTicks = 100;
 
     // --- Di chuyển & chống kẹt địa hình (3 giây) ---
     private Vec3 homeAnchor = null;
@@ -586,9 +589,10 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
         applyPhase2Modifiers();
         this.setHealth(this.getMaxHealth());
 
-        // Đẩy nhẹ người chơi đứng sát thân boss (dùng mobAttack bình thường)
+        // Đẩy nhẹ người chơi đứng sát thân boss (sóng chuyển phase không thể parry)
         float burstDmg = LeviathanConfig.get().roarShockwaveDamage * skillDamageScale();
-        damagePlayersInRadius(level, this.position(), 8.5 * SCALE, burstDmg, 0.85);
+        com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                damagePlayersInRadius(level, this.position(), 8.5 * SCALE, burstDmg, 0.85));
 
         // Giữ nguyên góc hiện tại đã khóa, chỉ giải phóng trạng thái chuyển phase
         snapSyncPrevAngles();
@@ -647,7 +651,10 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
             int cd = skillCooldowns.getOrDefault(s, 0);
             if (cd > 0) skillCooldowns.put(s, Math.max(0, cd - cdStep));
         }
-        if (meleeCooldownTicks > 0) meleeCooldownTicks--;
+        if (getSkillState() == SkillState.IDLE && !this.isTransitioningPhase()) {
+            if (meleeCooldownTicks > 0) meleeCooldownTicks--;
+            if (magicCooldownTicks > 0) magicCooldownTicks--;
+        }
 
         if (this.tickCount % 20 == 0 && !activeMinions.isEmpty()) {
             activeMinions.removeIf(uuid -> {
@@ -731,12 +738,21 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
         this.calculateEntityAnimation(false);
     }
 
+    public static boolean isMeleeSkill(SkillState state) {
+        return state == SkillState.TAIL_SLAM || state == SkillState.BITE_CHARGE;
+    }
+
     public void finishSkill(int restMinTicks) {
+        SkillState finished = getSkillState();
         setSkillState(SkillState.IDLE);
-        float cdDiv = (this.phase >= 2) ? (float) LeviathanConfig.get().phase2StatMultiplier : 1.0f;
-        int scaledRest = Math.max(7, Math.round((restMinTicks * 0.68f) / cdDiv));
-        int extra = this.getRandom().nextInt(this.phase >= 2 ? 6 : 11);
-        this.globalSkillRestTicks = scaledRest + extra;
+        // Đồng bộ giãn nhịp chuẩn Fel: đòn vật lý nghỉ 3.0s (60t), skill phép/nguyên tố nghỉ 8.0s (160t)!
+        if (isMeleeSkill(finished)) {
+            this.meleeCooldownTicks = MELEE_ATTACK_INTERVAL_TICKS;
+        } else if (finished != SkillState.IDLE) {
+            this.magicCooldownTicks = MAGIC_SKILL_INTERVAL_TICKS;
+            this.meleeCooldownTicks = Math.max(this.meleeCooldownTicks, 36);
+        }
+        this.globalSkillRestTicks = 10;
     }
 
     /** Hệ số sát thương kỹ năng: Phase 1 = 1.0x, Phase 2 = 1.5x (từ config). */
@@ -1038,8 +1054,6 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                 add(pool, weights, SkillState.BITE_CHARGE, dist >= 9.0 * SCALE ? 24 : 14);
             if (isReady(SkillState.ENERGY_BEAM) && dist >= 5.5 * SCALE && dist <= 34.0 * SCALE)
                 add(pool, weights, SkillState.ENERGY_BEAM, dist >= 10.0 * SCALE ? 24 : 14);
-            if (isReady(SkillState.SUMMON_MINIONS) && boss.activeMinions.size() < cfg.maxActiveMinions - 1)
-                add(pool, weights, SkillState.SUMMON_MINIONS, boss.activeMinions.isEmpty() ? 18 : 8);
 
             if (boss.phase >= 2) {
                 if (isReady(SkillState.WHIRLPOOL) && dist <= 22.0 * SCALE) add(pool, weights, SkillState.WHIRLPOOL, 22);
@@ -1067,7 +1081,10 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
         }
 
         private boolean isReady(SkillState s) {
-            return boss.skillCooldowns.getOrDefault(s, 0) <= 0;
+            boolean intervalReady = LeviathanBossEntity.isMeleeSkill(s)
+                    ? (boss.meleeCooldownTicks <= 0)
+                    : (boss.magicCooldownTicks <= 0);
+            return intervalReady && boss.skillCooldowns.getOrDefault(s, 0) <= 0;
         }
     }
 
@@ -1139,34 +1156,34 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                 level.playSound(null, boss.blockPosition(), SoundEvents.TRIDENT_RIPTIDE_2.value(), SoundSource.HOSTILE, 2.2f, 0.62f);
             }
             if (currA < hw.impactTick() && tick % 4 == 1) {
-                Vec3 backDir = boss.getLookAngle().multiply(-1, 0, -1);
-                backDir = backDir.lengthSqr() < 1e-4 ? new Vec3(0, 0, -1) : backDir.normalize();
+                Vec3 fallbackBack = boss.getLookAngle().multiply(-1, 0, -1);
+                Vec3 sweepDir = boss.horizontalAimToward(target, fallbackBack.lengthSqr() < 1e-4 ? new Vec3(0, 0, -1) : fallbackBack);
                 float rad = (float) ((3.0 + (currA / hw.impactTick()) * 7.5) * eff);
                 ModNetworking.sendLeviathanVfxNearby(level, LeviathanVfxPayload.KIND_TAIL_TELEGRAPH,
-                        boss.position().add(0, 0.8 * eff, 0), backDir, rad, boss.isEnragedVisual());
+                        boss.position().add(0, 0.8 * eff, 0), sweepDir, rad, boss.isEnragedVisual());
             }
             if (hw.crossedImpact(prevA, currA)) {
                 float dmg = LeviathanConfig.get().tailSlamDamage * boss.skillDamageScale();
                 double range = (boss.phase >= 2 ? 12.5 : 10.5) * eff;
-                Vec3 backDir = boss.getLookAngle().multiply(-1, 0, -1);
-                backDir = backDir.lengthSqr() < 1e-4 ? new Vec3(0, 0, -1) : backDir.normalize();
+                Vec3 fallbackBack = boss.getLookAngle().multiply(-1, 0, -1);
+                Vec3 sweepDir = boss.horizontalAimToward(target, fallbackBack.lengthSqr() < 1e-4 ? new Vec3(0, 0, -1) : fallbackBack);
 
                 level.playSound(null, boss.blockPosition(), ModSounds.LEVIATHAN_SLAM, SoundSource.HOSTILE, 2.8f, 0.68f);
                 ModNetworking.sendShakeNearby(level, boss.position(), 40.0 * eff, 1.85f, 12);
-                EnergySlashEntity.spawn(level, boss, boss.position().add(0, 1.4 * eff, 0), backDir, 1.45f, 8.5f * eff, 0f,
+                EnergySlashEntity.spawn(level, boss, boss.position().add(0, 1.4 * eff, 0), sweepDir, 1.45f, 8.5f * eff, 0f,
                         boss.isEnragedVisual() ? COLOR_ENRAGED_CRIMSON : COLOR_EMBER_ORANGE, 0f, false);
                 ShockwaveRingEntity.spawn(level, boss.position(), (float) range * 0.85f,
                         boss.isEnragedVisual() ? COLOR_ENRAGED_CRIMSON : COLOR_OCEAN_CYAN, 14);
                 ModNetworking.sendLeviathanVfxNearby(level, LeviathanVfxPayload.KIND_TAIL_IMPACT,
-                        boss.position().add(backDir.scale(4.5 * eff)), backDir, (float) range, boss.isEnragedVisual());
+                        boss.position().add(sweepDir.scale(4.5 * eff)), sweepDir, (float) range, boss.isEnragedVisual());
 
                 AABB box = boss.getBoundingBox().inflate(range);
-                for (Player p : level.getEntitiesOfClass(Player.class, box, pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     Vec3 toP = p.position().subtract(boss.position());
                     double d = toP.horizontalDistance();
                     if (d <= range) {
-                        Vec3 hDir = d > 1e-3 ? new Vec3(toP.x, 0, toP.z).normalize() : backDir;
-                        if (d < 4.5 * eff || hDir.dot(backDir) > -0.25) {
+                        Vec3 hDir = d > 1e-3 ? new Vec3(toP.x, 0, toP.z).normalize() : sweepDir;
+                        if (d < 5.5 * eff || hDir.dot(sweepDir) > -0.35) {
                             p.hurt(boss.damageSources().mobAttack(boss), dmg);
                             p.setDeltaMovement(p.getDeltaMovement().add(hDir.x * 1.35, 0.65, hDir.z * 1.35));
                             p.hurtMarked = true;
@@ -1200,11 +1217,11 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                 level.playSound(null, boss.blockPosition(), ModSounds.LEVIATHAN_ROAR, SoundSource.HOSTILE, 2.4f, 0.90f);
             }
             if (currA < hw.hitStartTick()) {
-                if (currA <= timeline.lockAimTick() && target != null && target.isAlive()) {
+                if (target != null && target.isAlive()) {
                     Vec3 aim = target.position().add(0, 1.0, 0).subtract(boss.position());
                     if (aim.lengthSqr() > 1e-4) lockDir = aim.normalize();
                 }
-                boss.smoothRotateToward(lockDir, 9.5f);
+                boss.smoothRotateToward(lockDir, 12.0f);
                 boss.setDeltaMovement(lockDir.scale(-0.10 * eff));
                 if (tick % 4 == 1) {
                     ModNetworking.sendLeviathanVfxNearby(level, LeviathanVfxPayload.KIND_BITE_TELEGRAPH,
@@ -1224,8 +1241,8 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                             boss.position().add(0, 1.5 * eff, 0), lockDir, 2.2f * eff, boss.isEnragedVisual());
                 }
                 float dmg = LeviathanConfig.get().biteChargeDamage * boss.skillDamageScale();
-                for (Player p : level.getEntitiesOfClass(Player.class, boss.getBoundingBox().inflate(1.6 * eff),
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, boss.getBoundingBox().inflate(2.4 * eff),
+                        boss::isValidBossVictim)) {
                     if (hit.add(p.getUUID())) {
                         p.hurt(boss.damageSources().mobAttack(boss), dmg);
                         p.setDeltaMovement(p.getDeltaMovement().add(lockDir.x * 1.4, 0.55, lockDir.z * 1.4));
@@ -1304,25 +1321,6 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                         boss.position().add(0, 1.2 * eff, 0), Vec3.ZERO, 5.5f * eff, boss.isEnragedVisual());
             }
             if (hw.crossedImpact(prevA, currA)) {
-                int cap = Math.max(0, LeviathanConfig.get().maxActiveMinions - boss.activeMinions.size());
-                int spawnCount = Math.min(cap, (boss.phase >= 2 ? 3 : 2) + level.random.nextInt(2));
-                double ringR = 5.4 * eff;
-                for (int i = 0; i < spawnCount; i++) {
-                    EntityType<? extends Mob> mt = (i % 3 == 0) ? EntityType.GUARDIAN : EntityType.DROWNED;
-                    Mob m = mt.create(level);
-                    if (m != null) {
-                        double a = (Math.PI * 2.0 * i) / Math.max(1, spawnCount);
-                        double sx = boss.getX() + Math.cos(a) * ringR, sz = boss.getZ() + Math.sin(a) * ringR;
-                        m.moveTo(sx, boss.getY() + 1.0 * eff, sz, level.random.nextFloat() * 360f, 0f);
-                        m.finalizeSpawn(level, level.getCurrentDifficultyAt(m.blockPosition()), MobSpawnType.MOB_SUMMONED, null);
-                        AbstractAbyssalBoss.scaleSummonedMinion(m, Math.max(4, boss.getFloor() / 2), false);
-                        if (target != null) m.setTarget(target);
-                        level.addFreshEntity(m);
-                        boss.activeMinions.add(m.getUUID());
-                        ModNetworking.sendLeviathanVfxNearby(level, LeviathanVfxPayload.KIND_TELEPORT_SPLASH,
-                                new Vec3(sx, boss.getY() + 1.2 * eff, sz), Vec3.ZERO, 1.8f, boss.isEnragedVisual());
-                    }
-                }
                 ShockwaveRingEntity.spawn(level, boss.position(), 9.0f * eff, COLOR_OCEAN_CYAN, 16);
             }
             if (currA >= timeline.totalTicks()) boss.finishSkill(24);
@@ -1365,7 +1363,7 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                 float tickDmg = LeviathanConfig.get().whirlpoolTickDamage * boss.skillDamageScale();
                 AABB box = new AABB(center.x - vortexR, center.y - 5 * eff, center.z - vortexR,
                         center.x + vortexR, center.y + 7 * eff, center.z + vortexR);
-                for (Player p : level.getEntitiesOfClass(Player.class, box, pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     double dist = p.position().distanceTo(center);
                     if (dist <= vortexR && dist > 2.2 * eff) {
                         Vec3 pull = center.subtract(p.position()).normalize().scale(0.18);
@@ -1374,7 +1372,8 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                         p.hurtMarked = true;
                     }
                     if (dist <= dmgR && tick % 12 == 0) {
-                        p.hurt(boss.damageSources().mobAttack(boss), tickDmg);
+                        com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                                p.hurt(boss.damageSources().mobAttack(boss), tickDmg));
                     }
                 }
             }
@@ -1431,12 +1430,13 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                 float dmg = LeviathanConfig.get().roarShockwaveDamage * boss.skillDamageScale();
                 AABB box = new AABB(boss.getX() - curR - 4, boss.getY() - 5, boss.getZ() - curR - 4,
                         boss.getX() + curR + 4, boss.getY() + 8, boss.getZ() + curR + 4);
-                for (Player p : level.getEntitiesOfClass(Player.class, box, pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     double hd = Math.hypot(p.getX() - boss.getX(), p.getZ() - boss.getZ());
                     boolean inRing = hd >= Math.max(0.0, prevR - 1.8 * eff) && hd <= curR + 1.8 * eff;
                     boolean jumpedOver = !p.onGround() && (p.getY() - boss.getY()) > 1.15;
                     if (inRing && !jumpedOver && hit.add(p.getUUID())) {
-                        p.hurt(boss.damageSources().mobAttack(boss), dmg);
+                        com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                                p.hurt(boss.damageSources().mobAttack(boss), dmg));
                         Vec3 push = p.position().subtract(boss.position());
                         Vec3 norm = push.lengthSqr() > 1e-4 ? push.normalize() : new Vec3(1, 0, 0);
                         p.setDeltaMovement(p.getDeltaMovement().add(norm.x * 1.35, 0.56, norm.z * 1.35));
@@ -1566,10 +1566,11 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                     pos.add(0, 1.2 * eff, 0), Vec3.ZERO, (float) impactR, true);
 
             AABB box = new AABB(pos.x - impactR, pos.y - 6, pos.z - impactR, pos.x + impactR, pos.y + 8 * eff, pos.z + impactR);
-            for (Player p : level.getEntitiesOfClass(Player.class, box, pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+            for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                 double d = p.position().distanceTo(pos);
                 if (d <= impactR) {
-                    p.hurt(boss.damageSources().mobAttack(boss), dmg * (float) Math.max(0.60, 1.0 - (d / (impactR * 1.25))));
+                    com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                            p.hurt(boss.damageSources().mobAttack(boss), dmg * (float) Math.max(0.60, 1.0 - (d / (impactR * 1.25)))));
                     p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 1));
                     Vec3 away = p.position().subtract(pos);
                     double len = Math.max(0.1, away.length());

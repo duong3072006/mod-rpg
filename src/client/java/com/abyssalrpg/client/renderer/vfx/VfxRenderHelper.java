@@ -14,6 +14,8 @@ import net.minecraft.util.Mth;
  */
 public final class VfxRenderHelper {
     public static final ResourceLocation MAGIC_CIRCLE_TEX = AbyssalRpgMod.id("textures/vfx/magic_circle.png");
+    public static final ResourceLocation MAGIC_CIRCLE_OUTER_TEX = AbyssalRpgMod.id("textures/vfx/magic_circle_outer.png");
+    public static final ResourceLocation MAGIC_CIRCLE_INNER_TEX = AbyssalRpgMod.id("textures/vfx/magic_circle_inner.png");
     public static final ResourceLocation ENERGY_SLASH_TEX = AbyssalRpgMod.id("textures/vfx/energy_slash.png");
     public static final ResourceLocation BEAM_TEX = AbyssalRpgMod.id("textures/vfx/beam.png");
     public static final ResourceLocation SHOCKWAVE_TEX = AbyssalRpgMod.id("textures/vfx/shockwave.png");

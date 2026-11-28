@@ -162,12 +162,27 @@ public final class CerberusSkillGoals {
             return h.lengthSqr() > 1e-4 ? h.normalize() : new Vec3(0, 0, 1);
         }
 
+        protected Vec3 aimedStrikePoint(Vec3 origin, LivingEntity target, double maxForwardOffset) {
+            Vec3 fwd = horizontalForward(target);
+            double offset = maxForwardOffset * 0.55;
+            if (target != null && target.isAlive()) {
+                double horizDist = Math.hypot(target.getX() - origin.x, target.getZ() - origin.z);
+                offset = Math.max(0.0, Math.min(maxForwardOffset, horizDist));
+            }
+            return new Vec3(origin.x + fwd.x * offset, origin.y, origin.z + fwd.z * offset);
+        }
+
         protected void hurtPlayersInBox(ServerLevel level, Vec3 center, double radius, float dmg, double knockUp, boolean ignite) {
-            AABB box = new AABB(center.x - radius, center.y - 2.5, center.z - radius,
-                    center.x + radius, center.y + 4.5, center.z + radius);
-            for (Player p : level.getEntitiesOfClass(Player.class, box,
-                    pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
-                if (p.position().distanceTo(center) <= radius) {
+            hurtPlayersInBox(level, center, radius, dmg, knockUp, ignite, false);
+        }
+
+        protected void hurtPlayersInBox(ServerLevel level, Vec3 center, double radius, float dmg, double knockUp,
+                                        boolean ignite, boolean resetIframes) {
+            AABB box = new AABB(center.x - radius, center.y - 3.0, center.z - radius,
+                    center.x + radius, center.y + 5.0, center.z + radius);
+            for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                if (Math.hypot(p.getX() - center.x, p.getZ() - center.z) <= radius) {
+                    if (resetIframes) p.invulnerableTime = 0;
                     p.hurt(boss.damageSources().mobAttack(boss), dmg);
                     if (ignite) p.igniteForSeconds(4);
                     if (knockUp > 0.0) {
@@ -197,6 +212,7 @@ public final class CerberusSkillGoals {
         public boolean canUse() {
             if (!boss.isAlive() || boss.isRotationLocked() || boss.getSkillState() != SkillState.IDLE) return false;
             if (boss.getGlobalSkillRestTicks() > 0) return false;
+            if (!boss.isMagicIntervalReady() && !boss.isMeleeIntervalReady()) return false;
             LivingEntity t = boss.getTarget();
             return t != null && t.isAlive();
         }
@@ -213,8 +229,8 @@ public final class CerberusSkillGoals {
             double dist = boss.distanceTo(target);
             EncounterGroup group = boss.getGroup();
 
-            // 1. Ưu tiên kiểm tra combo nhóm Pack Hunt khi đủ 3 cá thể Phase 2 sống
-            if (form == CerberusForm.ALPHA_HEAD && group != null && group.getAliveMemberCount() >= 3
+            // 1. Ưu tiên kiểm tra combo nhóm Pack Hunt khi đủ nhịp phép 8.0s & đủ 3 cá thể Phase 2 sống
+            if (boss.isMagicIntervalReady() && form == CerberusForm.ALPHA_HEAD && group != null && group.getAliveMemberCount() >= 3
                     && group.getPackHuntCooldownTicks() <= 0 && dist <= 16.0 * sc
                     && level.random.nextFloat() < 0.35f) {
                 if (group.tryStartPackHunt(level, boss, target)) {
@@ -223,7 +239,6 @@ public final class CerberusSkillGoals {
             }
 
             List<WeightedSkill> pool = new ArrayList<>();
-            int houndCap = group != null ? group.getRemainingHellhoundCapacity(level.getServer()) : 0;
 
             switch (form) {
                 case TRIPLE -> {
@@ -237,9 +252,6 @@ public final class CerberusSkillGoals {
                     if (dist >= 4.2 * sc && dist <= 15.0 * sc) {
                         addIfReady(pool, SkillState.POUNCE, 26, cfg.pounceCooldown, false);
                     }
-                    if (houndCap >= 2) {
-                        addIfReady(pool, SkillState.HOWL, 16, cfg.howlCooldown, false);
-                    }
                 }
                 case ALPHA_HEAD -> {
                     if (dist <= 6.5 * sc) {
@@ -248,9 +260,6 @@ public final class CerberusSkillGoals {
                     }
                     if (dist >= 4.0 * sc && dist <= 16.0 * sc) {
                         addIfReady(pool, SkillState.WRATH_CHARGE, 32, cfg.wrathChargeCooldown, true);
-                    }
-                    if (houndCap >= 2) {
-                        addIfReady(pool, SkillState.HOWL, 14, cfg.howlCooldown, false);
                     }
                 }
                 case FIRE_HEAD -> {
@@ -322,7 +331,10 @@ public final class CerberusSkillGoals {
         }
 
         private void addIfReady(List<WeightedSkill> pool, SkillState s, int weight, int baseCd, boolean heavy) {
-            if (boss.getSkillCooldown(s) <= 0 && !boss.wasUsedTwiceInARow(s)) {
+            boolean intervalReady = CerberusBossEntity.isMeleeSkill(s)
+                    ? boss.isMeleeIntervalReady()
+                    : boss.isMagicIntervalReady();
+            if (intervalReady && boss.getSkillCooldown(s) <= 0 && !boss.wasUsedTwiceInARow(s)) {
                 pool.add(new WeightedSkill(s, weight, baseCd, heavy));
             }
         }
@@ -376,12 +388,22 @@ public final class CerberusSkillGoals {
                 }
             }
 
-            if (meleeCooldown <= 0 && dist <= 3.6 * sc) {
-                meleeCooldown = boss.getPhase() >= 2 ? 22 : 30;
+            if (meleeCooldown <= 0 && boss.isMeleeIntervalReady() && dist <= 4.2 * sc) {
+                meleeCooldown = CerberusBossEntity.MELEE_ATTACK_INTERVAL_TICKS; // Đúng 3.0s (60 ticks) giữa các đòn cắn thường!
+                boss.markBasicMeleeUsed();
+                boss.facePositionImmediately(target.position());
                 boss.playActionAnim("bite_2", boss.getPhase() >= 2 ? CerberusConfig.get().phase2AttackAnimSpeed : 1.0f);
                 Vec3 headPos = boss.getHeadWorldPosition(CerberusBossEntity.SINGLE_ACTIVE_HEAD_INDEX);
                 level.playSound(null, BlockPos.containing(headPos), ModSounds.CERBERUS_BITE, SoundSource.HOSTILE, 1.8f, 0.90f);
-                target.hurt(boss.damageSources().mobAttack(boss), CerberusConfig.get().meleeDamage * boss.skillDamageScale());
+                float biteDmg = CerberusConfig.get().meleeDamage * boss.skillDamageScale();
+                Vec3 center = target.position();
+                double r = 2.8 * sc;
+                AABB box = new AABB(center.x - r, center.y - 2.0, center.z - r, center.x + r, center.y + 3.5, center.z + r);
+                for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
+                    if (victim == target || Math.hypot(victim.getX() - center.x, victim.getZ() - center.z) <= r) {
+                        victim.hurt(boss.damageSources().mobAttack(boss), biteDmg);
+                    }
+                }
             }
         }
     }
@@ -439,12 +461,12 @@ public final class CerberusSkillGoals {
             if (stepPrevT < CerberusAttackTiming.BITE_IMPACT_TICK && stepCurT >= CerberusAttackTiming.BITE_IMPACT_TICK) {
                 level.playSound(null, BlockPos.containing(headPos), ModSounds.CERBERUS_BITE, SoundSource.HOSTILE,
                         step == 2 ? 2.6f : 2.1f, step == 2 ? 0.72f : 0.92f);
-                Vec3 strikePt = headPos.add(fwd.scale(2.6 * sc));
+                Vec3 strikePt = aimedStrikePoint(boss.position(), target, 5.4 * sc).add(0.0, 1.0, 0.0);
                 float dmg = (step == 2 ? CerberusConfig.get().tripleBiteHeavyDamage : CerberusConfig.get().tripleBiteLightDamage)
                         * boss.skillDamageScale();
-                hurtPlayersInBox(level, strikePt, 2.8 * sc, dmg, step == 2 ? 0.55 : 0.18, step == 2);
+                hurtPlayersInBox(level, strikePt, 3.2 * sc, dmg, step == 2 ? 0.55 : 0.18, step == 2, step > 0);
                 ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_BITE_IMPACT,
-                        strikePt, fwd, (float) (2.8 * sc), formId());
+                        strikePt, fwd, (float) (3.0 * sc), formId());
                 if (step == 2) {
                     ModNetworking.sendShakeNearby(level, strikePt, 52.0, 1.8f, 12);
                 }
@@ -524,14 +546,14 @@ public final class CerberusSkillGoals {
                     float dmg = CerberusConfig.get().hellfireBreathTickDamage * boss.skillDamageScale();
                     AABB box = new AABB(origin.x - coneLen, boss.getY() - 2, origin.z - coneLen,
                             origin.x + coneLen, origin.y + 4, origin.z + coneLen);
-                    for (Player p : level.getEntitiesOfClass(Player.class, box,
-                            pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                    for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                         Vec3 toP = p.position().subtract(origin);
                         double hd = toP.horizontalDistance();
-                        if (hd > 0.5 && hd <= coneLen) {
-                            Vec3 hDir = new Vec3(toP.x, 0, toP.z).normalize();
-                            if (hDir.dot(coneDir) >= halfAngleCos) {
-                                p.hurt(boss.damageSources().mobAttack(boss), dmg);
+                        if (hd <= coneLen) {
+                            Vec3 hDir = hd > 1e-3 ? new Vec3(toP.x, 0, toP.z).normalize() : coneDir;
+                            if (hd <= 2.4 || hDir.dot(coneDir) >= halfAngleCos) {
+                                com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                                        p.hurt(boss.damageSources().mobAttack(boss), dmg));
                                 p.igniteForSeconds(3);
                             }
                         }
@@ -585,6 +607,9 @@ public final class CerberusSkillGoals {
             if (curT < win.hitStartTick()) {
                 if (curT <= timeline.lockAimTick()) {
                     faceTarget(target, 11.0f);
+                    if (target != null && target.isAlive()) {
+                        landPos = AbstractGeoMythicBoss.findSafeLandingPosition(level, target.position(), boss.position(), 5);
+                    }
                 }
                 return;
             }
@@ -614,8 +639,7 @@ public final class CerberusSkillGoals {
                 double outerR = 5.8 * sc;
                 AABB box = new AABB(landPos.x - outerR, landPos.y - 2, landPos.z - outerR,
                         landPos.x + outerR, landPos.y + 4, landPos.z + outerR);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     double d = Math.hypot(p.getX() - landPos.x, p.getZ() - landPos.z);
                     if (d <= outerR) {
                         p.hurt(boss.damageSources().mobAttack(boss), d <= innerR ? directDmg : waveDmg);
@@ -667,6 +691,9 @@ public final class CerberusSkillGoals {
                 return;
             }
             if (win.crossedImpact(prevT, curT)) {
+                if (target != null && target.isAlive()) {
+                    slamDir = horizontalForward(target);
+                }
                 float dmg = CerberusConfig.get().groundSlamDamage * boss.skillDamageScale();
                 level.playSound(null, boss.blockPosition(), ModSounds.CERBERUS_SLAM, SoundSource.HOSTILE, 2.9f, 0.68f);
                 ModNetworking.sendShakeNearby(level, boss.position(), 76.0 * boss.getRelativeScaleFactor(), 2.3f, 16);
@@ -677,13 +704,12 @@ public final class CerberusSkillGoals {
                         boss.position().add(slamDir.scale(2.8 * boss.getRelativeScaleFactor())), slamDir, (float) (range * 0.72), formId());
 
                 AABB box = boss.getBoundingBox().inflate(range);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     Vec3 toP = p.position().subtract(boss.position());
                     double d = toP.horizontalDistance();
                     if (d <= range) {
                         Vec3 hDir = d > 1e-3 ? new Vec3(toP.x, 0, toP.z).normalize() : slamDir;
-                        if (d < 3.0 * sc || hDir.dot(slamDir) >= 0.35) {
+                        if (d < 3.4 * sc || hDir.dot(slamDir) >= 0.30) {
                             p.hurt(boss.damageSources().mobAttack(boss), dmg);
                             p.setDeltaMovement(p.getDeltaMovement().add(hDir.x * 1.25, 0.95, hDir.z * 1.25));
                             p.hurtMarked = true;
@@ -769,11 +795,11 @@ public final class CerberusSkillGoals {
                 boss.setDeltaMovement(fwd.scale(0.55).add(0, 0.08, 0));
                 Vec3 headPos = boss.getHeadWorldPosition(CerberusBossEntity.SINGLE_ACTIVE_HEAD_INDEX);
                 level.playSound(null, BlockPos.containing(headPos), ModSounds.CERBERUS_BITE, SoundSource.HOSTILE, 2.3f, 0.82f + step * 0.08f);
-                Vec3 strikePt = headPos.add(fwd.scale(2.0 * sc));
+                Vec3 strikePt = aimedStrikePoint(boss.position(), target, 5.0 * sc).add(0.0, 1.0, 0.0);
                 float dmg = CerberusConfig.get().tripleBiteLightDamage * boss.skillDamageScale();
-                hurtPlayersInBox(level, strikePt, 2.6 * sc, dmg, 0.22, true);
+                hurtPlayersInBox(level, strikePt, 3.0 * sc, dmg, 0.22, true, step > 0);
                 ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_BITE_IMPACT,
-                        strikePt, fwd, (float) (2.6 * sc), formId());
+                        strikePt, fwd, (float) (2.8 * sc), formId());
             }
             if (stepCurT >= CerberusAttackTiming.BITE_CLIP_TICKS) {
                 step++;
@@ -828,9 +854,8 @@ public final class CerberusSkillGoals {
                             boss.position(), chargeDir, (float) (2.2 * boss.getRelativeScaleFactor()), formId());
                 }
                 float dmg = CerberusConfig.get().wrathChargeDamage * boss.skillDamageScale();
-                AABB box = boss.getBoundingBox().inflate(1.6 * sc);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                AABB box = boss.getBoundingBox().inflate(2.0 * sc);
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     if (hit.add(p.getUUID())) {
                         p.hurt(boss.damageSources().mobAttack(boss), dmg);
                         p.setDeltaMovement(chargeDir.scale(1.35).add(0, 0.75, 0));
@@ -943,13 +968,13 @@ public final class CerberusSkillGoals {
                 float dmg = CerberusConfig.get().hellfireNovaDamage * boss.skillDamageScale();
                 AABB box = new AABB(boss.getX() - curR - 3, boss.getY() - 3, boss.getZ() - curR - 3,
                         boss.getX() + curR + 3, boss.getY() + 5, boss.getZ() + curR + 3);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     double hd = Math.hypot(p.getX() - boss.getX(), p.getZ() - boss.getZ());
                     boolean inRing = hd >= Math.max(0.0, prevR - 1.4 * sc) && hd <= curR + 1.4 * sc;
                     boolean jumpedOver = !p.onGround() && (p.getY() - boss.getY()) > 1.05;
                     if (inRing && !jumpedOver && hit.add(p.getUUID())) {
-                        p.hurt(boss.damageSources().mobAttack(boss), dmg);
+                        com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                                p.hurt(boss.damageSources().mobAttack(boss), dmg));
                         p.igniteForSeconds(4);
                     }
                 }
@@ -1004,9 +1029,8 @@ public final class CerberusSkillGoals {
                             boss.position(), dir, (float) (2.0 * boss.getRelativeScaleFactor()), formId());
                 }
                 float dmg = CerberusConfig.get().shadowDashDamage * boss.skillDamageScale();
-                AABB box = boss.getBoundingBox().inflate(1.5 * sc);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                AABB box = boss.getBoundingBox().inflate(1.9 * sc);
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     if (hit.add(p.getUUID())) {
                         p.hurt(boss.damageSources().mobAttack(boss), dmg);
                     }
@@ -1068,8 +1092,8 @@ public final class CerberusSkillGoals {
                 ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SHADOW_APPEAR,
                         appearPos, Vec3.ZERO, 2.5f * boss.getRelativeScaleFactor(), formId());
                 float dmg = CerberusConfig.get().shadowStepDamage * boss.skillDamageScale();
-                hurtPlayersInBox(level, appearPos.add(horizontalForward(target).scale(1.8 * boss.getRelativeScaleFactor())),
-                        3.2 * boss.getGameplayScale() / 2.0, dmg, 0.25, false);
+                Vec3 strikePt = aimedStrikePoint(appearPos, target, 3.8 * boss.getRelativeScaleFactor());
+                hurtPlayersInBox(level, strikePt, 3.6 * boss.getGameplayScale() / 2.0, dmg, 0.25, false);
             }
             if (curT >= timeline.totalTicks()) {
                 complete(22);
@@ -1109,11 +1133,11 @@ public final class CerberusSkillGoals {
 
             if (stepPrevT < CerberusAttackTiming.BITE_IMPACT_TICK && stepCurT >= CerberusAttackTiming.BITE_IMPACT_TICK) {
                 Vec3 fwd = horizontalForward(target);
-                Vec3 strike = boss.position().add(fwd.scale(2.4 * sc)).add(0, 0.9, 0);
+                Vec3 strike = aimedStrikePoint(boss.position(), target, 4.5 * sc).add(0, 0.9, 0);
                 level.playSound(null, BlockPos.containing(strike), ModSounds.CERBERUS_BITE, SoundSource.HOSTILE, 2.0f, 1.25f + step * 0.08f);
                 EnergySlashEntity.spawn(level, boss, strike, fwd, 1.6f, (float) (3.2 * sc), 0f,
                         CerberusBossEntity.COLOR_SHADOW_VIOLET, 0f, false);
-                hurtPlayersInBox(level, strike, 2.6 * sc, CerberusConfig.get().phantomClawDamage * boss.skillDamageScale(), 0.1, false);
+                hurtPlayersInBox(level, strike, 3.0 * sc, CerberusConfig.get().phantomClawDamage * boss.skillDamageScale(), 0.1, false, step > 0);
             }
             if (stepCurT >= CerberusAttackTiming.BITE_CLIP_TICKS) {
                 step++;
@@ -1213,9 +1237,8 @@ public final class CerberusSkillGoals {
                             boss.position(), dashDir, (float) (2.2 * boss.getRelativeScaleFactor()), formId());
                 }
                 float dmg = CerberusConfig.get().packHuntStrikeDamage * boss.skillDamageScale();
-                AABB box = boss.getBoundingBox().inflate(1.6 * sc);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+                AABB box = boss.getBoundingBox().inflate(2.0 * sc);
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                     if (hit.add(p.getUUID())) {
                         p.hurt(boss.damageSources().mobAttack(boss), dmg);
                         if (boss.getCerberusForm() == CerberusForm.FIRE_HEAD) p.igniteForSeconds(4);

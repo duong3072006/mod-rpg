@@ -62,11 +62,6 @@ public final class CinderDragonArmorTooltipHandler {
             lines.add(Component.translatable("tooltip.abyssalrpg.cinder_set.fire_resistance")
                     .withStyle(detailColor));
         }
-        if (cfg.cinderSetBonusResistance) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.cinder_set.resistance",
-                            toRoman(cfg.cinderSetBonusResistanceAmplifier + 1))
-                    .withStyle(detailColor));
-        }
         if (cfg.cinderSetBonusStrength) {
             lines.add(Component.translatable("tooltip.abyssalrpg.cinder_set.strength",
                             toRoman(cfg.cinderSetBonusStrengthAmplifier + 1))

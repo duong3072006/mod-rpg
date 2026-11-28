@@ -20,13 +20,10 @@ import software.bernie.geckolib.renderer.GeoRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /**
- * GeckoLib 4.8.3 GeoEntityRenderer cho Boss Cinder Dragon — Hỏa Long Giáp Đá:
- * - Phóng đại theo `CinderDragonConfig.get().getEffectiveScale()` (mặc định `4.5f` = 60% Nightmare Knight).
- * - Dùng `entityCutoutNoCull` để màng cánh đỏ gỉ cháy alpha-cutout hiển thị sắc nét cả 2 mặt.
- * - `AutoGlowingGeoLayer` fullbright tự chuyển từ `cinder_dragon_glowmask.png` (Phase 1: mắt, họng, rãnh cổ, lõi đuôi)
- *   sang `cinder_dragon_enraged_glowmask.png` (Phase 2: rực toàn bộ vết nứt dung nham & viền lửa cánh),
- *   đồng thời tăng độ sáng rực mỗi khi nạp hơi khè lửa (`getThroatGlow()`).
- * - Tắt hoàn toàn aura particle thừa lúc `idle` -> 0 lag trên máy tầm trung.
+ * GeckoLib 4.8.3 GeoEntityRenderer cho Boss Cinder Dragon:
+ * - Dùng `entityCutoutNoCull` để màng cánh đỏ sắc nét 2 mặt.
+ * - `CinderDragonEmissiveLayer`: khi bình thường chỉ sáng nhẹ ở mắt/lõi; khi nạp lực
+ *   `skill_crimson_breath` / `skill_sovereign_roar` (`getThroatEmissive() -> 1.0`) bừng sáng đỏ rực ở cổ họng!
  */
 public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDragonBossEntity> {
     public CinderDragonGeoRenderer(EntityRendererProvider.Context ctx) {
@@ -43,19 +40,13 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
 
     @Override
     public boolean shouldRender(CinderDragonBossEntity entity, Frustum camera, double camX, double camY, double camZ) {
-        if (entity.noCulling) {
-            return true;
-        }
+        if (entity.noCulling) return true;
         double dx = entity.getX() - camX;
         double dy = entity.getY() - camY;
         double dz = entity.getZ() - camZ;
-        if (dx * dx + dy * dy + dz * dz < 64.0 * 64.0) {
-            return true; // Đứng ngay dưới bụng / cạnh thân rồng nhìn lên tuyệt đối không bao giờ bị cull!
-        }
-        if (super.shouldRender(entity, camera, camX, camY, camZ)) {
-            return true;
-        }
-        return camera.isVisible(entity.getBoundingBoxForCulling());
+        if (dx * dx + dy * dy + dz * dz < 64.0 * 64.0) return true;
+        return super.shouldRender(entity, camera, camX, camY, camZ)
+                || camera.isVisible(entity.getBoundingBoxForCulling());
     }
 
     @Override
@@ -69,8 +60,6 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
                           boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
         super.preRender(poseStack, animatable, model, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour);
         if (!isReRender) {
-            // Scale nằm trọn bên trong pushPose của defaultRender -> model & glowmask khớp 100%,
-            // còn name tag bên renderFinal giữ nguyên cỡ chữ 1x sắc nét không bị phóng phồng!
             float scale = animatable.getConfiguredScale();
             poseStack.scale(scale, scale, scale);
         }
@@ -80,6 +69,11 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
     public void render(CinderDragonBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         this.shadowRadius = 4.6f * entity.getScaleRatio();
+        // Quy tắc I: Khi đang thi triển bất kỳ skill/đòn nào -> ép netHeadPitch = 0 tuyệt đối!
+        if (entity.isCastingSkill()) {
+            entity.setXRot(0.0f);
+            entity.xRotO = 0.0f;
+        }
         float safeYaw = Mth.wrapDegrees(entityYaw);
         super.render(entity, safeYaw, partialTick, poseStack, bufferSource, packedLight);
     }
@@ -88,7 +82,6 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
     protected void renderNameTag(CinderDragonBossEntity entity, Component displayName, PoseStack poseStack,
                                  MultiBufferSource bufferSource, int packedLight, float partialTick) {
         poseStack.pushPose();
-        // Đẩy name tag 1x lên cao hơn đỉnh đầu/sừng (~10.5 block thay vì chìm giữa thân collision box 4.6 block)
         poseStack.translate(0.0, 5.8 * entity.getScaleRatio(), 0.0);
         super.renderNameTag(entity, displayName, poseStack, bufferSource, packedLight, partialTick);
         poseStack.popPose();
@@ -120,17 +113,28 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
             RenderType glowType = getRenderType(animatable, bufferSource);
             if (glowType == null) return;
 
+            float emissive = animatable.getThroatEmissive();
             float timeSec = (animatable.tickCount + partialTick) / 20.0f;
-            float breath = 0.5f - 0.5f * Mth.cos(timeSec * (Mth.TWO_PI / 2.4f));
-            float charge = animatable.getThroatGlow();
-            boolean hot = animatable.isEnragedVisual() || animatable.isTransitioningPhase() || charge > 0.45f;
-            float pulse = hot ? Mth.lerp(breath, 0.90f, 1.00f) : Mth.lerp(breath, 0.72f, 0.96f);
+            boolean hotForm = animatable.isEnragedVisual() || animatable.isTransitioningPhase();
 
-            int ch = Mth.clamp(Math.round(pulse * 255.0f), 140, 255);
-            int packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;
+            int packedColor;
+            if (hotForm) {
+                float breath = 0.5f - 0.5f * Mth.cos(timeSec * (Mth.TWO_PI / 2.2f));
+                float intensity = Mth.clamp(Mth.lerp(emissive, Mth.lerp(breath, 0.86f, 0.98f), 1.0f), 0.82f, 1.0f);
+                int ch = Mth.clamp(Math.round(intensity * 255.0f), 205, 255);
+                packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;
+            } else {
+                float idlePulse = 0.30f + 0.08f * Mth.sin(timeSec * 2.4f);
+                float intensity = Mth.clamp(Mth.lerp(emissive, idlePulse, 1.0f), 0.24f, 1.0f);
+                int a = Mth.clamp(Math.round(intensity * 255.0f), 64, 255);
+                int r = 255;
+                int g = Math.round(Mth.lerp(emissive, 180.0f, 72.0f));
+                int b = Math.round(Mth.lerp(emissive, 110.0f, 46.0f));
+                packedColor = (a << 24) | (r << 16) | (g << 8) | b;
+            }
+
             getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
                     bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, packedColor);
         }
     }
 }
-

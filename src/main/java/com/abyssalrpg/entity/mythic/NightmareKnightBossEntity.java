@@ -53,7 +53,6 @@ import software.bernie.geckolib.animation.RawAnimation;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -248,9 +247,14 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
     private final List<FlameTrailPatch> flamePatches = new ArrayList<>();
     private final Map<UUID, Integer> realmExposureTicks = new HashMap<>();
 
+    // --- Khoảng cách nhịp chiến đấu chuẩn Fel (Vật lý 3.0s / Skill phép 8.0s) ---
+    public static final int MELEE_ATTACK_INTERVAL_TICKS = 60;  // 3.0s (GREATSWORD_SLASH, OVERHEAD_SMASH, THRUST, CLAW_SWIPE, NIGHTMARE_COMBO, SPIN_SLASH)
+    public static final int MAGIC_SKILL_INTERVAL_TICKS = 160;  // 8.0s (LEAP_SMASH, BONE_SPIKE_ERUPTION, SWORD_WAVE, BONE_CAGE, SPIKE_STORM, NIGHTMARE_REALM, FLAME_SWORD_WAVE, NIGHTMARE_DESCENT)
     private SkillState lastSkill1 = SkillState.IDLE;
     private SkillState lastSkill2 = SkillState.IDLE;
-    private int globalSkillRestTicks = 30;
+    private int globalSkillRestTicks = 20;
+    private int meleeIntervalTicks = 30;
+    private int magicIntervalTicks = 100;
     private boolean phase2StatsApplied = false;
     private int outOfCombatTicks = 0;
     private int realmActiveTicks = 0;
@@ -538,11 +542,29 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
         return Math.max(16, phase1Ticks);
     }
 
+    public static boolean isMeleeSkill(SkillState state) {
+        return switch (state) {
+            case GREATSWORD_SLASH, OVERHEAD_SMASH, THRUST, CLAW_SWIPE, NIGHTMARE_COMBO, SPIN_SLASH -> true;
+            default -> false;
+        };
+    }
+
+    public boolean isMeleeIntervalReady() { return this.meleeIntervalTicks <= 0; }
+    public boolean isMagicIntervalReady() { return this.magicIntervalTicks <= 0; }
+
     public void finishSkill(int restTicks) {
+        SkillState finished = getSkillState();
         setHeadAnimationLocked(false);
         this.entityData.set(DATA_ACTION_ANIM_SPEED, 1.0f);
         setSkillState(SkillState.IDLE);
-        setGlobalSkillRestTicks(restTicks);
+        // Đồng bộ giãn nhịp chuẩn Fel: vật lý nghỉ 3.0s (60t), skill phép/đặc biệt nghỉ 8.0s (160t)!
+        if (isMeleeSkill(finished)) {
+            this.meleeIntervalTicks = MELEE_ATTACK_INTERVAL_TICKS;
+        } else if (finished != SkillState.IDLE) {
+            this.magicIntervalTicks = MAGIC_SKILL_INTERVAL_TICKS;
+            this.meleeIntervalTicks = Math.max(this.meleeIntervalTicks, 36);
+        }
+        this.globalSkillRestTicks = 10;
         snapSyncPrevAngles();
     }
 
@@ -818,7 +840,11 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
             return;
         }
 
-        if (this.globalSkillRestTicks > 0) this.globalSkillRestTicks--;
+        if (getSkillState() == SkillState.IDLE && !this.isTransitioningPhase()) {
+            if (this.globalSkillRestTicks > 0) this.globalSkillRestTicks--;
+            if (this.meleeIntervalTicks > 0) this.meleeIntervalTicks--;
+            if (this.magicIntervalTicks > 0) this.magicIntervalTicks--;
+        }
         if (this.stuckRecoveryCooldown > 0) this.stuckRecoveryCooldown--;
         if (!this.skillCooldowns.isEmpty()) {
             int cdStep = (this.tickCount % 2 == 0) ? 2 : 1;
@@ -876,12 +902,12 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
 
     private void tickFlamePatches(ServerLevel level) {
         if (this.flamePatches.isEmpty()) return;
-        Iterator<FlameTrailPatch> it = this.flamePatches.iterator();
-        while (it.hasNext()) {
-            FlameTrailPatch patch = it.next();
+        List<FlameTrailPatch> snapshot = new ArrayList<>(this.flamePatches);
+        for (FlameTrailPatch patch : snapshot) {
+            if (!this.flamePatches.contains(patch)) continue;
             patch.ticksLeft--;
             if (patch.ticksLeft <= 0) {
-                it.remove();
+                this.flamePatches.remove(patch);
                 continue;
             }
             if (patch.ticksLeft % 14 == 0) {
@@ -892,9 +918,9 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
                 AABB box = new AABB(
                         patch.pos.x - patch.radius, patch.pos.y - 0.5, patch.pos.z - patch.radius,
                         patch.pos.x + patch.radius, patch.pos.y + 2.2, patch.pos.z + patch.radius);
-                for (Player p : level.getEntitiesOfClass(Player.class, box,
-                        pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
-                    p.hurt(level.damageSources().mobAttack(this), patch.damage);
+                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+                    com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
+                            p.hurt(level.damageSources().mobAttack(this), patch.damage));
                     p.igniteForSeconds(3);
                 }
             }

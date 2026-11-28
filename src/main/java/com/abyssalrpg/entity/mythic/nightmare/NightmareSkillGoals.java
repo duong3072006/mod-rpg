@@ -156,11 +156,8 @@ public final class NightmareSkillGoals {
         }
 
         protected void chainNextSkill(SkillState nextSkill, int shortRestTicks) {
-            boss.recordUsedSkill(nextSkill);
-            boss.finishSkill(shortRestTicks);
-            if (shortRestTicks <= 0) {
-                boss.setSkillState(nextSkill);
-            }
+            // Tuân thủ nhịp giãn đòn chuẩn Fel (3.0s vật lý / 8.0s phép) — không nối đòn 0-tick spam liên hoàn!
+            boss.finishSkill(Math.max(10, shortRestTicks));
         }
 
         protected void faceTarget(LivingEntity target, float baseDegPerTick) {
@@ -218,7 +215,7 @@ public final class NightmareSkillGoals {
                     origin, forward, (float) range, boss.isEnragedVisual());
         }
 
-        /** Quét sát thương hình quạt xuyên suốt active hit window với `hitSet` chống đánh đúp. */
+        /** Quét sát thương hình quạt xuyên suốt active hit window với `hitSet` chống đánh đúp, gây lan toàn bộ mục tiêu! */
         protected void sweepFanWindow(ServerLevel level, int swingIdx, Vec3 origin, Vec3 forward, double range,
                                       double halfAngleDeg, float dmg, double knockUp, double knockBack) {
             HitWindow w = window(swingIdx);
@@ -226,13 +223,13 @@ public final class NightmareSkillGoals {
             double cosLimit = Math.cos(Math.toRadians(halfAngleDeg));
             AABB box = new AABB(origin.x - range, origin.y - 3.0, origin.z - range,
                     origin.x + range, origin.y + 9.0, origin.z + range);
-            for (Player p : level.getEntitiesOfClass(Player.class, box,
-                    pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+            for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                 Vec3 diff = new Vec3(p.getX() - origin.x, 0.0, p.getZ() - origin.z);
                 double dist = diff.length();
                 if (dist > range) continue;
-                if (dist > 1.5 && diff.normalize().dot(forward) < cosLimit) continue;
+                if (dist > 3.2 && diff.normalize().dot(forward) < cosLimit) continue;
                 if (hit.add(p.getUUID())) {
+                    if (swingIdx > 0) p.invulnerableTime = 0;
                     p.hurt(level.damageSources().mobAttack(boss), dmg);
                     Vec3 pushDir = dist > 0.2 ? diff.normalize() : forward;
                     p.setDeltaMovement(p.getDeltaMovement().add(pushDir.x * knockBack, knockUp, pushDir.z * knockBack));
@@ -243,21 +240,21 @@ public final class NightmareSkillGoals {
             }
         }
 
-        /** Quét sát thương vòng tròn xuyên suốt active hit window với `hitSet` chống đánh đúp. */
+        /** Quét sát thương vòng tròn xuyên suốt active hit window với `hitSet` chống đánh đúp, gây lan toàn bộ mục tiêu! */
         protected void sweepRadiusWindow(ServerLevel level, int swingIdx, Vec3 center, double radius,
                                          double maxHeightDelta, float dmg, double knockUp, double knockBack) {
             HitWindow w = window(swingIdx);
             Set<UUID> hit = hitSet(swingIdx);
             AABB box = new AABB(center.x - radius, center.y - 2.5, center.z - radius,
                     center.x + radius, center.y + maxHeightDelta, center.z + radius);
-            for (Player p : level.getEntitiesOfClass(Player.class, box,
-                    pl -> pl.isAlive() && !pl.isCreative() && !pl.isSpectator())) {
+            for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                 double dx = p.getX() - center.x;
                 double dz = p.getZ() - center.z;
                 double dist = Math.hypot(dx, dz);
                 if (dist > radius) continue;
                 if (Math.abs(p.getY() - center.y) > maxHeightDelta) continue;
                 if (hit.add(p.getUUID())) {
+                    if (swingIdx > 0) p.invulnerableTime = 0;
                     p.hurt(level.damageSources().mobAttack(boss), dmg);
                     Vec3 push = dist > 0.2 ? new Vec3(dx / dist, 0.0, dz / dist) : Vec3.ZERO;
                     p.setDeltaMovement(p.getDeltaMovement().add(push.x * knockBack, knockUp, push.z * knockBack));
@@ -287,16 +284,12 @@ public final class NightmareSkillGoals {
         @Override
         protected void onSkillTick(ServerLevel level, LivingEntity target) {
             HitWindow w = window(0);
-            if (animTick < timeline.lockAimTick()) {
-                faceTarget(target, 6.5f);
+            if (animTick < w.startTick()) {
+                faceTarget(target, 9.0f);
                 this.lockedFwd = horizontalForward(target);
-                // Bước lướt áp sát trong pha đầu windup
                 if (animTick >= 4.0) {
-                    applyWindupLunge(target, lockedFwd, 0.44, 5.5);
+                    applyWindupLunge(target, lockedFwd, animTick < timeline.lockAimTick() ? 0.44 : 0.28, 4.5);
                 }
-            } else if (animTick < w.startTick()) {
-                // Giữ đà nhẹ tiến vào tầm chém trước khoảnh khắc lưỡi kiếm quét
-                applyWindupLunge(target, lockedFwd, 0.26, 4.5);
             }
 
             if (rawTicks == 2) {
@@ -304,6 +297,9 @@ public final class NightmareSkillGoals {
             }
 
             if (w.crossedImpact(prevAnimTick, animTick)) {
+                if (target != null && target.isAlive()) {
+                    this.lockedFwd = horizontalForward(target);
+                }
                 boss.playScaledSound(level, ModSounds.NIGHTMARE_SLASH, 2.0f, 0.72f);
                 boss.triggerScaledShake(level, 28.0, 1.8f, 12);
                 boss.logAttackTiming(state.name(), 1, animTick, rawTicks, animSpeed,
@@ -313,7 +309,7 @@ public final class NightmareSkillGoals {
             }
             if (w.isActive(prevAnimTick, animTick)) {
                 float dmg = boss.scaledDamage(NightmareKnightConfig.get().greatswordSlashDamage);
-                sweepFanWindow(level, 0, boss.position(), lockedFwd, 15.8, 84.0, dmg, 0.88, 1.32);
+                sweepFanWindow(level, 0, boss.position(), lockedFwd, 16.0, 86.0, dmg, 0.88, 1.32);
             }
         }
 
@@ -346,13 +342,16 @@ public final class NightmareSkillGoals {
             HitWindow wSlam = window(0);
             HitWindow wWave = window(1);
 
-            if (animTick < timeline.lockAimTick()) {
-                faceTarget(target, 5.5f);
+            if (animTick < wSlam.startTick()) {
+                faceTarget(target, 8.5f);
                 this.lockedFwd = horizontalForward(target);
-                if (animTick >= 5.0) {
-                    applyWindupLunge(target, lockedFwd, 0.42, 7.0);
+                if (animTick >= 5.0 && animTick < timeline.lockAimTick()) {
+                    applyWindupLunge(target, lockedFwd, 0.42, 6.0);
                 }
-                this.slamPos = groundAt(level, boss.getX() + lockedFwd.x * 10.0, boss.getZ() + lockedFwd.z * 10.0, boss.getY());
+                double slamDist = (target != null && target.isAlive())
+                        ? Mth.clamp(Math.hypot(target.getX() - boss.getX(), target.getZ() - boss.getZ()), 2.4, 11.5)
+                        : 9.5;
+                this.slamPos = groundAt(level, boss.getX() + lockedFwd.x * slamDist, boss.getZ() + lockedFwd.z * slamDist, boss.getY());
             }
 
             if (rawTicks == 2 || rawTicks == 12) {
@@ -360,7 +359,13 @@ public final class NightmareSkillGoals {
             }
 
             if (wSlam.crossedImpact(prevAnimTick, animTick)) {
-                this.slamPos = groundAt(level, boss.getX() + lockedFwd.x * 10.0, boss.getZ() + lockedFwd.z * 10.0, boss.getY());
+                if (target != null && target.isAlive()) {
+                    this.lockedFwd = horizontalForward(target);
+                }
+                double slamDist = (target != null && target.isAlive())
+                        ? Mth.clamp(Math.hypot(target.getX() - boss.getX(), target.getZ() - boss.getZ()), 2.4, 11.5)
+                        : 9.5;
+                this.slamPos = groundAt(level, boss.getX() + lockedFwd.x * slamDist, boss.getZ() + lockedFwd.z * slamDist, boss.getY());
                 boss.playScaledSound(level, ModSounds.NIGHTMARE_SLAM, 2.2f, 0.65f);
                 boss.triggerScaledShake(level, 36.0, 2.4f, 16);
                 ShockwaveRingEntity.spawn(level, slamPos, 16.0f,
@@ -372,7 +377,7 @@ public final class NightmareSkillGoals {
             }
             if (wSlam.isActive(prevAnimTick, animTick)) {
                 NightmareKnightConfig cfg = NightmareKnightConfig.get();
-                sweepRadiusWindow(level, 0, slamPos, 5.8, 4.5, boss.scaledDamage(cfg.overheadSmashDamage), 0.78, 0.95);
+                sweepRadiusWindow(level, 0, slamPos, 6.2, 4.8, boss.scaledDamage(cfg.overheadSmashDamage), 0.78, 0.95);
             }
 
             // Sóng nứt đất trễ 3 tick sau cú đập -> phạt né lùi thẳng, thưởng né ngang!
@@ -411,8 +416,8 @@ public final class NightmareSkillGoals {
         @Override
         protected void onSkillTick(ServerLevel level, LivingEntity target) {
             HitWindow w = window(0);
-            if (animTick < timeline.lockAimTick()) {
-                faceTarget(target, 6.5f);
+            if (animTick < w.startTick()) {
+                faceTarget(target, 9.0f);
                 this.lockedFwd = horizontalForward(target);
             }
             if (rawTicks == 2 || rawTicks == 10) {
@@ -420,6 +425,9 @@ public final class NightmareSkillGoals {
             }
 
             if (w.crossedImpact(prevAnimTick, animTick)) {
+                if (target != null && target.isAlive()) {
+                    this.lockedFwd = horizontalForward(target);
+                }
                 // Bật lao mạnh tới trước khi đâm đại kiếm!
                 boss.setDeltaMovement(lockedFwd.x * (isPhase2() ? 1.25 : 1.0), 0.08, lockedFwd.z * (isPhase2() ? 1.25 : 1.0));
                 boss.hurtMarked = true;
@@ -433,11 +441,10 @@ public final class NightmareSkillGoals {
             if (w.isActive(prevAnimTick, animTick)) {
                 float dmg = boss.scaledDamage(NightmareKnightConfig.get().thrustDamage);
                 Set<UUID> hit = hitSet(0);
-                for (double d = 3.0; d <= 24.5; d += 2.6) {
+                for (double d = 0.0; d <= 24.5; d += 2.2) {
                     Vec3 p = boss.position().add(lockedFwd.scale(d));
-                    AABB box = new AABB(p.x - 2.35, p.y - 1.0, p.z - 2.35, p.x + 2.35, p.y + 5.5, p.z + 2.35);
-                    for (Player pl : level.getEntitiesOfClass(Player.class, box,
-                            v -> v.isAlive() && !v.isCreative() && !v.isSpectator())) {
+                    AABB box = new AABB(p.x - 2.6, p.y - 1.5, p.z - 2.6, p.x + 2.6, p.y + 5.8, p.z + 2.6);
+                    for (LivingEntity pl : level.getEntitiesOfClass(LivingEntity.class, box, boss::isValidBossVictim)) {
                         if (hit.add(pl.getUUID())) {
                             pl.hurt(level.damageSources().mobAttack(boss), dmg);
                             pl.setDeltaMovement(pl.getDeltaMovement().add(lockedFwd.x * 1.6, 0.45, lockedFwd.z * 1.6));
@@ -479,15 +486,15 @@ public final class NightmareSkillGoals {
             HitWindow w1 = window(0);
             HitWindow w2 = window(1);
 
-            if (animTick < 10.0) {
-                faceTarget(target, 7.0f);
+            if (animTick < w1.startTick()) {
+                faceTarget(target, 9.0f);
                 this.fwd1 = horizontalForward(target);
                 applyWindupLunge(target, fwd1, 0.40, 4.5);
                 if (rawTicks == 2) {
                     spawnCompactFanTelegraph(level, boss.position(), fwd1, 11.2, 68.0);
                 }
-            } else if (animTick >= w1.endTick() && animTick < 21.0) {
-                faceTarget(target, 8.0f);
+            } else if (animTick >= w1.endTick() && animTick < w2.startTick()) {
+                faceTarget(target, 10.0f);
                 this.fwd2 = horizontalForward(target);
                 applyWindupLunge(target, fwd2, 0.45, 4.5);
             }
@@ -1112,6 +1119,7 @@ public final class NightmareSkillGoals {
             if (!boss.isAlive() || boss.isRotationLocked()) return false;
             if (boss.getSkillState() != SkillState.IDLE) return false;
             if (boss.getGlobalSkillRestTicks() > 0) return false;
+            if (!boss.isMagicIntervalReady() && !boss.isMeleeIntervalReady()) return false;
             LivingEntity t = boss.getTarget();
             return t != null && t.isAlive() && boss.distanceTo(t) <= NightmareKnightConfig.get().detectionRadius;
         }
@@ -1124,7 +1132,7 @@ public final class NightmareSkillGoals {
             boolean p2 = boss.getSyncedPhase() >= 2 || boss.hasEnteredPhase2();
             NightmareKnightConfig cfg = NightmareKnightConfig.get();
 
-            if (p2 && (boss.getHealth() / Math.max(1.0f, boss.getMaxHealth())) < cfg.ultimateHpThreshold
+            if (boss.isMagicIntervalReady() && p2 && (boss.getHealth() / Math.max(1.0f, boss.getMaxHealth())) < cfg.ultimateHpThreshold
                     && boss.isSkillReady(SkillState.NIGHTMARE_DESCENT) && dist <= 36.0) {
                 boss.recordUsedSkill(SkillState.NIGHTMARE_DESCENT);
                 boss.setSkillState(SkillState.NIGHTMARE_DESCENT);
@@ -1169,7 +1177,10 @@ public final class NightmareSkillGoals {
         }
 
         private void addIfReady(List<Candidate> pool, SkillState st, int weight) {
-            if (boss.isSkillReady(st) && !boss.isBlockedByRepeatLimit(st)) {
+            boolean intervalReady = NightmareKnightBossEntity.isMeleeSkill(st)
+                    ? boss.isMeleeIntervalReady()
+                    : boss.isMagicIntervalReady();
+            if (intervalReady && boss.isSkillReady(st) && !boss.isBlockedByRepeatLimit(st)) {
                 pool.add(new Candidate(st, weight));
             }
         }

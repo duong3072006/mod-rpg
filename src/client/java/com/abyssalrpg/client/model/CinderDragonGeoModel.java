@@ -12,11 +12,10 @@ import software.bernie.geckolib.model.data.EntityModelData;
 import software.bernie.geckolib.renderer.GeoRenderer;
 
 /**
- * GeckoLib 4.8.3 GeoModel cho Boss Cinder Dragon — Hỏa Long Giáp Đá:
- * - Tự động đổi texture `cinder_dragon.png` (Phase 1) <-> `cinder_dragon_enraged.png` (Phase 2 "Vô Form").
- * - Theo dõi ma trận thực của locator `mouth_flame` phục vụ VFX khè lửa/tia lửa chuẩn vị trí họng.
- * - Head-tracking kẹp cứng tuyệt đối (`±42°` yaw, `±25°` pitch) trải đều qua `neck_1..3` + `head`,
- *   tự tắt hoàn toàn khi đang dùng skill / chuyển phase / chết để chống 100% lỗi xoay đầu nhiều vòng.
+ * GeckoLib 4.8.3 GeoModel tối giản cho Cinder Dragon:
+ * - Giữ duy nhất model 57 xương `cinder_dragon.geo.json`, texture `cinder_dragon.png` và 23 animation mới.
+ * - Theo dõi ma trận thực của `mouth_flame` cho luồng Hơi Thở Huyết Hỏa & 3 vòng phép Tiếng Gầm.
+ * - Nghiêng thân (Roll) & uốn đuôi mượt khi rẽ hướng lúc bay (`dragon_fly`).
  */
 public class CinderDragonGeoModel extends GeoModel<CinderDragonBossEntity> {
     private static final ResourceLocation MODEL = AbyssalRpgMod.id("geo/entity/cinder_dragon.geo.json");
@@ -61,42 +60,57 @@ public class CinderDragonGeoModel extends GeoModel<CinderDragonBossEntity> {
             mouthFlame.setTrackingMatrices(true);
         }
 
+        boolean canBank = animatable.isFlying()
+                && animatable.getSkillState() == CinderDragonBossEntity.SkillState.IDLE
+                && !animatable.isDeadOrDying();
+        float yawDelta = Mth.wrapDegrees(animatable.yBodyRot - animatable.yBodyRotO);
+        float targetBankDeg = canBank ? Mth.clamp(yawDelta * 4.5f, -24.0f, 24.0f) : 0.0f;
+        float bankDeg = animatable.stepClientFlightBank(targetBankDeg);
+        if (Math.abs(bankDeg) > 0.25f) {
+            GeoBone bodyRoot = getAnimationProcessor().getBone("body_root");
+            if (bodyRoot != null) {
+                bodyRoot.setRotZ(bodyRoot.getRotZ() + bankDeg * Mth.DEG_TO_RAD);
+            }
+            float rudderStepRad = (bankDeg * 0.20f) * Mth.DEG_TO_RAD;
+            for (int i = 1; i <= 9; i++) {
+                GeoBone tb = getAnimationProcessor().getBone("tail_" + i);
+                if (tb != null) {
+                    tb.setRotY(tb.getRotY() + rudderStepRad * (0.45f + i * 0.08f));
+                }
+            }
+        }
+
         GeoBone n1 = getAnimationProcessor().getBone(CinderDragonBossEntity.NECK_1_BONE);
         GeoBone n2 = getAnimationProcessor().getBone(CinderDragonBossEntity.NECK_2_BONE);
         GeoBone n3 = getAnimationProcessor().getBone(CinderDragonBossEntity.NECK_3_BONE);
         GeoBone n4 = getAnimationProcessor().getBone(CinderDragonBossEntity.NECK_4_BONE);
         GeoBone head = getAnimationProcessor().getBone(CinderDragonBossEntity.HEAD_BONE);
-        if (head == null || animatable.isHeadLockedByAnimation()) {
-            animatable.stepClientHeadTracking(0.0f, 0.0f);
+        // Quy tắc I: Khi đang thi triển bất kỳ skill/đòn nào -> ép netHeadPitch = 0 tức thì, tuyệt đối không cắm đầu!
+        if (head == null || animatable.isCastingSkill()) {
+            animatable.snapZeroClientHeadTracking();
             return;
         }
 
         EntityModelData modelData = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
-        // Trải mượt góc quay đầu (±28° yaw, ±16° pitch) đều qua cả 4 đốt cổ (`neck_1..4`) + `head`
         float targetYaw = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -28.0f, 28.0f) : 0.0f;
-        float targetPitch = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), -16.0f, 16.0f) : 0.0f;
+        // Kẹp cứng góc cúi xuống <= +6° ngay cả khi đi bộ/đứng yên để cổ dài 10 block không bao giờ chạm cỏ!
+        float targetPitch = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), -22.0f, 6.0f) : 0.0f;
         animatable.stepClientHeadTracking(targetYaw, targetPitch);
 
         float yawRad = animatable.getClientHeadYawDeg() * Mth.DEG_TO_RAD;
         float pitchRad = animatable.getClientHeadPitchDeg() * Mth.DEG_TO_RAD;
 
-        if (n1 != null) {
-            n1.setRotY(yawRad * 0.16f);
-        }
-        if (n2 != null) {
-            n2.setRotY(yawRad * 0.18f);
-        }
+        if (n1 != null) n1.setRotY(n1.getRotY() + yawRad * 0.16f);
+        if (n2 != null) n2.setRotY(n2.getRotY() + yawRad * 0.18f);
         if (n3 != null) {
-            n3.setRotY(yawRad * 0.20f);
-            n3.setRotX(pitchRad * 0.20f);
+            n3.setRotY(n3.getRotY() + yawRad * 0.20f);
+            n3.setRotX(n3.getRotX() + pitchRad * 0.20f);
         }
         if (n4 != null) {
-            n4.setRotY(yawRad * 0.20f);
-            n4.setRotX(pitchRad * 0.30f);
+            n4.setRotY(n4.getRotY() + yawRad * 0.20f);
+            n4.setRotX(n4.getRotX() + pitchRad * 0.30f);
         }
-        head.setRotY(yawRad * 0.26f);
-        head.setRotX(pitchRad * 0.50f);
-        head.setRotZ(0.0f);
+        head.setRotY(head.getRotY() + yawRad * 0.26f);
+        head.setRotX(head.getRotX() + pitchRad * 0.50f);
     }
 }
-

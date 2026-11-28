@@ -16,21 +16,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Cấu hình JSON cho các bộ Giáp Boss Endgame (`config/abyssalrpg_armor.json`):
- * 1. **Nightmare Knight Armor**: Defense 8/20/15/7 (= 50, ×2.5 Netherite!), Toughness 7.5 (= 30.0), KB Res 0.10 (= 40%),
+ * Cấu hình JSON cho các bộ Giáp Boss (`config/abyssalrpg_armor.json`):
+ * 1. **Nightmare Knight Armor**: Defense 6/13/11/5 (= 35), Toughness 5.0 (= 20.0), KB Res 0.10 (= 40%),
  *    Độ bền 111x (×3 Netherite: 1221/1776/1665/1443 — giống hệt Cinder Dragon Armor);
- *    Full Set 4/4: Kháng Lửa, Tốc Độ II, Sức Mạnh II, Đề Kháng II, Hấp Thụ I, Hồi Máu I, +20.0 Máu Tối Đa (+10 tim).
- * 2. **Cinder Dragon Armor**: Defense 8/20/15/7 (= 50, ×2.5 Netherite!), Toughness 7.5 (= 30.0), KB Res 0.10 (= 40%),
- *    Độ bền 111x (×3 Netherite: 1221/1776/1665/1443); Full Set 4/4: Kháng Lửa, Đề Kháng I, Sức Mạnh II, Tốc Độ I, Nhảy Cao I, +16.0 Máu Tối Đa (+8 tim).
- * 3. **Spirit Hydra Armor**: Defense 3/8/6/3 (= 20), Toughness 3.0 (= 12.0), KB Res 0.10 (= 40%),
+ *    Full Set 4/4: Kháng Lửa, Tốc Độ II, Sức Mạnh II, Hấp Thụ I, Hồi Máu I, +20.0 Máu Tối Đa (+10 tim).
+ * 2. **Cinder Dragon Armor**: Defense 6/13/11/5 (= 35), Toughness 5.0 (= 20.0), KB Res 0.10 (= 40%),
+ *    Độ bền 111x (×3 Netherite: 1221/1776/1665/1443); Full Set 4/4: Kháng Lửa, Sức Mạnh II, Tốc Độ I, Nhảy Cao I, +16.0 Máu Tối Đa (+8 tim).
+ * 3. **Spirit Hydra Armor**: Defense 6/13/11/5 (= 35), Toughness 5.0 (= 20.0), KB Res 0.10 (= 40%),
  *    Độ bền 37x (407/592/555/481); Full Set 4/4: Hồi Phục II, Thở Dưới Nước, +4.0 Máu Tối Đa,
  *    Độc II (3s) + Hồn Lửa Xanh (3s) khi đánh trúng.
- * 4. **Cerberus Armor**: Defense 3/8/6/3 (= 20), Toughness 3.0 (= 12.0), KB Res 0.10 (= 40%),
+ * 4. **Cerberus Armor**: Defense 6/13/11/5 (= 35), Toughness 5.0 (= 20.0), KB Res 0.10 (= 40%),
  *    Độ bền 37x (407/592/555/481); Full Set 4/4: Kháng Lửa, Tốc Độ I, Sức Mạnh I, +4.0 Máu Tối Đa,
  *    đòn đánh thiêu đốt Lửa Địa Ngục 4s.
  */
 public final class ArmorConfig {
-    public static final int CURRENT_CONFIG_VERSION = 9;
+    public static final int CURRENT_CONFIG_VERSION = 11;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance()
@@ -41,12 +41,12 @@ public final class ArmorConfig {
 
     public int configVersion = CURRENT_CONFIG_VERSION;
 
-    // --- Chỉ số Nightmare Knight Armor Material (đồng bộ ngang Cinder Dragon Armor: 50 Armor, 7.5 Toughness/món, 111x độ bền!) ---
-    public int helmetDefense = 8;
-    public int chestplateDefense = 20;
-    public int leggingsDefense = 15;
-    public int bootsDefense = 7;
-    public float toughness = 7.5f;
+    // --- Chỉ số Nightmare Knight Armor Material (6/13/11/5 = 35 Armor, 5.0 Toughness/món = 20.0, 111x độ bền) ---
+    public int helmetDefense = 6;
+    public int chestplateDefense = 13;
+    public int leggingsDefense = 11;
+    public int bootsDefense = 5;
+    public float toughness = 5.0f;
     public float knockbackResistance = 0.10f;
     public int durabilityMultiplier = 111;
     public int enchantmentValue = 18;
@@ -61,10 +61,9 @@ public final class ArmorConfig {
     /** Cấp Sức Mạnh II (MobEffects.DAMAGE_BOOST, amplifier 1) khi mặc đủ 4/4 món. */
     public boolean setBonusStrength = true;
     public int setBonusStrengthAmplifier = 1;
-    /** Cấp Đề Kháng II (MobEffects.DAMAGE_RESISTANCE, amplifier 1) khi mặc đủ 4/4 món. */
-    public boolean setBonusResistance = true;
-    /** Bậc hiệu ứng Đề Kháng (0 = I, 1 = II, mặc định 1 = Đề Kháng II; không ghi đè cấp cao hơn). */
-    public int setBonusResistanceAmplifier = 1;
+    /** Đã tắt buff Đề Kháng của Giáp Nightmare Knight. */
+    public boolean setBonusResistance = false;
+    public int setBonusResistanceAmplifier = 0;
     /** Cấp Hấp Thụ I (MobEffects.ABSORPTION, amplifier 0 = +2 tim vàng) khi mặc đủ 4/4 món. */
     public boolean setBonusAbsorption = true;
     public int setBonusAbsorptionAmplifier = 0;
@@ -78,12 +77,12 @@ public final class ArmorConfig {
     /** Thời lượng mỗi lần cấp hiệu ứng potion (mặc định 60 ticks = 3.0s, tránh nhấp nháy HUD). */
     public int setBonusEffectDurationTicks = 60;
 
-    // --- Chỉ số Cinder Dragon Armor Material (×2.5 lượng giáp chuẩn Netherite: 8/20/15/7 = 50 Armor, 7.5 Toughness/món!) ---
-    public int cinderHelmetDefense = 8;
-    public int cinderChestplateDefense = 20;
-    public int cinderLeggingsDefense = 15;
-    public int cinderBootsDefense = 7;
-    public float cinderToughness = 7.5f;
+    // --- Chỉ số Cinder Dragon Armor Material (6/13/11/5 = 35 Armor, 5.0 Toughness/món = 20.0) ---
+    public int cinderHelmetDefense = 6;
+    public int cinderChestplateDefense = 13;
+    public int cinderLeggingsDefense = 11;
+    public int cinderBootsDefense = 5;
+    public float cinderToughness = 5.0f;
     public float cinderKnockbackResistance = 0.10f;
     public int cinderDurabilityMultiplier = 111;
     public int cinderEnchantmentValue = 18;
@@ -92,8 +91,8 @@ public final class ArmorConfig {
     public boolean cinderEnableSetBonus = true;
     /** Cấp Kháng Lửa I (MobEffects.FIRE_RESISTANCE, amp 0) khi mặc đủ 4/4 Cinder Dragon Armor. */
     public boolean cinderSetBonusFireResistance = true;
-    /** Cấp Đề Kháng I (MobEffects.DAMAGE_RESISTANCE, amp 0) khi mặc đủ 4/4 món. */
-    public boolean cinderSetBonusResistance = true;
+    /** Đã tắt buff Đề Kháng của Giáp Cinder Dragon. */
+    public boolean cinderSetBonusResistance = false;
     public int cinderSetBonusResistanceAmplifier = 0;
     /** Cấp Sức Mạnh II (MobEffects.DAMAGE_BOOST, amp 1) khi mặc đủ 4/4 món. */
     public boolean cinderSetBonusStrength = true;
@@ -115,12 +114,12 @@ public final class ArmorConfig {
     /** Thời lượng mỗi lần cấp hiệu ứng potion (mặc định 60 ticks = 3.0s, 0 nhấp nháy HUD). */
     public int cinderSetBonusEffectDurationTicks = 60;
 
-    // --- Chỉ số Spirit Hydra Armor Material (chuẩn Netherite 37x, chỉnh được độc lập) ---
-    public int hydraHelmetDefense = 3;
-    public int hydraChestplateDefense = 8;
-    public int hydraLeggingsDefense = 6;
-    public int hydraBootsDefense = 3;
-    public float hydraToughness = 3.0f;
+    // --- Chỉ số Spirit Hydra Armor Material (6/13/11/5 = 35 Armor, 5.0 Toughness/món = 20.0, 37x độ bền) ---
+    public int hydraHelmetDefense = 6;
+    public int hydraChestplateDefense = 13;
+    public int hydraLeggingsDefense = 11;
+    public int hydraBootsDefense = 5;
+    public float hydraToughness = 5.0f;
     public float hydraKnockbackResistance = 0.10f;
     public int hydraDurabilityMultiplier = 37;
     public int hydraEnchantmentValue = 18;
@@ -144,12 +143,12 @@ public final class ArmorConfig {
     public int hydraSetBonusTickInterval = 20;
     public int hydraSetBonusEffectDurationTicks = 60;
 
-    // --- Chỉ số Cerberus Armor Material (chuẩn Netherite 37x, chỉnh được độc lập) ---
-    public int cerberusHelmetDefense = 3;
-    public int cerberusChestplateDefense = 8;
-    public int cerberusLeggingsDefense = 6;
-    public int cerberusBootsDefense = 3;
-    public float cerberusToughness = 3.0f;
+    // --- Chỉ số Cerberus Armor Material (6/13/11/5 = 35 Armor, 5.0 Toughness/món = 20.0, 37x độ bền) ---
+    public int cerberusHelmetDefense = 6;
+    public int cerberusChestplateDefense = 13;
+    public int cerberusLeggingsDefense = 11;
+    public int cerberusBootsDefense = 5;
+    public float cerberusToughness = 5.0f;
     public float cerberusKnockbackResistance = 0.10f;
     public int cerberusDurabilityMultiplier = 37;
     public int cerberusEnchantmentValue = 18;
@@ -237,6 +236,35 @@ public final class ArmorConfig {
                             loaded.setBonusRegeneration = true;
                             loaded.setBonusRegenerationAmplifier = 0;
                             loaded.setBonusMaxHealth = 20.0;
+                        }
+                        if (fileVersion < 10) {
+                            loaded.setBonusResistance = false;
+                            loaded.cinderSetBonusResistance = false;
+                        }
+                        if (fileVersion < 11) {
+                            loaded.helmetDefense = 6;
+                            loaded.chestplateDefense = 13;
+                            loaded.leggingsDefense = 11;
+                            loaded.bootsDefense = 5;
+                            loaded.toughness = 5.0f;
+
+                            loaded.cinderHelmetDefense = 6;
+                            loaded.cinderChestplateDefense = 13;
+                            loaded.cinderLeggingsDefense = 11;
+                            loaded.cinderBootsDefense = 5;
+                            loaded.cinderToughness = 5.0f;
+
+                            loaded.hydraHelmetDefense = 6;
+                            loaded.hydraChestplateDefense = 13;
+                            loaded.hydraLeggingsDefense = 11;
+                            loaded.hydraBootsDefense = 5;
+                            loaded.hydraToughness = 5.0f;
+
+                            loaded.cerberusHelmetDefense = 6;
+                            loaded.cerberusChestplateDefense = 13;
+                            loaded.cerberusLeggingsDefense = 11;
+                            loaded.cerberusBootsDefense = 5;
+                            loaded.cerberusToughness = 5.0f;
                         }
                         loaded.configVersion = CURRENT_CONFIG_VERSION;
                         migrated = true;

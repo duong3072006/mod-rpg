@@ -7,18 +7,19 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
- * Gói tin C2S cho vũ khí **Togetsu**:
- * - `ACTION_AIR_SLASH (0)`: Chuột Trái (Dạng Song Đao: Kiếm Trái Trăng Non; Dạng Song Nguyệt: 3-hit combo).
- * - `ACTION_TOGGLE_FUSE (1)`: Phím `[R]` để Hợp Nhất Song Nguyệt (`Sōgengetsu`) hoặc tách lại thành 2 thanh đao.
- * - `ACTION_RIGHT_SLASH (2)`: Chuột Phải ở dạng Song Đao — chém trực tiếp bằng **Kiếm Phải (Trăng Khuyết — Lưỡi Đen)**!
- * - `ACTION_CAST_SKILL (3)`: Phím `[V]` — thi triển Kỹ Năng Đặc Biệt (`targetEntityId == 1` khi giữ Shift -> Crescent Wave Slash;
- *   `0` -> Song Đao: Lao Tới Địch bán kính 15 block + 12 Liên Đâm Vô Địch / Song Nguyệt: Tuyệt Kỹ Crescent Vorpal!).
+ * Gói tin C2S cho **Togetsu (Sunraku Style)**:
+ * - `ACTION_ATTACK (0)`: Đánh thường (Song Kiếm: 5-hit High-Speed Dual Combo; Hợp Thể: 4-hit Twin Moon Combo).
+ * - `ACTION_TOGGLE_FUSE (1)`: Phím `[R]` hoặc `[Shift + Chuột Phải]` để Hợp Thể hoặc Tách Kiếm tự do.
+ * - `ACTION_CAST_VORTEX (2)`: Phím `[Chuột Phải]` (ở Dạng Hợp Thể) hoặc phím Kỹ Năng — thi triển **Nguyệt Luân Xoáy Bão (`Crescent Vortex`)**.
+ * - `ACTION_GUARD_STRAFE (3)`: Đồng bộ hướng phím di chuyển ngang (`A = -1`, `0`, `D = +1`) khi giữ Đỡ Song Kiếm cho Reverse Tonfa Guard & Gale Deflect Step.
+ * - `ACTION_HOLD_HEAVY (4)`: Giữ Chuột Trái sau Hit 1/2 — kích hoạt **Thousand Cuts Flurry** (Song Kiếm) hoặc **Crescent Buzzsaw** (Hợp Thể).
  */
 public record TogetsuActionC2SPayload(byte action, int targetEntityId) implements CustomPacketPayload {
-    public static final byte ACTION_AIR_SLASH = 0;
+    public static final byte ACTION_ATTACK = 0;
     public static final byte ACTION_TOGGLE_FUSE = 1;
-    public static final byte ACTION_RIGHT_SLASH = 2;
-    public static final byte ACTION_CAST_SKILL = 3;
+    public static final byte ACTION_CAST_VORTEX = 2;
+    public static final byte ACTION_GUARD_STRAFE = 3;
+    public static final byte ACTION_HOLD_HEAVY = 4;
 
     public static final CustomPacketPayload.Type<TogetsuActionC2SPayload> TYPE =
             new CustomPacketPayload.Type<>(AbyssalRpgMod.id("togetsu_action_c2s"));

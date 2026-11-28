@@ -152,9 +152,6 @@ public final class NightmareArmorHandler {
         if (cfg.setBonusStrength) {
             refreshAmbientEffect(entity, MobEffects.DAMAGE_BOOST, duration, Math.max(0, cfg.setBonusStrengthAmplifier));
         }
-        if (cfg.setBonusResistance) {
-            refreshAmbientEffect(entity, MobEffects.DAMAGE_RESISTANCE, duration, Math.max(0, cfg.setBonusResistanceAmplifier));
-        }
         if (cfg.setBonusRegeneration) {
             int regenAmp = Math.max(0, cfg.setBonusRegenerationAmplifier);
             MobEffectInstance existingRegen = entity.getEffect(MobEffects.REGENERATION);

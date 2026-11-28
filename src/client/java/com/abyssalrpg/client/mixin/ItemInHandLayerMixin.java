@@ -3,8 +3,11 @@ package com.abyssalrpg.client.mixin;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
+import com.abyssalrpg.client.anim.KatanaAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
+import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
+import com.abyssalrpg.client.renderer.KatanaItemRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
 import com.abyssalrpg.registry.ModItems;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -12,8 +15,10 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -38,10 +43,14 @@ public abstract class ItemInHandLayerMixin {
                                                      float partialTicks, float ageInTicks, float netHeadYaw,
                                                      float headPitch, CallbackInfo ci) {
         if (entity instanceof Player player) {
-            if (player.getMainHandItem().is(ModItems.TOGETSU)) {
+            if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
+                DualBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            } else if (player.getMainHandItem().is(ModItems.TOGETSU)) {
                 TogetsuGeoRenderer.setCurrentRenderEntityId(player.getId());
             } else if (player.getMainHandItem().is(ModItems.EXCALIBUR)) {
                 ExcaliburGeoRenderer.setCurrentRenderEntityId(player.getId());
+            } else if (player.getMainHandItem().is(ModItems.KATANA)) {
+                KatanaItemRenderer.setCurrentRenderEntityId(player.getId());
             }
         }
     }
@@ -54,9 +63,29 @@ public abstract class ItemInHandLayerMixin {
                                                    LivingEntity entity, float limbSwing, float limbSwingAmount,
                                                    float partialTicks, float ageInTicks, float netHeadYaw,
                                                    float headPitch, CallbackInfo ci) {
-        if (entity instanceof Player) {
+        if (entity instanceof Player player) {
+            // Khi đã rút Katana cầm 2 tay -> hiển thị vỏ kiếm gắn gọn bên hông trái theo thân người (xoay quanh cổ vỏ Koiguchi khi Sayabiki / Noto)!
+            if (KatanaAnimManager.shouldDockScabbardAtHip(player, partialTicks)
+                    && ((ItemInHandLayer<?, ?>) (Object) this).getParentModel() instanceof HumanoidModel<?> hm) {
+                poseStack.pushPose();
+                hm.body.translateAndRotate(poseStack);
+                float pitchDelta = KatanaAnimManager.getHipScabbardPitchDeltaDeg(player.getId(), partialTicks);
+                float offZ = KatanaAnimManager.getHipScabbardOffsetZ(player.getId(), partialTicks);
+                KatanaItemRenderer.renderHipScabbard(poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY, pitchDelta, offZ);
+                poseStack.popPose();
+            } else if (ExcaliburAnimManager.shouldDockHipAvalon(player)
+                    && ((ItemInHandLayer<?, ?>) (Object) this).getParentModel() instanceof HumanoidModel<?> hm) {
+                poseStack.pushPose();
+                hm.body.translateAndRotate(poseStack);
+                boolean swordInAvalon = ExcaliburAnimManager.isSwordInHipAvalon(player.getId(), partialTicks);
+                ExcaliburGeoRenderer.renderHipAvalon(poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY,
+                        swordInAvalon ? player.getMainHandItem() : ItemStack.EMPTY, player.getId(), partialTicks);
+                poseStack.popPose();
+            }
+            DualBladeGeoRenderer.setCurrentRenderEntityId(-1);
             TogetsuGeoRenderer.setCurrentRenderEntityId(-1);
             ExcaliburGeoRenderer.setCurrentRenderEntityId(-1);
+            KatanaItemRenderer.setCurrentRenderEntityId(-1);
         }
     }
 
@@ -72,6 +101,13 @@ public abstract class ItemInHandLayerMixin {
         if (realOffhand.isEmpty()) {
             ItemStack main = entity.getMainHandItem();
             if (main.is(ModItems.DUAL_KNIFE)) {
+                if (entity instanceof Player player) {
+                    float pt = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+                    if (DualBladeAnimManager.isShadowVanished(player.getId())
+                            || DualBladeAnimManager.isDaggersThrownOut(player.getId(), pt)) {
+                        return realOffhand;
+                    }
+                }
                 return main;
             }
             if (main.is(ModItems.TOGETSU) && entity instanceof Player player) {
@@ -98,28 +134,45 @@ public abstract class ItemInHandLayerMixin {
         boolean isDualKnife = stack.is(ModItems.DUAL_KNIFE);
         boolean isTogetsu = stack.is(ModItems.TOGETSU);
         boolean isExcalibur = stack.is(ModItems.EXCALIBUR);
-        if ((!isDualKnife && !isTogetsu && !isExcalibur) || !(entity instanceof Player player)) {
+        boolean isKatana = stack.is(ModItems.KATANA);
+        if ((!isDualKnife && !isTogetsu && !isExcalibur && !isKatana) || !(entity instanceof Player player)) {
             return;
         }
         if ((isDualKnife || isTogetsu) && !player.getOffhandItem().isEmpty()) {
             return;
         }
-        if (isExcalibur && arm != HumanoidArm.RIGHT) {
+        if ((isExcalibur || isKatana) && arm != HumanoidArm.RIGHT) {
             return;
         }
-        if (isTogetsu) {
+        if (isDualKnife) {
+            // Giữ góc ghi đè Tool_L/Tool_R tại lớp Layer = 0° để khớp 100% Display Settings của Blockbench (`dual_knife.json`);
+            // mọi góc xoay động (đảo cầm ngược 0.08s, Sprint, Combo) đều xoay quanh đúng tâm chuôi trong `DualBladeGeoRenderer`!
+            DualBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            return;
+        } else if (isTogetsu) {
             TogetsuGeoRenderer.setCurrentRenderEntityId(player.getId());
         } else if (isExcalibur) {
             ExcaliburGeoRenderer.setCurrentRenderEntityId(player.getId());
+        } else if (isKatana) {
+            KatanaItemRenderer.setCurrentRenderEntityId(player.getId());
         }
         float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
         FullBodyPose pose;
-        if (isDualKnife) {
-            pose = DualBladeAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
-        } else if (isTogetsu) {
-            pose = TogetsuAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+        if (isTogetsu) {
+            pose = TogetsuAnimManager.getLastComputedPose(player.getId());
+            if (pose == null) {
+                pose = TogetsuAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            }
+        } else if (isExcalibur) {
+            pose = ExcaliburAnimManager.getLastComputedPose(player.getId());
+            if (pose == null) {
+                pose = ExcaliburAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            }
         } else {
-            pose = ExcaliburAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            pose = KatanaAnimManager.getLastComputedPose(player.getId());
+            if (pose == null) {
+                pose = KatanaAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            }
         }
         if (pose == null) {
             return;

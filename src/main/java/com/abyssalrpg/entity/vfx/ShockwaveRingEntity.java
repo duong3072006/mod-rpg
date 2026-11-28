@@ -25,12 +25,9 @@ public class ShockwaveRingEntity extends Entity {
     }
 
     public static ShockwaveRingEntity spawn(ServerLevel level, Vec3 pos, float maxRadius, int rgbColor, int durationTicks) {
+        // Đã tắt hiệu ứng vòng tròn trơn mở rộng trên mặt đất của Boss (chỉ giữ lại các vòng ma pháp trận kiểu Fairy Tail!).
         ShockwaveRingEntity e = new ShockwaveRingEntity(ModEntities.SHOCKWAVE_RING, level);
         e.setPos(pos.x, pos.y + 0.08, pos.z);
-        e.entityData.set(DATA_MAX_RADIUS, maxRadius);
-        e.entityData.set(DATA_COLOR, rgbColor);
-        e.entityData.set(DATA_MAX_LIFE, Math.max(4, durationTicks));
-        level.addFreshEntity(e);
         return e;
     }
 

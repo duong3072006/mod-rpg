@@ -487,8 +487,8 @@ public final class BossBarHudRenderer {
                 return new BossPalette(0xFF4E1A, 0xCC1610, 0x450504, 0xFFE070,
                         "Cinder Dragon — HỎA LONG VÔ FORM (PHASE 2)");
             }
-            return new BossPalette(0xFF8C24, 0xB83214, 0x3D120A, 0xD98B45,
-                    "Cinder Dragon — Hỏa Long Giáp Đá");
+            return new BossPalette(0xE82834, 0x9E101E, 0x2B0509, 0xFFB830,
+                    "Cinder Dragon — Huyết Long");
         }
         return new BossPalette(0xC084FC, 0x7E22CE, 0x3B0764, 0xE5C158, "Abyssal Spire Guardian");
     }

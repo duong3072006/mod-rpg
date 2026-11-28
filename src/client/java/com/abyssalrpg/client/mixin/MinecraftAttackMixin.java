@@ -2,6 +2,7 @@ package com.abyssalrpg.client.mixin;
 
 import com.abyssalrpg.client.DualBladeClientState;
 import com.abyssalrpg.client.ExcaliburClientState;
+import com.abyssalrpg.client.KatanaClientState;
 import com.abyssalrpg.client.TogetsuClientState;
 import com.abyssalrpg.registry.ModItems;
 import net.minecraft.client.Minecraft;
@@ -37,7 +38,8 @@ public abstract class MinecraftAttackMixin {
         boolean isDualKnife = this.player.getMainHandItem().is(ModItems.DUAL_KNIFE);
         boolean isTogetsu = this.player.getMainHandItem().is(ModItems.TOGETSU);
         boolean isExcalibur = this.player.getMainHandItem().is(ModItems.EXCALIBUR);
-        if (!isDualKnife && !isTogetsu && !isExcalibur) {
+        boolean isKatana = this.player.getMainHandItem().is(ModItems.KATANA);
+        if (!isDualKnife && !isTogetsu && !isExcalibur && !isKatana) {
             return;
         }
         if (this.hitResult == null || this.hitResult.getType() == HitResult.Type.MISS) {
@@ -45,8 +47,10 @@ public abstract class MinecraftAttackMixin {
                 DualBladeClientState.onClientAirSwing((Minecraft) (Object) this);
             } else if (isTogetsu) {
                 TogetsuClientState.onClientAirSwing((Minecraft) (Object) this);
-            } else {
+            } else if (isExcalibur) {
                 ExcaliburClientState.onClientAirSwing((Minecraft) (Object) this);
+            } else {
+                KatanaClientState.onClientAirSwing((Minecraft) (Object) this);
             }
         }
     }
