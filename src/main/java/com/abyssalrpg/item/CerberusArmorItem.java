@@ -15,12 +15,12 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 import java.util.function.Supplier;
 
 /**
- * 4 món Giáp Cerberus Netherite 3D GeckoLib 4.8.3 (`helmet`, `chestplate`, `leggings`, `boots`).
+ * 4 món Giáp Cerberus — Hellhound Warden v4 Netherite 3D GeckoLib 4.8.3 (`helmet`, `chestplate`, `leggings`, `boots`).
  * - An toàn 100% split sourceSet (`src/main` vs `src/client`): dùng `getRenderProvider()` trả `Object`.
  * - Độ bền chuẩn Netherite 37x (`407 / 592 / 555 / 481`), kháng lửa/dung nham (`fireResistant()`),
  *   sửa trên Đe bằng `abyssalrpg:cerberus_hide` & tương thích đầy đủ Enchant giáp vanilla.
- * - Animation tai mũ, 2 đầu sói vai gầm gừ, lõi magma ngực và ngọn lửa pixel gót chân được điều khiển tập trung
- *   tại `CerberusArmorModel.setCustomAnimations(...)`.
+ * - Animation đôi tai sói mũ hở mặt, Lõi Lò Lửa Địa Ngục trung tâm ngực, Tấm Bờm Lông Địa Ngục rách tơi,
+ *   2 xích đứt rủ & Song Đao Cánh Tay co rút được điều khiển tập trung tại `CerberusArmorModel`.
  */
 public final class CerberusArmorItem extends ArmorItem implements GeoItem {
     /** Bơm từ `AbyssalRpgClient` trên Client (trả về `GeoRenderProvider`); luôn null trên Dedicated Server. */

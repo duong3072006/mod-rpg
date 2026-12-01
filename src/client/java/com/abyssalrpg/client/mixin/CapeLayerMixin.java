@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Ẩn áo choàng cape vanilla khi mặc Áo Giáp Cinder Dragon (có đôi cánh rồng + gai sống lưng + đuôi 3D)
- * hoặc Áo Giáp Nightmare Knight (đã có áo choàng đỏ rách 3D riêng), tương tự cách vanilla ẩn cape khi đeo Elytra
- * — tránh cape người chơi đè màu đỏ/vàng lên mặt lưng giáp và cắt xuyên gốc đuôi rồng khi chạy.
+ * Ẩn áo choàng cape vanilla khi mặc các bộ giáp boss có chi tiết lưng 3D (Cinder Dragon cánh/đuôi,
+ * Nightmare Knight áo choàng/cánh, Spirit Hydra sống gai vây băng & đuôi đầu Hydra, Cerberus lưng giáp),
+ * tương tự cách vanilla ẩn cape khi đeo Elytra để tránh cape cắt xuyên lưng & gốc đuôi.
  */
 @Mixin(CapeLayer.class)
 public abstract class CapeLayerMixin {

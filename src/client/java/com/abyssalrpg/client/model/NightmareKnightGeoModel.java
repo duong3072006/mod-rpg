@@ -77,19 +77,21 @@ public class NightmareKnightGeoModel extends GeoModel<NightmareKnightBossEntity>
             return;
         }
 
-        float safeYawDeg = Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -42.0f, 42.0f);
-        float safePitchDeg = Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), -28.0f, 28.0f);
+        float safeYawDeg = Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -40.0f, 40.0f);
+        // EntityModelData.headPitch() = -entity.xRot (âm = cúi xuống, dương = ngước lên).
+        // Kẹp cứng [-12°, +16°] (thiên nhẹ -4° nhìn xuống mục tiêu thấp hơn) -> KHÔNG BAO GIỜ gục đầu xuống ngực!
+        float rawPitchDeg = Mth.wrapDegrees(modelData.headPitch());
+        float safePitchDeg = Mth.clamp(rawPitchDeg, -12.0f, 16.0f);
 
-        // Chống xoay đầu mượt bằng approachDegrees + chia đều góc xoay qua cổ (`neck` 35%) và đầu (`head` 65%)
         animatable.stepClientHeadTracking(safeYawDeg, safePitchDeg);
         float yawRad = animatable.getClientTrackedHeadYawDeg() * Mth.DEG_TO_RAD;
         float pitchRad = animatable.getClientTrackedHeadPitchDeg() * Mth.DEG_TO_RAD;
         if (neck != null) {
-            neck.setRotY(yawRad * 0.35f);
-            neck.setRotX(pitchRad * 0.35f);
+            neck.setRotY(neck.getRotY() + yawRad * 0.35f);
+            neck.setRotX(Mth.clamp(pitchRad * 0.35f - 1.5f * Mth.DEG_TO_RAD, -6.0f * Mth.DEG_TO_RAD, 8.0f * Mth.DEG_TO_RAD));
         }
-        head.setRotY(yawRad * 0.65f);
-        head.setRotX(pitchRad * 0.65f);
+        head.setRotY(head.getRotY() + yawRad * 0.65f);
+        head.setRotX(Mth.clamp(pitchRad * 0.65f - 2.5f * Mth.DEG_TO_RAD, -10.0f * Mth.DEG_TO_RAD, 12.0f * Mth.DEG_TO_RAD));
     }
 }
 

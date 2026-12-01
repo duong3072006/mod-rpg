@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
 """
-Bộ sinh 1:1 **Cerberus Sleek Blackstone & Obsidian Armor — 4-Angle Turnaround Edition** (`abyssalrpg`):
-Bám sát ảnh Turnaround 4 góc (0% chi tiết màu nâu, 0% màu vàng/gold):
-  1. Xóa triệt để toàn bộ chi tiết màu nâu:
-     - Bỏ hẳn đai bụng nâu và toàn bộ sừng nâu trên mũ/vai/ủng; kéo dài các tấm giáp đá đen Blackstone liền mạch xuống hết gấu áo.
-  2. Thu gọn Mũ giáp (`armorHead` + `cerberus_ear_r/l`, chuẩn Netherite `8x8x8` inflate `1.0F`):
-     - Khung mũ gọn gàng, má giáp ôm gọn sát mặt, mõm gọn có đúng 2 răng nanh trắng ngắn, mắt đỏ phát sáng (emissive),
-       sống vảy đá chạy dọc sau gáy, và **DUY NHẤT 1 cặp sừng/tai đá đen Obsidian** vuốt gọn sắc ra sau (viền highlight `1px` ánh tím).
-  3. Áo giáp & Vai (`armorBody`, `cerberus_magma_core`, `armorRightArm/LeftArm`, `cerberus_shoulder_head_r/l` — `1.0F`):
-     - Mặt trước gồm **4 tấm giáp đá đen Blackstone ốp nổi `+0.6px`** quanh lõi magma đỏ cam (kéo liền mạch xuống gấu áo),
-       dây xích sắt 3D bắt chéo chữ X nổi tách lớp trên cùng.
-     - Vai giáp ngắn `1.0F` hở hoàn toàn cẳng tay, gắn 2 đầu Cerberus đá đen nhỏ gọn trên cầu vai:
-       **1 bên mắt tím phát sáng, 1 bên mắt đỏ cam phát sáng** (tai/sừng nhỏ đá đen Obsidian vuốt gọn, không sừng nâu).
-     - Mặt lưng có sống vảy đá dọc ở giữa kèm khe nứt magma hẹp và xích chữ X.
-  4. Quần (`0.5F`) & Ủng (`1.0F`):
-     - Quần ôm lớp trong `0.5F` đá đen Blackstone nứt mạch magma đỏ cam + xích hông + ốp đầu gối nhọn.
-     - Cổ ủng phồng `1.0F` đồng bộ đá đen Blackstone, mũi ủng gắn móng vuốt đen Obsidian, gót ủng có lửa pixel phát sáng (emissive).
+Bộ sinh 1:1 **Cerberus Armor v2 — Hellhound Warden Edition** (`abyssalrpg`, Minecraft 1.21.1 Fabric + GeckoLib 4.8.3):
+Giữ nguyên bản sắc đặc trưng (3 đầu chó địa ngục + xích sắt + lửa địa ngục + Song Đao Cánh Tay co rút + đồng bộ ánh nhìn 3 đầu)
+nhưng nâng cấp toàn diện phom khối 3D, bảng màu Hắc Diện Tím Than / Sắt Hun Khói & hiệu ứng loang màu (Gradient Bleed):
+
+  1. Mũ Giáp Đầu Sói Chính (`armorHead` + `cerberus_helm_jaw` + `cerberus_ear_r/l`):
+     - Bịt kín 100% 2 khe hở màu xám hai bên má/gáy bằng lớp sọ kín chồng khít + bờm lông cháy xù ôm liền cổ gáy.
+     - Hạ gọn đỉnh hộp ôm sát đầu, mõm sói vát nhọn sắc cạnh (hàm há gầm lửa) & đôi tai sói nhọn vuốt hơi ngả về sau.
+  2. 2 Đầu Chó Trên Vai (`cerberus_shoulder_head_r/l` + `cerberus_shoulder_jaw_r/l`) & Giáp Vai Bọc Bờm Lông Xù:
+     - Xoay 2 đầu vai chếch ra ngoài (`Yaw: ±18°`, `Pitch: -8°`) với hàm hé mở gầm gừ (hòa quyện tự nhiên vào bờm cổ).
+     - Đắp giáp vai bọc bờm lông cháy xù (`CHARRED_MANE`) nối liền từ cổ xuống ôm lấy gốc 2 đầu vai, xóa hoàn toàn khối hộp rời.
+  3. Tách Biệt 100% Mặt Trước & Mặt Sau (`armorBody` + `cerberus_magma_core` + `cerberus_pelt_upper/lower` + `cerberus_back_chain_r/l` + `cerberus_tail`):
+     - Ngực: Xóa dải dung nham dọc phẳng lì; thay bằng giáp ức dày hình chữ V ôm Lõi Lò Lửa Địa Ngục cỡ vừa ở tâm,
+       siết chặt bằng dây xích sắt 3D bản dày có mắt xích rõ nét (lỗ xích alpha-cutout).
+     - Lưng: Xóa sạch dải dung nham & chữ X copy từ ngực; thay bằng **Tấm Bờm Lông Địa Ngục rách tơi (Tattered Hellhound Pelt)**
+       rủ từ bả vai xuống thắt lưng với gấu rách cháy than hồng, kèm 2 đoạn xích sắt đứt rủ nhẹ & đuôi gai ngắn ở thắt lưng (không cánh).
+  4. Eo, Tay & Chân:
+     - Xóa 3 chấm vuông đỏ & vạch thẳng kiểu robot ở cổ tay; thay bằng **còng sắt địa ngục (Shackles)**, giáp cẳng tay vát nhọn
+       có vết nứt lửa hữu cơ (giữ trọn vẹn khớp khuỷu `armorRight/LeftForearm` & lưỡi đao co rút `cerberus_arm_blade_r/l`).
+     - Thêm **đai lưng xích sắt 3D** & **tà giáp/lông hông vát chéo** phá dáng hộp chữ nhật ở eo.
+     - Gọt gọn ủng hộp vuông, bổ sung **khiên đầu gối hình mũi nhọn** & **3 móng vuốt sói lớn** nổi bật ở mũi ủng.
+  5. Base Texture (`256x256`) & `_glowmask.png` (`RenderType.entityTranslucentEmissive`):
+     - Nền Hắc Diện Tím Than (`#161220 -> #2A223A`) đánh soft convex shading + vân lông cháy xù + Sắt Hun Khói (`#36333D -> #544F5E`).
+     - Gradient Bleed mượt (`#FFC400 -> #FF3B00 -> #6E0F0F`) cho mắt/miệng 3 đầu, lõi ngực, vết nứt hữu cơ & gấu cháy bờm lưng.
 
 Chạy: python tools/generate_cerberus_armor_model.py
 """
@@ -34,80 +41,101 @@ TEX_W = 256
 TEX_H = 256
 
 REG = {
-    # Hàng 0 (y=0..18): Toàn bộ vật liệu đá đen Blackstone, Obsidian ánh tím, xích sắt tối, mắt đỏ/tím, nanh, magma (0% NÂU, 0% VÀNG!)
-    "NETH_DARK":        (0,    0,  16, 16),
-    "NETH_MID":         (18,   0,  16, 16),
-    "NETH_PLATE":       (36,   0,  16, 16),
-    "OBSIDIAN_HORN":    (54,   0,  16, 16),
-    "OBSIDIAN_TIP":     (72,   0,  14, 14),
-    "IRON_CHAIN":       (88,   0,  14, 14),
-    "IRON_CLASP":       (104,  0,  14, 14),
-    "CLAW_OBSIDIAN":    (120,  0,  14, 14),
-    "DORSAL_SPIKE":     (136,  0,  14, 14),
-    "EYE_RED":          (152,  0,  10,  6),
-    "EYE_SMALL_RED":    (164,  0,   8,  5),
-    "EYE_SMALL_PURPLE": (164,  7,   8,  5),
-    "FANG_IVORY":       (174,  0,   6, 10),
-    "NOSE_DARK":        (182,  0,  10,  6),
-    "MAGMA_CORE":       (194,  0,  16, 16),
-    "MAGMA_CRACK":      (212,  0,  14, 16),
-    "BOOT_SOLE":        (228,  0,  12, 12),
-    "WAIST_BELT":       (242,  0,  12, 14),
+    # ==================== HÀNG 0 (y=0..18): VẬT LIỆU HẮC DIỆN TÍM THAN, SẮT HUN KHÓI, MẮT, NANH, VUỐT, LÕI LỬA ====================
+    "OBS_DARK":         (  0,   0, 14, 14),  # Hắc diện tím than sâu #161220
+    "OBS_MID":          ( 16,   0, 14, 14),  # Hắc diện tím than trung #1F192E
+    "OBS_PLATE":        ( 32,   0, 14, 14),  # Tấm giáp tím than lồi mềm #2A223A
+    "OBSIDIAN_HORN":    ( 48,   0, 14, 14),  # Tai sói / gai obsidian vuốt ngược
+    "OBSIDIAN_TIP":     ( 64,   0, 12, 12),  # Chóp tai / chóp gai sắc lạnh
+    "IRON_CHAIN":       ( 78,   0, 14, 14),  # Sắt hun khói mắt xích cạnh #36333D -> #544F5E
+    "IRON_SHACKLE":     ( 94,   0, 16, 14),  # Còng sắt địa ngục có đinh tán nổi
+    "IRON_CLASP":       (112,   0, 14, 14),  # Chốt khóa / vòng neo xích sắt hun khói
+    "CLAW_WOLF":        (128,   0, 14, 16),  # Móng vuốt sói lớn (gốc tối + khe than hồng -> lưỡi xám ngà sắc!)
+    "DORSAL_SPIKE":     (144,   0, 12, 14),  # Gai sống đuôi / sống gáy
+    "EYE_RED":          (158,   0, 10,  6),  # Mắt đầu chính (đỏ cam loang vàng)
+    "EYE_SMALL_RED":    (170,   0,  8,  5),  # Mắt đầu vai trái (Fire - đỏ cam)
+    "EYE_SMALL_PURPLE": (170,   7,  8,  5),  # Mắt đầu vai phải (Shadow - tím rực)
+    "FANG_IVORY":       (180,   0,  6, 10),  # Răng nanh ngà sắc
+    "NOSE_DARK":        (188,   0, 10,  6),  # Chóp mũi sói hắc diện
+    "FURNACE_CORE":     (200,   0, 16, 16),  # Lõi Lò Lửa Địa Ngục (#FFC400 -> #FF3B00 -> #6E0F0F + khung sắt đen!)
+    "FURNACE_CORE_HOT": (203,   3, 10, 10),  # Tâm phát sáng mạnh nhất của FURNACE_CORE (100% alpha=255 vàng trắng-cam trên glowmask gốc!)
+    "MOLTEN_CRACK":     (218,   0, 14, 16),  # Họng lửa / khe dung nham loang màu
+    "MOLTEN_CRACK_HOT": (221,   2,  7, 12),  # Khe sáng lửa mảnh rực nhất bên trong MOLTEN_CRACK (trên glowmask gốc!)
+    "BOOT_SOLE":        (234,   0, 12, 12),  # Đế ủng tối bền chắc
 
-    # Hàng 1 (y=20..52): Các tấm giáp chính độ phân giải cao
-    "CHEST_FRONT":      (0,   20,  22, 26),
-    "CHEST_BACK":       (24,  20,  22, 26),
-    "CHEST_SIDE":       (48,  20,  14, 26),
-    "HELM_TOP":         (64,  20,  18, 18),
-    "HELM_SIDE":        (84,  20,  18, 18),
-    "HELM_BACK":        (104, 20,  18, 18),
-    "HELM_SNOUT_TOP":   (124, 20,  16, 14),
-    "HELM_SNOUT_SIDE":  (142, 20,  16, 12),
-    "PAULDRON_PLATE":   (160, 20,  18, 18),
-    "BOOT_ANKLE":       (180, 20,  14, 16),
-    "LEG_FRONT":        (196, 20,  16, 22),
-    "LEG_SIDE":         (214, 20,  16, 22),
-    "LEG_BACK":         (232, 20,  16, 22),
+    # ==================== HÀNG 1 (y=20..50): TẤM GIÁP THÂN, MŨ & CẦU VAI PHÂN TÁCH RÕ MẶT TRƯỚC - MẶT SAU ====================
+    "CHEST_FRONT_CAV":  (  0,  20, 22, 26),  # Nền ngực có quầng lửa loang cục bộ quanh lõi tâm (0 dải dọc từ cổ xuống bụng!)
+    "CHEST_BACK_PLATE": ( 24,  20, 22, 26),  # Mặt lưng giáp tím than + khớp xương sống sắt hun khói (0 dải dung nham, 0 chữ X!)
+    "CHEST_SIDE":       ( 48,  20, 14, 26),  # Hông giáp thân
+    "CHEST_V_R":        ( 64,  20, 18, 22),  # Tấm ức chữ V phải (đánh khối lồi mềm + loang nhiệt nhẹ mép trong!)
+    "CHEST_V_L":        ( 84,  20, 18, 22),  # Tấm ức chữ V trái
+    "ABDOMEN_PLATE":    (104,  20, 18, 18),  # Giáp bụng dưới phân đốt sạch gọn (0 dải dung nham!)
+    "HELM_TOP":         (124,  20, 18, 18),  # Đỉnh mũ sói ôm sát đầu
+    "HELM_SIDE":        (144,  20, 18, 18),  # Thành bên & má mũ kín mít (khe lửa xéo thái dương)
+    "HELM_BACK":        (164,  20, 18, 18),  # Gáy mũ bọc bờm lông cháy xù (0 khe hở xám!)
+    "HELM_SNOUT_TOP":   (184,  20, 16, 14),  # Sống mõm sói sắc cạnh
+    "HELM_SNOUT_SIDE":  (202,  20, 16, 12),  # Má mõm sói + vệt nứt lửa mảnh
+    "PAULDRON_PLATE":   (220,  20, 20, 20),  # Giáp vai vát cong có vết nứt lửa hữu cơ
 
-    # Hàng 2 (y=52..78): Cổ ủng 1.0F Blackstone, ốp gối nhọn & lửa pixel gót ủng
-    "BOOT_FRONT":       (0,   52,  18, 18),
-    "BOOT_SIDE":        (20,  52,  18, 18),
-    "BOOT_HEEL":        (40,  52,  18, 18),
-    "KNEE_PLATE":       (60,  52,  14, 16),
-    "FLAME_HEEL":       (106, 54,  12, 16),
-    "FLAME_SIDE":       (128, 54,  12, 14),
+    # ==================== HÀNG 2 (y=52..96): CẲNG TAY, GĂNG, LƯỠI ĐAO, CHÂN, KHIÊN GỐI & ỦNG GỌN ====================
+    "ARM_BICEP":        (  0,  52, 16, 18),  # Bắp tay giáp tím than phân tầng
+    "FOREARM_FRONT":    ( 18,  52, 16, 22),  # Mặt trước cẳng tay vát nhọn (0 chấm vuông robot!)
+    "FOREARM_OUTER":    ( 36,  52, 18, 24),  # Mặt ngoài cẳng tay có vết nứt lửa hữu cơ uốn lượn
+    "GAUNTLET_HAND":    ( 56,  52, 16, 16),  # Bàn tay bọc giáp tím than + nếp khớp sắt hun khói
+    "BLADE_FIN_SIDE":   ( 74,  52, 18, 28),  # Song Đao Cánh Tay co rút (`cerberus_arm_blade_r/l`)
+    "LEG_FRONT":        ( 94,  52, 16, 24),  # Đùi trước tím than có vết nứt lửa hữu cơ + đai sắt
+    "LEG_SIDE":         (112,  52, 16, 24),  # Mặt bên đùi
+    "LEG_BACK":         (130,  52, 16, 24),  # Mặt sau đùi
+    "KNEE_SHIELD":      (148,  52, 16, 20),  # Khiên đầu gối hình mũi nhọn sắc nét + khe than hồng tâm
+    "BOOT_FRONT":       (166,  52, 18, 20),  # Ống ủng trước gọt gọn + vết nứt lửa mảnh
+    "BOOT_SIDE":        (186,  52, 18, 20),  # Thành bên ủng gọt gọn (0 vạch ngang kiểu thành lũy!)
+    "BOOT_HEEL":        (206,  52, 16, 18),  # Gót ủng bọc sắt hun khói
+    "CHARRED_MANE":     (224,  52, 28, 28),  # Bờm lông cháy xù (bọc liền cổ -> gốc 2 đầu vai & sau gáy!)
 
-    # Hàng 3 (y=80..100): 4 tấm giáp ngực Blackstone ốp nổi +0.6px có viền highlight 1px hướng vào lõi magma
-    "CHEST_PLATE_R":    (0,   80,  16, 18),
-    "CHEST_PLATE_L":    (18,  80,  16, 18),
-    "CHEST_PLATE_BEVEL":(36,  80,  10, 18),
+    # ==================== HÀNG 3 (y=102..152): ALPHA-CUTOUT (MẮT XÍCH LỖ RỖNG, TÀ LÔNG HÔNG, LỬA GÓT GỌN) — PADDING >= 4px! ====================
+    "HIP_TASSET":       (  4, 104, 24, 34),  # Tà giáp/lông hông vát chéo có gấu rách cháy than hồng!
+    "CHAIN_LINK_FACE":  ( 36, 104, 18, 22),  # Mắt xích sắt hun khói 3D có lỗ rỗng ở giữa!
+    "FLAME_HEEL":       ( 62, 104, 14, 18),  # Lửa gót ủng nhỏ gọn có gradient bleed (#FFC400 -> #FF3B00 -> #6E0F0F)
+    "FLAME_SIDE":       ( 84, 104, 14, 16),  # Lửa bên gót nhỏ gọn
 
-    # Hàng 4 (y=104..134): Bắp tay giáp phân tầng, găng cẳng tay lưỡi khuỷu & bàn tay móng vuốt (phong cách ảnh mẫu!)
-    "ARM_BICEP":        (0,  104,  16, 16),
-    "GAUNTLET_FRONT":   (18, 104,  16, 22),
-    "GAUNTLET_OUTER":   (36, 104,  16, 22),
-    "GAUNTLET_HAND":    (54, 104,  16, 16),
-    "BLADE_FIN_SIDE":   (72, 104,  18, 28),
-    "BONE_TRIM":        (92, 104,  12, 16),
+    # ==================== HÀNG 4 (y=160..248): TẤM BỜM LÔNG ĐỊA NGỤC RÁCH TƠI SAU LƯNG (TATTERED HELLHOUND PELT) — PADDING >= 4px! ====================
+    "PELT_UPPER":       (  4, 164, 56, 40),  # Nửa trên tấm bờm lông địa ngục rủ từ bả vai (vân lông xù tím than + khuy sắt)
+    "PELT_LOWER":       ( 68, 164, 62, 48),  # Nửa dưới tấm bờm rách tơi cắt alpha nham nhở + viền gấu cháy than hồng!
+    # Vùng con tái sử dụng trực tiếp từ PELT_UPPER & PELT_LOWER (0 chỉnh sửa PNG, 0 đường phát sáng dọc ở mép nối!)
+    "PELT_FUR_CLEAN":   ( 10, 169, 44, 30),  # 100% lông bờm tối xếp tầng không khuy sắt, không phát sáng (dùng cho lưng & vai!)
+    "PELT_HEM_WRAP":    ( 74, 164, 49, 48),  # Lông tối ở trên -> mép gấu rách cháy than hồng phát sáng ở dưới (quấn eo 360°!)
+    "PELT_HEM_L":       ( 74, 164, 26, 48),  # Biến thể rách cháy trái cho vạt quấn Broly (tránh lặp răng cưa!)
+    "PELT_HEM_M":       ( 86, 164, 26, 48),  # Biến thể rách cháy giữa cho góc hông quấn Broly
+    "PELT_HEM_R":       ( 97, 164, 26, 48),  # Biến thể rách cháy phải cho vạt quấn Broly
     "EMPTY_TRANS":      (250, 250,  2,  2),
 }
+
+CUTOUT_KEYS = ("HIP_TASSET", "CHAIN_LINK_FACE", "FLAME_HEEL", "FLAME_SIDE", "PELT_UPPER", "PELT_LOWER")
+
+
+SUBRECT_KEYS = (
+    "FURNACE_CORE_HOT", "MOLTEN_CRACK_HOT",
+    "PELT_FUR_CLEAN", "PELT_HEM_WRAP", "PELT_HEM_L", "PELT_HEM_M", "PELT_HEM_R",
+)
 
 
 def verify_uv_layout():
     occupied = {}
     for k, (x0, y0, w, h) in REG.items():
         assert x0 >= 0 and y0 >= 0 and x0 + w <= TEX_W and y0 + h <= TEX_H, f"OOB: {k}"
+        if k in SUBRECT_KEYS:
+            continue
         for y in range(y0, y0 + h):
             for x in range(x0, x0 + w):
                 assert (x, y) not in occupied, f"UV overlap at ({x},{y}): {occupied[(x, y)]} vs {k}"
                 occupied[(x, y)] = k
-    for k in ("FLAME_HEEL", "FLAME_SIDE"):
+    for k in CUTOUT_KEYS:
         x0, y0, w, h = REG[k]
         for y in range(max(0, y0 - 4), min(TEX_H, y0 + h + 4)):
             for x in range(max(0, x0 - 4), min(TEX_W, x0 + w + 4)):
                 if x0 <= x < x0 + w and y0 <= y < y0 + h:
                     continue
-                assert (x, y) not in occupied, f"Flame padding violated near {k} at ({x},{y})"
+                assert (x, y) not in occupied, f"Cutout padding violated near {k} at ({x},{y}) by {occupied[(x,y)]}"
 
 
 def bedrock_rot_matrix(rot_deg):
@@ -206,9 +234,9 @@ def make_segment_cube(p0, p1, w: float, h: float, mat: str, pad: float = 0.0, fa
     return make_centered_cube(tuple(mid), (w, h, length + pad), mat, rot=rot, face_mats=face_mats)
 
 
-def make_flame_plane(center, w: float, h: float, mat: str, rot=None) -> dict:
+def make_cutout_plane(center, w: float, h: float, mat: str, rot=None, thickness: float = 0.14) -> dict:
     return make_centered_cube(
-        center, [w, h, 0.04], mat, rot=rot,
+        center, [w, h, thickness], mat, rot=rot,
         face_mats={
             "north": mat, "south": mat,
             "east": "EMPTY_TRANS", "west": "EMPTY_TRANS",
@@ -217,602 +245,748 @@ def make_flame_plane(center, w: float, h: float, mat: str, rot=None) -> dict:
     )
 
 
-def build_chain_run(p0, p1, link_count: int = 9, link_w: float = 0.78, link_t: float = 0.68) -> list:
+def make_side_cutout_plane(center, depth_z: float, h: float, mat: str, rot=None, thickness: float = 0.14) -> dict:
+    """Mảng vạt lông mặt bên hông (east/west đều hướng thẳng đứng -> gấu cháy luôn ở đáy -Y!)."""
+    return make_centered_cube(
+        center, [thickness, h, depth_z], mat, rot=rot,
+        face_mats={
+            "east": mat, "west": mat,
+            "north": "EMPTY_TRANS", "south": "EMPTY_TRANS",
+            "up": "EMPTY_TRANS", "down": "EMPTY_TRANS",
+        },
+    )
+
+
+def make_corner_wrap_plane(center, w: float, h: float, mat: str, yaw_deg: float, flare_out_deg: float,
+                           slant_deg: float = 0.0, is_back: bool = False, thickness: float = 0.14) -> dict:
+    """
+    Mảng vạt lông góc chéo (|yaw_deg| < 65°) loe đáy ra ngoài theo đúng pháp tuyến hướng tâm,
+    đảm bảo 100% chiều UV đứng thẳng (phần lông tối ở đỉnh +Y, phần gấu rách cháy cam đỏ ở đáy -Y!).
+    """
+    # Khi ở mặt trước (is_back=False): flare_x < 0 đẩy đáy (-Y) ra phía trước (-Z).
+    # Khi ở mặt sau (is_back=True): flare_x > 0 đẩy đáy (-Y) ra phía sau (+Z).
+    pitch_deg = (+flare_out_deg if is_back else -flare_out_deg)
+    R = bedrock_rot_matrix([0.0, yaw_deg, 0.0]) @ bedrock_rot_matrix([pitch_deg, 0.0, slant_deg])
+    rot = matrix_to_bedrock_euler(R)
+    return make_cutout_plane(center, w, h, mat, rot=rot, thickness=thickness)
+
+
+def build_heavy_chain_run(p0, p1, link_count: int = 7, link_w: float = 0.88, link_t: float = 0.34,
+                          normal_hint=None) -> list:
+    """
+    Xích sắt 3D BẢN DÀY CÓ MẮT XÍCH RÕ NÉT (thay thế hoàn toàn 2 que mảnh dính cũ!):
+    - Mắt chẵn: bản dẹt rộng (`link_w x link_t`) mang texture `CHAIN_LINK_FACE` (có lỗ khoét rỗng ở giữa mắt xích!).
+    - Mắt lẻ: xoay 90° (`link_t x link_w`) lồng khít qua mắt chẵn tạo chuỗi xích rèn sắt hun khói chân thực!
+    """
     a = np.array(p0, dtype=np.float64)
     b = np.array(p1, dtype=np.float64)
+    d = b - a
+    total_len = float(np.linalg.norm(d))
+    if total_len < 1e-4:
+        return []
+    ez = d / total_len
+    if normal_hint is None:
+        up = np.array([0.0, 0.0, -1.0], dtype=np.float64)
+        if abs(float(np.dot(ez, up))) > 0.90:
+            up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    else:
+        up = np.array(normal_hint, dtype=np.float64)
+        up /= max(1e-5, float(np.linalg.norm(up)))
+        if abs(float(np.dot(ez, up))) > 0.92:
+            up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    ex = np.cross(up, ez)
+    ex /= max(1e-5, float(np.linalg.norm(ex)))
+    ey = np.cross(ez, ex)
+    ey /= max(1e-5, float(np.linalg.norm(ey)))
+    M = np.column_stack([ex, ey, ez])
+    rot = matrix_to_bedrock_euler(M)
+
+    seg_len = total_len / float(link_count)
     cubes = []
     for i in range(link_count):
-        t0 = i / float(link_count)
-        t1 = (i + 1.0) / float(link_count)
-        q0 = a + (b - a) * t0
-        q1 = a + (b - a) * t1
+        mid = a + (b - a) * ((i + 0.5) / float(link_count))
+        l_len = seg_len * 1.24  # gối khớp 24% để từng mắt lồng nhau chắc chắn
         if i % 2 == 0:
-            cubes.append(make_segment_cube(tuple(q0), tuple(q1), link_w, link_t, "IRON_CHAIN", pad=0.16))
+            # Mắt nằm áp mặt (rộng theo ex, mỏng theo ey): vẽ mặt xích có lỗ khoét trên up/down!
+            cubes.append(make_centered_cube(
+                tuple(mid), (link_w, link_t, l_len), "IRON_CHAIN", rot=rot,
+                face_mats={"up": "CHAIN_LINK_FACE", "down": "CHAIN_LINK_FACE",
+                           "east": "IRON_CHAIN", "west": "IRON_CHAIN",
+                           "north": "IRON_CLASP", "south": "IRON_CLASP"},
+            ))
         else:
-            cubes.append(make_segment_cube(tuple(q0), tuple(q1), link_t, link_w, "IRON_CLASP", pad=0.16))
+            # Mắt dựng đứng xoay 90° (mỏng theo ex, rộng theo ey): vẽ mặt xích có lỗ khoét trên east/west!
+            cubes.append(make_centered_cube(
+                tuple(mid), (link_t, link_w * 0.94, l_len), "IRON_CLASP", rot=rot,
+                face_mats={"east": "CHAIN_LINK_FACE", "west": "CHAIN_LINK_FACE",
+                           "up": "IRON_CHAIN", "down": "IRON_CHAIN",
+                           "north": "IRON_CLASP", "south": "IRON_CLASP"},
+            ))
     return cubes
 
 
 def build_cerberus_armor_geo():
     """
-    Cấu trúc gọn gàng, sắc sảo, chuẩn bậc phồng Netherite `1.0F / 0.5F`, 0% chi tiết nâu:
-      - Helmet (`1.0F`): Khung chuẩn gọn `8x8x8 + 1.0F`, DUY NHẤT 1 cặp sừng/tai Obsidian vuốt gọn ra sau,
-        mõm gọn + 2 răng nanh trắng ngắn + mắt đỏ emissive + sống vảy đá dọc sau gáy.
-      - Chestplate (`1.0F`): 4 tấm đá đen Blackstone ốp nổi +0.6px kéo dài liền mạch hết gấu áo, xích 3D chữ X,
-        vai ngắn hở cẳng tay + 2 đầu Cerberus đá đen nhỏ gọn (1 mắt tím / 1 mắt đỏ cam), lưng có sống vảy đá & khe magma hẹp.
-      - Leggings (`0.5F`): Ôm gọn lớp trong, đá đen nứt mạch magma đỏ cam + xích hông + ốp đầu gối nhọn.
-      - Boots (`1.0F`): Cổ ủng phồng đá đen Blackstone đồng bộ + móng vuốt Obsidian + lửa gót pixel emissive.
+    Cerberus Armor v7 — Dark Fantasy Berserker Wolf-Pelt Warden (GEO-ONLY, 100% untouched PNG textures!):
+    - Mũ Trùm Sói Hoang Dã (Berserker Wolf-Pelt Hood): xóa hoàn toàn 2 mắt lửa ở góc trán & 4 răng ngang trên mái;
+      đỉnh mũ lông nhô nhẹ hơi chúi xuống che bóng trán nối mượt bờm gáy xuống áo choàng; đôi tai sói ngả hẳn về sau
+      và hơi mở ra ngoài (`Pitch: -35°`, `Yaw: ±25°`); bổ sung vòng cổ giáp sắt dày (armored collar / bevor) ôm cằm & cổ dưới.
+    - Ngực & Bất đối xứng vai: đẩy tấm giáp ngực dày & dây xích vắt chéo áp sát khép hẹp khe hở để lõi lửa ẩn sâu bên trong;
+      vai trái đắp lớp lông bờm dày + xích quấn dày hơn vai phải tạo khí chất Dark Fantasy thực thụ.
+    - Xóa khóa thắt lưng siêu nhân hình thoi: thay bằng đai xích sắt vắt chéo hơi bất đối xứng kèm các tấm giáp/tà lông rách
+      phủ lệch nhẹ qua mép đùi.
+    - Giáp gối thẳng gọn ôm sát đầu gối (xóa khiên gối xoay chéo 45° hình thoi rời rạc).
     """
-    back_dorsal_rot = matrix_to_bedrock_euler(bedrock_rot_matrix([+14.0, 0.0, 0.0]) @ bedrock_rot_matrix([0.0, 0.0, 45.0]))
-
-    # ==================== 1. MŨ GIÁP ĐẦU SÓI CERBERUS BAO TRỌN 100% ĐẦU (`armorHead` + `cerberus_ear_r/l` + `cerberus_helm_jaw`) ====================
-    # Thiết kế full-enclosed beast mask (0% hở mặt người chơi) lấy cảm hứng đầu sói sắc lạnh trong ảnh mẫu:
-    # - Bao kín đỉnh đầu, thái dương, má giáp, cằm & cổ; mặt trước là hộp sọ sói + mõm dài vát sắc + hàm dưới há gầm
-    #   lộ 2 hàng răng nanh răng cưa sắc nhọn và vòm họng dung nham phát sáng bên trong!
-    # - Đôi mắt xếch dữ tợn + vệt mạch magma chéo góc chạy dọc thái dương + mào vây nhọn giữa đỉnh đầu + cặp tai/sừng Obsidian
-    #   + bờm gai đá đen vuốt mạnh ra sau (giữ |X| <= 4.8 để tuyệt đối không chạm 2 đầu vai lớn!).
+    # ==================== 1. MŨ TRÙM SÓI HOANG DÃ (BERSERKER WOLF-PELT HOOD + IRON BEVOR COLLAR) ====================
+    # - Xóa sạch 2 mắt lửa góc trán & 4 răng ngang trên mái; mở mặt tự nhiên dưới bóng trùm lông thú nặng!
     head_cubes = [
-        # 1. Vỏ sọ kín 100% bao trọn đầu Steve 8x8x8 (trên, sau, hai bên, mặt trước & đáy cằm -> 0% hở da!)
-        make_centered_cube([0.0, 32.16, -0.15], [8.86, 0.78, 8.80], "NETH_PLATE",
-                           face_mats={"up": "HELM_TOP", "north": "NETH_PLATE", "south": "NETH_DARK",
-                                      "east": "NETH_PLATE", "west": "NETH_PLATE"}),
-        make_centered_cube([0.0, 28.00, +4.12], [8.56, 8.15, 0.62], "NETH_DARK"),
-        make_centered_cube([-4.28, 28.05, -0.20], [0.76, 8.10, 8.55], "NETH_DARK",
-                           face_mats={"east": "HELM_SIDE", "west": "NETH_DARK"}),
-        make_centered_cube([+4.28, 28.05, -0.20], [0.76, 8.10, 8.55], "NETH_DARK",
-                           face_mats={"west": "HELM_SIDE", "east": "NETH_DARK"}),
-        # Tấm che mặt trong kín khít & giáp cằm/cổ kín hoàn toàn phía dưới (đảm bảo khi hàm há gầm chỉ lộ ánh magma, không lộ mặt Steve!)
-        make_centered_cube([0.0, 27.95, -4.18], [8.48, 7.95, 0.52], "NETH_DARK"),
-        make_centered_cube([0.0, 23.95, -0.25], [8.38, 0.58, 8.32], "NETH_DARK"),
-        make_centered_cube([0.0, 24.55, -4.38], [6.60, 1.85, 1.25], "NETH_DARK"),
+        # 1. Vòm mũ trùm bọc lớp lông bờm cháy xù ôm kín đỉnh đầu (`Y = 31.6..33.4`), nhô nhẹ & chúi xuống che bóng trán!
+        make_centered_cube([0.0, 32.22, -0.35], [9.10, 1.15, 9.45], "CHARRED_MANE",
+                           face_mats={"up": "CHARRED_MANE", "north": "CHARRED_MANE", "south": "CHARRED_MANE",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE", "down": "OBS_DARK"}),
+        make_centered_cube([0.0, 32.85, -0.55], [6.85, 0.82, 8.65], "CHARRED_MANE", rot=[+6.0, 0.0, 0.0]),
+        make_centered_cube([0.0, 33.24, -0.15], [4.10, 0.62, 7.60], "CHARRED_MANE", rot=[+10.0, 0.0, 0.0]),
 
-        # Vòm họng dung nham đỏ rực sâu sau khe hàm răng cưa (dùng MAGMA_CRACK tương phản sâu để răng nanh ngà nổi bật sắc nét!)
-        make_centered_cube([0.0, 26.68, -4.48], [4.65, 2.10, 0.30], "MAGMA_CRACK"),
-        make_centered_cube([0.0, 26.58, -4.60], [2.40, 1.05, 0.18], "MAGMA_CORE"),
+        # 2. Góc vát chữ V nhẹ ở giữa trán mũ trùm lông (XÓA ĐƯỜNG CẮT NGANG PHẲNG TRÊN TRÁN!)
+        # Hai vạt lông trùm hai bên dốc chéo nhẹ về giữa trán tạo hình chữ V tự nhiên che bóng trán (hở thoáng trọn đôi mắt!)
+        make_centered_cube([-2.68, 31.82, -4.64], [4.15, 1.24, 1.32], "CHARRED_MANE", rot=[+16.0, +12.0, +13.0],
+                           face_mats={"up": "CHARRED_MANE", "north": "CHARRED_MANE", "down": "OBS_DARK",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE", "south": "OBS_DARK"}),
+        make_centered_cube([+2.68, 31.82, -4.64], [4.15, 1.24, 1.32], "CHARRED_MANE", rot=[+16.0, -12.0, -13.0],
+                           face_mats={"up": "CHARRED_MANE", "north": "CHARRED_MANE", "down": "OBS_DARK",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE", "south": "OBS_DARK"}),
+        # Chóp vát chữ V trung tâm hơi chúi xuống giữa sống trán (tạo bóng sâu & xóa sạch vạch ngang phẳng!)
+        make_centered_cube([0.0, 31.34, -5.18], [3.45, 1.08, 1.54], "HELM_SNOUT_TOP", rot=[+22.0, 0.0, 0.0],
+                           face_mats={"up": "CHARRED_MANE", "north": "OBS_MID", "down": "OBS_DARK",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE", "south": "OBS_DARK"}),
+        make_centered_cube([0.0, 30.76, -5.56], [1.96, 0.98, 1.24], "OBS_MID", rot=[+26.0, 0.0, 0.0],
+                           face_mats={"up": "CHARRED_MANE", "north": "OBS_DARK", "down": "OBS_DARK",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE", "south": "OBS_DARK"}),
+        # Vành lót tối sâu bên trong đỉnh trán chia 2 nửa vát chữ V ăn khớp mép lông
+        make_centered_cube([-2.25, 31.32, -4.34], [4.25, 0.68, 0.52], "OBS_DARK", rot=[+8.0, +8.0, +11.0]),
+        make_centered_cube([+2.25, 31.32, -4.34], [4.25, 0.68, 0.52], "OBS_DARK", rot=[+8.0, -8.0, -11.0]),
 
-        # 2. Đỉnh sọ vát 2 bậc + MÀO VÂY GIỮA ĐỈNH ĐẦU thuôn nhọn liền mạch vuốt ngược (0 bậc khối rời!)
-        make_centered_cube([0.0, 32.66, -0.58], [4.48, 0.56, 7.80], "NETH_PLATE", rot=[+4.0, 0.0, 0.0]),
-        make_centered_cube([0.0, 33.04, -0.92], [2.18, 0.44, 6.40], "NETH_PLATE", rot=[+6.0, 0.0, 0.0]),
-        make_segment_cube((0.0, 32.55, -1.55), (0.0, 34.15, +0.20), 0.96, 1.55, "OBSIDIAN_HORN", pad=0.30),
-        make_segment_cube((0.0, 34.15, +0.20), (0.0, 35.65, +1.55), 0.68, 1.10, "OBSIDIAN_HORN", pad=0.26),
-        make_segment_cube((0.0, 35.65, +1.55), (0.0, 36.85, +2.55), 0.36, 0.58, "OBSIDIAN_TIP",  pad=0.14),
-        make_segment_cube((0.0, 32.85, -1.90), (0.0, 35.95, +1.40), 0.22, 0.28, "MAGMA_CRACK",   pad=0.10),
+        # 3. VÒNG CỔ GIÁP SẮT GỌT MỎNG (ARMORED COLLAR / BEVOR) ÉP SÁT CẰM & CỔ HƠN ~0.5u (HẾT CẢM GIÁC RỤT CỔ!)
+        make_centered_cube([0.0, 24.38, -4.08], [5.35, 1.18, 0.52], "IRON_SHACKLE", rot=[-11.0, 0.0, 0.0],
+                           face_mats={"north": "IRON_SHACKLE", "up": "IRON_CLASP", "down": "OBS_DARK",
+                                      "east": "OBS_PLATE", "west": "OBS_PLATE", "south": "OBS_DARK"}),
+        make_centered_cube([0.0, 24.48, -4.30], [2.65, 0.96, 0.34], "OBS_PLATE", rot=[-13.0, 0.0, 0.0],
+                           face_mats={"north": "OBS_PLATE", "up": "IRON_SHACKLE", "down": "OBS_DARK",
+                                      "east": "IRON_SHACKLE", "west": "IRON_SHACKLE", "south": "OBS_DARK"}),
+        # Vòng đệm sắt mảnh ôm sát dưới cằm nối mượt vào giáp cổ thân
+        make_centered_cube([0.0, 23.76, -3.35], [7.20, 0.76, 1.42], "OBS_DARK",
+                           face_mats={"north": "IRON_SHACKLE", "down": "OBS_DARK", "up": "OBS_DARK",
+                                      "east": "IRON_SHACKLE", "west": "IRON_SHACKLE"}),
 
-        # 3. Trán giáp vát chữ V + sống trán lao xuống giữa 2 mắt
-        make_centered_cube([0.0, 30.88, -4.46], [8.48, 2.38, 0.86], "NETH_PLATE", rot=[+8.0, 0.0, 0.0]),
-        make_centered_cube([0.0, 30.18, -4.92], [2.62, 1.80, 0.92], "NETH_PLATE", rot=[+16.0, 0.0, 0.0]),
-
-        # 4. Đôi mắt đỏ xếch dữ tợn EMISSIVE + gờ chân mày vát sắc góc cạnh
-        make_centered_cube([-2.52, 30.52, -4.88], [2.72, 0.56, 0.96], "NETH_PLATE", rot=[+10.0, +14.0, +18.0]),
-        make_centered_cube([+2.52, 30.52, -4.88], [2.72, 0.56, 0.96], "NETH_PLATE", rot=[+10.0, -14.0, -18.0]),
-        make_centered_cube([-2.46, 29.78, -4.82], [2.14, 0.82, 0.24], "EYE_RED",    rot=[0.0, +15.0, +16.0]),
-        make_centered_cube([+2.46, 29.78, -4.82], [2.14, 0.82, 0.24], "EYE_RED",    rot=[0.0, -15.0, -16.0]),
-
-        # 5. Mõm sói địa ngục dài vát nhọn + sống mũi cao + chóp mũi Obsidian sắc lạnh (không chấm đỏ mũi!)
-        make_centered_cube([0.0, 28.68, -5.62], [4.68, 2.02, 2.75], "HELM_SNOUT_TOP",
-                           rot=[+7.0, 0.0, 0.0],
-                           face_mats={"up": "HELM_SNOUT_TOP", "north": "NETH_DARK",
-                                      "east": "HELM_SNOUT_SIDE", "west": "HELM_SNOUT_SIDE", "down": "NETH_DARK"}),
-        make_centered_cube([0.0, 28.34, -7.12], [3.38, 1.50, 2.15], "HELM_SNOUT_TOP",
-                           rot=[+9.0, 0.0, 0.0],
-                           face_mats={"up": "HELM_SNOUT_TOP", "north": "NETH_DARK",
-                                      "east": "HELM_SNOUT_SIDE", "west": "HELM_SNOUT_SIDE", "down": "NETH_DARK"}),
-        make_centered_cube([0.0, 29.36, -6.12], [1.92, 0.62, 3.65], "NETH_PLATE", rot=[+11.0, 0.0, 0.0]),
-        make_centered_cube([0.0, 28.36, -8.32], [1.62, 0.86, 0.78], "NOSE_DARK",  rot=[+15.0, 0.0, 0.0]),
-        make_centered_cube([0.0, 28.44, -8.68], [0.96, 0.52, 0.44], "OBSIDIAN_HORN", rot=[+18.0, 0.0, 0.0]),
-        make_centered_cube([0.0, 27.54, -6.05], [2.58, 0.26, 2.95], "MAGMA_CRACK", rot=[+6.0, 0.0, 0.0]),
-
-        # 6. 6 răng nanh hàm trên đan răng cưa dữ tợn
-        make_centered_cube([-1.32, 27.14, -7.52], [0.46, 1.24, 0.48], "FANG_IVORY", rot=[+8.0, 0.0, -5.0]),
-        make_centered_cube([+1.32, 27.14, -7.52], [0.46, 1.24, 0.48], "FANG_IVORY", rot=[+8.0, 0.0, +5.0]),
-        make_centered_cube([-1.82, 27.32, -6.26], [0.44, 1.06, 0.56], "FANG_IVORY", rot=[+12.0, +10.0, 0.0]),
-        make_centered_cube([+1.82, 27.32, -6.26], [0.44, 1.06, 0.56], "FANG_IVORY", rot=[+12.0, -10.0, 0.0]),
-        make_centered_cube([-2.10, 27.46, -5.14], [0.40, 0.88, 0.50], "FANG_IVORY", rot=[+10.0, +12.0, 0.0]),
-        make_centered_cube([+2.10, 27.46, -5.14], [0.40, 0.88, 0.50], "FANG_IVORY", rot=[+10.0, -12.0, 0.0]),
-
-        # 7. Sống gai đá dày sắc chạy dọc giữa bờm sau gáy xuống cổ
-        make_centered_cube([0.0, 31.40, +5.25], [1.45, 1.45, 0.82], "DORSAL_SPIKE", rot=back_dorsal_rot),
-        make_centered_cube([0.0, 29.10, +5.48], [1.38, 1.38, 0.78], "DORSAL_SPIKE", rot=back_dorsal_rot),
-        make_centered_cube([0.0, 26.85, +5.20], [1.22, 1.22, 0.70], "DORSAL_SPIKE", rot=back_dorsal_rot),
-        make_centered_cube([0.0, 24.90, +4.78], [1.04, 1.04, 0.62], "DORSAL_SPIKE", rot=back_dorsal_rot),
+        # 4. MẶT SAU MŨ: NẾP LÔNG BỜM GỌT MỎNG ÔM SÁT GÁY CHẢY MƯỢT XUỐNG ÁO CHOÀNG (0 DÀY CỘP!)
+        make_centered_cube([0.0, 30.85, +4.22], [8.35, 3.10, 0.88], "CHARRED_MANE", rot=[+13.0, 0.0, 0.0]),
+        make_centered_cube([0.0, 28.05, +4.50], [8.15, 3.45, 0.92], "CHARRED_MANE", rot=[+16.0, 0.0, 0.0]),
+        make_centered_cube([0.0, 25.15, +4.72], [7.95, 3.40, 0.94], "CHARRED_MANE", rot=[+19.0, 0.0, 0.0]),
+        make_centered_cube([0.0, 23.20, +4.72], [7.45, 2.15, 0.86], "CHARRED_MANE", rot=[+21.0, 0.0, 0.0]),
+        # Tấm sống giáp sau gáy mang khe nứt lửa chữ V ôm sát gọn vào gáy
+        make_centered_cube([0.0, 28.10, +4.92], [4.15, 5.65, 0.44], "HELM_BACK", rot=[+10.0, 0.0, 0.0],
+                           face_mats={"south": "HELM_BACK", "north": "OBS_DARK", "up": "CHARRED_MANE", "down": "CHARRED_MANE",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE"}),
+        make_centered_cube([-2.42, 29.85, +4.82], [2.15, 3.25, 0.68], "CHARRED_MANE", rot=[+12.0, -14.0, -22.0]),
+        make_centered_cube([+2.42, 29.85, +4.82], [2.15, 3.25, 0.68], "CHARRED_MANE", rot=[+12.0, +14.0, +22.0]),
+        make_centered_cube([0.0, 28.00, +4.04], [8.42, 7.90, 0.56], "OBS_DARK"),
     ]
 
     for s in (-1.0, +1.0):
+        outer_hf = "east" if s < 0 else "west"
+        inner_hf = "west" if s < 0 else "east"
         head_cubes.extend([
-            # Vệt năng lượng magma sắc xéo lộ rõ trên thái dương (nổi bên ngoài vách mũ |X|=4.74, quét ngược lên gốc tai!)
-            make_segment_cube((s * 3.55, 29.96, -4.68), (s * 4.74, 31.38, -1.85), 0.24, 0.30, "MAGMA_CORE"),
-            make_segment_cube((s * 4.74, 31.38, -1.85), (s * 4.68, 30.25, +0.95), 0.22, 0.26, "MAGMA_CRACK"),
-            make_segment_cube((s * 4.25, 27.85, -4.55), (s * 4.76, 26.85, -2.05), 0.22, 0.26, "MAGMA_CRACK"),
-            # Viền sáng magma mảnh chạy dọc mép môi răng cưa hàm trên
-            make_centered_cube([s * 1.72, 27.72, -6.28], [0.22, 0.20, 3.05], "MAGMA_CRACK",
-                               rot=[+8.0, s * -10.0, 0.0]),
-
-            # Má giáp vát góc cạnh bọc kín hai bên hàm + sống hàm nối mượt sọ với khớp hàm dưới!
-            make_centered_cube([s * 4.02, 27.55, -3.55], [1.14, 3.65, 2.85], "NETH_PLATE",
-                               rot=[+5.0, s * -12.0, s * -7.0]),
-            make_centered_cube([s * 3.32, 25.45, -4.18], [1.75, 2.75, 1.25], "NETH_MID",
-                               rot=[+4.0, s * -14.0, s * +10.0]),
-            make_centered_cube([s * 4.46, 26.95, -0.82], [0.80, 2.25, 3.55], "NETH_MID",
-                               rot=[+14.0, s * -12.0, s * -8.0]),
-            make_segment_cube((s * 4.18, 26.15, -1.45), (s * 3.05, 24.95, -4.75), 0.92, 1.38, "NETH_PLATE", pad=0.18),
-
-            # BỜM GAI SÓI VUỐT MẠNH RA SAU (3 tầng vảy bờm ôm sát + 3 cặp gai bờm 2 đốt vuốt nhọn sắc như lưỡi dao!)
-            make_centered_cube([s * 4.18, 31.15, +3.85], [0.84, 2.05, 2.65], "NETH_PLATE",
-                               rot=[+18.0, s * +10.0, s * -8.0]),
-            make_centered_cube([s * 3.92, 28.80, +4.05], [0.78, 2.00, 2.45], "NETH_PLATE",
-                               rot=[+18.0, s * +10.0, s * -6.0]),
-            make_centered_cube([s * 3.56, 26.55, +4.02], [0.70, 1.90, 2.05], "NETH_MID",
-                               rot=[+16.0, s * +10.0, s * -4.0]),
-
-            make_centered_cube([s * 2.15, 31.10, +4.85], [4.35, 2.10, 0.96], "NETH_PLATE",
-                               rot=[+18.0, s * +9.0, s * +8.0]),
-            make_centered_cube([s * 1.84, 28.80, +4.92], [3.85, 2.00, 0.92], "NETH_PLATE",
-                               rot=[+18.0, s * +9.0, s * +11.0]),
-            make_centered_cube([s * 1.44, 26.55, +4.66], [3.10, 1.88, 0.82], "NETH_MID",
-                               rot=[+16.0, s * +9.0, s * +14.0]),
-
-            # 3 cặp gai bờm 2 đốt vuốt nhọn sắc (gốc dày -> mũi kim Obsidian, hết hẳn đầu vuông cụt!)
-            make_segment_cube((s * 3.15, 31.45, +3.65), (s * 3.65, 32.80, +5.65), 1.04, 1.18, "OBSIDIAN_HORN", pad=0.22),
-            make_segment_cube((s * 3.65, 32.80, +5.65), (s * 4.02, 33.85, +7.25), 0.44, 0.52, "OBSIDIAN_TIP",  pad=0.14),
-
-            make_segment_cube((s * 3.35, 29.25, +3.95), (s * 3.82, 30.15, +5.95), 0.94, 1.06, "NETH_PLATE",    pad=0.20),
-            make_segment_cube((s * 3.82, 30.15, +5.95), (s * 4.15, 30.85, +7.45), 0.38, 0.44, "OBSIDIAN_TIP",  pad=0.12),
-
-            make_segment_cube((s * 3.00, 27.05, +3.95), (s * 3.45, 27.50, +5.65), 0.80, 0.90, "NETH_MID",      pad=0.18),
-            make_segment_cube((s * 3.45, 27.50, +5.65), (s * 3.72, 27.85, +6.90), 0.34, 0.38, "OBSIDIAN_TIP",  pad=0.10),
-
-            # Tia sáng magma mảnh ẩn dọc khe bờm trên
-            make_segment_cube((s * 2.55, 31.40, +4.25), (s * 3.15, 32.75, +6.25), 0.20, 0.24, "MAGMA_CRACK"),
+            # Vỏ sọ & nếp trùm lông hai bên thái dương kín gọn ôm sát đầu Steve (0 hở khe xám!)
+            make_centered_cube([s * 4.30, 28.95, +0.42], [0.76, 6.26, 8.12], "OBS_MID",
+                               face_mats={outer_hf: "CHARRED_MANE", inner_hf: "OBS_DARK",
+                                          "south": "CHARRED_MANE", "north": "CHARRED_MANE", "up": "CHARRED_MANE"}),
+            # Nếp trùm lông chéo rủ từ góc trán xuống che bóng thái dương
+            make_centered_cube([s * 4.14, 30.25, -3.52], [1.08, 2.80, 2.25], "CHARRED_MANE",
+                               rot=[+14.0, s * -18.0, s * +10.0]),
+            # Tấm che má & viền hàm sắt gọt mỏng ôm sát vào vòng cổ bevor dưới cằm
+            make_centered_cube([s * 4.06, 27.25, -2.52], [0.68, 4.62, 3.05], "OBS_PLATE",
+                               rot=[+5.0, s * -14.0, s * +7.0],
+                               face_mats={outer_hf: "OBS_PLATE", inner_hf: "OBS_DARK",
+                                          "north": "IRON_SHACKLE", "south": "CHARRED_MANE"}),
+            make_centered_cube([s * 3.45, 24.62, -3.55], [1.68, 1.24, 1.04], "IRON_SHACKLE",
+                               rot=[-8.0, s * -26.0, s * +9.0],
+                               face_mats={"north": "IRON_SHACKLE", outer_hf: "OBS_PLATE", inner_hf: "OBS_DARK",
+                                          "up": "IRON_CLASP", "down": "OBS_DARK"}),
+            # Lớp lông bờm xếp tầng vuốt gọn hai bên gáy nối liền vào áo choàng & vai
+            make_centered_cube([s * 4.28, 29.55, +3.08], [0.96, 3.25, 2.75], "CHARRED_MANE", rot=[+15.0, s * +14.0, s * -10.0]),
+            make_centered_cube([s * 4.10, 26.55, +3.55], [0.98, 3.35, 2.75], "CHARRED_MANE", rot=[+19.0, s * +16.0, s * -8.0]),
+            make_segment_cube((s * 3.05, 31.10, +3.45), (s * 3.55, 31.25, +5.25), 0.80, 0.84, "CHARRED_MANE", pad=0.14),
+            make_segment_cube((s * 3.20, 28.25, +3.85), (s * 3.72, 27.70, +5.55), 0.78, 0.84, "CHARRED_MANE", pad=0.14),
         ])
 
-    # HÀM DƯỚI MŨ GIÁP CỬ ĐỘNG (`cerberus_helm_jaw` — hé gầm sắc +9.5° để 2 hàng răng nanh đan khít quanh ánh magma!)
-    helm_jaw_piv = [0.0, 26.05, -4.18]
-    helm_jaw_R = bedrock_rot_matrix([+9.5, 0.0, 0.0])
-    helm_jaw_cubes = [
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [0.0, -0.44, -1.88], [3.96, 1.20, 3.66], "NETH_DARK",
-                       face_mats={"north": "NETH_PLATE", "east": "NETH_PLATE", "west": "NETH_PLATE", "down": "NETH_DARK"}),
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [0.0, -0.76, -3.48], [2.52, 0.90, 1.50], "NETH_PLATE",
-                       local_rot=[-12.0, 0.0, 0.0]),
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [0.0, +0.16, -1.72], [2.46, 0.28, 2.72], "MAGMA_CRACK"),
-        # Viền sáng magma mảnh hai bên hàm dưới (tạo nét phát sáng rực lửa đúng phong cách ảnh mẫu!)
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [-1.92, +0.14, -1.90], [0.22, 0.20, 3.05], "MAGMA_CRACK"),
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [+1.92, +0.14, -1.90], [0.22, 0.20, 3.05], "MAGMA_CRACK"),
-        # 6 răng nanh hàm dưới đan răng cưa sắc bén với hàm trên!
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [-0.98, +0.58, -3.18], [0.42, 1.06, 0.44], "FANG_IVORY", local_rot=[-10.0, 0.0, -6.0]),
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [+0.98, +0.58, -3.18], [0.42, 1.06, 0.44], "FANG_IVORY", local_rot=[-10.0, 0.0, +6.0]),
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [-1.54, +0.50, -2.08], [0.40, 0.92, 0.50], "FANG_IVORY", local_rot=[-8.0, +8.0, 0.0]),
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [+1.54, +0.50, -2.08], [0.40, 0.92, 0.50], "FANG_IVORY", local_rot=[-8.0, -8.0, 0.0]),
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [-1.84, +0.42, -1.08], [0.36, 0.76, 0.46], "FANG_IVORY", local_rot=[-6.0, +10.0, 0.0]),
-        place_in_frame(helm_jaw_piv, helm_jaw_R, [+1.84, +0.42, -1.08], [0.36, 0.76, 0.46], "FANG_IVORY", local_rot=[-6.0, -10.0, 0.0]),
-    ]
-
-    # CẶP TAI / SỪNG SÓI OBSIDIAN 4 ĐỐT VUỐT CONG SẮC KÈM GÂN SÁNG (`cerberus_ear_r/l`)
-    def build_obsidian_ear_horn(s: float):
+    # ĐÔI TAI SÓI XOAY MỞ HƠI CHẾCH LÊN & RA NGOÀI (`Pitch: -25°`, `Yaw: ±30°`, `Roll: ±15°`) + KHE SÁNG LỬA MẢNH TRONG LÒNG TAI!
+    # Đã kiểm chứng vector 3D: `ear_dir = [±0.439, +0.821, +0.366]` (mở xòe ra ngoài & ngả sau tự nhiên!), `inner_face.z = -0.785` (lộ rõ khe lửa lòng tai chính diện!)
+    def build_laid_back_wolf_ear(s: float):
+        ear_root = np.array([s * 2.95, 32.15, -0.45], dtype=np.float64)
+        R_ear = bedrock_rot_matrix([-25.0, s * 30.0, s * +15.0])
         return [
-            make_segment_cube(
-                (s * 3.45, 32.15, -0.50),
-                (s * 3.92, 33.55, +0.98),
-                1.34, 0.94, "OBSIDIAN_HORN", pad=0.26,
-            ),
-            make_segment_cube(
-                (s * 3.92, 33.55, +0.98),
-                (s * 4.24, 34.98, +2.25),
-                1.04, 0.74, "OBSIDIAN_HORN", pad=0.24,
-            ),
-            make_segment_cube(
-                (s * 4.24, 34.98, +2.25),
-                (s * 4.44, 36.28, +3.22),
-                0.74, 0.54, "OBSIDIAN_HORN", pad=0.20,
-            ),
-            make_segment_cube(
-                (s * 4.44, 36.28, +3.22),
-                (s * 4.54, 37.25, +3.82),
-                0.42, 0.34, "OBSIDIAN_TIP", pad=0.12,
-            ),
-            # Viền sáng magma mảnh dọc sống trong tai sói
-            make_segment_cube(
-                (s * 3.22, 32.45, -0.58),
-                (s * 4.18, 35.85, +2.65),
-                0.22, 0.24, "MAGMA_CRACK", pad=0.10,
-            ),
+            # Thân tai sói tam giác bản rộng sắc nét (gốc lông bờm rộng -> giữa thuôn -> chóp nhọn)
+            place_in_frame(ear_root, R_ear, [0.0, 1.10, +0.10], [2.42, 2.35, 1.04], "CHARRED_MANE",
+                           face_mats={"north": "OBS_DARK", "south": "CHARRED_MANE", "up": "CHARRED_MANE",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE", "down": "OBS_DARK"}),
+            place_in_frame(ear_root, R_ear, [0.0, 2.95, +0.14], [1.76, 2.05, 0.76], "OBSIDIAN_HORN",
+                           face_mats={"north": "OBS_DARK", "south": "OBSIDIAN_HORN", "up": "OBSIDIAN_HORN",
+                                      "east": "OBSIDIAN_HORN", "west": "OBSIDIAN_HORN", "down": "OBS_DARK"}),
+            place_in_frame(ear_root, R_ear, [0.0, 4.38, +0.16], [0.84, 1.38, 0.48], "OBSIDIAN_TIP"),
+            # Lòng tai tối lõm mặt trước ôm gọn khe sáng lửa cam mảnh (0 lòi ra ngoài viền tai!)
+            place_in_frame(ear_root, R_ear, [0.0, 2.05, -0.34], [1.28, 2.95, 0.24], "OBS_DARK"),
+            place_in_frame(ear_root, R_ear, [0.0, 2.02, -0.46], [0.24, 2.48, 0.16], "MOLTEN_CRACK_HOT"),
         ]
 
-    ear_r_cubes = build_obsidian_ear_horn(-1.0)
-    ear_l_cubes = build_obsidian_ear_horn(+1.0)
+    ear_r_cubes = build_laid_back_wolf_ear(-1.0)
+    ear_l_cubes = build_laid_back_wolf_ear(+1.0)
 
-    # ==================== 2. GIÁP NGỰC ÔM GỌN THANH THOÁT — OUTER LAYER 1.0F (`armorBody`) ====================
+    # ==================== 2. GIÁP THÂN DÁNG V-TAPER SĂN CHẮC (ÉP MỎNG NGỰC/BỤNG & THÓP EO RÕ RỆT Ở GÓC 3/4, 0 Z-FIGHTING!) ====================
     body_cubes = [
-        # Khung thân áo đá đen Blackstone ôm gọn sát form chuẩn Netherite 1.0F (hết cảm giác ngực thùng bè!)
+        # Khung thân chia 2 tầng V-Taper: Ngực trên rắn chắc (`8.84 x 4.74`) -> Eo bụng thu gọn tối đa (`8.54 x 4.54`, ôm sát thân Steve 8.5x4.5!)
         make_centered_cube(
-            [0.0, 18.05, 0.0], [9.50, 11.95, 5.48], "NETH_MID",
+            [0.0, 20.65, 0.0], [8.84, 6.50, 4.74], "OBS_MID",
             face_mats={
-                "north": "CHEST_FRONT",
-                "south": "CHEST_BACK",
+                "north": "OBS_DARK",
+                "south": "CHEST_BACK_PLATE",
                 "east":  "CHEST_SIDE",
                 "west":  "CHEST_SIDE",
-                "up":    "NETH_DARK",
-                "down":  "NETH_DARK",
+                "up":    "OBS_DARK",
+                "down":  "OBS_DARK",
             }
         ),
-        make_centered_cube([0.0, 23.75, +0.05], [9.62, 0.66, 5.58], "NETH_DARK", face_mats={"up": "NETH_PLATE"}),
-        make_centered_cube([0.0, 12.42, 0.00],  [9.62, 0.66, 5.58], "WAIST_BELT",
-                           face_mats={"up": "NETH_DARK", "down": "NETH_DARK"}),
+        make_centered_cube(
+            [0.0, 14.78, 0.0], [8.54, 5.56, 4.56], "OBS_MID",
+            face_mats={
+                "north": "OBS_DARK",
+                "south": "CHEST_BACK_PLATE",
+                "east":  "CHEST_SIDE",
+                "west":  "CHEST_SIDE",
+                "up":    "OBS_DARK",
+                "down":  "OBS_DARK",
+            }
+        ),
+        # Cổ giáp sắt gọt mỏng (Gorget) & cầu nối bờm lông phủ rộng từ sau gáy tràn sang cả 2 vai (`armorBody`)
+        make_centered_cube([0.0, 23.72, +0.34], [10.45, 1.52, 5.75], "CHARRED_MANE",
+                           face_mats={"up": "CHARRED_MANE", "north": "IRON_SHACKLE", "south": "CHARRED_MANE",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE"}),
+        make_centered_cube([0.0, 23.30, -2.84], [6.95, 1.38, 0.68], "IRON_SHACKLE", rot=[-14.0, 0.0, 0.0],
+                           face_mats={"north": "IRON_SHACKLE", "up": "IRON_CLASP", "down": "OBS_DARK",
+                                      "east": "OBS_PLATE", "west": "OBS_PLATE"}),
+        make_centered_cube([0.0, 22.45, -2.96], [5.65, 0.96, 0.56], "OBS_PLATE", rot=[-8.0, 0.0, 0.0],
+                           face_mats={"north": "OBS_PLATE", "up": "IRON_SHACKLE", "down": "OBS_DARK"}),
 
-        # Sống vảy đá gọn đầu/cuối khe magma mặt lưng
-        make_centered_cube([0.0, 22.85, +3.04], [1.12, 1.12, 0.54], "DORSAL_SPIKE", rot=back_dorsal_rot),
-        make_centered_cube([0.0, 13.38, +3.02], [1.06, 1.06, 0.52], "DORSAL_SPIKE", rot=back_dorsal_rot),
+        # GIÁP BỤNG DƯỚI ÉP MỎNG TỐI ĐA LÙI SÁT THÂN (`Z = -2.48..-2.38`, LÕM HẲN SO VỚI NGỰC `Z = -3.45` TẠO DÁNG CHỮ V SĂN CHẮC!)
+        make_centered_cube([0.0, 15.42, -2.48], [5.85, 2.08, 0.42], "ABDOMEN_PLATE", rot=[+6.0, 0.0, 0.0],
+                           face_mats={"north": "ABDOMEN_PLATE", "up": "OBS_PLATE", "down": "OBS_DARK",
+                                      "east": "OBS_MID", "west": "OBS_MID"}),
+        make_centered_cube([0.0, 13.70, -2.44], [5.45, 1.75, 0.38], "ABDOMEN_PLATE", rot=[+3.0, 0.0, 0.0],
+                           face_mats={"north": "ABDOMEN_PLATE", "up": "OBS_PLATE", "down": "OBS_DARK",
+                                      "east": "OBS_MID", "west": "OBS_MID"}),
+        make_centered_cube([0.0, 12.15, -2.38], [5.05, 1.35, 0.34], "OBS_PLATE", rot=[+1.0, 0.0, 0.0],
+                           face_mats={"north": "OBS_PLATE", "up": "OBS_MID", "down": "OBS_DARK",
+                                      "east": "OBS_DARK", "west": "OBS_DARK"}),
+
+        # Thanh lồng sắt gọn áp sát quanh khe ngực (`Z = -3.02..-2.92`, lùi sát thân -0.7u, 0 cắt lõi lửa!)
+        make_segment_cube((-1.46, 21.10, -3.04), (-1.18, 16.72, -2.92), 0.38, 0.34, "IRON_SHACKLE", pad=0.08),
+        make_segment_cube((+1.46, 21.10, -3.04), (+1.18, 16.72, -2.92), 0.38, 0.34, "IRON_SHACKLE", pad=0.08),
+        make_centered_cube([0.0, 16.60, -2.92], [2.78, 0.56, 0.40], "IRON_SHACKLE", rot=[+7.0, 0.0, 0.0]),
+
+        # --- VÒNG ĐAI LÔNG EO & NÚT THẮT GIỮA EO KIỂU BROLY DBS (`armorBody`, CHẠM MÉP DƯỚI BỤNG GIÁP!) ---
+        # Vòng lông trên ôm eo dưới bụng giáp (tách hoàn toàn khỏi áo choàng lưng bên ngoài!)
+        make_centered_cube([0.0, 12.12, +0.02], [8.76, 1.48, 4.88], "CHARRED_MANE",
+                           face_mats={"north": "CHARRED_MANE", "south": "CHARRED_MANE",
+                                      "east": "CHARRED_MANE", "west": "CHARRED_MANE",
+                                      "up": "CHARRED_MANE", "down": "OBS_DARK"}),
+        # Cụm nút thắt lông dày ở CHÍNH GIỮA MẶT TRƯỚC EO (ngay mép dưới bụng giáp, X=0, Y=11.95 -> đỉnh chữ V ngược sắc nét!)
+        make_centered_cube([0.0, 11.95, -2.88], [2.42, 1.56, 0.88], "CHARRED_MANE", rot=[-6.0, 0.0, 0.0]),
+        make_centered_cube([+0.46, 12.00, -3.14], [1.85, 1.10, 0.56], "CHARRED_MANE", rot=[-10.0, -14.0, -24.0]),
+        make_centered_cube([-0.46, 11.92, -3.10], [1.85, 1.08, 0.54], "CHARRED_MANE", rot=[-10.0, +14.0, +24.0]),
+        # Nếp lông lưng eo gọn (nằm BÊN TRONG, cách áo choàng lưng buông rủ bên ngoài > 1.4u!)
+        make_centered_cube([0.0, 11.55, +2.54], [8.70, 1.32, 0.44], "CHARRED_MANE", rot=[+5.0, 0.0, 0.0]),
+
+        # XÍCH SẮT EO CHỈ NẰM Ở PHẦN EO TRƯỚC & BÊN TRONG QUẦN (XÓA HOÀN TOÀN XÍCH SIẾT MẶT NGOÀI LƯNG ÁO CHOÀNG!)
+        *build_heavy_chain_run((-4.58, 12.88, -2.66), (-0.92, 12.16, -2.92), link_count=4, link_w=0.58, link_t=0.20, normal_hint=(0, 0, -1)),
+        *build_heavy_chain_run((+4.58, 12.88, -2.66), (+0.92, 12.16, -2.92), link_count=4, link_w=0.58, link_t=0.20, normal_hint=(0, 0, -1)),
+
+        # Cầu nối bờm lông sau gáy/bả vai trên `armorBody` (phần từ bả vai xuống tách riêng thành Áo Choàng A-Line buông rủ!)
+        make_centered_cube([0.0, 22.88, +2.72], [10.65, 2.35, 0.92], "CHARRED_MANE", rot=[+10.0, 0.0, 0.0]),
     ]
-    for s in (-1.0, 1.0):
-        # 4 TẤM GIÁP NGỰC ĐÁ ĐEN BLACKSTONE ÔM GỌN NỔI VỪA (`0.58–0.62px`, front -3.44 vs lõi magma -2.90!)
-        # ĐÚNG CHIỀU UV GECKOLIB: cạnh trong hướng về x=0 trên bên phải (-X) là `"west"`, bên trái (+X) là `"east"`!
-        p_mat = "CHEST_PLATE_R" if s < 0 else "CHEST_PLATE_L"
+
+    for s in (-1.0, +1.0):
         in_face = "west" if s < 0 else "east"
+        out_face = "east" if s < 0 else "west"
+        v_mat = "CHEST_V_R" if s < 0 else "CHEST_V_L"
+
+        # GIÁP ỨC ĐẨY LÙI SÁT THÂN ~0.65u (`Z = -2.78`, dày `0.72`) VẪN GIỮ KHE MỞ SẠCH QUANH LÕI LỬA (0 CẮT CHỒNG LÕI!)
         body_cubes.append(make_centered_cube(
-            [s * 2.98, 20.52, -3.13], [3.14, 4.32, 0.62], "NETH_DARK",
-            rot=[+2.0, s * -4.0, s * -5.5],
-            face_mats={"north": p_mat, in_face: "CHEST_PLATE_BEVEL", "up": "NETH_PLATE", "down": "NETH_DARK"}
+            [s * 2.98, 20.42, -2.78], [3.42, 4.15, 0.72], v_mat,
+            rot=[-5.0, s * -10.0, s * -8.0],
+            face_mats={"north": v_mat, in_face: "IRON_SHACKLE", out_face: "OBS_MID", "up": "IRON_SHACKLE", "down": "OBS_DARK"}
         ))
         body_cubes.append(make_centered_cube(
-            [s * 3.04, 15.42, -3.11], [2.94, 4.52, 0.58], "NETH_DARK",
-            rot=[-1.5, s * -3.5, s * +6.0],
-            face_mats={"north": p_mat, in_face: "CHEST_PLATE_BEVEL", "up": "NETH_PLATE", "down": "NETH_DARK"}
+            [s * 2.82, 17.32, -2.68], [2.95, 2.65, 0.64], v_mat,
+            rot=[+6.0, s * -10.0, s * +14.0],
+            face_mats={"north": v_mat, in_face: "IRON_SHACKLE", out_face: "OBS_DARK", "up": "OBS_PLATE", "down": "OBS_DARK"}
         ))
-        # 4 chốt tán đầu xích gọn sát mép ngực (nằm trọn trong bề rộng thân áo |x| <= 4.38!)
-        body_cubes.append(make_centered_cube([s * 4.15, 22.92, -3.42], [0.46, 0.46, 0.72], "IRON_CLASP"))
-        body_cubes.append(make_centered_cube([s * 4.10, 13.38, -3.41], [0.46, 0.46, 0.70], "IRON_CLASP"))
 
-        # Mặt lưng: 2 mảng giáp đá đen ôm sát + hàng vảy gai đá mảnh dọc 2 mép khe magma
+        # CẦU NỐI LÔNG CỔ/BẢ VAI TRÀN ĐỀU SANG CẢ 2 VAI + VẮT VÒNG NHẸ RA TRƯỚC XƯƠNG ĐÒN DƯỚI XÍCH CHỮ X (`armorBody`)
+        mane_w = 3.05 if s > 0 else 2.80
+        mane_h = 2.15 if s > 0 else 1.95
         body_cubes.append(make_centered_cube(
-            [s * 2.92, 18.08, +2.92], [3.42, 9.60, 0.36], "NETH_MID",
-            rot=[0.0, s * +3.5, 0.0]
+            [s * 4.45, 23.62 if s > 0 else 23.52, +0.26], [mane_w, mane_h, 5.95 if s > 0 else 5.75], "CHARRED_MANE",
+            rot=[+6.0, s * -8.0, s * -10.0]
         ))
-        for sy in (21.10, 18.80, 16.50, 14.30):
-            body_cubes.append(make_centered_cube([s * 1.18, sy, +3.04], [0.58, 0.96, 0.44], "DORSAL_SPIKE",
-                                                 rot=[+10.0, s * -12.0, s * +14.0]))
+        # Vạt lông vai vắt nhẹ về phía trước xương đòn, nằm ngay SAU chốt & dây xích chữ X (tạo cảm giác xích ghìm da thú lên giáp!)
+        body_cubes.append(make_centered_cube(
+            [s * 3.85, 22.72, -2.72], [2.52, 2.15, 0.64], "CHARRED_MANE",
+            rot=[-9.0, s * -11.0, s * -16.0]
+        ))
 
-    # Dây xích sắt tối 3D MẢNH GỌN ÔM SÁT GIÁP NGỰC & LƯNG (hết hẳn cảnh xích to lơ lửng hay chĩa ra ngoài hông!)
-    body_cubes.extend(build_chain_run((-4.15, 22.92, -3.76), (+4.10, 13.38, -3.74), link_count=11, link_w=0.44, link_t=0.34))
-    body_cubes.extend(build_chain_run((+4.15, 22.92, -3.76), (-4.10, 13.38, -3.74), link_count=11, link_w=0.44, link_t=0.34))
-    body_cubes.append(make_centered_cube([0.0, 18.15, -4.02], [0.84, 0.84, 0.34], "IRON_CLASP", rot=[0.0, 0.0, 45.0]))
+        # Chốt đinh tán sắt hun khói ghìm mép lông vai trước & chốt xích ngực dưới
+        body_cubes.append(make_centered_cube([s * 4.02, 22.65, -3.14], [0.78, 0.78, 0.54], "IRON_CLASP", rot=[0.0, 0.0, 45.0]))
+        body_cubes.append(make_centered_cube([s * 3.92, 14.85, -2.84], [0.72, 0.72, 0.48], "IRON_CLASP", rot=[0.0, 0.0, 45.0]))
 
-    body_cubes.extend(build_chain_run((-4.10, 22.85, +3.28), (+4.05, 13.45, +3.28), link_count=11, link_w=0.38, link_t=0.28))
-    body_cubes.extend(build_chain_run((+4.10, 22.85, +3.28), (-4.05, 13.45, +3.28), link_count=11, link_w=0.38, link_t=0.28))
-    body_cubes.append(make_centered_cube([0.0, 18.15, +3.44], [0.68, 0.68, 0.28], "IRON_CLASP", rot=[0.0, 0.0, 45.0]))
+        # Dải lông xéo vắt từ nút thắt giữa eo chéo gắt ra 2 bên hông (`rotZ = s * +30°` -> tạo đỉnh chữ V ngược `/\` rộng mở hoàn toàn 2 đùi!)
+        body_cubes.append(make_centered_cube(
+            [s * 2.62, 11.56, -2.70], [3.55, 1.32, 0.54], "CHARRED_MANE",
+            rot=[-7.0, s * -16.0, s * +30.0]
+        ))
+        # Nếp lông hông trên (trên `armorBody`, nối từ dải chéo trước vòng qua hông sang lưng eo quần)
+        body_cubes.append(make_centered_cube(
+            [s * 4.48, 11.75, +0.02], [0.48, 1.52, 5.14], "CHARRED_MANE",
+            rot=[0.0, 0.0, s * -6.0]
+        ))
+        # Xích hông gọn bên trong phần eo quần (KHÔNG siết ngang mặt ngoài lưng áo choàng!)
+        body_cubes.extend(build_heavy_chain_run((s * 4.66, 12.68, -2.35), (s * 4.66, 12.22, +2.25), link_count=5, link_w=0.54, link_t=0.18, normal_hint=(s, 0, 0)))
 
-    # LÕI MAGMA ĐỎ CAM NGỰC TRƯỚC (`z_front = -2.90`) & KHE MAGMA MẶT LƯNG (`z_back = +2.90`)
+    # DÂY XÍCH SẮT CHỮ X GHÌM CHẶT TẤM DA THÚ LÊN NGỰC (`Z = -3.32..-3.02`, 0 Z-FIGHTING VỚI GIÁP NGỰC HAY LÕI LỬA!)
+    body_cubes.extend(build_heavy_chain_run((-4.05, 22.62, -3.34), (+3.92, 14.92, -3.02), link_count=9, link_w=0.76, link_t=0.26, normal_hint=(0, 0, -1)))
+    body_cubes.extend(build_heavy_chain_run((+4.05, 22.62, -3.40), (-3.92, 14.92, -3.08), link_count=9, link_w=0.76, link_t=0.26, normal_hint=(0, 0, -1)))
+
+    # LÕI LÒ LỬA ĐỊA NGỤC TRÒN GỌN RỰC SÁNG LÙI SÁT THÂN NGAY SAU XÍCH CHỮ X (`Z = -2.58..-2.70`, cách nền ngực -2.36 >= 0.22u -> 0 Z-FIGHTING!)
     magma_core_cubes = [
-        make_centered_cube([0.0, 17.85, -2.83], [2.95, 2.95, 0.14], "MAGMA_CORE", rot=[0.0, 0.0, 45.0]),
-        make_centered_cube([0.0, 18.10, -2.82], [1.65, 9.55, 0.14], "MAGMA_CRACK"),
-        make_centered_cube([0.0, 23.08, -2.82], [2.15, 0.58, 0.14], "MAGMA_CRACK"),
-        make_centered_cube([0.0, 18.10, +2.83], [1.32, 9.50, 0.14], "MAGMA_CRACK"),
+        make_centered_cube([0.0, 18.85, -2.58], [2.46, 2.56, 0.32], "FURNACE_CORE", rot=[0.0, 0.0, 45.0]),
+        make_centered_cube([0.0, 18.85, -2.72], [2.04, 2.28, 0.28], "FURNACE_CORE_HOT"),
     ]
 
-    # ==================== 3. CẦU VAI THANH GỌN + 2 ĐẦU CERBERUS CỠ LỚN (TAM THỦ CÙNG MŨ GIÁP!) ====================
-    def place_segment_in_frame(frame_origin, frame_R, p0_loc, p1_loc, w: float, h: float, mat: str, pad: float = 0.0) -> dict:
-        p0_arr = np.array(frame_origin, dtype=np.float64)
-        a_w = p0_arr + frame_R @ np.array(p0_loc, dtype=np.float64)
-        b_w = p0_arr + frame_R @ np.array(p1_loc, dtype=np.float64)
-        return make_segment_cube(tuple(a_w), tuple(b_w), w, h, mat, pad=pad)
+    # ==================== 2b. ÁO CHOÀNG LÔNG BUÔNG RỦ TỰ DO (FLOWING A-LINE CAPE, TÁCH +1.2..1.6u NGOÀI QUẦN LÔNG BROLY!) ====================
+    # Nối mượt từ bờm phủ 2 vai ở đỉnh (`Y = 22.9, Z = +2.68`), hơi nghiêng về sau (`+10.5° -> +12.5°`) và loe rộng dần xuống gấu rách lửa!
+    pelt_upper_cubes = [
+        make_cutout_plane([0.0, 19.15, +3.32], 10.65, 7.65, "PELT_FUR_CLEAN", rot=[+10.5, 0.0, 0.0], thickness=0.16),
+        # Gờ chuyển tiếp mềm từ bờm phủ vai trên xuống thân áo choàng buông rủ
+        make_centered_cube([-3.85, 22.25, +3.02], [2.65, 2.05, 0.62], "CHARRED_MANE", rot=[+11.0, +10.0, +8.0]),
+        make_centered_cube([+3.85, 22.25, +3.02], [2.85, 2.15, 0.66], "CHARRED_MANE", rot=[+11.0, -10.0, -8.0]),
+    ]
+    pelt_lower_cubes = [
+        # Đuôi áo choàng A-Line loe rộng (`W = 12.60`) nghiêng `+12.5°`, tách rõ `+1.3..+1.7u` ngoài phần lông quấn eo/chân!
+        make_cutout_plane([0.0, 11.45, +4.78], 12.60, 8.20, "PELT_HEM_WRAP", rot=[+12.5, 0.0, 0.0], thickness=0.16),
+    ]
 
+    # Giữ xương `cerberus_back_chain_r/l` rỗng để tương thích 100% Java mà không tạo xích chắn áo choàng buông rủ!
+    back_chain_r_cubes = []
+    back_chain_l_cubes = []
+
+    # ==================== 3. CÁNH TAY GỌN SĂN CHẮC (TÁCH RÕ KHE THỞ VỚI EO) + GIÁP VAI BẤT ĐỐI XỨNG ÉP GỐC SÁT THÂN ====================
     def build_arm_and_shoulder_head(s: float):
-        # 3 đầu Cerberus: Giữa (Mũ - Alpha mắt đỏ), Vai Phải (-X - Shadow mắt tím), Vai Trái (+X - Fire mắt đỏ cam)!
-        eye_mat = "EYE_SMALL_PURPLE" if s < 0 else "EYE_SMALL_RED"
         outer_face = "east" if s < 0 else "west"
         inner_face = "west" if s < 0 else "east"
         cx = s * 6.0
-        v_tip_rot = matrix_to_bedrock_euler(
-            bedrock_rot_matrix([0.0, 0.0, s * +7.5]) @ bedrock_rot_matrix([45.0, 0.0, 0.0])
+        is_left = (s > 0.0)
+
+        # --- 3a. BẮP TAY GỌN + MẢNG LÔNG BỜM PHỦ FULL ĐỈNH & MẶT SAU VAI (GẮN TRỰC TIẾP VÀO `armorLeft/RightArm` CHỐNG CLIPPING!) ---
+        arm_cubes = [
+            make_centered_cube(
+                [cx + s * 0.08, 21.00, 0.0], [4.60, 6.45, 4.62], "ARM_BICEP",
+                face_mats={"north": "ARM_BICEP", "south": "ARM_BICEP",
+                           outer_face: "ARM_BICEP", inner_face: "OBS_DARK",
+                           "up": "OBS_DARK", "down": "OBS_DARK"},
+            ),
+            make_centered_cube(
+                [cx + s * 0.08, 23.60, 0.0], [4.72, 0.56, 4.72], "IRON_SHACKLE",
+                face_mats={"up": "OBS_DARK", "down": "OBS_DARK"},
+            ),
+            # Chỉ giữ điểm nhấn nổi nhẹ mặt ngoài bắp tay
+            make_centered_cube(
+                [cx + s * 2.44, 20.35, 0.0], [0.32, 3.85, 3.40], "OBS_PLATE",
+                rot=[0.0, 0.0, s * +6.0],
+                face_mats={outer_face: "OBS_PLATE", inner_face: "OBS_DARK",
+                           "north": "OBS_PLATE", "south": "OBS_PLATE", "up": "IRON_CLASP", "down": "OBS_DARK"},
+            ),
+            # --- FULL-SHOULDER HELLHOUND FUR MANTLE TRÊN `armorLeftArm` / `armorRightArm` (GỐI KHÍT CẦU NỐI CỔ-VAI TRÊN `armorBody`!) ---
+            # 1) Bờm lông gối khít gốc trong vai nối mượt với cổ/bả vai
+            make_centered_cube(
+                [s * 5.25, 24.16 if is_left else 24.02, +0.24],
+                [3.55 if is_left else 3.25, 1.92 if is_left else 1.74, 6.05 if is_left else 5.82],
+                "CHARRED_MANE", rot=[+7.0, 0.0, s * +14.0]
+            ),
+            # 2) Tầng lông dày phủ trùm trọn đỉnh giáp vai (cả vai trái lẫn vai phải!)
+            make_centered_cube(
+                [s * 7.02, 24.02 if is_left else 23.86, +0.26],
+                [4.92 if is_left else 4.62, 1.72 if is_left else 1.56, 6.08 if is_left else 5.84],
+                "CHARRED_MANE", rot=[+6.0, 0.0, s * +23.0]
+            ),
+            # 3) Tầng lông rủ ôm mép ngoài bờ vai
+            make_centered_cube(
+                [s * 8.42 if is_left else s * 8.22, 22.64 if is_left else 22.58, +0.18],
+                [2.42 if is_left else 2.15, 2.28 if is_left else 2.08, 5.72 if is_left else 5.45],
+                "CHARRED_MANE", rot=[+4.0, 0.0, s * +34.0]
+            ),
+            # 4) Mảng bờm lưng vai nối liền mặt sau 2 bên vai vào áo choàng lưng
+            make_centered_cube(
+                [s * 6.82, 22.12, +2.86],
+                [4.55 if is_left else 4.25, 3.42 if is_left else 3.18, 1.12],
+                "CHARRED_MANE", rot=[+15.0, s * -10.0, s * +15.0]
+            ),
+            make_cutout_plane(
+                [s * 6.62, 19.95, +3.24], 3.75 if is_left else 3.45, 2.35, "PELT_FUR_CLEAN",
+                rot=[+14.0, s * -8.0, s * +13.0], thickness=0.14
+            ),
+            # 5) Mép lông vắt vòng nhẹ về phía trước vai trên (hướng về chốt xích chữ X trước ngực!)
+            make_centered_cube(
+                [s * 6.28, 22.92 if is_left else 22.80, -2.38],
+                [3.42 if is_left else 3.15, 2.02 if is_left else 1.86, 0.86],
+                "CHARRED_MANE", rot=[-13.0, s * +10.0, s * +20.0]
+            ),
+        ]
+
+        # --- 3b. GIÁP VAI THÉP BẤT ĐỐI XỨNG & XÍCH SẮT LỘ NÉT BÊN DƯỚI TẤM LÔNG PHỦ VAI ---
+        pauldron_cubes = [
+            make_centered_cube(
+                [s * 5.42, 21.85, 0.0], [2.95, 4.20, 4.72], "OBS_MID",
+                face_mats={"north": "ARM_BICEP", "south": "ARM_BICEP",
+                           outer_face: "OBS_PLATE", inner_face: "OBS_DARK", "up": "CHARRED_MANE", "down": "OBS_DARK"},
+            ),
+        ]
+
+        if is_left:
+            # VAI TRÁI (`+X`): giáp thép + 2 dải xích & sừng obsidian vuốt ngược nổi bật dưới lớp bờm dày
+            pauldron_cubes.extend([
+                make_centered_cube(
+                    [s * 7.22, 22.38, 0.0], [4.95, 2.35, 5.38], "PAULDRON_PLATE",
+                    rot=[0.0, 0.0, s * +25.0],
+                    face_mats={"up": "CHARRED_MANE", "north": "OBS_PLATE", "south": "OBS_PLATE",
+                               outer_face: "PAULDRON_PLATE", inner_face: "OBS_DARK", "down": "OBS_DARK"},
+                ),
+                make_centered_cube(
+                    [s * 8.15, 20.22, 0.0], [2.42, 2.78, 4.82], "OBS_PLATE",
+                    rot=[0.0, 0.0, s * +31.0],
+                    face_mats={outer_face: "PAULDRON_PLATE", "north": "OBS_PLATE", "south": "OBS_PLATE",
+                               "up": "OBS_PLATE", "down": "OBS_DARK"},
+                ),
+                make_centered_cube([s * 5.35, 23.88, -2.78], [0.76, 0.76, 0.56], "IRON_CLASP", rot=[0.0, 0.0, 45.0]),
+                make_centered_cube([s * 9.35, 21.32, +1.85], [0.72, 0.72, 0.54], "IRON_CLASP", rot=[0.0, 0.0, 45.0]),
+                *build_heavy_chain_run(
+                    (s * 5.35, 24.08, -2.86), (s * 9.48, 21.48, +1.96),
+                    link_count=5, link_w=0.84, link_t=0.32, normal_hint=(s * 0.52, 0.80, -0.28)
+                ),
+                *build_heavy_chain_run(
+                    (s * 5.55, 23.28, +2.78), (s * 9.52, 20.68, -1.86),
+                    link_count=5, link_w=0.80, link_t=0.30, normal_hint=(s * 0.62, 0.72, +0.28)
+                ),
+                make_segment_cube((s * 6.90, 23.25, +0.98), (s * 7.95, 24.55, +3.25), 1.35, 1.12, "OBSIDIAN_HORN", pad=0.20),
+                make_segment_cube((s * 7.95, 24.55, +3.25), (s * 8.65, 25.55, +5.25), 0.84, 0.72, "OBSIDIAN_HORN", pad=0.16),
+                make_segment_cube((s * 8.65, 25.55, +5.25), (s * 9.05, 26.22, +6.55), 0.40, 0.34, "OBSIDIAN_TIP",  pad=0.10),
+            ])
+        else:
+            # VAI PHẢI (`-X`): giáp thép gọn săn chắc & xích sắt nổi bật bên dưới tấm bờm phủ vai
+            pauldron_cubes.extend([
+                make_centered_cube(
+                    [s * 7.02, 22.40, 0.0], [4.38, 2.00, 5.05], "PAULDRON_PLATE",
+                    rot=[0.0, 0.0, s * +26.0],
+                    face_mats={"up": "OBS_PLATE", "north": "OBS_PLATE", "south": "OBS_PLATE",
+                               outer_face: "PAULDRON_PLATE", inner_face: "OBS_DARK", "down": "OBS_DARK"},
+                ),
+                make_centered_cube([s * 7.02, 23.12, -2.08], [4.18, 0.34, 0.62], "IRON_SHACKLE", rot=[0.0, 0.0, s * +26.0]),
+                make_centered_cube([s * 7.02, 23.12, +2.08], [4.18, 0.34, 0.62], "IRON_SHACKLE", rot=[0.0, 0.0, s * +26.0]),
+                make_centered_cube(
+                    [s * 7.82, 20.40, 0.0], [2.18, 2.48, 4.62], "OBS_PLATE",
+                    rot=[0.0, 0.0, s * +32.0],
+                    face_mats={outer_face: "OBS_PLATE", "north": "OBS_PLATE", "south": "OBS_PLATE",
+                               "up": "IRON_SHACKLE", "down": "OBS_DARK"},
+                ),
+                *build_heavy_chain_run(
+                    (s * 5.45, 23.58, -2.62), (s * 8.95, 21.22, +1.84),
+                    link_count=5, link_w=0.72, link_t=0.28, normal_hint=(s * 0.56, 0.76, -0.28)
+                ),
+                make_segment_cube((s * 6.65, 22.80, +1.15), (s * 8.08, 22.00, +3.45), 0.96, 0.76, "OBSIDIAN_HORN", pad=0.14),
+                make_segment_cube((s * 8.08, 22.00, +3.45), (s * 8.85, 21.42, +4.85), 0.44, 0.34, "OBSIDIAN_TIP",  pad=0.08),
+            ])
+
+        # --- 3c. CẲNG TAY GỌN SÁT MẶT TRONG (`4.60 x 4.62` phủ kín lớp áo ngoài ±2.25 -> 0 Z-FIGHTING!) + ĐIỂM NHẤN MẶT NGOÀI ---
+        forearm_cubes = [
+            make_centered_cube([cx + s * 0.06, 18.05, 0.0], [4.58, 1.80, 4.60], "OBS_DARK"),
+            make_centered_cube(
+                [cx + s * 0.08, 16.55, 0.0], [4.60, 3.68, 4.62], "FOREARM_FRONT",
+                face_mats={"north": "FOREARM_FRONT", "south": "FOREARM_FRONT",
+                           outer_face: "FOREARM_OUTER", inner_face: "OBS_MID",
+                           "up": "OBS_DARK", "down": "OBS_DARK"},
+            ),
+            # Chỉ giữ điểm nhấn nổi nhẹ ở mặt ngoài bao tay!
+            make_centered_cube(
+                [cx + s * 2.46, 16.58, 0.0], [0.44, 3.72, 3.25], "FOREARM_OUTER",
+                rot=[0.0, 0.0, s * -6.0],
+                face_mats={outer_face: "FOREARM_OUTER", inner_face: "OBS_DARK",
+                           "north": "OBS_PLATE", "south": "OBS_PLATE", "up": "IRON_CLASP", "down": "OBS_DARK"},
+            ),
+            make_centered_cube([cx + s * 2.58, 18.20, +0.22], [0.44, 1.24, 1.24], "OBS_PLATE", rot=[+45.0, 0.0, s * -10.0]),
+            # Còng sắt cổ tay gọn ôm tay (mặt trong thu sát, điểm nhấn nổi mặt ngoài!)
+            make_centered_cube(
+                [cx + s * 0.14, 14.80, 0.0], [4.76, 0.78, 4.82], "IRON_SHACKLE",
+                face_mats={"north": "IRON_SHACKLE", "south": "IRON_SHACKLE",
+                           outer_face: "IRON_SHACKLE", inner_face: "IRON_CHAIN",
+                           "up": "OBS_DARK", "down": "OBS_DARK"},
+            ),
+            make_centered_cube([cx + s * 2.56, 14.80, +0.05], [0.36, 0.62, 0.78], "IRON_CLASP"),
+            make_centered_cube(
+                [cx + s * 0.06, 13.20, 0.0], [4.58, 2.92, 4.60], "GAUNTLET_HAND",
+                face_mats={"north": "GAUNTLET_HAND", "south": "OBS_PLATE",
+                           outer_face: "GAUNTLET_HAND", inner_face: "OBS_DARK",
+                           "up": "OBS_DARK", "down": "OBS_DARK"},
+            ),
+            make_centered_cube([cx + s * 2.42, 13.28, 0.0], [0.34, 1.84, 3.65], "OBS_PLATE", rot=[0.0, 0.0, s * +5.0]),
+            make_centered_cube([cx + s * 2.48, 12.16, 0.0], [0.42, 0.52, 3.92], "IRON_SHACKLE",
+                               face_mats={"up": "OBS_DARK", "down": "OBS_DARK"}),
+        ]
+
+        wrist_chain_piv = [round(cx + s * 2.74, 3), 14.65, +0.35]
+        wrist_chain_cubes = build_heavy_chain_run(
+            (cx + s * 2.74, 14.65, +0.35),
+            (cx + s * 2.98, 12.65, +0.85),
+            link_count=2, link_w=0.64, link_t=0.24, normal_hint=(s, 0, 0)
         )
 
-        # --- PHẦN TRÊN CÁNH TAY (`armorRightArm` / `armorLeftArm`, Y = 18.0..24.0): Cầu vai + Bắp tay bọc giáp phân tầng ---
-        arm_cubes = [
-            make_centered_cube([s * 4.72, 22.25, 0.0], [1.30, 3.72, 5.10], "NETH_DARK"),
-            # Nắp cầu vai vát nghiêng chữ V (`zRot = ±7.5°`) làm bệ vững cho đầu Cerberus cỡ lớn
-            make_centered_cube([s * 7.25, 23.72, 0.0], [4.66, 0.70, 5.95], "NETH_PLATE", rot=[0.0, 0.0, s * +7.5]),
-            make_centered_cube(
-                [s * 7.16, 22.14, 0.0], [4.46, 3.06, 5.68], "PAULDRON_PLATE",
-                rot=[0.0, 0.0, s * +7.5],
-                face_mats={"up": "NETH_PLATE", "north": "PAULDRON_PLATE", "south": "PAULDRON_PLATE",
-                           "east": "PAULDRON_PLATE", "west": "PAULDRON_PLATE", "down": "NETH_DARK"},
-            ),
-            # Mũi vát nhọn chữ V dưới cầu vai
-            make_centered_cube(
-                [s * 7.66, 20.26, 0.0], [2.52, 2.95, 2.95], "PAULDRON_PLATE",
-                rot=v_tip_rot,
-            ),
-
-            # Ống giáp bắp tay bọc kín 360° (Y = 18.0..22.3 -> 0% hở da bắp tay!)
-            make_centered_cube(
-                [cx, 20.15, 0.0], [4.68, 4.30, 4.68], "ARM_BICEP",
-                face_mats={"north": "ARM_BICEP", "south": "ARM_BICEP",
-                           outer_face: "ARM_BICEP", inner_face: "NETH_DARK",
-                           "up": "NETH_DARK", "down": "NETH_DARK"},
-            ),
-            # 2 tầng vảy giáp chéo mặt ngoài bắp tay ôm xuống khuỷu (đồng bộ tầng giáp vai trong ảnh mẫu!)
-            make_centered_cube([cx + s * 2.38, 19.75, 0.0], [0.64, 1.50, 4.46], "NETH_PLATE", rot=[0.0, 0.0, s * +12.0]),
-            make_centered_cube([cx + s * 2.34, 18.55, 0.0], [0.58, 1.32, 4.24], "NETH_MID",   rot=[0.0, 0.0, s * +9.0]),
-        ]
-
-        # --- PHẦN CẲNG TAY & GĂNG LƯỠI ĐAO LƯỠI LIỀM MÓNG VUỐT (`armorRightForearm` / `armorLeftForearm`, pivot = [±5, 18, 0]) ---
-        # Dựng lưỡi cánh khuỷu cong trực tiếp trên mặt phẳng XY (chỉ xoay quanh Z -> bản lưỡi rộng sắc nét 100% giống ảnh mẫu, 0 xoắn trục!):
-        forearm_cubes = [
-            # 1. Khối đệm khuỷu chìm (Y = 17.1..18.9) chống hở khe khi gập khuỷu 90° & không z-fighting khi duỗi thẳng!
-            make_centered_cube([cx, 18.00, 0.0], [4.46, 1.80, 4.46], "NETH_DARK"),
-
-            # 2. Giáp cẳng tay chính (`Y = 13.7..18.1`) dày góc cạnh, bọc kín 360°
-            make_centered_cube(
-                [cx + s * 0.14, 15.88, 0.0], [4.98, 4.42, 4.98], "GAUNTLET_FRONT",
-                face_mats={"north": "GAUNTLET_FRONT", "south": "GAUNTLET_FRONT",
-                           outer_face: "GAUNTLET_OUTER", inner_face: "NETH_MID",
-                           "up": "NETH_DARK", "down": "NETH_DARK"},
-            ),
-            # Vòng giáp vát cổ tay & khuỷu tay tạo phân khối tầng sắc cạnh (thay thế hoàn toàn chữ X!)
-            make_centered_cube([cx + s * 0.18, 17.72, 0.0], [5.20, 0.68, 5.20], "NETH_PLATE"),
-            make_centered_cube([cx + s * 0.18, 13.86, 0.0], [5.16, 0.72, 5.16], "NETH_PLATE"),
-            # Gờ chữ V tối + chỉ đỏ cam mảnh ở mặt trước cẳng tay
-            make_centered_cube([cx + s * 0.25, 16.05, -2.56], [3.25, 2.65, 0.36], "NETH_PLATE", rot=[0.0, 0.0, s * -6.0]),
-            make_centered_cube([cx + s * 0.25, 16.05, +2.56], [3.25, 2.65, 0.36], "NETH_PLATE", rot=[0.0, 0.0, s * -6.0]),
-            make_centered_cube([cx + s * 0.20, 14.55, -2.62], [2.40, 0.30, 0.24], "BONE_TRIM",  rot=[0.0, 0.0, s * -14.0]),
-            make_centered_cube([cx + s * 0.20, 14.55, +2.62], [2.40, 0.30, 0.24], "BONE_TRIM",  rot=[0.0, 0.0, s * -14.0]),
-
-            # 3. KHIÊN NGOÀI CẲNG TAY BẢN RỘNG + ĐINH TÁN BẠC-XƯƠNG (khối nền ôm lưỡi đao cong!)
-            make_centered_cube(
-                [cx + s * 2.86, 15.95, 0.0], [1.05, 4.75, 3.95], "GAUNTLET_OUTER",
-                rot=[0.0, 0.0, s * -9.0],
-                face_mats={outer_face: "GAUNTLET_OUTER", inner_face: "NETH_DARK",
-                           "north": "NETH_PLATE", "south": "NETH_PLATE", "up": "NETH_PLATE", "down": "NETH_DARK"},
-            ),
-            # Đinh tán hình thoi bạc đặc trưng trên mặt ngoài giáp khuỷu
-            make_centered_cube([cx + s * 3.38, 16.65, -0.10], [0.38, 0.88, 0.88], "BONE_TRIM", rot=[45.0, 0.0, 0.0]),
-
-            # 5. GĂNG TAY MÓNG VUỐT BỌC KÍN BÀN TAY (`Y = 11.9..13.9`, 0% hở da bàn tay!)
-            make_centered_cube(
-                [cx + s * 0.04, 12.88, 0.0], [4.68, 2.02, 4.68], "GAUNTLET_HAND",
-                face_mats={"north": "GAUNTLET_HAND", "south": "GAUNTLET_HAND",
-                           outer_face: "GAUNTLET_HAND", inner_face: "NETH_DARK",
-                           "up": "NETH_DARK", "down": "NETH_DARK"},
-            ),
-            # Tấm giáp mu bàn tay sắc cạnh + thanh khớp ngón bạc mảnh
-            make_centered_cube([cx + s * 2.46, 12.92, -0.05], [0.46, 1.48, 3.85], "NETH_PLATE", rot=[0.0, 0.0, s * +6.0]),
-            make_centered_cube([cx + s * 2.66, 12.36, -0.05], [0.26, 0.34, 3.45], "BONE_TRIM"),
-        ]
-
-        # 4. LƯỠI ĐAO LƯỠI LIỀM CÁNH KHUỶU CO RÚT ĐỘC LẬP (`cerberus_arm_blade_r/l`, pivot = [±8.55, 16.0, +0.20])!
-        # Mặc định co rút ẩn hoàn toàn trong cẳng tay; khi kích hoạt Strength II (1 phút) sẽ trượt mở mượt ra từ khe giáp ngoài!
-        blade_piv = [round(cx + s * 2.55, 3), 16.00, +0.20]
-        blade_cubes = [
-            # Quy ước Bedrock: rot_z = s * +deg nghiêng đỉnh (+Y) RA NGOÀI (hướng s), s * -deg uốn đỉnh VÀO TRONG!
-            # Tầng 1 (gốc lưỡi ôm sát cẳng tay, bản rộng 1.85px, vát nghiêng ra ngoài 22°)
-            make_centered_cube([cx + s * 3.62, 16.45, +0.18], [1.85, 3.10, 1.15], "BLADE_FIN_SIDE",
-                               rot=[0.0, 0.0, s * +22.0],
-                               face_mats={"north": "BLADE_FIN_SIDE", "south": "BLADE_FIN_SIDE",
-                                          outer_face: "NETH_PLATE", inner_face: "BONE_TRIM",
-                                          "up": "NETH_PLATE", "down": "NETH_DARK"}),
-            # Tầng 2 (thân giữa lưỡi cong vồng ngang khuỷu tay, vươn ra |X|=10.5, góc nghiêng +10°)
-            make_centered_cube([cx + s * 4.42, 18.85, +0.26], [1.72, 2.75, 0.96], "BLADE_FIN_SIDE",
-                               rot=[0.0, 0.0, s * +10.0],
-                               face_mats={"north": "BLADE_FIN_SIDE", "south": "BLADE_FIN_SIDE",
-                                          outer_face: "NETH_PLATE", inner_face: "BONE_TRIM",
-                                          "up": "NETH_PLATE", "down": "NETH_DARK"}),
-            # Tầng 3 (đầu lưỡi uốn ngược vào trong thuôn nhọn thành mũi đao lưỡi liềm sắc bén ở Y=21.8!)
-            make_centered_cube([cx + s * 4.46, 20.68, +0.32], [1.14, 1.95, 0.72], "OBSIDIAN_HORN",
-                               rot=[0.0, 0.0, s * -14.0]),
-            make_centered_cube([cx + s * 4.10, 21.85, +0.36], [0.56, 1.10, 0.48], "OBSIDIAN_TIP",
-                               rot=[0.0, 0.0, s * -26.0]),
-
-            # Viền lửa magma đỏ cam liền mạch chạy đúng dọc mép ngoài cong của lưỡi đao!
-            make_centered_cube([cx + s * 4.46, 16.20, +0.22], [0.24, 2.95, 0.72], "MAGMA_CRACK", rot=[0.0, 0.0, s * +22.0]),
-            make_centered_cube([cx + s * 5.26, 18.75, +0.28], [0.24, 2.65, 0.62], "MAGMA_CORE",  rot=[0.0, 0.0, s * +10.0]),
-            make_centered_cube([cx + s * 5.00, 20.72, +0.32], [0.22, 1.85, 0.48], "MAGMA_CRACK", rot=[0.0, 0.0, s * -14.0]),
-
-            # Sống gân bạc-xương mảnh sắc uốn cong theo mép trong của lưỡi đao
-            make_centered_cube([cx + s * 2.86, 16.75, +0.16], [0.26, 2.85, 0.86], "BONE_TRIM", rot=[0.0, 0.0, s * +20.0]),
-            make_centered_cube([cx + s * 3.60, 19.00, +0.24], [0.24, 2.40, 0.70], "BONE_TRIM", rot=[0.0, 0.0, s * +10.0]),
-
-            # Mũi đao thứ 2 (ngạnh dưới) vát nhọn chỉa xuống bảo vệ cổ tay & mu bàn tay
-            make_centered_cube([cx + s * 3.44, 14.05, +0.18], [1.28, 2.25, 0.92], "OBSIDIAN_HORN", rot=[0.0, 0.0, s * +18.0]),
-            make_centered_cube([cx + s * 3.06, 12.60, +0.18], [0.64, 1.38, 0.60], "OBSIDIAN_TIP",  rot=[0.0, 0.0, s * +26.0]),
-            make_centered_cube([cx + s * 4.02, 13.85, +0.20], [0.22, 2.15, 0.56], "MAGMA_CRACK",   rot=[0.0, 0.0, s * +18.0]),
-        ]
-
-        # 4 móng vuốt quỷ sắc cong gập nhẹ ở 4 đầu ngón tay + 1 vuốt ngón cái mặt trước!
-        for fz in (-1.52, -0.52, +0.52, +1.52):
+        for fz in (-1.52, -0.51, +0.51, +1.52):
             forearm_cubes.extend([
-                make_centered_cube([cx + s * 2.16, 11.88, fz], [0.56, 0.68, 0.56], "CLAW_OBSIDIAN", rot=[0.0, 0.0, s * -10.0]),
-                make_centered_cube([cx + s * 1.98, 11.35, fz], [0.36, 0.72, 0.38], "BONE_TRIM",     rot=[0.0, 0.0, s * -22.0]),
+                make_centered_cube([cx + s * 2.18, 11.72, fz], [0.58, 0.72, 0.56], "CLAW_WOLF", rot=[0.0, 0.0, s * -8.0]),
+                make_centered_cube([cx + s * 1.96, 11.02, fz], [0.38, 0.88, 0.38], "CLAW_WOLF", rot=[0.0, 0.0, s * -20.0]),
+                make_centered_cube([cx + s * 1.72, 10.56, fz], [0.24, 0.42, 0.24], "FANG_IVORY", rot=[0.0, 0.0, s * -30.0]),
             ])
-        # Vuốt ngón cái ôm phía trước bàn tay
         forearm_cubes.extend([
-            make_centered_cube([cx - s * 1.25, 11.98, -2.18], [0.54, 0.62, 0.54], "CLAW_OBSIDIAN", rot=[-14.0, 0.0, s * +12.0]),
-            make_centered_cube([cx - s * 1.05, 11.48, -2.02], [0.34, 0.64, 0.36], "BONE_TRIM",     rot=[-22.0, 0.0, s * +18.0]),
+            make_centered_cube([cx - s * 1.18, 11.86, -2.18], [0.56, 0.66, 0.54], "CLAW_WOLF", rot=[-14.0, 0.0, s * +10.0]),
+            make_centered_cube([cx - s * 0.96, 11.24, -2.02], [0.34, 0.74, 0.34], "FANG_IVORY", rot=[-24.0, 0.0, s * +18.0]),
         ])
 
-        # Đầu Cerberus cỡ lớn hoàn chỉnh trên cầu vai (tư thế gốc hướng thẳng 0° đồng trục với mũ để CerberusArmorModel.java
-        # xoay đồng bộ cả 3 đầu nhìn chính xác vào cùng 1 điểm mục tiêu và há hàm đúng trục ở mọi góc nhìn!)
-        hp = [s * 8.95, 24.75, -0.35]
-        frame_R = np.eye(3, dtype=np.float64)
-        sh_dorsal_rot = matrix_to_bedrock_euler(bedrock_rot_matrix([+16.0, 0.0, 0.0]) @ bedrock_rot_matrix([0.0, 0.0, 45.0]))
-
-        sh_head = [
-            # 1. Cổ giáp & bờm đá đen 3 tầng nối liền khối xuống cầu vai + sống gai đá sau gáy
-            place_in_frame(hp, frame_R, [0.0, -1.25, +0.96], [4.48, 2.20, 3.45], "NETH_DARK"),
-            place_in_frame(hp, frame_R, [0.0, +1.02, +2.50], [4.16, 1.48, 1.18], "NETH_PLATE", local_rot=[+14.0, 0.0, 0.0]),
-            place_in_frame(hp, frame_R, [0.0, -0.10, +2.66], [3.72, 1.40, 1.10], "NETH_MID",   local_rot=[+16.0, 0.0, 0.0]),
-            place_in_frame(hp, frame_R, [0.0, -1.16, +2.60], [3.16, 1.24, 1.00], "NETH_DARK",  local_rot=[+18.0, 0.0, 0.0]),
-            place_in_frame(hp, frame_R, [0.0, +2.02, +1.66], [1.02, 1.02, 0.60], "DORSAL_SPIKE", local_rot=sh_dorsal_rot),
-            place_in_frame(hp, frame_R, [0.0, +0.98, +2.92], [0.94, 0.94, 0.56], "DORSAL_SPIKE", local_rot=sh_dorsal_rot),
-            place_in_frame(hp, frame_R, [0.0, -0.24, +3.02], [0.86, 0.86, 0.52], "DORSAL_SPIKE", local_rot=sh_dorsal_rot),
-
-            # 2. Hộp sọ đá đen Blackstone cỡ lớn + sống vát đỉnh đầu 2 bậc + trán vát sắc
-            place_in_frame(hp, frame_R, [0.0, +0.40, +0.36], [5.02, 3.52, 3.92], "NETH_PLATE",
-                           face_mats={"up": "HELM_TOP", "east": "HELM_SIDE", "west": "HELM_SIDE", "south": "NETH_DARK"}),
-            place_in_frame(hp, frame_R, [0.0, +2.24, +0.12], [3.38, 0.50, 3.62], "NETH_PLATE"),
-            place_in_frame(hp, frame_R, [0.0, +2.52, -0.05], [1.72, 0.36, 3.04], "NETH_PLATE"),
-            place_in_frame(hp, frame_R, [0.0, +1.48, -1.52], [4.86, 1.36, 0.76], "NETH_PLATE", local_rot=[+8.0, 0.0, 0.0]),
-
-            # 3. Mõm sói địa ngục dài sắc + sống mũi vát + chóp mũi tối + vòm họng magma rực sáng
-            place_in_frame(hp, frame_R, [0.0, +0.12, -2.74], [3.24, 1.62, 3.08], "HELM_SNOUT_TOP",
-                           local_rot=[+4.5, 0.0, 0.0],
-                           face_mats={"up": "HELM_SNOUT_TOP", "north": "NETH_DARK",
-                                      "east": "HELM_SNOUT_SIDE", "west": "HELM_SNOUT_SIDE", "down": "NETH_DARK"}),
-            place_in_frame(hp, frame_R, [0.0, +0.98, -2.54], [1.68, 0.52, 2.86], "NETH_PLATE", local_rot=[+8.0, 0.0, 0.0]),
-            place_in_frame(hp, frame_R, [0.0, +0.28, -4.28], [1.46, 0.72, 0.44], "NOSE_DARK",  local_rot=[+4.5, 0.0, 0.0]),
-            place_in_frame(hp, frame_R, [0.0, -0.58, -2.35], [2.26, 0.28, 2.18], "MAGMA_CORE"),
-
-            # 4. Đôi mắt phát sáng cỡ lớn thoáng sáng rõ + gờ chân mày sắc dữ tợn không đè mắt
-            place_in_frame(hp, frame_R, [-1.46, +0.82, -1.96], [1.62, 0.78, 0.26], eye_mat,
-                           local_rot=[0.0, +13.0, +13.0]),
-            place_in_frame(hp, frame_R, [+1.46, +0.82, -1.96], [1.62, 0.78, 0.26], eye_mat,
-                           local_rot=[0.0, -13.0, -13.0]),
-            place_in_frame(hp, frame_R, [-1.52, +1.48, -1.86], [1.90, 0.46, 0.94], "NETH_PLATE",
-                           local_rot=[+10.0, +12.0, +15.0]),
-            place_in_frame(hp, frame_R, [+1.52, +1.48, -1.86], [1.90, 0.46, 0.94], "NETH_PLATE",
-                           local_rot=[+10.0, -12.0, -15.0]),
-
-            # 5. 4 răng nanh hàm trên sắc bén nổi bật trong khe hàm há gầm
-            place_in_frame(hp, frame_R, [-1.18, -0.88, -3.62], [0.42, 0.92, 0.42], "FANG_IVORY", local_rot=[+6.0, 0.0, 0.0]),
-            place_in_frame(hp, frame_R, [+1.18, -0.88, -3.62], [0.42, 0.92, 0.42], "FANG_IVORY", local_rot=[+6.0, 0.0, 0.0]),
-            place_in_frame(hp, frame_R, [-1.28, -0.78, -2.62], [0.34, 0.64, 0.34], "FANG_IVORY", local_rot=[+6.0, 0.0, 0.0]),
-            place_in_frame(hp, frame_R, [+1.28, -0.78, -2.62], [0.34, 0.64, 0.34], "FANG_IVORY", local_rot=[+6.0, 0.0, 0.0]),
+        blade_piv = [round(cx + s * 2.38, 3), 16.00, +0.18]
+        blade_cubes = [
+            make_centered_cube([cx + s * 3.44, 16.45, +0.18], [1.85, 3.10, 1.15], "BLADE_FIN_SIDE",
+                               rot=[0.0, 0.0, s * +22.0],
+                               face_mats={"north": "BLADE_FIN_SIDE", "south": "BLADE_FIN_SIDE",
+                                          outer_face: "OBS_PLATE", inner_face: "IRON_CLASP",
+                                          "up": "OBS_PLATE", "down": "OBS_DARK"}),
+            make_centered_cube([cx + s * 4.24, 18.85, +0.26], [1.72, 2.75, 0.96], "BLADE_FIN_SIDE",
+                               rot=[0.0, 0.0, s * +10.0],
+                               face_mats={"north": "BLADE_FIN_SIDE", "south": "BLADE_FIN_SIDE",
+                                          outer_face: "OBS_PLATE", inner_face: "IRON_CLASP",
+                                          "up": "OBS_PLATE", "down": "OBS_DARK"}),
+            make_centered_cube([cx + s * 4.28, 20.68, +0.32], [1.14, 1.95, 0.72], "OBSIDIAN_HORN", rot=[0.0, 0.0, s * -14.0]),
+            make_centered_cube([cx + s * 3.92, 21.85, +0.36], [0.56, 1.10, 0.48], "OBSIDIAN_TIP",  rot=[0.0, 0.0, s * -26.0]),
+            make_centered_cube([cx + s * 4.28, 16.20, +0.22], [0.22, 2.95, 0.68], "MOLTEN_CRACK",  rot=[0.0, 0.0, s * +22.0]),
+            make_centered_cube([cx + s * 5.08, 18.75, +0.28], [0.22, 2.65, 0.58], "FURNACE_CORE",  rot=[0.0, 0.0, s * +10.0]),
+            make_centered_cube([cx + s * 4.82, 20.72, +0.32], [0.20, 1.85, 0.44], "MOLTEN_CRACK",  rot=[0.0, 0.0, s * -14.0]),
+            make_centered_cube([cx + s * 3.26, 14.05, +0.18], [1.28, 2.25, 0.92], "OBSIDIAN_HORN", rot=[0.0, 0.0, s * +18.0]),
+            make_centered_cube([cx + s * 2.88, 12.60, +0.18], [0.64, 1.38, 0.60], "OBSIDIAN_TIP",  rot=[0.0, 0.0, s * +26.0]),
+            make_centered_cube([cx + s * 3.84, 13.85, +0.20], [0.20, 2.15, 0.52], "MOLTEN_CRACK",  rot=[0.0, 0.0, s * +18.0]),
         ]
 
-        # Má giáp vát góc cạnh + cặp sừng/tai sói Obsidian 3 đốt cong mượt đồng bộ 100% với mũ!
-        for cs in (-1.0, +1.0):
-            sh_head.extend([
-                place_in_frame(hp, frame_R, [cs * 2.42, -0.26, -0.46], [0.84, 1.88, 2.72], "NETH_PLATE",
-                               local_rot=[+4.0, cs * -8.0, cs * -10.0]),
-                place_in_frame(hp, frame_R, [cs * 2.68, -0.38, +1.04], [0.62, 1.24, 1.94], "NETH_MID",
-                               local_rot=[+10.0, cs * -16.0, cs * -12.0]),
-                place_segment_in_frame(hp, frame_R, (cs * 1.74, +2.00, +0.36), (cs * 2.18, +3.26, +1.52), 1.08, 0.78, "OBSIDIAN_HORN", pad=0.22),
-                place_segment_in_frame(hp, frame_R, (cs * 2.18, +3.26, +1.52), (cs * 2.46, +4.48, +2.52), 0.80, 0.58, "OBSIDIAN_HORN", pad=0.18),
-                place_segment_in_frame(hp, frame_R, (cs * 2.46, +4.48, +2.52), (cs * 2.58, +5.36, +3.12), 0.46, 0.36, "OBSIDIAN_TIP",  pad=0.10),
-            ])
+        return arm_cubes, pauldron_cubes, forearm_cubes, wrist_chain_piv, wrist_chain_cubes, blade_piv, blade_cubes
 
-        # Hàm dưới hé gầm nhẹ (+13° theo quy ước Bedrock -> mở xuống dưới) lộ rõ 2 hàng răng nanh & họng dung nham phát sáng!
-        hp_arr = np.array(hp, dtype=np.float64)
-        jaw_local_piv = np.array([0.0, -0.96, -0.86], dtype=np.float64)
-        jp = (hp_arr + frame_R @ jaw_local_piv).tolist()
-        jaw_R = frame_R @ bedrock_rot_matrix([+13.0, 0.0, 0.0])
-        sh_jaw = [
-            place_in_frame(jp, jaw_R, [0.0, -0.38, -1.56], [2.76, 0.84, 2.94], "NETH_DARK",
-                           face_mats={"north": "NETH_PLATE", "down": "NETH_DARK"}),
-            place_in_frame(jp, jaw_R, [0.0, -0.56, -2.74], [2.26, 0.60, 0.96], "NETH_PLATE", local_rot=[-10.0, 0.0, 0.0]),
-            place_in_frame(jp, jaw_R, [0.0, +0.08, -1.36], [1.86, 0.26, 2.02], "MAGMA_CORE"),
-            place_in_frame(jp, jaw_R, [-0.94, +0.26, -2.54], [0.36, 0.66, 0.36], "FANG_IVORY", local_rot=[-8.0, 0.0, 0.0]),
-            place_in_frame(jp, jaw_R, [+0.94, +0.26, -2.54], [0.36, 0.66, 0.36], "FANG_IVORY", local_rot=[-8.0, 0.0, 0.0]),
-            place_in_frame(jp, jaw_R, [-1.04, +0.22, -1.68], [0.28, 0.46, 0.28], "FANG_IVORY", local_rot=[-6.0, 0.0, 0.0]),
-            place_in_frame(jp, jaw_R, [+1.04, +0.22, -1.68], [0.28, 0.46, 0.28], "FANG_IVORY", local_rot=[-6.0, 0.0, 0.0]),
-        ]
-        return arm_cubes, forearm_cubes, blade_piv, blade_cubes, hp, sh_head, jp, sh_jaw
+    (rarm_cubes, rpauldron_cubes, rfore_cubes, rwchain_piv, rwchain_cubes, rblade_piv, rblade_cubes) = build_arm_and_shoulder_head(-1.0)
+    (larm_cubes, lpauldron_cubes, lfore_cubes, lwchain_piv, lwchain_cubes, lblade_piv, lblade_cubes) = build_arm_and_shoulder_head(+1.0)
 
-    rarm_cubes, rfore_cubes, rblade_piv, rblade_cubes, sh_r_piv, sh_r_head, jaw_r_piv, jaw_r_cubes = build_arm_and_shoulder_head(-1.0)
-    larm_cubes, lfore_cubes, lblade_piv, lblade_cubes, sh_l_piv, sh_l_head, jaw_l_piv, jaw_l_cubes = build_arm_and_shoulder_head(+1.0)
-
-    # ==================== 4. QUẦN GIÁP ÔM GỌN — INNER LAYER 0.5F (`armorRightLeg/LeftLeg`) ====================
-    knee_rot = matrix_to_bedrock_euler(bedrock_rot_matrix([-10.0, 0.0, 0.0]) @ bedrock_rot_matrix([0.0, 0.0, 45.0]))
-
+    # ==================== 4. QUẦN GIÁP + TẤM LÔNG QUẤN EO 360° KIỂU BROLY (BẤT ĐỐI XỨNG + GẤU RÁCH CHÁY + LOE 10° CHỐNG XUYÊN CHÂN!) ====================
     def build_leg_cubes(s: float):
-        lx = s * 2.26
+        lx = s * 2.15
+        outer_f = "east" if s < 0 else "west"
+        inner_f = "west" if s < 0 else "east"
+        is_left = (s > 0.0)
         cubes = [
             make_centered_cube(
-                [lx, 8.70, 0.0], [4.46, 6.96, 4.92], "LEG_FRONT",
+                [lx, 8.65, 0.0], [4.54, 7.00, 4.78], "LEG_FRONT",
                 face_mats={
                     "north": "LEG_FRONT",
                     "south": "LEG_BACK",
-                    "east":  "LEG_SIDE",
-                    "west":  "LEG_SIDE",
-                    "up":    "NETH_DARK",
-                    "down":  "NETH_DARK",
+                    outer_f: "LEG_SIDE",
+                    inner_f: "OBS_DARK",
+                    "up":    "OBS_DARK",
+                    "down":  "OBS_DARK",
                 }
             ),
-            make_centered_cube([lx, 6.72, -2.56], [1.80, 1.80, 0.40], "KNEE_PLATE", rot=knee_rot),
-            make_centered_cube([lx, 6.76, -2.68], [1.02, 1.02, 0.24], "NETH_PLATE", rot=knee_rot),
+            # GIÁP GỐI TRUNG CỔ ÔM THẲNG GỌN VÀO ĐẦU GỐI (`rotZ = 0`, LỘ NỔI RÕ DƯỚI ĐƯỜNG XẺ CHỮ V CỦA VÁY LÔNG BROLY!)
+            make_centered_cube(
+                [lx, 6.45, -2.58], [3.35, 2.30, 0.56], "KNEE_SHIELD",
+                rot=[-5.0, 0.0, 0.0],
+                face_mats={"north": "KNEE_SHIELD", "up": "OBS_PLATE", "down": "OBS_DARK",
+                           outer_f: "OBS_PLATE", inner_f: "OBS_PLATE", "south": "OBS_DARK"},
+            ),
+            # Gờ khớp sắt trên & dưới ôm sát khớp đầu gối (cấu trúc poleyn giáp hiệp sĩ!)
+            make_centered_cube(
+                [lx, 7.62, -2.50], [3.55, 0.62, 0.48], "IRON_SHACKLE",
+                rot=[-4.0, 0.0, 0.0],
+                face_mats={"north": "IRON_SHACKLE", "up": "OBS_PLATE", "down": "OBS_DARK",
+                           outer_f: "OBS_PLATE", inner_f: "OBS_PLATE"},
+            ),
+            make_centered_cube(
+                [lx, 5.22, -2.58], [2.95, 0.68, 0.46], "OBS_PLATE",
+                rot=[-7.0, 0.0, 0.0],
+                face_mats={"north": "OBS_PLATE", "up": "OBS_MID", "down": "OBS_DARK",
+                           outer_f: "OBS_MID", inner_f: "OBS_MID"},
+            ),
         ]
-        cubes.extend(build_chain_run((s * 0.42, 11.42, -2.56), (s * 4.38, 9.65, -2.44), link_count=6, link_w=0.34, link_t=0.24))
+
+        # --- VẠT LÔNG QUẤN EO KIỂU BROLY DBS: XẺ CHỮ V NGƯỢC RỘNG LỘ HOÀN TOÀN 2 ĐÙI & 2 GỐI + RỦ DÀI XÒE RỘNG QUANH HÔNG/SAU CHÂN! ---
+        # - Xóa hoàn toàn mảng che ngang mặt trước đùi (không giống váy kín!).
+        # - 2 vạt trước tách gắt sang trái/phải từ nút thắt eo (`Roll = s * -30°`) -> mở chữ V ngược rộng `/\` lộ 100% mặt trước cả 2 đùi & 2 gối!
+        # - 2 bên hông & phía sau rủ dài xuống gần cổ ủng (`Y ~ 5.0`, ngang bắp chân), xòe tự nhiên `12.5°–13.5°` tạo khoảng rỗng quanh chân!
+        front_hem_mat = "PELT_HEM_L" if is_left else "PELT_HEM_R"
+        side_hem_mat  = "PELT_HEM_R" if is_left else "PELT_HEM_L"
+        back_hem_mat  = "PELT_HEM_L" if is_left else "PELT_HEM_R"
+        rear_z        = +3.04 if is_left else +2.96  # Lệch 0.08u giữa trái/phải sau chân -> 0 Z-fighting!
+        cubes.extend([
+            # 1) Vạt trước vát chéo gắt ra ngoài hông (`Roll = s * -29°`, `Yaw = s * -26°`), mở rộng chữ V ngược lộ 100% mặt trước cả 2 đùi & 2 gối!
+            make_corner_wrap_plane(
+                [s * 4.24, 9.10, -2.50], 2.75, 5.95, front_hem_mat,
+                yaw_deg=s * -26.0, flare_out_deg=12.0, slant_deg=s * -29.0, is_back=False, thickness=0.14
+            ),
+            # 2) Mảng nối góc trước-ngoài hông (vuốt mượt từ vạt chéo trước xuống rèm hông dài ngang bắp chân, xòe 13°!)
+            make_corner_wrap_plane(
+                [s * 4.86, 8.65, -1.85], 3.55, 6.90, "PELT_HEM_M",
+                yaw_deg=s * -50.0, flare_out_deg=13.0, slant_deg=s * -10.0, is_back=False, thickness=0.14
+            ),
+            # 3) Rèm lông hông ngoài dài gần chạm cổ ủng (`Y = 12.1 -> 5.0`), xòe ra ngoài `13.5°` tạo khoảng rỗng quanh chân!
+            make_side_cutout_plane(
+                [s * 5.26, 8.55, +0.18], 5.45, 7.20, side_hem_mat,
+                rot=[0.0, 0.0, s * -13.5], thickness=0.14
+            ),
+            # 4) Mảng nối góc sau-ngoài dài gần cổ ủng (`Y = 12.1 -> 5.0`), xòe ngoài `13°`
+            make_corner_wrap_plane(
+                [s * 4.65, 8.52, +2.38], 3.85, 7.25, "PELT_HEM_M",
+                yaw_deg=s * +46.0, flare_out_deg=13.0, slant_deg=s * +3.0, is_back=True, thickness=0.14
+            ),
+            # 5) Vạt lông sau chân dài gần cổ ủng (`Y = 12.1 -> 4.95`), xòe sau `+12°` (nằm gọn BÊN TRONG áo choàng lưng buông rủ!)
+            make_cutout_plane(
+                [s * 2.10, 8.50, rear_z], 4.88, 7.25, back_hem_mat,
+                rot=[+12.0, s * +4.0, s * -2.0], thickness=0.14
+            ),
+        ])
         return cubes
 
     rleg_cubes = build_leg_cubes(-1.0)
     lleg_cubes = build_leg_cubes(+1.0)
 
-    # ==================== 5. ỦNG GIÁP GỌN SẮC — OUTER LAYER 1.0F (`armorRightBoot/LeftBoot`) ====================
-    # Bỏ cục gờ cổ chân thò ra mặt bên, thu gọn móng vuốt thành 3 vuốt thú Obsidian chắc gọn ôm sát mũi ủng + lửa gót emissive!
+    # ==================== 5. ỦNG GỌT GỌN + CÒNG CỔ CHÂN SẮT + 3 MÓNG VUỐT SÓI LỚN (`armorRight/LeftBoot`) ====================
     def build_boot_and_flames(s: float):
-        bx = s * 2.50
+        bx = s * 2.28
+        outer_f = "east" if s < 0 else "west"
+        inner_f = "west" if s < 0 else "east"
         boot_cubes = [
+            # Thân ủng gọt gọn thanh thoát (thu gọn chiều sâu 5.82 -> 5.18, hết khối hộp vuông thô!)
             make_centered_cube(
-                [bx, 3.32, 0.0], [4.90, 5.05, 5.82], "BOOT_SIDE",
+                [bx, 2.55, -0.04], [4.76, 4.65, 5.18], "BOOT_SIDE",
                 face_mats={
                     "north": "BOOT_FRONT",
                     "south": "BOOT_HEEL",
-                    "east":  "BOOT_SIDE",
-                    "west":  "BOOT_SIDE",
-                    "up":    "NETH_DARK",
+                    outer_f: "BOOT_SIDE",
+                    inner_f: "OBS_DARK",
+                    "up":    "OBS_DARK",
                     "down":  "BOOT_SOLE",
                 }
             ),
-            make_centered_cube([bx, 5.60, 0.0], [5.02, 0.56, 5.94], "NETH_PLATE",
-                               face_mats={"up": "NETH_PLATE", "down": "NETH_DARK"}),
-            # Gờ cổ chân vát phẳng đồng bề rộng ủng (xóa hẳn cục thò ngang bên hông ủng!)
-            make_centered_cube([bx, 2.58, -1.48], [4.92, 0.88, 2.72], "BOOT_ANKLE",
-                               face_mats={"up": "NETH_PLATE", "down": "NETH_DARK"}),
+            # Còng sắt hun khói bọc cổ chân (`Y = 4.65`)
+            make_centered_cube([bx, 4.68, -0.04], [4.98, 0.88, 5.32], "IRON_SHACKLE",
+                               face_mats={"up": "IRON_CLASP", "down": "OBS_DARK"}),
+            # Tấm ống chân trước vát nghiêng gọn sắc tạo dáng thuôn khí động học
             make_centered_cube(
-                [bx, 1.12, -2.02], [4.86, 1.96, 2.48], "BOOT_FRONT",
-                face_mats={"down": "BOOT_SOLE", "up": "NETH_PLATE", "east": "BOOT_SIDE", "west": "BOOT_SIDE"}
+                [bx, 3.10, -2.76], [2.95, 3.25, 0.54], "BOOT_FRONT", rot=[-9.0, 0.0, 0.0],
+                face_mats={"north": "BOOT_FRONT", "up": "IRON_CLASP", "down": "OBS_DARK",
+                           outer_f: "OBS_PLATE", inner_f: "OBS_PLATE"},
             ),
-            make_centered_cube([bx, 0.28, -0.35], [4.96, 0.66, 6.26], "BOOT_SOLE"),
-            make_centered_cube([bx, 1.36, +2.68], [4.56, 2.08, 0.68], "BOOT_HEEL"),
+            # Mũi ủng vát thuôn về trước (thay cho cục hộp vuông to cũ!)
+            make_centered_cube(
+                [bx, 1.05, -2.08], [4.46, 1.72, 2.05], "OBS_PLATE", rot=[+6.0, 0.0, 0.0],
+                face_mats={"down": "BOOT_SOLE", "up": "OBS_PLATE", outer_f: "BOOT_SIDE", inner_f: "OBS_DARK"}
+            ),
+            make_centered_cube([bx, 0.28, -0.26], [4.78, 0.60, 5.65], "BOOT_SOLE"),
+            # MẶT SAU ỦNG: GỜ GIÁP GÓT 3D NỔI KHỐI + KHE SÁNG MẢNH RỰC + CỰA SẮT RÈN SẮC BÉN (xóa hoàn toàn tam giác lửa phẳng!)
+            make_centered_cube([bx, 2.08, +2.84], [3.85, 3.05, 0.72], "BOOT_HEEL", rot=[+4.0, 0.0, 0.0],
+                               face_mats={"south": "BOOT_HEEL", "up": "OBS_PLATE", "down": "BOOT_SOLE",
+                                          outer_f: "OBS_PLATE", inner_f: "OBS_PLATE"}),
+            # Gờ sống giáp gót vát dọc & khe sáng lửa mảnh nổi rõ rực rỡ ở tâm gót ủng
+            make_centered_cube([bx, 2.18, +3.24], [1.42, 2.65, 0.44], "OBS_PLATE", rot=[+4.0, 0.0, 0.0]),
+            make_centered_cube([bx, 2.22, +3.48], [0.34, 2.08, 0.20], "MOLTEN_CRACK", rot=[+4.0, 0.0, 0.0]),
+            # Cựa sắt hun khói nhỏ sắc bén rèn 3D chĩa gọn về sau-hơi vểnh lên ở gót ủng
+            make_centered_cube([bx, 1.02, +3.36], [1.08, 0.88, 0.78], "IRON_CLASP"),
+            make_segment_cube((bx, 1.02, +3.45), (bx, 0.82, +4.62), 0.50, 0.54, "IRON_SHACKLE", pad=0.10),
+            make_segment_cube((bx, 0.82, +4.62), (bx, 1.12, +5.38), 0.28, 0.30, "CLAW_WOLF", pad=0.06),
         ]
-        # 3 móng vuốt thú Obsidian chắc gọn ôm sát mũi ủng (hết hẳn cảnh 8 thanh nĩa dài thò ra trước!)
-        for off in (-1.28, 0.0, +1.28):
-            cx = bx + off
-            boot_cubes.append(make_centered_cube([cx, 0.82, -3.40], [0.76, 1.06, 0.72], "CLAW_OBSIDIAN", rot=[+14.0, 0.0, 0.0]))
-            boot_cubes.append(make_centered_cube([cx, 0.48, -3.76], [0.54, 0.64, 0.44], "CLAW_OBSIDIAN", rot=[+24.0, 0.0, 0.0]))
 
-        fp = [bx, 1.00, +2.98]
-        flame_cubes = [
-            make_flame_plane([bx, 2.08, +3.14], 4.15, 3.65, "FLAME_HEEL", rot=[+5.0, 0.0, 0.0]),
-            make_flame_plane([bx + s * 2.52, 1.80, +1.85], 2.85, 3.15, "FLAME_SIDE", rot=[0.0, s * +86.0, s * -4.0]),
-            make_flame_plane([bx - s * 2.34, 1.52, +2.05], 2.00, 2.40, "FLAME_SIDE", rot=[0.0, s * -86.0, s * +3.0]),
+        # 3 MÓNG VUỐT SÓI LỚN NỔI BẬT Ở MŨI ỦNG (vuốt giữa lớn nhất, 2 vuốt biên xòe nhẹ đầy uy lực!)
+        claw_specs = [
+            # (ox,   bw,   bh,  tlen, splay_x, z_off)
+            (-1.44, 0.86, 0.96, 1.48,  -0.30, +0.26),
+            ( 0.00, 1.28, 1.38, 2.32,   0.00, -0.14),
+            (+1.44, 0.86, 0.96, 1.48,  +0.30, +0.26),
         ]
-        return boot_cubes, fp, flame_cubes
+        for ox, bw, bh, tlen, splay_x, z_off in claw_specs:
+            # Ổ khớp vuốt sắt hun khói & 3 đốt vuốt sói cong găm về trước
+            boot_cubes.append(make_centered_cube([bx + ox, 0.72, -2.88 + z_off], [bw * 1.06, bh * 0.92, 0.95], "IRON_CLASP",
+                                                 face_mats={"down": "BOOT_SOLE", "up": "IRON_SHACKLE"}))
+            boot_cubes.append(make_segment_cube(
+                (bx + ox, 1.68 if ox == 0 else 1.26, -2.55 + z_off),
+                (bx + ox + splay_x * 0.42, 0.84, -3.55 + z_off),
+                bw * 0.88, bh * 0.76, "CLAW_WOLF", pad=0.14,
+            ))
+            boot_cubes.append(make_segment_cube(
+                (bx + ox + splay_x * 0.36, 0.80, -3.38 + z_off),
+                (bx + ox + splay_x * 0.92, 0.42, -3.38 + z_off - tlen * 0.64),
+                bw * 0.70, bh * 0.56, "CLAW_WOLF", pad=0.10,
+            ))
+            boot_cubes.append(make_segment_cube(
+                (bx + ox + splay_x * 0.86, 0.44, -3.38 + z_off - tlen * 0.54),
+                (bx + ox + splay_x * 1.32, 0.18, -3.38 + z_off - tlen),
+                bw * 0.38, bh * 0.32, "FANG_IVORY", pad=0.06,
+            ))
 
-    rboot_cubes, fl_r_piv, fl_r_cubes = build_boot_and_flames(-1.0)
-    lboot_cubes, fl_l_piv, fl_l_cubes = build_boot_and_flames(+1.0)
+        return boot_cubes
+
+    rboot_cubes = build_boot_and_flames(-1.0)
+    lboot_cubes = build_boot_and_flames(+1.0)
 
     bones = [
         {"name": "bipedHead",         "pivot": [0, 24, 0]},
         {"name": "armorHead",         "parent": "bipedHead", "pivot": [0, 24, 0], "cubes": head_cubes},
-        {"name": "cerberus_helm_jaw", "parent": "armorHead", "pivot": helm_jaw_piv, "cubes": helm_jaw_cubes},
-        {"name": "cerberus_ear_r",    "parent": "armorHead", "pivot": [-3.45, 32.15, -0.50], "cubes": ear_r_cubes},
-        {"name": "cerberus_ear_l",    "parent": "armorHead", "pivot": [+3.45, 32.15, -0.50], "cubes": ear_l_cubes},
+        {"name": "cerberus_ear_r",    "parent": "armorHead", "pivot": [-2.95, 32.15, -0.45], "cubes": ear_r_cubes},
+        {"name": "cerberus_ear_l",    "parent": "armorHead", "pivot": [+2.95, 32.15, -0.45], "cubes": ear_l_cubes},
 
-        {"name": "bipedBody",           "pivot": [0, 24, 0]},
-        {"name": "armorBody",           "parent": "bipedBody", "pivot": [0, 24, 0], "cubes": body_cubes},
-        {"name": "cerberus_magma_core", "parent": "armorBody", "pivot": [0.0, 18.10, 0.0], "cubes": magma_core_cubes},
+        {"name": "bipedBody",             "pivot": [0, 24, 0]},
+        {"name": "armorBody",             "parent": "bipedBody",           "pivot": [0, 24, 0],           "cubes": body_cubes},
+        {"name": "cerberus_magma_core",   "parent": "armorBody",           "pivot": [0.0, 18.85, -2.58],  "cubes": magma_core_cubes},
+        {"name": "cerberus_pelt_upper",   "parent": "armorBody",           "pivot": [0.0, 22.85, +2.68],  "cubes": pelt_upper_cubes},
+        {"name": "cerberus_pelt_lower",   "parent": "cerberus_pelt_upper", "pivot": [0.0, 15.45, +3.96],  "cubes": pelt_lower_cubes},
+        {"name": "cerberus_back_chain_r", "parent": "armorBody",           "pivot": [-3.15, 12.50, +3.18],"cubes": back_chain_r_cubes},
+        {"name": "cerberus_back_chain_l", "parent": "armorBody",           "pivot": [+3.15, 12.50, +3.18],"cubes": back_chain_l_cubes},
 
-        {"name": "bipedRightArm",            "pivot": [-5, 22, 0]},
-        {"name": "armorRightArm",            "parent": "bipedRightArm",           "pivot": [-5, 22, 0], "cubes": rarm_cubes},
-        {"name": "armorRightForearm",        "parent": "armorRightArm",           "pivot": [-5, 18, 0], "cubes": rfore_cubes},
-        {"name": "cerberus_arm_blade_r",     "parent": "armorRightForearm",       "pivot": rblade_piv,  "cubes": rblade_cubes},
-        {"name": "cerberus_shoulder_head_r", "parent": "armorRightArm",           "pivot": sh_r_piv,    "cubes": sh_r_head},
-        {"name": "cerberus_shoulder_jaw_r",  "parent": "cerberus_shoulder_head_r","pivot": jaw_r_piv,   "cubes": jaw_r_cubes},
+        {"name": "bipedRightArm",          "pivot": [-5, 22, 0]},
+        {"name": "armorRightArm",          "parent": "bipedRightArm",     "pivot": [-5, 22, 0],  "cubes": rarm_cubes},
+        {"name": "cerberus_pauldron_r",    "parent": "armorRightArm",     "pivot": [-5, 22, 0],  "cubes": rpauldron_cubes},
+        {"name": "armorRightForearm",      "parent": "armorRightArm",     "pivot": [-5, 18, 0],  "cubes": rfore_cubes},
+        {"name": "cerberus_wrist_chain_r", "parent": "armorRightForearm", "pivot": rwchain_piv,  "cubes": rwchain_cubes},
+        {"name": "cerberus_arm_blade_r",   "parent": "armorRightForearm", "pivot": rblade_piv,   "cubes": rblade_cubes},
 
-        {"name": "bipedLeftArm",             "pivot": [5, 22, 0]},
-        {"name": "armorLeftArm",             "parent": "bipedLeftArm",            "pivot": [5, 22, 0],  "cubes": larm_cubes},
-        {"name": "armorLeftForearm",         "parent": "armorLeftArm",            "pivot": [5, 18, 0],  "cubes": lfore_cubes},
-        {"name": "cerberus_arm_blade_l",     "parent": "armorLeftForearm",        "pivot": lblade_piv,  "cubes": lblade_cubes},
-        {"name": "cerberus_shoulder_head_l", "parent": "armorLeftArm",            "pivot": sh_l_piv,    "cubes": sh_l_head},
-        {"name": "cerberus_shoulder_jaw_l",  "parent": "cerberus_shoulder_head_l","pivot": jaw_l_piv,   "cubes": jaw_l_cubes},
+        {"name": "bipedLeftArm",           "pivot": [5, 22, 0]},
+        {"name": "armorLeftArm",           "parent": "bipedLeftArm",      "pivot": [5, 22, 0],   "cubes": larm_cubes},
+        {"name": "cerberus_pauldron_l",    "parent": "armorLeftArm",      "pivot": [5, 22, 0],   "cubes": lpauldron_cubes},
+        {"name": "armorLeftForearm",       "parent": "armorLeftArm",      "pivot": [5, 18, 0],   "cubes": lfore_cubes},
+        {"name": "cerberus_wrist_chain_l", "parent": "armorLeftForearm",  "pivot": lwchain_piv,  "cubes": lwchain_cubes},
+        {"name": "cerberus_arm_blade_l",   "parent": "armorLeftForearm",  "pivot": lblade_piv,   "cubes": lblade_cubes},
 
         {"name": "bipedRightLeg",         "pivot": [-2, 12, 0]},
         {"name": "armorRightLeg",         "parent": "bipedRightLeg", "pivot": [-2, 12, 0], "cubes": rleg_cubes},
         {"name": "armorRightBoot",        "parent": "bipedRightLeg", "pivot": [-2, 12, 0], "cubes": rboot_cubes},
-        {"name": "cerberus_boot_flame_r", "parent": "armorRightBoot","pivot": fl_r_piv,    "cubes": fl_r_cubes},
 
         {"name": "bipedLeftLeg",          "pivot": [2, 12, 0]},
         {"name": "armorLeftLeg",          "parent": "bipedLeftLeg",  "pivot": [2, 12, 0],  "cubes": lleg_cubes},
         {"name": "armorLeftBoot",         "parent": "bipedLeftLeg",  "pivot": [2, 12, 0],  "cubes": lboot_cubes},
-        {"name": "cerberus_boot_flame_l", "parent": "armorLeftBoot", "pivot": fl_l_piv,    "cubes": fl_l_cubes},
     ]
 
     geo = {
@@ -823,8 +997,8 @@ def build_cerberus_armor_geo():
                     "identifier": "geometry.cerberus_armor",
                     "texture_width": TEX_W,
                     "texture_height": TEX_H,
-                    "visible_bounds_width": 3.4,
-                    "visible_bounds_height": 3.6,
+                    "visible_bounds_width": 3.6,
+                    "visible_bounds_height": 3.8,
                     "visible_bounds_offset": [0.0, 1.34, 0.0],
                 },
                 "bones": bones,
@@ -835,761 +1009,1108 @@ def build_cerberus_armor_geo():
     out = ASSETS / "geo" / "armor" / "cerberus_armor.geo.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(geo, indent=2), encoding="utf-8")
-    print(f"GEO_OK: {out} ({len(bones)} bones, {total_cubes} cubes, {TEX_W}x{TEX_H})")
+    print(f"GEO_OK: {out} ({len(bones)} bones, {total_cubes} cubes, {TEX_W}x{TEX_H}, Hellhound Warden v4)")
     return geo, total_cubes
 
 
 def build_cerberus_armor_animations():
-    anims = {
-        "animation.cerberus_armor.idle": {
-            "loop": True,
-            "animation_length": 3.0,
-            "bones": {},
-        }
+    anim = {
+        "format_version": "1.8.0",
+        "animations": {
+            "animation.cerberus_armor.idle": {
+                "loop": True,
+                "animation_length": 2.4,
+                "bones": {
+                    "cerberus_pelt_upper": {
+                        "rotation": {
+                            "0.0": [0.0, 0.0, 0.0],
+                            "0.6": [2.2, 0.0, 1.2],
+                            "1.2": [0.4, 0.0, 0.0],
+                            "1.8": [2.4, 0.0, -1.2],
+                            "2.4": [0.0, 0.0, 0.0],
+                        }
+                    },
+                    "cerberus_pelt_lower": {
+                        "rotation": {
+                            "0.0": [0.5, 0.0, -0.8],
+                            "0.6": [3.2, 0.0, 1.4],
+                            "1.2": [1.8, 0.0, 1.8],
+                            "1.8": [3.5, 0.0, -1.6],
+                            "2.4": [0.5, 0.0, -0.8],
+                        }
+                    },
+                },
+            }
+        },
     }
     out = ASSETS / "animations" / "armor" / "cerberus_armor.animation.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"format_version": "1.8.0", "animations": anims}, indent=2), encoding="utf-8")
+    out.write_text(json.dumps(anim, indent=2), encoding="utf-8")
     print(f"ANIM_OK: {out}")
 
 
 def build_cerberus_armor_textures():
     """
-    Bảng màu thuần Đá đen Blackstone + Obsidian ánh tím + Thép tối + Magma đỏ cam + Mắt tím/đỏ:
-      - TUYỆT ĐỐI 0% màu nâu gỗ/đất VÀ 0% màu vàng tươi (gold)!
-      - Edge highlight `1px` xám-bạc ánh tím sắc nét ở các gờ cạnh.
-      - Emissive (`cerberus_armor_glowmask.png`) sạch `non_glow_rgb_max == 0`.
+    Base Texture (`cerberus_armor.png`) & Glowmask (`cerberus_armor_glowmask.png`) — Hellhound Warden v6 (Tactile Pixel Art):
+    - XÓA 100% kiểu tô airbrush mượt bóng nhựa và KHÔNG vẽ lại viền hộp chữ nhật 1px quanh mép cube!
+    - Thép đúc gồ ghề 4 sắc độ tách bậc rõ nét (`#120D14 -> #1E1724 -> #2E2438 -> #493C56`) bằng cụm pixel sắc cạnh
+      + Bayer 4x4 dithering tinh tế + vết xước chiến đấu chéo mảnh 1-2px (`#5E526B`), vết sứt góc bất quy tắc & đinh tán sắt nhỏ.
+    - Lông bờm xếp tầng sắc nét (layered jagged pixel fur tufts) cho áo choàng, mũ trùm, bờm cổ & mép trên vai,
+      độ sắc nét khớp 100% với gấu lửa rách bên dưới.
+    - Lõi ngực & `_glowmask.png`: lõi than/nham thạch nứt vỡ dạng pixel sắc cạnh (`#FFF5B8 -> #FF7B00 -> #9E1B08`)
+      kèm quầng đỏ sẫm (`#5C1014`) dạng pixel dither sắc (0 blur mịn!).
+    - Xích sắt, đai lưng, còng cổ tay & cổ ủng: điểm bắt sáng kim loại sắc (`#6B6375`) trên từng đốt xích & cạnh còng.
+    - Đùi & ống chân: xóa đường cong chữ U đều -> họa tiết các tấm giáp vảy rèn xếp chồng sần thép + khe nhiệt ngắn gãy khúc tự nhiên từ kẽ giáp.
     """
     verify_uv_layout()
     diff = np.zeros((TEX_H, TEX_W, 4), dtype=np.uint8)
     glow = np.zeros((TEX_H, TEX_W, 4), dtype=np.uint8)
 
-    NETH = [
-        (12,  10,  18, 255),  # 0 AO sâu
-        (20,  17,  29, 255),  # 1 bóng tối rãnh đá
-        (31,  27,  44, 255),  # 2 nền đá đen Blackstone
-        (44,  38,  61, 255),  # 3 mặt đá chính
-        (59,  52,  81, 255),  # 4 mặt bắt sáng
-        (78,  70, 104, 255),  # 5 gờ đá sáng dịu tự nhiên (không đóng khung trắng gắt!)
-        (102, 93, 132, 255),  # 6 cạnh vát sáng tinh tế cho gờ chính
-        (126, 116, 156, 255), # 7 điểm nhấn góc (dùng tiết chế)
-    ]
-    OBSIDIAN = [
-        (10,   8,  16, 255),  # 0 khe đen sâu
-        (19,  15,  31, 255),  # 1 bóng obsidian tím-đen
-        (31,  25,  50, 255),  # 2 nền obsidian ánh tím trầm
-        (48,  40,  74, 255),  # 3 mặt vát obsidian
-        (74,  65, 108, 255),  # 4 sống sáng tím bạc dịu
-        (104, 94, 144, 255),  # 5 highlight gờ sắc lạnh
-    ]
-    IRON = [
-        (13,  14,  20, 255),
-        (24,  26,  36, 255),
-        (39,  43,  56, 255),
-        (60,  65,  82, 255),
-        (86,  92, 114, 255),
-        (116, 122, 148, 255),
-    ]
-    # Hắt sáng đỏ thẫm sát mép khe magma (thuần đỏ thẫm r >> g ~ b, không tạo sắc nâu đất!)
-    BOUNCE_RED = np.array([128, 20, 24], dtype=np.float32)
+    def hash2(x, y, seed=17):
+        n = (int(x) * 374761393 + int(y) * 668265263 + int(seed) * 1442695041) & 0xFFFFFFFF
+        n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+        return ((n ^ (n >> 16)) & 0xFF) / 255.0
 
-    FANG = [
-        (120, 116, 112, 255),
-        (178, 174, 168, 255),
-        (222, 220, 214, 255),
-        (246, 244, 238, 255),
-    ]
-    MAGMA = {
-        "e": (132,  22,  10, 255),
-        "d": (162,  22,   8, 255),
-        "r": (232,  40,  10, 255),
-        "o": (254, 104,  14, 255),
-        "h": (255, 176,  28, 255),
-        "c": (255, 228,  72, 255),
-    }
-    EYE_R = {
-        "0": (14,   6,  10, 255),
-        "d": (172, 12,  10, 255),
-        "r": (244, 26,  14, 255),
-        "o": (255, 96,  20, 255),
-        "b": (255, 180, 48, 255),
-    }
-    EYE_P = {
-        "0": (14,   8,  20, 255),
-        "d": (98,  26, 162, 255),
-        "r": (158, 56, 238, 255),
-        "o": (208, 118, 255, 255),
-        "b": (244, 196, 255, 255),
-    }
+    def smooth_noise2(fx: float, fy: float, seed=17) -> float:
+        x0 = int(math.floor(fx)); y0 = int(math.floor(fy))
+        tx = fx - x0; ty = fy - y0
+        ux = tx * tx * (3.0 - 2.0 * tx); uy = ty * ty * (3.0 - 2.0 * ty)
+        v00 = hash2(x0, y0, seed); v10 = hash2(x0 + 1, y0, seed)
+        v01 = hash2(x0, y0 + 1, seed); v11 = hash2(x0 + 1, y0 + 1, seed)
+        return (v00 * (1.0 - ux) + v10 * ux) * (1.0 - uy) + (v01 * (1.0 - ux) + v11 * ux) * uy
 
-    def set_glow_px(gx: int, gy: int, col):
-        diff[gy, gx] = col
-        glow[gy, gx] = col
+    def clamp01(v: float) -> float:
+        return 0.0 if v < 0.0 else (1.0 if v > 1.0 else v)
 
-    def blend_rgb(gx: int, gy: int, target_rgb, weight: float):
-        if glow[gy, gx, 3] > 0:
+    # Ma trận Bayer 4x4 chuẩn pixel-art cho dithering sắc nét giữa các bậc màu (0 blur airbrush!)
+    BAYER4 = (
+        ( 0,  8,  2, 10),
+        (12,  4, 14,  6),
+        ( 3, 11,  1,  9),
+        (15,  7, 13,  5),
+    )
+
+    def bayer_dither(x: int, y: int) -> float:
+        return (BAYER4[y & 3][x & 3] + 0.5) / 16.0 - 0.5  # [-0.46875, +0.46875]
+
+    def quantize_ramp(val: float, ramp, x: int, y: int, dither_amt: float = 0.28):
+        """Lượng tử hóa sắc nét về bảng màu rời rạc kèm Bayer pixel dithering tinh tế (tạo pixel clusters rõ rệt, 0 nhòe!)."""
+        n = len(ramp) - 1
+        scaled = clamp01(val) * n + bayer_dither(x, y) * dither_amt
+        idx = int(round(scaled))
+        idx = 0 if idx < 0 else (n if idx > n else idx)
+        return ramp[idx]
+
+    # ==================== BẢNG MÀU RỜI RẠC SẮC NÉT v6 (TACTILE MINECRAFT PIXEL ART) ====================
+    # 1. 4 sắc độ thép đúc rèn gồ ghề tách biệt rõ + màu vết xước chiến đấu & rãnh sâu
+    C_CHIP_DARK  = ( 10,   7,  13)  # #0A070D Rãnh khấc tối sát vết xước / vết sứt
+    C_STEEL_0    = ( 18,  13,  20)  # #120D14 Bậc 0: hố tối thép rèn / khe chồng vảy
+    C_STEEL_1    = ( 30,  23,  36)  # #1E1724 Bậc 1: thân thép đen tối
+    C_STEEL_2    = ( 46,  36,  56)  # #2E2438 Bậc 2: cụm thép đúc trung sáng
+    C_STEEL_3    = ( 73,  60,  86)  # #493C56 Bậc 3: đỉnh cụm thép bắt sáng rõ khối!
+    C_SCRATCH    = ( 94,  82, 107)  # #5E526B Vết xước chiến đấu chéo mảnh 1-2px & mép sứt bắt sáng!
+    STEEL_RAMP   = (C_STEEL_0, C_STEEL_1, C_STEEL_2, C_STEEL_3)
+
+    # 2. Sắt hun khói sắc cạnh (`#1C1821 -> #2D2733 -> #463E50 -> #6B6375`) cho xích, đai lưng, còng & đinh tán!
+    C_IRON_0     = ( 24,  20,  29)  # #18141D Rãnh tối kim loại
+    C_IRON_1     = ( 45,  39,  51)  # #2D2733 Thân sắt hun khói tối
+    C_IRON_2     = ( 70,  62,  80)  # #463E50 Bề mặt sắt rèn trung
+    C_IRON_3     = (107,  99, 117)  # #6B6375 Pixel bắt sáng kim loại sắc trên đốt xích, cạnh còng & đinh tán!
+    C_IRON_4     = (134, 126, 144)  # #867E90 Điểm lóe đinh tán 1px cực tiết chế
+    IRON_RAMP    = (C_IRON_0, C_IRON_1, C_IRON_2, C_IRON_3)
+
+    # 3. Lông bờm thú xù xếp tầng sắc nét (layered jagged pixel fur tufts!)
+    C_FUR_0      = ( 14,   9,  18)  # #0E0912 Gốc bóng sâu dưới tầng lông chồng
+    C_FUR_1      = ( 27,  20,  34)  # #1B1422 Chân thớ lông tối
+    C_FUR_2      = ( 46,  36,  56)  # #2E2438 Thân chỏm lông tím than
+    C_FUR_3      = ( 74,  61,  88)  # #4A3D58 Ngọn chỏm lông xám tím cháy sém sắc nét!
+    C_FUR_4      = ( 96,  83, 110)  # #60536E Điểm bắt sáng đầu chỏm lông trên đỉnh
+    C_FUR_SINGE  = ( 78,  26,  22)  # #4E1A16 Mép lông cháy sém tiếp giáp than hồng
+    FUR_RAMP     = (C_FUR_0, C_FUR_1, C_FUR_2, C_FUR_3)
+
+    # 4. Lửa & Nham Thạch Pixel Sắc Cạnh (`#FFF5B8 -> #FF7B00 -> #9E1B08` + pixel dither đỏ sẫm `#5C1014`, 0 blur!)
+    C_MAGMA_DITH = ( 92,  16,  20)  # #5C1014 Quầng loang đỏ sẫm dạng pixel dither sắc
+    C_MAGMA_DEEP = (158,  27,   8)  # #9E1B08 Bậc 1: viền nham thạch đỏ thẫm sắc cạnh
+    C_MAGMA_ORG  = (255, 123,   0)  # #FF7B00 Bậc 2: nham thạch cam rực sắc bậc
+    C_MAGMA_CORE = (255, 245, 184)  # #FFF5B8 Bậc 3: lõi nứt trắng vàng rực rỡ!
+    C_COAL_CRUST = ( 24,  14,  20)  # #180E14 Mảng than đen nứt vỡ nổi trên lõi lò lửa
+
+    # Dự phòng mắt tím Shadow (pixel sắc bậc)
+    C_PURP_0     = ( 68,  14, 108)
+    C_PURP_1     = (176,  56, 255)
+    C_PURP_2     = (245, 206, 255)
+
+    def set_pixel_magma(px: int, py: int, level: int, purple: bool = False):
+        """
+        Ghi pixel nham thạch SẮC CẠNH theo bậc rời rạc (0 blur airbrush!):
+        - level 1: loang đỏ sẫm `#5C1014` (chỉ đặt bằng dither có chọn lọc, glow alpha = 104)
+        - level 2: viền nham thạch `#9E1B08` (glow alpha = 186)
+        - level 3: nham thạch cam `#FF7B00` (glow alpha = 240)
+        - level 4: lõi nứt trắng vàng `#FFF5B8` (glow alpha = 255)
+        """
+        if level <= 0:
             return
-        cur = diff[gy, gx, :3].astype(np.float32)
-        diff[gy, gx, :3] = np.clip(cur * (1.0 - weight) + target_rgb * weight, 0, 255).astype(np.uint8)
+        if purple:
+            tbl = {1: (C_PURP_0, 110), 2: (C_PURP_0, 175), 3: (C_PURP_1, 235), 4: (C_PURP_2, 255)}
+        else:
+            tbl = {
+                1: (C_MAGMA_DITH, 104),
+                2: (C_MAGMA_DEEP, 188),
+                3: (C_MAGMA_ORG,  242),
+                4: (C_MAGMA_CORE, 255),
+            }
+        col, ga = tbl[min(4, level)]
+        if diff[py, px, 3] == 0:
+            diff[py, px] = (*col, 255)
+        else:
+            # Giữ nguyên alpha cutout (nếu đang vẽ gấu áo choàng bán trong suốt!)
+            diff[py, px, :3] = col
+        if ga >= glow[py, px, 3]:
+            glow[py, px] = (*col, ga)
 
-    def darken_ao(gx: int, gy: int, factor: float):
-        if glow[gy, gx, 3] > 0:
+    def set_dithered_magma(px: int, py: int, strength: float, purple: bool = False, seed: int = 0):
+        """Chuyển cường độ nhiệt -> bậc pixel nham thạch sắc nét dùng Bayer 4x4 dithering (KHÔNG làm mờ blur!)."""
+        s = clamp01(strength)
+        if s <= 0.08:
             return
-        cur = diff[gy, gx, :3].astype(np.float32)
-        diff[gy, gx, :3] = np.clip(cur * factor, 8, 255).astype(np.uint8)
+        d = bayer_dither(px + (seed & 3), py + ((seed >> 2) & 3))
+        if s >= 0.78 + d * 0.14:
+            set_pixel_magma(px, py, 4, purple=purple)
+        elif s >= 0.50 + d * 0.18:
+            set_pixel_magma(px, py, 3, purple=purple)
+        elif s >= 0.28 + d * 0.18:
+            set_pixel_magma(px, py, 2, purple=purple)
+        elif s >= 0.14 + d * 0.24:
+            # Loang đỏ sẫm dạng pixel dither thưa sắc cạnh `#5C1014`!
+            set_pixel_magma(px, py, 1, purple=purple)
 
-    def paint_blackstone(key: str, base_lvl: int = 2, sharp_edge: bool = True, layered: bool = True, top_ao_rows: int = 0):
+    def cellular_cluster(x: int, y: int, cell_sz: float, seed: int) -> float:
+        """Tạo cụm pixel thép đúc gồ ghề (hammered steel pixel clusters 2-3px, 0 nhiễu hạt vụn & 0 nhòe airbrush!)."""
+        gx = int(math.floor(x / cell_sz))
+        gy = int(math.floor(y / cell_sz))
+        best_d2 = 99.0
+        best_v = 0.5
+        for oy in (-1, 0, 1):
+            for ox in (-1, 0, 1):
+                cx = gx + ox
+                cy = gy + oy
+                px = (cx + 0.2 + 0.6 * hash2(cx, cy, seed)) * cell_sz
+                py = (cy + 0.2 + 0.6 * hash2(cx, cy, seed + 17)) * cell_sz
+                d2 = (x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2
+                if d2 < best_d2:
+                    best_d2 = d2
+                    best_v = hash2(cx, cy, seed + 31)
+        # Kết hợp giá trị ô (tạo mảng cụm phẳng gồ ghề) + độ lồi tâm ô
+        return best_v * 0.72 + (1.0 - min(1.0, math.sqrt(best_d2) / cell_sz)) * 0.28
+
+    def fill_cast_steel_clusters(key: str, lift: float = 0.0, seed: int = 11,
+                                 top_light: float = 0.38, dome_x: float = 0.50, dome_y: float = 0.28,
+                                 dome_str: float = 0.26, cell_sz: float = 3.2, dither_amt: float = 0.34):
+        """
+        Thép đúc rèn gồ ghề 4 sắc độ sắc nét (`#120D14 -> #1E1724 -> #2E2438 -> #493C56`):
+        - Dùng cụm pixel hammered-steel + Bayer 4x4 dithering sắc nét (XÓA hẳn cảm giác nhựa mịn airbrush!).
+        - TUYỆT ĐỐI KHÔNG vẽ viền hộp 1px thẳng bao quanh mép cube!
+        """
         x0, y0, w, h = REG[key]
         for y in range(h):
+            ny = (y + 0.5) / h
             for x in range(w):
-                h_fine = (((x + 7) * 73 ^ (y + 11) * 151 ^ (x0 + 3) * 37 ^ (y0 + 5) * 97) * 2654435761) >> 24 & 31
-                cx2, cy2 = (x + (y & 1)) // 2, (y + (x & 1)) // 2
-                h_coarse = (((cx2 + 5) * 47 ^ (cy2 + 9) * 89 ^ (x0 * 19 + y0 * 23)) * 1103515245) >> 24 & 15
-                diag = (x / max(1.0, w - 1.0)) * 0.40 + (y / max(1.0, h - 1.0)) * 0.60
-                lvl = base_lvl
-                if diag < 0.25:
-                    lvl = min(4, base_lvl + 1)
-                elif diag > 0.78:
-                    lvl = max(1, base_lvl - 1)
-                if h_coarse <= 2 or h_fine <= 3:
-                    lvl = max(1, lvl - 1)
-                elif h_fine >= 28:
-                    lvl = min(4, lvl + 1)
+                nx = (x + 0.5) / w
+                dir_top = ((1.0 - ny) ** 1.25) * top_light
+                dx = (nx - dome_x) / 0.56
+                dy = (ny - dome_y) / 0.54
+                dome = math.exp(-(dx * dx + dy * dy) * 1.15) * dome_str
+                # Cụm thép đúc gồ ghề tạo mảng pixel clusters 2-4px có chiều sâu vật lý
+                cl = (cellular_cluster(x, y, cell_sz, seed) - 0.5) * 0.38
+                pit = (hash2(x // 2, y // 2, seed + 9) - 0.5) * 0.14
+                val = 0.18 + dir_top + dome + lift + cl + pit
+                diff[y0 + y, x0 + x] = (*quantize_ramp(val, STEEL_RAMP, x, y, dither_amt=dither_amt), 255)
 
-                if layered and 2 <= x <= w - 3 and 2 <= y <= h - 3:
-                    brick_row = y // 5
-                    bx = (x + (brick_row % 2) * 4) % 8
-                    by = y % 5
-                    if by == 0 and bx not in (0, 7) and h_coarse < 11:
-                        lvl = max(0, lvl - 1)
-                    elif bx == 0 and by in (1, 2, 3) and h_coarse < 10:
-                        lvl = max(0, lvl - 1)
-                    elif by == 1 and bx in (2, 3, 4) and h_fine > 20:
-                        lvl = min(5, lvl + 1)
-
-                if sharp_edge:
-                    # Viền đá tự nhiên dịu mắt, phá đứt nhẹ theo vân đá — TUYỆT ĐỐI không đóng khung hộp trắng gắt quanh mọi cube!
-                    if y == 0 and 1 <= x <= w - 2:
-                        lvl = 5 if (h_fine >= 12) else 4
-                    elif x == 0 and 1 <= y <= h - 2:
-                        lvl = 4 if (y <= h // 2 and h_fine >= 10) else 3
-                    elif y == h - 1 or x == w - 1:
-                        lvl = 1 if h_coarse >= 4 else 0
-                diff[y0 + y, x0 + x] = NETH[max(0, min(7, lvl))]
-            if top_ao_rows > 0 and 1 <= y < 1 + top_ao_rows:
-                for x in range(1, w - 1):
-                    darken_ao(x0 + x, y0 + y, 0.78)
-
-    def paint_overlapping_tasset_scales(key: str, base_lvl: int = 2, y_end_ratio: float = 0.50):
+    def paint_scratches_chips_rivets(key: str, scratches=(), chips=(), rivets=()):
+        """
+        Thêm chi tiết chiến đấu sắc cạnh chuẩn Minecraft pixel art:
+        - `scratches`: danh sách `(x0, y0, dx, dy, length)` vẽ vết xước chéo mảnh 1-2px màu `#5E526B` + rãnh khấc `#0A070D` sát bên!
+        - `chips`: danh sách `(cx, cy)` tạo vết sứt góc nhỏ bất quy tắc (1px khuyết tối `#0A070D` + 1px cạnh sáng `#5E526B`).
+        - `rivets`: danh sách `(rx, ry)` vẽ đinh tán sắt nhỏ (`#6B6375` + bóng `#120D14`) gần đường ghép khớp.
+        """
         x0, y0, w, h = REG[key]
-        paint_blackstone(key, base_lvl=base_lvl, sharp_edge=True, layered=True, top_ao_rows=1)
-        y_lim = max(4, min(h - 2, int(round(h * y_end_ratio))))
-        for y in range(2, y_lim):
-            for x in range(2, w - 2):
-                u = (x + y) % 6
-                v = (x - y + 60) % 6
-                if u == 0 or v == 0:
-                    lvl = 0
-                elif u == 1 and v == 1:
-                    lvl = 6
-                elif (u == 1 and v in (2, 3, 4)) or (v == 1 and u in (2, 3, 4)):
-                    lvl = 5
-                elif u == 5 or v == 5:
-                    lvl = 1
-                else:
-                    lvl = 3 if (u == 2 and v == 2) else 2
-                diff[y0 + y, x0 + x] = NETH[lvl]
+        for sx, sy, ddx, ddy, length in scratches:
+            for i in range(length):
+                px = int(round(sx + ddx * i))
+                py = int(round(sy + ddy * i))
+                if 0 <= px < w and 0 <= py < h:
+                    diff[y0 + py, x0 + px] = (*C_SCRATCH, 255)
+                    # Rãnh khấc tối 1px ngay phía dưới tạo cảm giác vết chém ăn sâu vào thép đúc!
+                    if py + 1 < h and (i < length - 1 or length <= 3):
+                        diff[y0 + py + 1, x0 + px] = (*C_CHIP_DARK, 255)
+        for cx, cy in chips:
+            if 0 <= cx < w and 0 <= cy < h:
+                diff[y0 + cy, x0 + cx] = (*C_CHIP_DARK, 255)
+                for nx_o, ny_o in ((1, 0), (0, 1)):
+                    px, py = cx + nx_o, cy + ny_o
+                    if 0 <= px < w and 0 <= py < h:
+                        diff[y0 + py, x0 + px] = (*C_SCRATCH, 255)
+        for rx, ry in rivets:
+            if 0 <= rx < w and 0 <= ry < h:
+                diff[y0 + ry, x0 + rx] = (*C_IRON_3, 255)
+                if ry + 1 < h:
+                    diff[y0 + ry + 1, x0 + rx] = (*C_STEEL_0, 255)
 
-    def apply_crimson_rim(key: str, radius: float = 1.8):
+    def paint_layered_pixel_fur(key: str, tier_h: float = 6.0, tuft_w: float = 4.0,
+                                top_boost: float = 0.26, seed: int = 81):
+        """
+        Vẽ LÔNG BỜM XẾP TẦNG SẮC NÉT DẠNG CHỎM LÔNG SÓI XÙ BẤT QUY TẮC (0 hàng ngang kiểu ngói lợp, 0 nhòe airbrush!):
+        - Mỗi dải lọn lông dọc có độ lệch chiều cao `col_warp` ngẫu nhiên để các chỏm lông nhọn xếp chồng so le hữu cơ ở nhiều cao độ khác nhau!
+        - Tương phản rõ giữa gốc bóng sâu `#0E0912` / `#1B1422` dưới mỗi tầng lọn lông và mũi chỏm xám tím cháy sém `#4A3D58` / `#60536E`.
+        """
         x0, y0, w, h = REG[key]
-        glow_pts = [(x, y) for y in range(h) for x in range(w) if glow[y0 + y, x0 + x, 3] > 0]
-        if not glow_pts:
-            return
         for y in range(h):
+            ny = (y + 0.5) / h
             for x in range(w):
-                if glow[y0 + y, x0 + x, 3] > 0:
+                # Lọn lông xô lệch tự nhiên theo chiều ngang + độ lệch dọc lớn theo từng cột lọn -> xóa hoàn toàn sọc ngang đều!
+                sway = math.sin(y * 0.22 + seed) * 0.9
+                xs = x + sway
+                tuft_col = int(math.floor(xs / tuft_w))
+                u = ((xs / tuft_w) - tuft_col) * 2.0 - 1.0  # -1..+1 trong 1 lọn lông nhọn
+                col_warp = hash2(tuft_col, 7, seed + 3) * tier_h * 1.45 + math.sin(x * 0.32 + seed) * 1.4
+                yw = y + col_warp
+                base_tier = int(math.floor(yw / tier_h))
+                # Mũi chỏm lông V nhọn sắc có chiều dài biến thiên giữa các lọn
+                tip_drop = (1.0 - abs(u)) * 3.1 + (hash2(tuft_col, base_tier, seed) - 0.5) * 1.8
+                local_y = yw - base_tier * tier_h
+                eff_h = tier_h + tip_drop - 1.2
+                if local_y >= eff_h:
+                    dist_under = local_y - eff_h
+                    diff[y0 + y, x0 + x] = (*(C_FUR_0 if dist_under < 1.35 else C_FUR_1), 255)
                     continue
-                min_d = min(math.hypot(x - gx, y - gy) for gx, gy in glow_pts)
-                if min_d <= radius:
-                    blend_rgb(x0 + x, y0 + y, BOUNCE_RED, 0.36 * (1.0 - (min_d - 1.0) / max(0.5, radius)))
 
-    # 1. Đá đen Blackstone cơ sở (tắt viền hộp trên vật liệu khối phụ để các mảnh giáp hòa liền mạch thành 1 form!)
-    for k, bl, edge, lay in (
-        ("NETH_DARK",       1, False, False),
-        ("NETH_MID",        2, False, True),
-        ("NETH_PLATE",      3, True,  True),
-        ("HELM_TOP",        3, False, True),
-        ("HELM_SIDE",       2, False, True),
-        ("HELM_BACK",       2, False, True),
-        ("HELM_SNOUT_TOP",  3, True,  False),
-        ("HELM_SNOUT_SIDE", 2, False, False),
-        ("BOOT_SOLE",       1, False, False),
-        ("WAIST_BELT",      2, False, True),
-        ("BOOT_ANKLE",      2, True,  True),
-    ):
-        paint_blackstone(k, base_lvl=bl, sharp_edge=edge, layered=lay)
+                t_tip = clamp01(local_y / max(1.8, eff_h))
+                # Sọc thớ lông dọc 1px sắc nét chạy xuyên dọc lọn lông
+                strand = 0.16 if ((x + tuft_col) & 1) == 0 else -0.10
+                tuft_var = (hash2(tuft_col, base_tier, seed + 5) - 0.5) * 0.24
+                top_l = (1.0 - ny) * top_boost
+                v = 0.10 + (t_tip ** 1.2) * 0.64 + strand + tuft_var + top_l
+                if t_tip > 0.76 and abs(u) < 0.44:
+                    col = C_FUR_4 if (ny < 0.44 and hash2(x, y, seed + 9) > 0.38) else C_FUR_3
+                elif t_tip < 0.20:
+                    col = C_FUR_0 if hash2(x, y, seed + 13) > 0.35 else C_FUR_1
+                else:
+                    col = quantize_ramp(v, FUR_RAMP, x, y, dither_amt=0.22)
+                diff[y0 + y, x0 + x] = (*col, 255)
 
-    # Mạch nứt magma mảnh 1px tinh tế hai bên thái dương mũ (`HELM_SIDE`)
-    x0, y0, w, h = REG["HELM_SIDE"]
-    for cx, cy, ch in ((5, 4, "d"), (6, 5, "r"), (7, 6, "o"), (8, 6, "r"), (9, 7, "d"), (8, 5, "d")):
-        set_glow_px(x0 + cx, y0 + cy, MAGMA[ch])
-    apply_crimson_rim("HELM_SIDE", radius=1.5)
-
-    x0, y0, w, h = REG["HELM_SNOUT_TOP"]
-    for y in range(1, h - 2):
-        diff[y0 + y, x0 + w // 2 - 1] = NETH[5]
-        diff[y0 + y, x0 + w // 2] = NETH[6 if y < h // 2 else 5]
-
-    # Sống vảy gai đá (`DORSAL_SPIKE`): đá đen Blackstone + sống giữa sáng dịu
-    paint_blackstone("DORSAL_SPIKE", base_lvl=2, sharp_edge=False, layered=False)
-    x0, y0, w, h = REG["DORSAL_SPIKE"]
-    for y in range(1, h - 1):
-        diff[y0 + y, x0 + w // 2] = NETH[5]
-        diff[y0 + y, x0 + w // 2 - 1] = NETH[4]
-
-    # 2. SỪNG / TAI ĐÁ ĐEN OBSIDIAN (`OBSIDIAN_HORN`, `OBSIDIAN_TIP`) & MÓNG VUỐT OBSIDIAN (`CLAW_OBSIDIAN`):
-    #    Vân sống dọc liền mạch KHÔNG vẽ khung hộp ngang giữa các đốt sừng để 4 đốt hòa làm 1 chiếc sừng cong mượt!
-    for key in ("OBSIDIAN_HORN", "OBSIDIAN_TIP"):
+    def paint_jagged_pixel_crevice(key: str, pts_px, intensity: float = 0.96, seed: int = 41,
+                                   max_dither_r: float = 2.6, bright_core: bool = True, core_r: float = 0.52):
+        """
+        Vẽ KHE NHIỆT NGẮN GÃY KHÚC TỰ NHIÊN BẰNG PIXEL SẮC CẠNH (0 đường mờ blur airbrush!):
+        - Tâm khe 1px gãy khúc sắc bậc `#FFF5B8 -> #FF7B00 -> #9E1B08`.
+        - Quầng loang đỏ sẫm `#5C1014` xung quanh hoàn toàn bằng Bayer pixel dithering sắc nét!
+        """
         x0, y0, w, h = REG[key]
+        seg_lens = [math.hypot(pts_px[i + 1][0] - pts_px[i][0], pts_px[i + 1][1] - pts_px[i][1])
+                    for i in range(len(pts_px) - 1)]
+        total_len = max(1e-4, sum(seg_lens))
+
         for y in range(h):
             for x in range(w):
-                grain = (((x + 5) * 41 ^ (y + 9) * 73) >> 2) & 3
-                dist = abs(x - (w - 1) * 0.5)
-                if dist <= 0.7:
-                    lvl = 5 if (grain >= 1) else 4
-                elif dist <= 2.2:
-                    lvl = 3 if (grain >= 1) else 2
-                elif x == 0 or x == w - 1:
-                    lvl = 1
+                best_d = 1e9
+                best_u = 0.0
+                acc = 0.0
+                for i in range(len(pts_px) - 1):
+                    ax, ay = pts_px[i]
+                    bx, by = pts_px[i + 1]
+                    vx, vy = bx - ax, by - ay
+                    l2 = vx * vx + vy * vy
+                    t = 0.0 if l2 < 1e-6 else clamp01(((x + 0.5 - ax) * vx + (y + 0.5 - ay) * vy) / l2)
+                    cx, cy = ax + t * vx, ay + t * vy
+                    d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+                    if d < best_d:
+                        best_d = d
+                        best_u = (acc + t * seg_lens[i]) / total_len
+                    acc += seg_lens[i]
+
+                if best_d > max_dither_r:
+                    continue
+                # Đầu khe thuôn nhọn tự nhiên nhưng sắc nét từng pixel
+                end_f = clamp01(min(best_u / 0.18, (1.0 - best_u) / 0.18))
+                if end_f <= 0.05:
+                    continue
+                hot_spot = 0.85 + 0.20 * hash2(x, y, seed + 3)
+                if best_d <= core_r:
+                    # Tâm khe 1px sắc bậc `#FFF5B8` (ở đoạn nóng nhất) -> `#FF7B00`!
+                    lvl = 4 if (bright_core and end_f > 0.52 and intensity * hot_spot > 0.84) else 3
+                    set_pixel_magma(x0 + x, y0 + y, lvl)
+                elif best_d <= core_r + 0.58:
+                    # Mép khe sắc bậc `#FF7B00` hoặc `#9E1B08` (chọn theo pixel dither)
+                    t = 1.0 - (best_d - core_r) / 0.58
+                    set_dithered_magma(x0 + x, y0 + y, (0.28 + t * 0.40) * intensity * (0.50 + 0.50 * end_f), seed=seed + 7)
                 else:
-                    lvl = 2 if grain > 0 else 1
-                diff[y0 + y, x0 + x] = OBSIDIAN[lvl]
+                    # Loang đỏ sẫm `#5C1014` dạng pixel dither sắc cạnh (tuyệt đối 0 blur mịn!)
+                    t = 1.0 - (best_d - core_r - 0.58) / max(0.5, max_dither_r - core_r - 0.58)
+                    if t > 0.15 and ((x + y + seed) & 1) == 0 and hash2(x, y, seed + 11) < t * 0.82 * end_f:
+                        set_pixel_magma(x0 + x, y0 + y, 1)
 
-    x0, y0, w, h = REG["CLAW_OBSIDIAN"]
-    for y in range(h):
-        for x in range(w):
-            t = y / max(1.0, h - 1.0)
-            dist = abs(x - (w - 1) * 0.5)
-            if dist <= 0.65:
-                lvl = 5
-            elif dist <= 1.7:
-                lvl = 4 if t > 0.35 else 3
-            elif x == 0 or x == w - 1:
-                lvl = 1
-            else:
-                lvl = 2 if ((x + y) % 3 != 0) else 1
-            diff[y0 + y, x0 + x] = OBSIDIAN[lvl]
-
-    # 3. Mũi tối, răng nanh trắng, xích sắt tối & ốp gối nhọn đá đen
-    x0, y0, w, h = REG["NOSE_DARK"]
-    for y in range(h):
-        for x in range(w):
-            if y == 0 and 1 <= x <= w - 2:
-                diff[y0 + y, x0 + x] = NETH[5]
-            elif y in (2, 3) and x in (2, 3, w - 4, w - 3):
-                diff[y0 + y, x0 + x] = NETH[0]
-            else:
-                diff[y0 + y, x0 + x] = NETH[2 if y == 1 else 1]
-
-    for key, bright in (("IRON_CHAIN", False), ("IRON_CLASP", True)):
+    def fill_forged_iron_crisp(key: str, rivets: bool = False, shackle_profile: bool = False, seed: int = 61):
+        """
+        Sắt hun khói sắc nét cho xích, đai lưng & còng (`#18141D -> #2D2733 -> #463E50 -> #6B6375`):
+        - Có các pixel bắt sáng kim loại sắc `#6B6375` dọc cạnh gờ rèn & tâm đinh tán giúp kim loại tách khối rõ khỏi giáp tối!
+        - Giữ mép trên/dưới tối `#18141D` để 0 bleed trắng và 0 đóng khung thô.
+        """
         x0, y0, w, h = REG[key]
         for y in range(h):
+            ny = (y + 0.5) / h
             for x in range(w):
-                edge = (x == 0 or x == w - 1 or y == 0 or y == h - 1)
-                hole = (4 <= x <= w - 5 and 4 <= y <= h - 5)
-                if edge:
-                    col = IRON[1]
-                elif hole:
-                    col = IRON[1] if bright else IRON[0]
-                elif y == 1 or x == 1:
-                    col = IRON[5 if bright else 4]
-                elif y == 2 or x == 2:
-                    col = IRON[3 if bright else 2]
+                cl = (cellular_cluster(x, y, 2.8, seed) - 0.5) * 0.28
+                if shackle_profile:
+                    # Gờ còng rèn nổi sắc: mép 0 & h-1 tối sâu -> gờ bắt sáng kim loại `#6B6375` ở hàng 2 & h-3!
+                    if y in (0, h - 1):
+                        diff[y0 + y, x0 + x] = (*C_IRON_0, 255)
+                        continue
+                    ridge = 0.86 if y == 2 else (0.64 if y == h - 3 else 0.34 + (1.0 - ny) * 0.28)
+                    # Tạo các đốt bắt sáng kim loại sắc `#6B6375` ngắt nhịp tự nhiên theo chiều ngang còng
+                    if y == 2 and ((x % 4) in (1, 2)):
+                        diff[y0 + y, x0 + x] = (*C_IRON_3, 255)
+                        continue
+                    v = ridge + cl
                 else:
-                    col = IRON[2]
-                diff[y0 + y, x0 + x] = col
+                    cyl = max(0.0, 1.0 - abs(ny - 0.36) * 1.45)
+                    v = 0.16 + cyl * 0.68 + cl
+                diff[y0 + y, x0 + x] = (*quantize_ramp(v, IRON_RAMP, x, y, dither_amt=0.30), 255)
+        if rivets:
+            ry = h // 2
+            for rx in (3, w // 2, w - 4):
+                if 2 <= rx < w - 2 and 2 <= ry < h - 2:
+                    diff[y0 + ry, x0 + rx] = (*C_IRON_4, 255)
+                    diff[y0 + ry - 1, x0 + rx] = (*C_IRON_3, 255)
+                    diff[y0 + ry + 1, x0 + rx] = (*C_IRON_0, 255)
+                    diff[y0 + ry, x0 + rx + 1] = (*C_IRON_0, 255)
 
-    paint_blackstone("KNEE_PLATE", base_lvl=2, sharp_edge=False, layered=False)
-    x0, y0, w, h = REG["KNEE_PLATE"]
-    for y in range(2, h - 2):
-        half_w = max(1, int(round((1.0 - abs((y - 7.5) / 6.5)) * 4.5)))
-        for dx in range(-half_w, half_w + 1):
-            px = x0 + w // 2 + dx
-            if x0 + 1 <= px <= x0 + w - 2:
-                lvl = 5 if dx == 0 else (4 if abs(dx) == 1 else (3 if abs(dx) == 2 else 2))
-                diff[y0 + y, px] = NETH[lvl]
+    # ==================== 1. VẬT LIỆU CƠ BẢN HÀNG 0 (CRISP PIXEL CLUSTERS, 0 AIRBRUSH, 0 BOX FRAMES!) ====================
+    fill_cast_steel_clusters("OBS_DARK",      lift=-0.16, seed=11, top_light=0.22, dome_str=0.14, cell_sz=3.0)
+    fill_cast_steel_clusters("OBS_MID",       lift=-0.02, seed=12, top_light=0.34, dome_str=0.22, cell_sz=3.2)
+    fill_cast_steel_clusters("OBS_PLATE",     lift=+0.10, seed=13, top_light=0.40, dome_str=0.28, cell_sz=3.0)
+    paint_scratches_chips_rivets("OBS_PLATE", scratches=[(3, 3, 1, 1, 3), (9, 8, -1, 1, 2)], chips=[(11, 2)], rivets=[(2, 11)])
 
-    # 4. Mắt đỏ EMISSIVE (mũ + vai trái), mắt tím EMISSIVE (vai phải), răng nanh & lõi magma
-    x0, y0, w, h = REG["EYE_RED"]
-    for y, row in enumerate([
-        "00dddddd00", "0drrrrrrd0", "droobboord",
-        "0drobbord0", "00drrrrd00", "000dddd000",
-    ]):
-        for x, ch in enumerate(row):
-            if ch == "0":
-                diff[y0 + y, x0 + x] = EYE_R["0"]
-            else:
-                set_glow_px(x0 + x, y0 + y, EYE_R[ch])
+    fill_cast_steel_clusters("OBSIDIAN_HORN", lift=+0.08, seed=14, top_light=0.36, dome_str=0.26, cell_sz=2.8)
+    paint_scratches_chips_rivets("OBSIDIAN_HORN", scratches=[(4, 4, 1, 1, 3)], chips=[(9, 9)])
+    fill_cast_steel_clusters("OBSIDIAN_TIP",  lift=+0.18, seed=15, top_light=0.42, dome_str=0.30, cell_sz=2.6)
+    fill_cast_steel_clusters("DORSAL_SPIKE",  lift=+0.10, seed=16, top_light=0.38, dome_str=0.26, cell_sz=2.8)
+    fill_cast_steel_clusters("NOSE_DARK",     lift=-0.20, seed=17, top_light=0.18, dome_str=0.14, cell_sz=2.6)
+    fill_cast_steel_clusters("BOOT_SOLE",     lift=-0.24, seed=18, top_light=0.14, dome_str=0.10, cell_sz=3.0)
 
-    for key, epal in (("EYE_SMALL_RED", EYE_R), ("EYE_SMALL_PURPLE", EYE_P)):
-        x0, y0, w, h = REG[key]
-        for y, row in enumerate([
-            "0dddddd0", "drroorrd", "drobbord", "0drrrrd0", "00dddd00",
-        ]):
-            for x, ch in enumerate(row):
-                if ch == "0":
-                    diff[y0 + y, x0 + x] = epal["0"]
-                else:
-                    set_glow_px(x0 + x, y0 + y, epal[ch])
+    fill_forged_iron_crisp("IRON_CHAIN",   rivets=False, shackle_profile=False, seed=21)
+    fill_forged_iron_crisp("IRON_SHACKLE", rivets=True,  shackle_profile=True,  seed=22)
+    fill_forged_iron_crisp("IRON_CLASP",   rivets=True,  shackle_profile=False, seed=23)
 
+    # Móng vuốt sói lớn (`CLAW_WOLF`): chuyển bậc pixel sắc từ gốc tối -> thép hun khói -> mũi vuốt ngà sắc!
+    CLAW_RAMP = (C_STEEL_0, C_IRON_1, C_IRON_3, (176, 168, 184), (232, 226, 236))
+    x0, y0, w, h = REG["CLAW_WOLF"]
+    for y in range(h):
+        ny = (y + 0.5) / h
+        for x in range(w):
+            nx = (x + 0.5) / w
+            ridge = max(0.0, 1.0 - abs(nx - 0.50) * 1.9)
+            v = ny * 0.72 + ridge * 0.34 - 0.08
+            diff[y0 + y, x0 + x] = (*quantize_ramp(v, CLAW_RAMP, x, y, dither_amt=0.26), 255)
+            if ny < 0.24 and abs(nx - 0.50) < 0.22:
+                set_dithered_magma(x0 + x, y0 + y, (1.0 - ny / 0.24) * 0.68, seed=26)
+
+    # Răng nanh ngà sắc (`FANG_IVORY`): 3 bậc pixel ngà sắc cạnh
+    FANG_RAMP = ((148, 138, 154), (198, 190, 204), (242, 236, 244))
     x0, y0, w, h = REG["FANG_IVORY"]
     for y in range(h):
+        ny = (y + 0.5) / h
         for x in range(w):
-            lvl = 0 if (x == 0 or y == 0) else (3 if y >= h - 3 or x == w - 2 else (2 if x >= 2 else 1))
-            diff[y0 + y, x0 + x] = FANG[lvl]
+            ridge = 1.0 - abs((x + 0.5) / w - 0.5) * 1.6
+            diff[y0 + y, x0 + x] = (*quantize_ramp(0.18 + ny * 0.52 + ridge * 0.34, FANG_RAMP, x, y, dither_amt=0.20), 255)
 
-    for key, hot in (("MAGMA_CORE", True), ("MAGMA_CRACK", False)):
+    # Mắt mũ rực sáng pixel sắc bậc (`#FFF5B8 -> #FF7B00 -> #9E1B08` + pixel dither `#5C1014`, 0 blur!)
+    for key, is_purp, sd in (("EYE_RED", False, 31), ("EYE_SMALL_RED", False, 32), ("EYE_SMALL_PURPLE", True, 33)):
         x0, y0, w, h = REG[key]
-        cx, cy = (w - 1) * 0.5, (h - 1) * 0.5
         for y in range(h):
+            ny = (y + 0.5) / h
             for x in range(w):
-                d = math.hypot((x - cx) / max(1.0, cx), (y - cy) / max(1.0, cy))
-                if hot:
-                    ch = "c" if d < 0.44 else ("h" if d < 0.74 else ("o" if d < 0.96 else "r"))
+                nx = (x + 0.5) / w
+                diff[y0 + y, x0 + x] = (*C_STEEL_0, 255)
+                d = math.hypot((nx - 0.50) * 1.65, (ny - 0.50) * 1.95)
+                set_dithered_magma(x0 + x, y0 + y, clamp01(1.18 - d * 0.96), purple=is_purp, seed=sd)
+
+    # LÕI NGỰC & KHÓA THẮT LƯNG (`FURNACE_CORE`): LÕI THAN / NHAM THẠCH NỨT VỠ DẠNG PIXEL SẮC CẠNH (0 ĐỐM BLUR TRÒN MỊN!)
+    # Mảng vỏ than nứt vỡ đen (`#180E14`) kẹp các khe nham thạch trắng vàng (`#FFF5B8 -> #FF7B00 -> #9E1B08`) & pixel dither đỏ sẫm!
+    x0, y0, w, h = REG["FURNACE_CORE"]
+    for y in range(h):
+        ny = (y + 0.5) / h
+        for x in range(w):
+            nx = (x + 0.5) / w
+            diff[y0 + y, x0 + x] = (*C_COAL_CRUST, 255)
+            # Tạo mảng tinh thể / than nứt vỡ sắc cạnh bằng khoảng cách từ tâm + đường nứt chéo hình sao!
+            dx = (nx - 0.50) * 2.0
+            dy = (ny - 0.50) * 2.0
+            r_oct = max(abs(dx), abs(dy)) * 0.65 + (abs(dx) + abs(dy)) * 0.42
+            # 3 khe nứt magma sắc cạnh tỏa ra từ tâm tinh thể lò lửa!
+            crack_a = min(abs(dx - dy * 0.65), abs(dx + dy * 0.72), abs(dy - 0.10 * dx))
+            if r_oct < 0.44:
+                # Lõi tinh thể trung tâm trắng vàng chói sắc bậc (`#FFF5B8`)
+                lvl = 4 if (r_oct < 0.30 or crack_a < 0.22) else 3
+                set_pixel_magma(x0 + x, y0 + y, lvl)
+            elif crack_a < 0.17 and r_oct < 0.96:
+                # Mạch nứt nham thạch sáng rực xuyên qua lớp than nứt vỡ!
+                lvl = 4 if r_oct < 0.64 else (3 if r_oct < 0.84 else 2)
+                set_pixel_magma(x0 + x, y0 + y, lvl)
+            elif r_oct < 0.74:
+                # Vành than nứt nung đỏ cam sắc bậc (xen 2-3 mảnh vỏ than đen vỡ tạo độ gai góc thật!)
+                shard = cellular_cluster(x, y, 3.0, 37)
+                if shard < 0.26 and r_oct > 0.50:
+                    diff[y0 + y, x0 + x] = (*C_COAL_CRUST, 255)
                 else:
-                    ch = "h" if d < 0.46 else ("o" if d < 0.80 else ("r" if d < 1.15 else "d"))
-                set_glow_px(x0 + x, y0 + y, MAGMA[ch])
+                    set_dithered_magma(x0 + x, y0 + y, clamp01(0.84 - r_oct * 0.62 + shard * 0.22), seed=37)
+            elif r_oct < 1.02:
+                # Viền đỏ sẫm sắc cạnh & pixel dither `#5C1014` (0 mờ nhòe!)
+                set_dithered_magma(x0 + x, y0 + y, clamp01(0.54 - (r_oct - 0.74) * 1.45), seed=38)
 
-    # 5. Giáp Ngực TRƯỚC & SAU (Blackstone liền mạch xuống tận gấu áo + lõi magma đỏ cam!)
-    paint_blackstone("CHEST_FRONT", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=2)
-    x0, y0, w, h = REG["CHEST_FRONT"]
-    for y in range(3, h - 3):
-        set_glow_px(x0 + 10, y0 + y, MAGMA["c"] if (8 <= y <= 16) else (MAGMA["h"] if (5 <= y <= 20) else MAGMA["o"]))
-        set_glow_px(x0 + 11, y0 + y, MAGMA["c"] if (9 <= y <= 15) else MAGMA["h"])
-        set_glow_px(x0 + 9,  y0 + y, MAGMA["o"] if (7 <= y <= 18) else MAGMA["r"])
-        set_glow_px(x0 + 12, y0 + y, MAGMA["o"] if (7 <= y <= 18) else MAGMA["r"])
-        set_glow_px(x0 + 8,  y0 + y, MAGMA["d"])
-        set_glow_px(x0 + 13, y0 + y, MAGMA["d"])
-    apply_crimson_rim("CHEST_FRONT", radius=2.2)
+    # Khe lửa sắc bậc cho lòng tai sói, gân gai vai & khe sáng dọc gót ủng (`MOLTEN_CRACK`)
+    x0, y0, w, h = REG["MOLTEN_CRACK"]
+    for y in range(h):
+        ny = (y + 0.5) / h
+        for x in range(w):
+            nx = (x + 0.5) / w
+            diff[y0 + y, x0 + x] = (*C_STEEL_0, 255)
+            # Lắc 1px nhẹ theo chiều dọc tạo cảm giác khe nhiệt nứt thật chứ không kẻ thước thẳng
+            wob = 0.06 * math.sin(ny * math.pi * 3.0)
+            dx = abs((nx + wob) - 0.50) * 2.1
+            end_y = clamp01(min(ny / 0.10, (1.0 - ny) / 0.10))
+            set_dithered_magma(x0 + x, y0 + y, clamp01((1.08 - dx * 0.96) * (0.45 + 0.55 * end_y)), seed=39)
 
-    paint_blackstone("CHEST_BACK", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=2)
-    x0, y0, w, h = REG["CHEST_BACK"]
-    for y in range(3, h - 3):
-        set_glow_px(x0 + 10, y0 + y, MAGMA["c"] if (9 <= y <= 16) else MAGMA["h"])
-        set_glow_px(x0 + 11, y0 + y, MAGMA["h"] if (7 <= y <= 18) else MAGMA["o"])
-        set_glow_px(x0 + 9,  y0 + y, MAGMA["r"])
-        set_glow_px(x0 + 12, y0 + y, MAGMA["r"])
-    apply_crimson_rim("CHEST_BACK", radius=2.0)
+    # ==================== 2. GIÁP THÂN, BỤNG XẾP LAMELLAR, MŨ LÔNG XẾP TẦNG & GIÁP VAI THÉP ĐÚC ====================
+    # Ngực nền (`CHEST_FRONT_CAV`): thép đúc 4 bậc + quầng đỏ sẫm `#5C1014` dạng PIXEL DITHER quanh lõi ngực (0 đốm blur!)
+    fill_cast_steel_clusters("CHEST_FRONT_CAV", lift=-0.08, seed=41, top_light=0.28, dome_str=0.16, cell_sz=3.4)
+    x0, y0, w, h = REG["CHEST_FRONT_CAV"]
+    for y in range(h):
+        ny = (y + 0.5) / h
+        for x in range(w):
+            nx = (x + 0.5) / w
+            dc = math.hypot((nx - 0.50) / 0.34, (ny - 0.42) / 0.26)
+            if dc < 1.05:
+                set_dithered_magma(x0 + x, y0 + y, clamp01(0.76 - dc * 0.72), seed=43)
 
-    paint_blackstone("CHEST_SIDE", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=2)
+    # Mặt lưng (`CHEST_BACK_PLATE`): thép đúc gồ ghề + khớp sống lưng sắt hun khói sắc sáng `#6B6375`
+    fill_cast_steel_clusters("CHEST_BACK_PLATE", lift=-0.04, seed=44, top_light=0.30, dome_str=0.18, cell_sz=3.4)
+    x0, y0, w, h = REG["CHEST_BACK_PLATE"]
+    for y in range(h):
+        if y % 5 in (1, 2, 3):
+            diff[y0 + y, x0 + w // 2 - 1] = (*C_IRON_2, 255)
+            diff[y0 + y, x0 + w // 2]     = (*(C_IRON_3 if y % 5 == 1 else C_IRON_2), 255)
+            diff[y0 + y, x0 + w // 2 + 1] = (*C_IRON_1, 255)
+        elif y % 5 == 4:
+            for ox in (-1, 0, 1):
+                diff[y0 + y, x0 + w // 2 + ox] = (*C_STEEL_0, 255)
 
-    # 4 tấm giáp ngực ốp nổi +0.6px (`CHEST_PLATE_R`, `CHEST_PLATE_L`, `CHEST_PLATE_BEVEL`)
-    for key, inner_right in (("CHEST_PLATE_R", True), ("CHEST_PLATE_L", False)):
-        paint_blackstone(key, base_lvl=3, sharp_edge=True, layered=True, top_ao_rows=1)
+    fill_cast_steel_clusters("CHEST_SIDE", lift=-0.08, seed=45, top_light=0.26, dome_str=0.16, cell_sz=3.2)
+
+    # 2 Tấm ức chữ V (`CHEST_V_R`, `CHEST_V_L`): cụm pixel thép đúc 4 bậc + vết xước chiến đấu + đinh tán + dither đỏ sẫm mép trong!
+    for key, is_right, sd in (("CHEST_V_R", True, 46), ("CHEST_V_L", False, 47)):
+        dome_x = 0.36 if is_right else 0.64
+        fill_cast_steel_clusters(key, lift=+0.08, seed=sd, top_light=0.40, dome_x=dome_x, dome_y=0.26, dome_str=0.30, cell_sz=3.2)
         x0, y0, w, h = REG[key]
-        in_x = (w - 2) if inner_right else 1
-        in_x2 = (w - 3) if inner_right else 2
-        for y in range(1, h - 1):
-            diff[y0 + y, x0 + in_x] = NETH[7 if (2 <= y <= h - 4) else 6]
-            blend_rgb(x0 + in_x2, y0 + y, BOUNCE_RED, 0.20)
-    paint_blackstone("CHEST_PLATE_BEVEL", base_lvl=2, sharp_edge=False, layered=False)
-    x0, y0, w, h = REG["CHEST_PLATE_BEVEL"]
+        for y in range(h):
+            ny = (y + 0.5) / h
+            for x in range(w):
+                nx = (x + 0.5) / w
+                inner_u = (1.0 - nx) if is_right else nx
+                # Gờ ghép giáp vát chéo bằng bậc cụm pixel sắc (0 vạch thẳng cứng!)
+                curve_y = 0.24 + (inner_u ** 1.15) * 0.52
+                dy_c = ny - curve_y
+                if -0.08 < dy_c < 0.0:
+                    diff[y0 + y, x0 + x] = (*C_STEEL_3, 255)
+                elif 0.0 <= dy_c < 0.07:
+                    diff[y0 + y, x0 + x] = (*C_STEEL_0, 255)
+                # Loang nhiệt đỏ sẫm dạng pixel dither ở mép trong hướng về lõi lò lửa!
+                if inner_u < 0.28 and 0.18 < ny < 0.86:
+                    vy = max(0.0, 1.0 - abs(ny - 0.50) / 0.38)
+                    set_dithered_magma(x0 + x, y0 + y, (1.0 - inner_u / 0.28) * vy * 0.44, seed=sd + 6)
+        if is_right:
+            paint_scratches_chips_rivets(
+                key,
+                scratches=[(3, 4, 1, 1, 4), (10, 6, 1, 1, 3), (4, 14, 1, -1, 3)],
+                chips=[(2, 18), (14, 3)],
+                rivets=[(3, 10), (7, 15), (12, 18)],
+            )
+        else:
+            paint_scratches_chips_rivets(
+                key,
+                scratches=[(14, 5, -1, 1, 4), (7, 12, -1, 1, 3), (12, 16, -1, -1, 2)],
+                chips=[(15, 17), (3, 4)],
+                rivets=[(14, 10), (10, 15), (5, 18)],
+            )
+
+    # BỤNG DƯỚI (`ABDOMEN_PLATE`): 3 tầng giáp xếp vát cong dạng cụm pixel thép đúc sắc nét + vết xước & đinh tán!
+    fill_cast_steel_clusters("ABDOMEN_PLATE", lift=+0.02, seed=48, top_light=0.34, dome_y=0.22, dome_str=0.22, cell_sz=3.0)
+    x0, y0, w, h = REG["ABDOMEN_PLATE"]
     for y in range(h):
+        ny = (y + 0.5) / h
         for x in range(w):
-            if y == 0 or y == h - 1:
-                diff[y0 + y, x0 + x] = NETH[0]
-            elif x == 1 or x == w - 2:
-                diff[y0 + y, x0 + x] = NETH[6]
+            nx = (x + 0.5) / w
+            arch = ((abs(nx - 0.50) * 2.0) ** 1.65) * 0.14
+            phase = ((ny + arch) * 3.0) % 1.0
+            if phase < 0.17:
+                diff[y0 + y, x0 + x] = (*C_STEEL_0, 255)
+            elif 0.17 <= phase < 0.36 and abs(nx - 0.50) < 0.34:
+                diff[y0 + y, x0 + x] = (*quantize_ramp(0.76 + (hash2(x, y, 49) - 0.5) * 0.25, STEEL_RAMP, x, y, 0.24), 255)
+    paint_scratches_chips_rivets("ABDOMEN_PLATE", scratches=[(4, 3, 1, 1, 3), (12, 10, -1, 1, 3)], rivets=[(3, 6), (14, 6), (4, 12), (13, 12)])
+
+    # MŨ TRÙM LÔNG XẾP TẦNG SẮC NÉT (`HELM_TOP`, `HELM_SIDE`, `HELM_BACK`) & MÕM THÉP ĐÚC (`HELM_SNOUT_TOP/SIDE`)
+    paint_layered_pixel_fur("HELM_TOP",  tier_h=5.2, tuft_w=3.8, top_boost=0.30, seed=51)
+    paint_layered_pixel_fur("HELM_SIDE", tier_h=5.2, tuft_w=3.6, top_boost=0.24, seed=52)
+    fill_cast_steel_clusters("HELM_SNOUT_TOP",  lift=+0.10, seed=53, top_light=0.44, dome_y=0.26, dome_str=0.30, cell_sz=2.8)
+    paint_scratches_chips_rivets("HELM_SNOUT_TOP", scratches=[(4, 3, 1, 1, 3), (11, 7, -1, 1, 2)], chips=[(2, 9)])
+    fill_cast_steel_clusters("HELM_SNOUT_SIDE", lift=+0.05, seed=54, top_light=0.36, dome_y=0.24, dome_str=0.24, cell_sz=2.8)
+    paint_scratches_chips_rivets("HELM_SNOUT_SIDE", scratches=[(5, 4, 1, 1, 3)], rivets=[(3, 8), (12, 8)])
+
+    # MẶT SAU GÁY MŨ (`HELM_BACK`): lông bờm xếp tầng sắc nét + KHE NHIỆT CHỮ V GÃY KHÚC PIXEL SẮC CẠNH!
+    paint_layered_pixel_fur("HELM_BACK", tier_h=5.2, tuft_w=3.8, top_boost=0.22, seed=55)
+    paint_jagged_pixel_crevice(
+        "HELM_BACK",
+        pts_px=[(4.2, 2.8), (6.0, 8.2), (8.5, 14.6), (11.0, 8.2), (12.8, 2.8)],
+        intensity=0.96, seed=59, max_dither_r=2.5, bright_core=True,
+    )
+
+    # GIÁP VAI (`PAULDRON_PLATE`): chỏm lông xếp tầng sắc ở mép trên + thép đúc 4 bậc gồ ghề + vết xước & đinh tán + khe nhiệt gãy khúc!
+    fill_cast_steel_clusters("PAULDRON_PLATE", lift=+0.09, seed=56, top_light=0.40, dome_x=0.48, dome_y=0.30, dome_str=0.30, cell_sz=3.0)
+    x0, y0, w, h = REG["PAULDRON_PLATE"]
+    # Hàng chỏm lông răng cưa sắc nét phủ rủ từ mép trên tấm vai (không kẻ vạch thẳng!)
+    for x in range(w):
+        u = ((x / 3.6) % 1.0) * 2.0 - 1.0
+        tip_y = int(round(3.6 + (1.0 - abs(u)) * 2.2 + (hash2(x // 3, 1, 58) - 0.5) * 1.4))
+        for y in range(min(h, tip_y + 1)):
+            if y == tip_y:
+                diff[y0 + y, x0 + x] = (*C_FUR_0, 255)
+            elif y >= tip_y - 1 and abs(u) < 0.55:
+                diff[y0 + y, x0 + x] = (*C_FUR_3, 255)
+            elif y <= 1:
+                diff[y0 + y, x0 + x] = (*C_FUR_1, 255)
             else:
-                blend_rgb(x0 + x, y0 + y, BOUNCE_RED, 0.28)
+                diff[y0 + y, x0 + x] = (*(C_FUR_2 if ((x + y) & 1) == 0 else C_FUR_1), 255)
+    paint_scratches_chips_rivets(
+        "PAULDRON_PLATE",
+        scratches=[(3, 8, 1, 1, 4), (14, 9, -1, 1, 3), (4, 15, 1, 0, 3)],
+        chips=[(2, 16), (17, 13)],
+        rivets=[(3, 11), (16, 11), (5, 17), (14, 17)],
+    )
+    paint_jagged_pixel_crevice(
+        "PAULDRON_PLATE",
+        pts_px=[(9.5, 5.2), (10.6, 9.4), (8.6, 13.5), (9.8, 17.6)],
+        intensity=0.96, seed=57, max_dither_r=2.6, bright_core=True,
+    )
 
-    # 6. Vai giáp (`PAULDRON_PLATE`) + Bắp tay, Găng cẳng tay lưỡi khuỷu & Bàn tay móng vuốt (phong cách ảnh mẫu!)
-    paint_blackstone("PAULDRON_PLATE", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=1)
-
-    BONE = [
-        (78,  80,  90, 255),
-        (134, 138, 148, 255),
-        (184, 188, 198, 255),
-        (224, 228, 236, 255),
-    ]
-    # BONE_TRIM: thanh gân bạc-xương sáng lạnh nổi bật trên cẳng tay, lưỡi đao & vuốt tay
-    x0, y0, w, h = REG["BONE_TRIM"]
-    for y in range(h):
-        for x in range(w):
-            if x == 0 or x == w - 1 or y == 0 or y == h - 1:
-                diff[y0 + y, x0 + x] = BONE[0]
-            elif x == 1 or y == 1:
-                diff[y0 + y, x0 + x] = BONE[3]
-            elif x <= w // 2:
-                diff[y0 + y, x0 + x] = BONE[2]
-            else:
-                diff[y0 + y, x0 + x] = BONE[1]
-
-    # ARM_BICEP: giáp bắp tay phân tầng vảy đá đen góc cạnh có khe đỏ thẫm mảnh tinh tế
-    paint_blackstone("ARM_BICEP", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=1)
+    # ==================== 3. BẮP TAY, CẲNG TAY, GĂNG, LƯỠI ĐAO, ĐÙI & ỐNG CHÂN VẢY RÈN XẾP CHỒNG! ====================
+    fill_cast_steel_clusters("ARM_BICEP", lift=+0.04, seed=61, top_light=0.36, dome_y=0.24, dome_str=0.24, cell_sz=3.0)
     x0, y0, w, h = REG["ARM_BICEP"]
-    for row_y in (5, 10):
-        for x in range(1, w - 1):
-            diff[y0 + row_y, x0 + x] = NETH[0]
-            if 3 <= x <= w - 4 and row_y == 10:
-                set_glow_px(x0 + x, y0 + row_y + 1, MAGMA["d"] if (x % 2 == 0) else MAGMA["r"])
-    apply_crimson_rim("ARM_BICEP", radius=1.4)
+    for y in range(h):
+        ny = (y + 0.5) / h
+        for x in range(w):
+            nx = (x + 0.5) / w
+            arch = ((abs(nx - 0.50) * 2.0) ** 1.6) * 0.10
+            phase = ((ny + arch) * 2.6) % 1.0
+            if phase < 0.16:
+                diff[y0 + y, x0 + x] = (*C_STEEL_0, 255)
+            elif 0.16 <= phase < 0.30 and abs(nx - 0.50) < 0.35:
+                diff[y0 + y, x0 + x] = (*C_STEEL_3, 255)
+    paint_scratches_chips_rivets("ARM_BICEP", scratches=[(3, 4, 1, 1, 3), (11, 11, -1, 1, 3)], rivets=[(2, 8), (13, 8)])
 
-    # GAUNTLET_FRONT: mặt trước/sau cẳng tay giáp đen tối giản + đường viền đỏ mảnh dọc mép ngoài (0 chữ X!)
-    paint_blackstone("GAUNTLET_FRONT", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=1)
-    x0, y0, w, h = REG["GAUNTLET_FRONT"]
-    for y in range(3, h - 3):
-        set_glow_px(x0 + 1, y0 + y, MAGMA["r"] if (5 <= y <= h - 6) else MAGMA["d"])
-        set_glow_px(x0 + w - 2, y0 + y, MAGMA["r"] if (5 <= y <= h - 6) else MAGMA["d"])
-        if y in (6, 13):
-            for x in range(3, w - 3):
-                diff[y0 + y, x0 + x] = NETH[0]
-                diff[y0 + y + 1, x0 + x] = NETH[4]
-    apply_crimson_rim("GAUNTLET_FRONT", radius=1.5)
+    fill_cast_steel_clusters("FOREARM_FRONT", lift=+0.06, seed=62, top_light=0.38, dome_y=0.26, dome_str=0.26, cell_sz=3.0)
+    paint_scratches_chips_rivets("FOREARM_FRONT", scratches=[(4, 5, 1, 1, 4), (11, 13, -1, 1, 3)], chips=[(2, 17)], rivets=[(3, 3), (12, 3), (3, 18), (12, 18)])
 
-    # GAUNTLET_OUTER: mặt ngoài cẳng tay giáp Obsidian tối + chỉ đỏ mảnh hai mép & gờ đá sáng giữa
-    paint_blackstone("GAUNTLET_OUTER", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=1)
-    x0, y0, w, h = REG["GAUNTLET_OUTER"]
-    for y in range(2, h - 2):
-        set_glow_px(x0 + 1, y0 + y, MAGMA["r"] if (4 <= y <= h - 5) else MAGMA["d"])
-        set_glow_px(x0 + w - 2, y0 + y, MAGMA["r"] if (4 <= y <= h - 5) else MAGMA["d"])
-        diff[y0 + y, x0 + w // 2] = NETH[5]
-        diff[y0 + y, x0 + w // 2 - 1] = NETH[4]
-    apply_crimson_rim("GAUNTLET_OUTER", radius=1.6)
+    fill_cast_steel_clusters("FOREARM_OUTER", lift=+0.08, seed=63, top_light=0.40, dome_y=0.26, dome_str=0.28, cell_sz=3.0)
+    paint_scratches_chips_rivets("FOREARM_OUTER", scratches=[(3, 5, 1, 1, 3), (14, 14, -1, 1, 3)], rivets=[(3, 4), (14, 4), (3, 19), (14, 19)])
+    paint_jagged_pixel_crevice(
+        "FOREARM_OUTER",
+        pts_px=[(9.2, 4.2), (7.6, 10.0), (10.2, 15.2), (8.6, 20.4)],
+        intensity=0.94, seed=64, max_dither_r=2.4, bright_core=True,
+    )
 
-    # BLADE_FIN_SIDE: mặt trước/sau lưỡi đao cong khuỷu tay (Obsidian tối liền khối có gân nổi & sắc đỏ mảnh)
-    paint_blackstone("BLADE_FIN_SIDE", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=1)
-    x0, y0, w, h = REG["BLADE_FIN_SIDE"]
-    for y in range(2, h - 2):
-        diff[y0 + y, x0 + w // 2] = NETH[5]
-        diff[y0 + y, x0 + w // 2 - 1] = NETH[4]
-        if y % 7 == 3:
-            for x in range(3, w - 3):
-                diff[y0 + y, x0 + x] = NETH[0]
-    apply_crimson_rim("BLADE_FIN_SIDE", radius=1.4)
-
-    # GAUNTLET_HAND: găng bàn tay tối có các rãnh khớp ngón tối & mạch lửa đỏ mảnh 1px tinh tế!
-    paint_blackstone("GAUNTLET_HAND", base_lvl=1, sharp_edge=True, layered=False, top_ao_rows=1)
+    # Găng tay thép đúc sắc cạnh + thanh khớp đốt sắt hun khói bắt sáng `#6B6375` (0 viền hộp 1px!)
+    fill_cast_steel_clusters("GAUNTLET_HAND", lift=+0.04, seed=65, top_light=0.34, dome_y=0.30, dome_str=0.24, cell_sz=2.8)
     x0, y0, w, h = REG["GAUNTLET_HAND"]
-    for fx in (3, 7, 11):
-        for y in range(4, h - 2):
-            diff[y0 + y, x0 + fx - 1] = NETH[0]
-            if y in (6, 7, 9, 10, 11):
-                set_glow_px(x0 + fx, y0 + y, MAGMA["r"] if y <= 9 else MAGMA["d"])
-        diff[y0 + 3, x0 + fx] = BONE[2]
-    apply_crimson_rim("GAUNTLET_HAND", radius=1.4)
+    for x in range(w):
+        diff[y0 + 0, x0 + x] = (*C_STEEL_0, 255)
+    for x in range(1, w - 1):
+        diff[y0 + 3, x0 + x] = (*(C_IRON_3 if (x % 3 != 0) else C_IRON_2), 255)
+        diff[y0 + 4, x0 + x] = (*C_IRON_0, 255)
+    for kx in (3, 6, 10, 13):
+        if kx < w - 1:
+            diff[y0 + 2, x0 + kx] = (*C_IRON_4, 255)
+            for ky in range(6, h - 1):
+                diff[y0 + ky, x0 + kx - 1] = (*C_STEEL_0, 255)
+                if ky % 3 == 1:
+                    diff[y0 + ky, x0 + kx] = (*C_STEEL_3, 255)
 
-    # 7. Quần 0.5F (`LEG_FRONT`, `LEG_SIDE`, `LEG_BACK`): 100% đá đen Blackstone + mạch nứt dung nham đỏ cam (0% mảng nâu!)
-    paint_overlapping_tasset_scales("LEG_FRONT", base_lvl=2, y_end_ratio=0.45)
-    x0, y0, w, h = REG["LEG_FRONT"]
-    for y in range(int(h * 0.42), h - 2):
-        cx = 7 + (1 if (y // 4) % 2 == 0 else 0)
-        set_glow_px(x0 + cx, y0 + y, MAGMA["h"] if (10 <= y <= 16) else MAGMA["o"])
-        set_glow_px(x0 + cx - 1, y0 + y, MAGMA["r"])
-    apply_crimson_rim("LEG_FRONT", radius=2.0)
+    # Song đao cánh tay (`BLADE_FIN_SIDE`): thép đúc gồ ghề + vết xước + lưỡi lửa pixel sắc bậc!
+    fill_cast_steel_clusters("BLADE_FIN_SIDE", lift=+0.08, seed=66, top_light=0.40, dome_x=0.34, dome_y=0.34, dome_str=0.28, cell_sz=3.0)
+    paint_scratches_chips_rivets("BLADE_FIN_SIDE", scratches=[(4, 6, 1, 1, 4), (5, 16, 1, -1, 3)], rivets=[(3, 4), (3, 22)])
+    x0, y0, w, h = REG["BLADE_FIN_SIDE"]
+    for y in range(h):
+        for x in range(w):
+            dist_e = (w - 1) - x
+            if dist_e == 0:
+                set_pixel_magma(x0 + x, y0 + y, 4)
+            elif dist_e == 1:
+                set_pixel_magma(x0 + x, y0 + y, 3)
+            elif dist_e == 2:
+                set_pixel_magma(x0 + x, y0 + y, 2)
+            elif dist_e == 3 and ((x + y) & 1) == 0:
+                set_pixel_magma(x0 + x, y0 + y, 1)
+            elif x <= 1:
+                diff[y0 + y, x0 + x] = (*(C_IRON_3 if x == 1 else C_IRON_1), 255)
 
-    paint_overlapping_tasset_scales("LEG_SIDE", base_lvl=2, y_end_ratio=0.40)
-    x0, y0, w, h = REG["LEG_SIDE"]
-    for y in range(int(h * 0.36), h - 2):
-        cx = int(round(7.5 + math.sin(y * 0.65) * 1.6))
-        cx = max(3, min(w - 4, cx))
-        set_glow_px(x0 + cx, y0 + y, MAGMA["o"] if (y % 2 == 0) else MAGMA["r"])
-        if y % 3 == 0 and cx + 1 < w - 2:
-            set_glow_px(x0 + cx + 1, y0 + y, MAGMA["d"])
-    apply_crimson_rim("LEG_SIDE", radius=1.8)
-
-    paint_overlapping_tasset_scales("LEG_BACK", base_lvl=2, y_end_ratio=0.58)
-
-    # 8. Cổ ủng 1.0F (`BOOT_FRONT`, `BOOT_SIDE`, `BOOT_HEEL`): 100% đá đen Blackstone đồng bộ + tàn lửa gót ủng!
-    paint_blackstone("BOOT_FRONT", base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=1)
-    for key in ("BOOT_SIDE", "BOOT_HEEL"):
-        paint_blackstone(key, base_lvl=2, sharp_edge=True, layered=True, top_ao_rows=1)
+    # HỖ TRỢ VẼ HỌA TIẾT TẤM GIÁP VẢY RÈN XẾP CHỒNG SẦN THÉP (cho Đùi `LEG_FRONT` & Ống Chân `BOOT_FRONT` — XÓA đường cong chữ U đều!)
+    def fill_forged_scale_plates(key: str, scale_w: float = 5.4, scale_h: float = 4.6, seed: int = 71):
+        """
+        Họa tiết các tấm giáp vảy rèn xếp chồng (staggered hammered forged steel scales):
+        - Từng vảy hình khiên thuôn xếp so le giữa các hàng, viền bóng khấc `#120D14` tách tầng sắc nét.
+        - Bề mặt mỗi vảy đánh 4 sắc độ thép đúc gồ ghề (`#120D14 -> #1E1724 -> #2E2438 -> #493C56`) + điểm sáng đỉnh vảy!
+        - TUYỆT ĐỐI KHÔNG kẻ viền hộp chữ nhật 1px bao quanh mép cube!
+        """
         x0, y0, w, h = REG[key]
-        for y in range(h - 6, h - 1):
-            dist_b = (h - 1) - y
-            for x in range(2, w - 2):
-                wave = ((x * 3 + y * 5) % 5)
-                if dist_b <= 2 or (dist_b <= 4 and wave in (0, 2, 3)):
-                    ch = "c" if dist_b == 1 else ("h" if dist_b == 2 else "o")
-                    set_glow_px(x0 + x, y0 + y, MAGMA[ch])
-        apply_crimson_rim(key, radius=2.0)
+        for y in range(h):
+            ny = (y + 0.5) / h
+            for x in range(w):
+                row = int(math.floor(y / scale_h))
+                x_off = x + (row & 1) * (scale_w * 0.5)
+                col_id = int(math.floor(x_off / scale_w))
+                u = ((x_off / scale_w) - col_id) * 2.0 - 1.0  # -1..+1 trong 1 vảy
+                # Hình dáng đáy vảy rèn thuôn nhọn nhẹ dạng khiên cổ (không phải đường U đều ngang cả đùi!)
+                rim_y = scale_h - 0.55 - (u * u) * 1.45 + (hash2(col_id, row, seed) - 0.5) * 0.65
+                ly = y - row * scale_h
+                if ly >= rim_y:
+                    # Khe bóng sâu `#120D14` nằm ngay dưới mũi vảy tầng trên
+                    diff[y0 + y, x0 + x] = (*C_STEEL_0, 255)
+                    continue
+                # Mép hai bên vảy có khe rãnh mỏng tự nhiên
+                if abs(u) > 0.84 and ly > 1.0:
+                    diff[y0 + y, x0 + x] = (*C_STEEL_0, 255)
+                    continue
+                # Lồi thép rèn bên trong từng vảy (sáng nhất ở tâm trên, có độ sần hammered cluster!)
+                t_y = clamp01(ly / max(1.0, rim_y))
+                convex = (1.0 - abs(u) * 0.68) * (0.35 + 0.65 * (1.0 - abs(t_y - 0.42)))
+                dir_top = (1.0 - ny) * 0.28
+                plate_var = (hash2(col_id, row, seed + 5) - 0.5) * 0.24
+                cl = (hash2(x, y, seed + 11) - 0.5) * 0.14
+                v = 0.12 + convex * 0.56 + dir_top + plate_var + cl
+                diff[y0 + y, x0 + x] = (*quantize_ramp(v, STEEL_RAMP, x, y, dither_amt=0.28), 255)
 
-    # 9. Lửa pixel gót ủng EMISSIVE
-    x0, y0, w, h = REG["FLAME_HEEL"]
-    for y, row in enumerate([
-        ".....r......", ".....o......", "....ro......", "....oh...r..",
-        "...roh...o..", "..rohh..ro..", "..ohhh..oh..", ".rohhh.roh..",
-        ".ohhchhohh..", ".ohhcchhho..", "rohhccchhor.", "rohhccchhor.",
-        "ohhhccchhho.", "ohhhccchhho.", "rrhhccchhrr.", ".drrooorrd..",
-    ]):
-        for x, ch in enumerate(row):
-            if ch != ".":
-                set_glow_px(x0 + x, y0 + y, MAGMA[ch])
+    # ĐÙI (`LEG_FRONT`): các tấm giáp vảy rèn xếp chồng sần thép + vết xước & đinh tán + khe nhiệt NGẮN gãy khúc rỉ ra từ kẽ giáp!
+    fill_forged_scale_plates("LEG_FRONT", scale_w=5.2, scale_h=4.6, seed=71)
+    paint_scratches_chips_rivets(
+        "LEG_FRONT",
+        scratches=[(2, 3, 1, 1, 3), (12, 7, -1, 1, 3), (3, 17, 1, 1, 3)],
+        chips=[(13, 19), (2, 11)],
+        rivets=[(3, 2), (12, 2), (4, 21), (11, 21)],
+    )
+    # 2 khe nhiệt mảnh ngắn gãy khúc tự nhiên rỉ ra từ kẽ vảy rèn (thay thế hoàn toàn các đường chữ U đều!)
+    paint_jagged_pixel_crevice(
+        "LEG_FRONT",
+        pts_px=[(4.4, 6.2), (7.2, 8.8), (6.0, 11.8)],
+        intensity=0.88, seed=72, max_dither_r=1.85, bright_core=True, core_r=0.40,
+    )
+    paint_jagged_pixel_crevice(
+        "LEG_FRONT",
+        pts_px=[(10.8, 13.6), (8.6, 16.0), (10.2, 18.6)],
+        intensity=0.84, seed=73, max_dither_r=1.80, bright_core=True, core_r=0.38,
+    )
 
-    x0, y0, w, h = REG["FLAME_SIDE"]
-    for y, row in enumerate([
-        "......r.....", "......o.....", ".....ro.....", "....roh.....",
-        "....ohh..r..", "...rohh..o..", "..rohhh.ro..", "..ohhcchho..",
-        ".rohhcccho..", ".ohhhccchor.", ".ohhhccchor.", "rohhhccchhr.",
-        ".drohchhord.", "..ddrroodd..",
-    ]):
-        for x, ch in enumerate(row):
-            if ch != ".":
-                set_glow_px(x0 + x, y0 + y, MAGMA[ch])
+    fill_cast_steel_clusters("LEG_SIDE", lift=+0.00, seed=73, top_light=0.34, dome_y=0.26, dome_str=0.22, cell_sz=3.2)
+    paint_scratches_chips_rivets("LEG_SIDE", scratches=[(4, 6, 1, 1, 3), (10, 15, -1, 1, 3)], rivets=[(3, 3), (12, 3)])
+    fill_cast_steel_clusters("LEG_BACK", lift=-0.06, seed=74, top_light=0.24, dome_y=0.30, dome_str=0.16, cell_sz=3.4)
 
-    non_glow_mask = glow[:, :, 3] == 0
-    glow[non_glow_mask] = (0, 0, 0, 0)
-    assert int(glow[non_glow_mask, :3].max()) == 0, "Non-glow RGB leak!"
-    glow_count = int((glow[:, :, 3] > 0).sum())
+    # KHIÊN GỐI NANH SÓI (`KNEE_SHIELD`): thép đúc 4 bậc gồ ghề + vết xước & đinh tán + khe nhiệt mảnh ngắn!
+    fill_cast_steel_clusters("KNEE_SHIELD", lift=+0.07, seed=75, top_light=0.40, dome_y=0.24, dome_str=0.28, cell_sz=2.8)
+    x0, y0, w, h = REG["KNEE_SHIELD"]
+    for y in range(h):
+        ny = (y + 0.5) / h
+        for x in range(w):
+            nx = (x + 0.5) / w
+            wing = abs(nx - 0.50) - (0.44 - ny * 0.34)
+            if wing > 0.04:
+                diff[y0 + y, x0 + x] = (*C_STEEL_0, 255)
+            elif abs(nx - 0.50) < 0.07 and 0.14 < ny < 0.86:
+                diff[y0 + y, x0 + x] = (*C_STEEL_3, 255)
+    paint_scratches_chips_rivets("KNEE_SHIELD", scratches=[(4, 4, 1, 1, 3), (11, 8, -1, 1, 2)], rivets=[(3, 3), (12, 3)])
+    paint_jagged_pixel_crevice(
+        "KNEE_SHIELD",
+        pts_px=[(7.8, 5.2), (7.2, 9.6), (8.2, 13.8)],
+        intensity=0.88, seed=76, max_dither_r=2.0, bright_core=True,
+    )
 
-    tex_dir = ASSETS / "textures" / "armor"
-    tex_dir.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(diff, "RGBA").save(tex_dir / "cerberus_armor.png")
-    Image.fromarray(glow, "RGBA").save(tex_dir / "cerberus_armor_glowmask.png")
-    print(f"TEX_OK: {tex_dir / 'cerberus_armor.png'} & glowmask (glow_px={glow_count}, non_glow_rgb_max=0)")
+    # ỐNG CHÂN ỦNG (`BOOT_FRONT`): các tấm giáp vảy rèn xếp chồng sần thép + vết xước/đinh tán + 1 khe nhiệt ngắn gãy khúc tự nhiên!
+    fill_forged_scale_plates("BOOT_FRONT", scale_w=5.6, scale_h=4.6, seed=77)
+    paint_scratches_chips_rivets(
+        "BOOT_FRONT",
+        scratches=[(3, 4, 1, 1, 3), (13, 12, -1, 1, 3)],
+        chips=[(14, 5)],
+        rivets=[(3, 3), (14, 3), (4, 16), (13, 16)],
+    )
+    paint_jagged_pixel_crevice(
+        "BOOT_FRONT",
+        pts_px=[(6.6, 6.8), (9.2, 9.8), (7.8, 13.2), (10.0, 15.4)],
+        intensity=0.86, seed=78, max_dither_r=1.85, bright_core=True, core_r=0.38,
+    )
+
+    fill_cast_steel_clusters("BOOT_SIDE", lift=+0.02, seed=79, top_light=0.34, dome_y=0.28, dome_str=0.22, cell_sz=3.2)
+    paint_scratches_chips_rivets("BOOT_SIDE", scratches=[(4, 6, 1, 1, 3), (12, 12, -1, 1, 3)], rivets=[(3, 15), (14, 15)])
+
+    # GÓT ỦNG (`BOOT_HEEL`): thép đúc gồ ghề 4 sắc độ + đinh tán sắt sắc `#6B6375` + vết xước (0 viền hộp 1px!)
+    fill_cast_steel_clusters("BOOT_HEEL", lift=+0.02, seed=80, top_light=0.32, dome_y=0.28, dome_str=0.24, cell_sz=3.0)
+    paint_scratches_chips_rivets("BOOT_HEEL", scratches=[(4, 5, 1, 1, 3), (11, 10, -1, 1, 3)], rivets=[(3, 4), (12, 4), (3, 13), (12, 13)])
+
+    # Bờm lông xếp tầng sắc nét (`CHARRED_MANE`)
+    paint_layered_pixel_fur("CHARRED_MANE", tier_h=5.6, tuft_w=4.0, top_boost=0.24, seed=81)
+
+    # ==================== 4. ALPHA-CUTOUT: MẮT XÍCH KIM LOẠI SẮC `#6B6375`, TÀ LÔNG XẾP TẦNG & ÁO CHOÀNG BỜM LƯNG SẮC NÉT ====================
+    # (a) Mắt xích sắt hun khói 3D (`CHAIN_LINK_FACE`): pixel bắt sáng kim loại sắc `#6B6375` nổi rõ từng đốt xích!
+    x0, y0, w, h = REG["CHAIN_LINK_FACE"]
+    for y in range(h):
+        ny = (y + 0.5) / h
+        for x in range(w):
+            nx = (x + 0.5) / w
+            dx = abs(nx - 0.50) / 0.45
+            dy = abs(ny - 0.50) / 0.47
+            r_out = (dx ** 2.6 + dy ** 2.6) ** (1.0 / 2.6)
+            r_in  = ((abs(nx - 0.50) / 0.20) ** 2.4 + (abs(ny - 0.50) / 0.25) ** 2.4) ** (1.0 / 2.4)
+            if r_out > 1.02 or r_in < 0.86:
+                continue
+            ring_mid = 1.0 - abs((r_out - 0.72) / 0.30)
+            v = clamp01(0.18 + ring_mid * 0.66 + (0.28 - ny * 0.38))
+            # Điểm bắt sáng kim loại sắc `#6B6375` / `#867E90` trên cung trên & cạnh ngoài mắt xích!
+            if ring_mid > 0.72 and ny < 0.46:
+                col = C_IRON_4 if (ny < 0.26 and abs(nx - 0.50) < 0.26) else C_IRON_3
+            else:
+                col = quantize_ramp(v, IRON_RAMP, x, y, dither_amt=0.24)
+            diff[y0 + y, x0 + x] = (*col, 255)
+
+    # (b) Tà lông hông (`HIP_TASSET`): thép đúc + chỏm lông xếp tầng sắc nét + gấu cháy pixel sắc bậc!
+    x0, y0, w, h = REG["HIP_TASSET"]
+    for y in range(h):
+        ny = (y + 0.5) / h
+        for x in range(w):
+            nx = (x + 0.5) / w
+            jag_bot = 0.88 - abs(nx - 0.45) * 0.24 + (smooth_noise2(x / 2.0, 4.0, 91) - 0.5) * 0.24
+            if ny > jag_bot:
+                continue
+            if ny < 0.24 + (hash2(x // 2, 3, 93) - 0.5) * 0.06:
+                cl = (cellular_cluster(x, y, 2.8, 93) - 0.5) * 0.34
+                diff[y0 + y, x0 + x] = (*quantize_ramp(0.32 + (1.0 - ny / 0.28) * 0.42 + cl, STEEL_RAMP, x, y, 0.28), 255)
+                continue
+            # Chỏm lông xếp tầng sắc nét trên tà hông
+            tier = int(math.floor(y / 5.4))
+            xs = x + (tier & 1) * 1.9
+            tid = int(math.floor(xs / 3.8))
+            u = ((xs / 3.8) - tid) * 2.0 - 1.0
+            eff_h = 5.4 + (1.0 - abs(u)) * 1.9 + (hash2(tid, tier, 92) - 0.5) * 1.2 - 0.8
+            ly = y - tier * 5.4
+            if ly >= eff_h:
+                c = C_FUR_0 if (ly - eff_h) < 1.1 else C_FUR_1
+            else:
+                t_tip = clamp01(ly / max(1.5, eff_h))
+                c = C_FUR_3 if (t_tip > 0.76 and abs(u) < 0.50) else quantize_ramp(0.14 + t_tip * 0.62, FUR_RAMP, x, y, 0.22)
+            dist_hem = jag_bot - ny
+            if dist_hem < 0.19:
+                ft = 1.0 - dist_hem / 0.19
+                al = 255 if ft < 0.68 else 195
+                diff[y0 + y, x0 + x] = (*(C_FUR_SINGE if ft > 0.35 else c), al)
+                if ft > 0.24:
+                    set_dithered_magma(x0 + x, y0 + y, 0.22 + (ft ** 1.15) * 0.76, seed=94)
+            else:
+                diff[y0 + y, x0 + x] = (*c, 255)
+
+    # (c) Đã xóa hoàn toàn sticker lửa tam giác phẳng ở gót ủng (`FLAME_HEEL`, `FLAME_SIDE` để trống sạch!)
+
+    # (d) ÁO CHOÀNG BỜM LÔNG XẾP TẦNG SẮC NÉT (`PELT_UPPER` + `PELT_LOWER` — khớp 100% độ sắc với gấu lửa cháy bên dưới!)
+    def paint_layered_hellhound_pelt(key: str, seg_idx: int):
+        x0, y0, w, h = REG[key]
+        tier_h = 6.2
+        tuft_w = 4.6
+        for y in range(h):
+            ny = (y + 0.5) / h
+            gy = (seg_idx + ny) / 2.0
+            global_y = seg_idx * 40 + y
+            for x in range(w):
+                nx = (x + 0.5) / w
+                dx = abs(nx - 0.50)
+                side_jag = (smooth_noise2(3.0, global_y / 3.2, 111) - 0.5) * 0.08
+                half_w = (0.45 + gy * 0.04) + side_jag
+                if seg_idx == 1:
+                    tatter = (smooth_noise2(x / 3.0, 5.0, 113) - 0.48) * 0.36 + (hash2(x, 11, 115) - 0.5) * 0.22
+                    lobe = 0.80 - abs(dx - 0.22) * 0.32
+                    bot_lim = lobe + tatter
+                else:
+                    bot_lim = 1.0
+                if dx > half_w or ny > bot_lim:
+                    continue
+                if seg_idx == 1 and (bot_lim - ny) < 0.22 and hash2(x, y, 117) < 0.12:
+                    continue
+
+                # Đai ghim sắt hun khói sắc cạnh ở mép trên vai áo choàng (có điểm sáng `#6B6375` & đinh tán!)
+                if seg_idx == 0 and y < 5:
+                    if y in (0, 4):
+                        c_bar = C_IRON_0
+                    elif y == 1:
+                        c_bar = C_IRON_3 if (x % 6 in (2, 3, 4)) else C_IRON_2
+                    else:
+                        c_bar = C_IRON_4 if (y == 2 and x % 10 == 5) else C_IRON_1
+                    diff[y0 + y, x0 + x] = (*c_bar, 255)
+                    continue
+
+                # Từng lớp chỏm lông thú xù xếp chồng so le tự nhiên ở nhiều cao độ (XÓA hẳn sọc ngang kiểu ngói lợp!)
+                fan_x = (x - w * 0.5) * (1.0 - gy * 0.08) + w * 0.5
+                xs = fan_x + math.sin(global_y * 0.18 + (nx - 0.5) * 2.4) * 1.15
+                tid = int(math.floor(xs / tuft_w))
+                u = ((xs / tuft_w) - tid) * 2.0 - 1.0
+                # Độ lệch dọc mạnh theo từng dải lọn lông tạo hình dáng bộ lông sói xù bất quy tắc
+                col_warp = hash2(tid, 13, 119) * tier_h * 1.55 + math.sin(x * 0.26) * 1.8
+                yw = global_y + col_warp
+                tier = int(math.floor(yw / tier_h))
+                tip_drop = (1.0 - abs(u)) * 3.4 + (hash2(tid, tier, 119) - 0.5) * 2.2
+                ly = yw - tier * tier_h
+                eff_h = tier_h + tip_drop - 1.2
+
+                if ly >= eff_h:
+                    c = C_FUR_0 if (ly - eff_h) < 1.35 else C_FUR_1
+                else:
+                    t_tip = clamp01(ly / max(1.8, eff_h))
+                    strand = 0.15 if ((int(round(xs)) + tid) & 1) == 0 else -0.10
+                    tvar = (hash2(tid, tier, 121) - 0.5) * 0.24
+                    top_l = (1.0 - gy) * 0.24 - dx * 0.18
+                    v = 0.10 + (t_tip ** 1.2) * 0.64 + strand + tvar + top_l
+                    if t_tip > 0.76 and abs(u) < 0.44:
+                        c = C_FUR_4 if (gy < 0.46 and hash2(x, y, 127) > 0.40) else C_FUR_3
+                    elif t_tip < 0.20:
+                        c = C_FUR_0 if hash2(x, y, 129) > 0.35 else C_FUR_1
+                    else:
+                        c = quantize_ramp(v, FUR_RAMP, x, y, dither_amt=0.22)
+
+                if seg_idx == 1:
+                    dist_hem = bot_lim - ny
+                    if dist_hem < 0.26:
+                        ft = 1.0 - max(0.0, dist_hem) / 0.26
+                        al = 255 if ft < 0.70 else 190
+                        diff[y0 + y, x0 + x] = (*(C_FUR_SINGE if ft > 0.30 else c), al)
+                        ember_s = (ft ** 1.12) * (0.58 + 0.42 * hash2(x, y // 2, 123))
+                        if ember_s > 0.14:
+                            set_dithered_magma(x0 + x, y0 + y, min(0.98, ember_s), seed=123)
+                        continue
+                if (half_w - dx) < 0.042 and gy > 0.36 and hash2(x, y, 125) > 0.46:
+                    diff[y0 + y, x0 + x] = (*C_FUR_SINGE, 240)
+                    set_dithered_magma(x0 + x, y0 + y, 0.28 + gy * 0.42, seed=125)
+                else:
+                    diff[y0 + y, x0 + x] = (*c, 255)
+
+    paint_layered_hellhound_pelt("PELT_UPPER", 0)
+    paint_layered_hellhound_pelt("PELT_LOWER", 1)
+
+    # ==================== 5. EXTRUDE VIỀN UV 1px CHO TOÀN BỘ Ô OPAQUE (CHỐNG 100% VIỀN TRẮNG/ALPHA BLEED!) ====================
+    for key, (x0, y0, w, h) in REG.items():
+        if key in CUTOUT_KEYS or key == "EMPTY_TRANS":
+            continue
+        for arr in (diff, glow):
+            if y0 - 1 >= 0:
+                arr[y0 - 1, x0:x0 + w] = arr[y0, x0:x0 + w]
+            if y0 + h < TEX_H:
+                arr[y0 + h, x0:x0 + w] = arr[y0 + h - 1, x0:x0 + w]
+            if x0 - 1 >= 0:
+                arr[y0:y0 + h, x0 - 1] = arr[y0:y0 + h, x0]
+            if x0 + w < TEX_W:
+                arr[y0:y0 + h, x0 + w] = arr[y0:y0 + h, x0 + w - 1]
+            if y0 - 1 >= 0 and x0 - 1 >= 0:
+                arr[y0 - 1, x0 - 1] = arr[y0, x0]
+            if y0 - 1 >= 0 and x0 + w < TEX_W:
+                arr[y0 - 1, x0 + w] = arr[y0, x0 + w - 1]
+            if y0 + h < TEX_H and x0 - 1 >= 0:
+                arr[y0 + h, x0 - 1] = arr[y0 + h - 1, x0]
+            if y0 + h < TEX_H and x0 + w < TEX_W:
+                arr[y0 + h, x0 + w] = arr[y0 + h - 1, x0 + w - 1]
+
+    out_diff = ASSETS / "textures" / "armor" / "cerberus_armor.png"
+    out_glow = ASSETS / "textures" / "armor" / "cerberus_armor_glowmask.png"
+    out_diff.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(diff, mode="RGBA").save(out_diff)
+    Image.fromarray(glow, mode="RGBA").save(out_glow)
+    glow_px = int((glow[:, :, 3] > 0).sum())
+    semi_px = int(((diff[:, :, 3] > 0) & (diff[:, :, 3] < 250)).sum())
+    print(f"TEX_OK: {out_diff} & {out_glow} ({TEX_W}x{TEX_H}, glowPx={glow_px}, semiPx={semi_px})")
     return diff, glow
 
 
 def build_cerberus_item_icons():
-    """
-    6 icon đồng bộ 100% chất liệu Đá đen Blackstone + Obsidian ánh tím + Magma đỏ cam (0% màu nâu, 0% màu vàng!):
-    - `cerberus_helmet.png` & `cerberus_chestplate.png` nâng cấp chuẩn pixel-art `32x32` sắc nét (đồng chuẩn với
-      vũ khí 32x32 trong mod) để khắc họa 1:1 model 3D: mũ đầu sói bọc kín có cặp sừng viền magma + mào đỉnh +
-      mắt xếch dữ tợn + hàm lửa răng nanh, và giáp thân với 2 đầu Cerberus cỡ lớn trên cầu vai (trái mắt tím /
-      phải mắt đỏ cam) + cánh tay bọc giáp có găng móng vuốt + lõi magma kim cương chéo xích sắt X!
-    """
+    """Giữ sạch 6 icon Cerberus chuẩn bảng màu Hắc Diện Tím Than + Sắt Hun Khói + Lửa Địa Ngục."""
     pal16 = {
-        ".": (0, 0, 0, 0),
-        "0": (13, 10, 19, 255),
-        "1": (24, 20, 35, 255),
-        "2": (42, 36, 58, 255),
-        "3": (66, 58, 88, 255),
-        "4": (138, 128, 166, 255),
-        "p": (182, 86, 246, 255),
-        "s": (48, 52, 66, 255),
-        "m": (150, 154, 178, 255),
-        "b": (122, 22, 24, 255),
-        "i": (244, 240, 232, 255),
-        "d": (158, 20, 8, 255),
-        "r": (232, 38, 12, 255),
-        "o": (254, 104, 16, 255),
-        "h": (255, 214, 56, 255),
+        ".": (  0,   0,   0,   0),
+        "0": ( 18,  13,  20, 255),  # #120D14 bậc 0 thép đúc
+        "1": ( 30,  23,  36, 255),  # #1E1724 bậc 1 thép đúc
+        "2": ( 46,  36,  56, 255),  # #2E2438 bậc 2 thép đúc
+        "3": ( 73,  60,  86, 255),  # #493C56 bậc 3 thép đúc
+        "4": ( 94,  82, 107, 255),  # #5E526B vết xước chiến đấu sắc
+        "s": ( 70,  62,  80, 255),  # #463E50 sắt hun khói
+        "m": ( 45,  39,  51, 255),  # #2D2733 sắt hun khói tối
+        "c": (107,  99, 117, 255),  # #6B6375 điểm sáng kim loại sắc trên đốt xích
+        "d": ( 92,  16,  20, 255),  # #5C1014 dither đỏ sẫm
+        "r": (158,  27,   8, 255),  # #9E1B08 bậc nham thạch đỏ
+        "o": (255, 123,   0, 255),  # #FF7B00 bậc nham thạch cam
+        "h": (255, 245, 184, 255),  # #FFF5B8 lõi nứt trắng vàng
+        "i": (232, 226, 236, 255),
+        "b": ( 24,  14,  20, 255),  # #180E14 vỏ than nứt vỡ
     }
-    pal32 = {
-        ".": (0, 0, 0, 0),
-        "0": (12, 9, 18, 255),       # Viền tối Blackstone sâu
-        "1": (23, 18, 35, 255),      # Đá đen tối
-        "2": (39, 33, 56, 255),      # Đá đen nền
-        "3": (62, 54, 86, 255),      # Đá đen trung tính
-        "4": (96, 86, 128, 255),     # Cạnh vát sáng Blackstone
-        "5": (144, 134, 178, 255),   # Điểm sáng cạnh Obsidian
-        "c": (20, 22, 30, 255),      # Lõi xích sắt tối
-        "s": (78, 86, 108, 255),     # Ánh kim xích sắt
-        "m": (182, 188, 210, 255),   # Viền bạc-xương & móng vuốt
-        "i": (248, 244, 234, 255),   # Răng nanh ngà trắng sáng
-        "g": (188, 182, 174, 255),   # Bóng răng nanh ngà
-        "d": (166, 20, 10, 255),     # Magma đỏ thẫm
-        "r": (240, 42, 14, 255),     # Magma đỏ tươi
-        "o": (255, 118, 18, 255),    # Magma cam rực
-        "h": (255, 222, 66, 255),    # Tâm lửa vàng chanh
-        "w": (255, 248, 188, 255),   # Tâm lửa trắng nóng
-        "v": (134, 40, 214, 255),    # Ánh tím tối (đầu vai phải)
-        "p": (204, 102, 255, 255),   # Mắt tím phát sáng đầu vai phải
-        "q": (248, 214, 255, 255),   # Tâm sáng mắt tím
-    }
+    pal32 = dict(pal16)
+    pal32.update({
+        "5": ( 92,  82, 118, 255),
+        "c": (118, 112, 130, 255),
+        "w": (255, 252, 224, 255),
+        "g": (176, 170, 184, 255),
+        "p": (184,  62, 255, 255),
+        "q": (244, 194, 255, 255),
+        "v": ( 92,  24, 152, 255),
+    })
 
     def mirror_32(half_rows, eye_left_map=None, eye_right_map=None):
-        assert len(half_rows) == 32, f"Expected 32 rows, got {len(half_rows)}"
+        assert len(half_rows) == 32
         full = []
-        for idx, hr in enumerate(half_rows):
-            assert len(hr) == 16, f"Bad half row {idx}: len={len(hr)}"
-            left = hr
-            right = hr[::-1]
+        for hr in half_rows:
+            assert len(hr) == 16
+            left, right = hr, hr[::-1]
             if eye_left_map:
-                for k, v in eye_left_map.items():
-                    left = left.replace(k, v)
+                for k, v in eye_left_map.items(): left = left.replace(k, v)
             if eye_right_map:
-                for k, v in eye_right_map.items():
-                    right = right.replace(k, v)
+                for k, v in eye_right_map.items(): right = right.replace(k, v)
             full.append(left + right)
         return full
 
-    # Mũ đầu sói Cerberus 32x32 khớp 1:1 model 3D: sừng cao viền lửa magma + mào đỉnh + mắt xếch dữ + mõm sói + hàm lửa răng nanh!
+    # Mũ sói Hở Mặt v4: tai sói kéo dài vuốt sắc có khe sáng cam-vàng lòng tai + mắt rực + 2 cặp nanh thái dương + 2 tấm má mỏng!
     helmet_32 = mirror_32([
-        "....0...........",
-        "....05..........",
-        "....040........0",
-        "....03o0......04",
-        "....023o0.....03",
-        ".....023h0....0o",
-        ".....023ro0...0r",
-        ".....0123ro0..03",
-        ".....01234o0..02",
-        ".....00344400003",
-        ".....04543334444",
-        ".....03332223332",
-        "....0o2223332233",
-        "....0r1234433222",
+        "................",
+        "...0............",
+        "...05...........",
+        "...040..........",
+        "....04o0........",
+        "....03ho0.......",
+        "....023or0......",
+        ".....023r0......",
+        ".....0123400000.",
+        ".....00234433340",
+        ".....03443222332",
+        "....023322233223",
+        "....0r1234432222",
         "....0d0120023332",
         ".....0120ro01233",
-        ".....01210oh0232",
+        ".....01210hw0232",
         "....0021100dr022",
         "....032122100132",
-        "....023212332211",
-        "....023211221100",
-        "....023100i1i0ro",
-        "....02310iioiohw",
-        "....02210igoohww",
-        "....02210droihhh",
-        "....012101diiroo",
-        "....0120001gi0dr",
-        ".....02211222111",
-        ".....01223332232",
-        ".....00112221121",
-        "......0000000000",
+        "....02320i022321",
+        "....02310i001210",
+        "....0221.0..000.",
+        "....0221........",
+        "....0121........",
+        "....0120........",
+        ".....0210.......",
+        ".....0120.......",
+        "......010.......",
+        "......00........",
+        "................",
+        "................",
+        "................",
         "................",
     ])
 
-    # Giáp thân Cerberus 32x32 khớp 1:1 model 3D: 2 đầu sói cỡ lớn trên vai (trái mắt tím / phải mắt đỏ cam) +
-    # full 2 cánh tay bọc giáp găng móng vuốt + lõi magma dọc kim cương chéo xích sắt X + cổ chữ V!
+    # Giáp ngực Hellhound Warden v4: Giáp vai 2 tầng vát sắc + 1 cặp gai lớn vuốt ngược + xích chéo + khe lửa vai + Lõi Lò Lửa rực!
     chestplate_32 = mirror_32([
         "................",
-        ".0......0.......",
-        ".05....05.......",
-        ".040...040......",
-        ".0340..030......",
-        ".023400320......",
-        "0234433320......",
-        "0123322320......",
-        "01fEe22eE0......",
-        "00123432100.....",
-        ".00i1oo1i0000000",
-        "..00122100s430ro",
-        "..034433202cs0oh",
-        ".03432232022csro",
-        ".023211210221cso",
-        ".02droor202320ch",
-        ".0121112102330ow",
+        "................",
+        "..0.............",
+        "..050...........",
+        "..04o0..........",
+        "...0430.........",
+        "...034200.......",
+        "..012343200.....",
+        ".0123sc32100....",
+        "0234s22sc2100000",
+        "01232oh2sc301211",
+        "0023o2220sc01221",
+        ".034r33202sc2210",
+        ".03432232022cs21",
+        ".023211210221cs1",
+        ".0232r12202320sc",
+        ".0121112102330oh",
         ".00233320012rohw",
         "032234321012rhw0",
-        "02o223211002rh0s",
-        "02o222211012rhw0",
-        "02o223211012rohw",
-        "02o2222110221cso",
-        "01r223211022csro",
-        "01222mm2102cs0oh",
-        ".012mm210.0s40ro",
-        ".01211210.0330dr",
-        ".012r1r20.022111",
+        "02o223211002rh0c",
+        "02r222211012rhw0",
+        "022223211012rohw",
+        "0222222110221cs1",
+        "012223211022cs21",
+        "0csssssc0.0sc012",
+        ".0smmmms0.033011",
+        ".01222210.022111",
+        ".01211210.0csssc",
         ".00122210.000000",
-        "..0m010m0.......",
+        "..0i010i0.......",
         "..0i0.0i0.......",
         "...0...0........",
-    ], eye_left_map={"f": "v", "E": "p", "e": "q"}, eye_right_map={"f": "d", "E": "r", "e": "o"})
+    ])
 
     icons = {
-        "cerberus_heart.png": [
-            "................",
-            "....00....00....",
-            "..00340..04300..",
-            ".03421000012430.",
-            ".0421bdrrdb1240.",
-            ".031drohhord130.",
-            ".021rohhhhor120.",
-            ".01drhhoohhrd10.",
-            "..01drroorrd10..",
-            "..021bdrddb120..",
-            "...021drod120...",
-            "....021dd120....",
-            ".....012210.....",
-            "......0110......",
-            ".......00.......",
-            "................",
-        ],
-        "cerberus_hide.png": [
-            "................",
-            "...000....000...",
-            "..034300003430..",
-            ".03432211223430.",
-            ".0421bdrr211240.",
-            "..021droor1420..",
-            "..0321rodr1230..",
-            "..024drddb1120..",
-            "..032ro2142320..",
-            ".0342d123212430.",
-            ".02314234321320.",
-            ".01221232212210.",
-            "..001210012100..",
-            "....000..000....",
-            "................",
-            "................",
-        ],
         "cerberus_helmet.png": helmet_32,
         "cerberus_chestplate.png": chestplate_32,
         "cerberus_leggings.png": [
             "................",
             "..000000000000..",
-            "..03432ss23430..",
-            "..0232s22s2320..",
-            "..0m1m2112m1m0..",
-            "..04sr1001rs40..",
-            "..02bro00orb20..",
-            "..02boh00hob20..",
-            "..02bro00orb20..",
+            "..0csssccsssc0..",
+            "..0232m22m2320..",
+            "..031221122130..",
+            ".023sr1001rs320.",
+            ".022bro00orb220.",
+            ".0d2boh00hob2d0.",
+            ".0r2bro00orb2r0.",
             "..0434d00d4340..",
-            "..013420024310..",
-            "..012310013210..",
+            "..013s2002s310..",
+            "..012s1001s210..",
             "..012210012210..",
             "..01110..01110..",
             "...000....000...",
             "................",
         ],
-        # Ủng cổ phồng 1.0F đồng bộ đá đen Blackstone + móng vuốt Obsidian + lửa gót (0% đai nâu!)
         "cerberus_boots.png": [
             "................",
             "................",
             "..00000..00000..",
-            "..03430..03430..",
+            "..0csc0..0csc0..",
             "..02320..02320..",
             "..04210..01240..",
-            ".r02310..01320r.",
-            ".or3432..2343ro.",
-            ".ho1210..0121oh.",
-            ".ro0243003420or.",
-            ".oh0231001320ho.",
-            ".oh1204004021ho.",
-            ".ro2103003012or.",
-            ".dr1001001001rd.",
-            "..00000..00000..",
+            ".002r10..01r200.",
+            ".023o32..23o320.",
+            ".021h10..01h120.",
+            ".020r430034r020.",
+            ".02023100132020.",
+            ".0s1204004021s0.",
+            ".0i2i0i00i0i2i0.",
+            ".0i1i0i00i0i1i0.",
+            "..0.0.0..0.0.0..",
             "................",
         ],
     }
-
     item_dir = ASSETS / "textures" / "item"
     item_dir.mkdir(parents=True, exist_ok=True)
-    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-    strip = Image.new("RGBA", (16 * 8 * 6 + 40, 16 * 8 + 20), (22, 19, 28, 255))
-    for idx, (fname, rows) in enumerate(icons.items()):
+    for fname, rows in icons.items():
         sz = len(rows)
-        assert sz in (16, 32) and all(len(r) == sz for r in rows), f"Bad icon shape: {fname} ({sz})"
         cur_pal = pal32 if sz == 32 else pal16
         arr = np.zeros((sz, sz, 4), dtype=np.uint8)
         for y, row in enumerate(rows):
             for x, ch in enumerate(row):
                 arr[y, x] = cur_pal[ch]
-        im = Image.fromarray(arr, "RGBA")
-        im.save(item_dir / fname)
-        up = im.resize((128, 128), Image.Resampling.NEAREST)
-        strip.paste(up, (10 + idx * 132, 10), up)
-    out_strip = PREVIEW_DIR / "cerberus_icons_preview.png"
-    strip.save(out_strip)
-    print(f"ICONS_OK: 6 icons -> {item_dir} (preview: {out_strip})")
+        Image.fromarray(arr, "RGBA").save(item_dir / fname)
+    print(f"ICONS_OK: Updated 4 Hellhound Warden armor icons -> {item_dir}")
 
 
 def render_cerberus_previews(geo_data, diff_img, glow_img):
+    """Render ảnh kiểm định 3D đa góc (áp đúng góc xoay xương `cerberus_shoulder_head_r/l` ±18° Yaw / -8° Pitch + alpha blend!)."""
     all_faces = []
-    helm_faces = []
-    piece_faces = {"helmet": [], "chest": [], "legs": [], "boots": []}
+    bones_map = {b["name"]: b for b in geo_data["minecraft:geometry"][0]["bones"]}
 
     def add_dummy(center, size, rgb):
         cx, cy, cz = center
@@ -1602,38 +2123,33 @@ def render_cerberus_previews(geo_data, diff_img, glow_img):
             [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
         ], dtype=np.float64)
         for idxs in ([0, 1, 2, 3], [5, 4, 7, 6], [1, 5, 6, 2], [4, 0, 3, 7], [3, 2, 6, 7], [4, 5, 1, 0]):
-            all_faces.append((pts[idxs], None, rgb))
+            all_faces.append((pts[idxs], None, rgb, False))
 
-    add_dummy([0.0, 28.0, 0.0], [7.9, 7.9, 7.9], (196, 174, 160))
-    add_dummy([0.0, 27.6, -3.98], [1.1, 0.9, 0.08], (42, 36, 46))
-    add_dummy([-2.0, 28.1, -3.98], [1.3, 0.9, 0.08], (42, 36, 46))
-    add_dummy([+2.0, 28.1, -3.98], [1.3, 0.9, 0.08], (42, 36, 46))
-    add_dummy([0.0, 18.0, 0.0], [7.9, 11.9, 3.9], (38, 34, 48))
-    add_dummy([-6.0, 18.0, 0.0], [3.9, 11.9, 3.9], (196, 174, 160))
-    add_dummy([+6.0, 18.0, 0.0], [3.9, 11.9, 3.9], (196, 174, 160))
-    add_dummy([-2.0, 6.0, 0.0], [3.9, 11.9, 3.9], (38, 34, 48))
-    add_dummy([+2.0, 6.0, 0.0], [3.9, 11.9, 3.9], (38, 34, 48))
+    # Nhân vật Steve + lớp áo ngoài outer sleeve (4.50x12.20x4.50) màu sáng để kiểm định 100% KHÔNG còn 2 ô vuông hở da/áo ở bắp tay!
+    add_dummy([0.0, 28.0, 0.0], [7.9, 7.9, 7.9], (196, 168, 146))
+    add_dummy([-1.8, 28.1, -3.98], [1.4, 0.9, 0.12], (52, 68, 128))
+    add_dummy([+1.8, 28.1, -3.98], [1.4, 0.9, 0.12], (52, 68, 128))
+    add_dummy([ 0.0, 26.8, -3.98], [1.4, 0.8, 0.12], (166, 132, 110))
+    add_dummy([ 0.0, 25.5, -3.98], [2.4, 0.7, 0.12], (124, 86, 72))
+    add_dummy([0.0, 18.0, 0.0], [8.40, 12.20, 4.40], (165, 165, 175))
+    add_dummy([-6.0, 18.0, 0.0], [4.50, 12.20, 4.50], (218, 180, 152))
+    add_dummy([+6.0, 18.0, 0.0], [4.50, 12.20, 4.50], (218, 180, 152))
+    add_dummy([-2.0, 6.0, 0.0], [4.40, 12.20, 4.40], (140, 140, 155))
+    add_dummy([+2.0, 6.0, 0.0], [4.40, 12.20, 4.40], (140, 140, 155))
 
-    for quad, uv, rgb in all_faces[:24]:
-        helm_faces.append((quad, uv, rgb))
-
-    def bone_piece_key(bname: str):
-        if bname in ("armorHead", "cerberus_helm_jaw", "cerberus_ear_r", "cerberus_ear_l"):
-            return "helmet"
-        if bname in ("armorBody", "cerberus_magma_core", "armorRightArm", "armorLeftArm",
-                     "armorRightForearm", "armorLeftForearm",
-                     "cerberus_arm_blade_r", "cerberus_arm_blade_l",
-                     "cerberus_shoulder_head_r", "cerberus_shoulder_jaw_r",
-                     "cerberus_shoulder_head_l", "cerberus_shoulder_jaw_l"):
-            return "chest"
-        if bname in ("armorRightLeg", "armorLeftLeg"):
-            return "legs"
-        if bname in ("armorRightBoot", "armorLeftBoot", "cerberus_boot_flame_r", "cerberus_boot_flame_l"):
-            return "boots"
-        return None
+    def get_bone_chain(bname):
+        ch = []
+        cur = bname
+        while cur:
+            ch.append(cur)
+            cur = bones_map[cur].get("parent")
+        return ch
 
     for bone in geo_data["minecraft:geometry"][0]["bones"]:
-        pk = bone_piece_key(bone["name"])
+        # Mặc định ẩn 2 lưỡi đao co rút trong ảnh nghỉ để nhìn rõ dáng giáp chuẩn (như trong game!)
+        if bone["name"] in ("cerberus_arm_blade_r", "cerberus_arm_blade_l"):
+            continue
+        chain = get_bone_chain(bone["name"])
         for c in bone.get("cubes", []):
             ox, oy, oz = c["origin"]
             sx, sy, sz = c["size"]
@@ -1645,167 +2161,140 @@ def render_cerberus_previews(geo_data, diff_img, glow_img):
                 piv = np.array(c["pivot"], dtype=np.float64)
                 R = bedrock_rot_matrix(c["rotation"])
                 corners = (R @ (corners - piv).T).T + piv
+            # Áp rotation của chuỗi xương (bao gồm Yaw ±18° & Pitch -8° của 2 đầu vai!)
+            for bn in chain:
+                bobj = bones_map[bn]
+                if "rotation" in bobj:
+                    piv = np.array(bobj["pivot"], dtype=np.float64)
+                    R = bedrock_rot_matrix(bobj["rotation"])
+                    corners = (R @ (corners - piv).T).T + piv
             uv_map = c["uv"]
             for fname, idxs in (
                 ("north", [0, 1, 2, 3]), ("south", [5, 4, 7, 6]),
-                # Khớp 100% BakedModelFactory của GeckoLib 4.8.3 (đảo dấu X nên +X trong geo là "west", -X trong geo là "east"!)
                 ("west",  [1, 5, 6, 2]), ("east",  [4, 0, 3, 7]),
                 ("up",    [3, 2, 6, 7]), ("down",  [4, 5, 1, 0]),
             ):
-                entry = (corners[idxs], uv_map[fname], None)
-                all_faces.append(entry)
-                if pk == "helmet":
-                    helm_faces.append(entry)
-                if pk is not None:
-                    piece_faces[pk].append(entry)
+                fuv = uv_map[fname]
+                if fuv["uv"] == list(REG["EMPTY_TRANS"][:2]):
+                    continue
+                is_trans = (fuv["uv"][1] >= 102)
+                all_faces.append((corners[idxs], fuv, None, is_trans))
 
-    def raster(view_mat, w, h, sc, center, ambient=0.60, bg=(34, 34, 36), face_list=None):
-        use_faces = all_faces if face_list is None else face_list
+    opaque_f = [f for f in all_faces if not f[3]]
+    trans_f  = [f for f in all_faces if f[3]]
+
+    def raster(view_mat, w, h, sc, center, ambient=0.58, bg=(22, 20, 28)):
         fb = np.zeros((h, w, 3), dtype=np.float32)
         fb[:, :] = bg
         zbuf = np.full((h, w), -1e9, dtype=np.float32)
-        ld = np.array([0.32, 0.72, -0.61], dtype=np.float64)
-        ld /= np.linalg.norm(ld)
+        ld = np.array([0.34, 0.74, -0.58], dtype=np.float64); ld /= np.linalg.norm(ld)
         cx, cy = w * 0.5, h * 0.52
 
-        for quad, uv, flat_rgb in use_faces:
-            rel = quad - center[None, :]
-            cam = (view_mat @ rel.T).T
-            n = np.cross(quad[1] - quad[0], quad[3] - quad[0])
-            nl = np.linalg.norm(n)
-            if nl < 1e-6:
-                continue
-            n /= nl
-            shade = ambient + (1.0 - ambient) * abs(float(np.dot(n, ld)))
-            scr = np.stack([cx - cam[:, 0] * sc, cy - cam[:, 1] * sc, cam[:, 2]], axis=1)
-            if uv is not None:
-                u0, v0 = uv["uv"]
-                uw, uh = uv["uv_size"]
-                u1, v1 = u0 + uw - 0.001, v0 + uh - 0.001
-                uvs = [(u0, v1), (u1, v1), (u1, v0), (u0, v0)]
-            else:
-                uvs = [(0, 0)] * 4
-            for tri in ((0, 1, 2), (0, 2, 3)):
-                p0, p1, p2 = scr[tri[0]], scr[tri[1]], scr[tri[2]]
-                t0, t1, t2 = uvs[tri[0]], uvs[tri[1]], uvs[tri[2]]
-                x0 = max(0, int(math.floor(min(p0[0], p1[0], p2[0]))))
-                x1 = min(w - 1, int(math.ceil(max(p0[0], p1[0], p2[0]))))
-                y0 = max(0, int(math.floor(min(p0[1], p1[1], p2[1]))))
-                y1 = min(h - 1, int(math.ceil(max(p0[1], p1[1], p2[1]))))
-                if x0 > x1 or y0 > y1:
-                    continue
-                area = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p2[0] - p0[0]) * (p1[1] - p0[1])
-                if abs(area) < 1e-4:
-                    continue
-                gx, gy = np.meshgrid(np.arange(x0, x1 + 1, dtype=np.float32) + 0.5,
-                                     np.arange(y0, y1 + 1, dtype=np.float32) + 0.5)
-                w0 = ((p1[0] - gx) * (p2[1] - gy) - (p2[0] - gx) * (p1[1] - gy)) / area
-                w1 = ((p2[0] - gx) * (p0[1] - gy) - (p0[0] - gx) * (p2[1] - gy)) / area
-                w2 = 1.0 - w0 - w1
-                ins = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-                if not np.any(ins):
-                    continue
-                z = w0 * p0[2] + w1 * p1[2] + w2 * p2[2]
-                sub_z = zbuf[y0:y1 + 1, x0:x1 + 1]
-                cand = ins & (z > sub_z)
-                if not np.any(cand):
-                    continue
-                if flat_rgb is not None:
-                    cy_i, cx_i = np.where(cand)
-                    sub_z[cy_i, cx_i] = z[cy_i, cx_i]
-                    fb[y0 + cy_i, x0 + cx_i] = np.clip(np.array(flat_rgb, dtype=np.float32) * shade, 0, 255)
+        def draw_pass(flist, is_tp):
+            items = []
+            for quad, uv, flat_rgb, _ in flist:
+                rel = quad - center[None, :]
+                cam = (view_mat @ rel.T).T
+                items.append((float(cam[:, 2].mean()), quad, cam, uv, flat_rgb))
+            if is_tp:
+                items.sort(key=lambda it: it[0])  # back-to-front (smaller cam.z is farther since zbuf uses >)
+            for _, quad, cam, uv, flat_rgb in items:
+                n = np.cross(quad[1] - quad[0], quad[3] - quad[0])
+                nl = np.linalg.norm(n)
+                if nl < 1e-6: continue
+                n /= nl
+                shade = ambient + (1.0 - ambient) * abs(float(np.dot(n, ld)))
+                scr = np.stack([cx - cam[:, 0] * sc, cy - cam[:, 1] * sc, cam[:, 2]], axis=1)
+                if uv is not None:
+                    u0, v0 = uv["uv"]; uw, uh = uv["uv_size"]
+                    u1, v1 = u0 + uw - 0.001, v0 + uh - 0.001
+                    uvs = [(u0, v1), (u1, v1), (u1, v0), (u0, v0)]
                 else:
-                    u = np.clip(np.floor(w0[cand] * t0[0] + w1[cand] * t1[0] + w2[cand] * t2[0]).astype(np.int32), 0, TEX_W - 1)
-                    v = np.clip(np.floor(w0[cand] * t0[1] + w1[cand] * t1[1] + w2[cand] * t2[1]).astype(np.int32), 0, TEX_H - 1)
-                    vis = diff_img[v, u, 3] > 128
-                    if not np.any(vis):
-                        continue
-                    cy_all, cx_all = np.where(cand)
-                    cy_i, cx_i = cy_all[vis], cx_all[vis]
-                    sub_z[cy_i, cx_i] = z[cand][vis]
-                    lit = diff_img[v[vis], u[vis], :3] * shade
-                    g_a = glow_img[v[vis], u[vis], 3:4] / 255.0
-                    lit = np.where(g_a > 0.5, glow_img[v[vis], u[vis], :3] * 1.08, lit)
-                    fb[y0 + cy_i, x0 + cx_i] = np.clip(lit, 0, 255)
-        return Image.fromarray(fb.astype(np.uint8), "RGB")
+                    uvs = [(0, 0)] * 4
+                for tri in ((0, 1, 2), (0, 2, 3)):
+                    p0, p1, p2 = scr[tri[0]], scr[tri[1]], scr[tri[2]]
+                    t0, t1, t2 = uvs[tri[0]], uvs[tri[1]], uvs[tri[2]]
+                    x0 = max(0, int(math.floor(min(p0[0], p1[0], p2[0]))))
+                    x1 = min(w - 1, int(math.ceil(max(p0[0], p1[0], p2[0]))))
+                    y0 = max(0, int(math.floor(min(p0[1], p1[1], p2[1]))))
+                    y1 = min(h - 1, int(math.ceil(max(p0[1], p1[1], p2[1]))))
+                    if x0 > x1 or y0 > y1: continue
+                    area = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p2[0] - p0[0]) * (p1[1] - p0[1])
+                    if abs(area) < 1e-4: continue
+                    gx, gy = np.meshgrid(np.arange(x0, x1 + 1, dtype=np.float32) + 0.5,
+                                         np.arange(y0, y1 + 1, dtype=np.float32) + 0.5)
+                    w0 = ((p1[0] - gx) * (p2[1] - gy) - (p2[0] - gx) * (p1[1] - gy)) / area
+                    w1 = ((p2[0] - gx) * (p0[1] - gy) - (p0[0] - gx) * (p2[1] - gy)) / area
+                    w2 = 1.0 - w0 - w1
+                    ins = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+                    if not np.any(ins): continue
+                    z = w0 * p0[2] + w1 * p1[2] + w2 * p2[2]
+                    sub_z = zbuf[y0:y1 + 1, x0:x1 + 1]
+                    cand = ins & (z > sub_z)
+                    if not np.any(cand): continue
+                    if flat_rgb is not None:
+                        cy_i, cx_i = np.where(cand)
+                        sub_z[cy_i, cx_i] = z[cy_i, cx_i]
+                        fb[y0 + cy_i, x0 + cx_i] = np.clip(np.array(flat_rgb, dtype=np.float32) * shade, 0, 255)
+                    else:
+                        u = np.clip(np.floor(w0[cand] * t0[0] + w1[cand] * t1[0] + w2[cand] * t2[0]).astype(np.int32), 0, TEX_W - 1)
+                        v = np.clip(np.floor(w0[cand] * t0[1] + w1[cand] * t1[1] + w2[cand] * t2[1]).astype(np.int32), 0, TEX_H - 1)
+                        al = diff_img[v, u, 3]
+                        vis = al >= 35
+                        if not np.any(vis): continue
+                        cy_all, cx_all = np.where(cand)
+                        cy_i, cx_i = cy_all[vis], cx_all[vis]
+                        u_v, v_v = u[vis], v[vis]
+                        af = al[vis].astype(np.float32) / 255.0
+                        lit = diff_img[v_v, u_v, :3].astype(np.float32) * shade
+                        ga = glow_img[v_v, u_v, 3:4].astype(np.float32) / 255.0
+                        g_rgb = glow_img[v_v, u_v, :3].astype(np.float32)
+                        lit = np.clip(lit * (1.0 - ga * 0.45) + g_rgb * ga * 1.05, 0, 255)
+                        if not is_tp:
+                            sub_z[cy_i, cx_i] = z[cand][vis]
+                            fb[y0 + cy_i, x0 + cx_i] = lit
+                        else:
+                            sub_z[cy_i, cx_i] = np.where(af > 0.90, z[cand][vis], sub_z[cy_i, cx_i])
+                            bg_c = fb[y0 + cy_i, x0 + cx_i]
+                            fb[y0 + cy_i, x0 + cx_i] = lit * af[:, None] + bg_c * (1.0 - af[:, None])
+
+        draw_pass(opaque_f, False)
+        draw_pass(trans_f, True)
+        return Image.fromarray(np.clip(fb, 0, 255).astype(np.uint8), "RGB")
 
     def cam_mat(yw, pt):
         y, p = math.radians(yw), math.radians(pt)
-        cy, sy = math.cos(y), math.sin(y)
-        cp, sp = math.cos(p), math.sin(p)
+        cy, sy = math.cos(y), math.sin(y); cp, sp = math.cos(p), math.sin(p)
         return np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
 
-    ctr_full = np.array([0.0, 18.2, -0.2], dtype=np.float64)
-
-    tw, th = 370, 580
-    t_strip = Image.new("RGB", (tw * 4, th), (34, 34, 36))
-    tdr = ImageDraw.Draw(t_strip)
-    for idx, (yw, pt, label) in enumerate((
-        (180, 4, "1. FRONT"),
-        (+94, 4, "2. SIDE (RIGHT)"),
-        (0,   4, "3. BACK"),
-        (-94, 4, "4. SIDE (LEFT)"),
-    )):
-        panel = raster(cam_mat(yw, pt), tw, th, 13.4, ctr_full)
-        t_strip.paste(panel, (idx * tw, 0))
-        tdr.text((idx * tw + 14, 12), label, fill=(232, 212, 250))
+    pw, ph = 480, 480
+    sheet = Image.new("RGB", (pw * 3, ph * 2), (22, 20, 28))
+    dr = ImageDraw.Draw(sheet)
+    panels = [
+        (180,  4, 11.4, [0.0, 16.5, -0.2], "1. FRONT: CENTER KNOT + WIDE INVERTED-V EXPOSING BOTH THIGHS"),
+        (140,  8, 11.4, [0.0, 16.5, -0.2], "2. 3/4 RIGHT: DBS BROLY OPEN FRONT + LONG FLARED HIP WRAP"),
+        ( 90,  4, 11.4, [0.0, 16.5, +1.0], "3. SIDE PROFILE: FREE-FLOWING A-LINE CAPE SEPARATED FROM WRAP"),
+        (  0,  6, 11.4, [0.0, 16.5, +0.8], "4. BACK: FULL-SHOULDER MANTLE + FREE FLOWING A-LINE CAPE"),
+        (158,  8, 15.8, [0.0, 10.6, -0.5], "5. CLOSE-UP BROLY KNOT + OPEN INVERTED-V + EXPOSED KNEES"),
+        ( 65,  6, 14.5, [0.0, 12.2, +1.4], "6. REAR-SIDE CLOSE-UP: CAPE Z-GAP OUTSIDE BROLY HIP WRAP"),
+    ]
+    for idx, (yw, pt, sc, ctr, title) in enumerate(panels):
+        im = raster(cam_mat(yw, pt), pw, ph, sc, np.array(ctr, dtype=np.float64))
+        px, py = (idx % 3) * pw, (idx // 3) * ph
+        sheet.paste(im, (px, py))
+        dr.text((px + 10, py + 8), title, fill=(255, 245, 184))
 
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-    out_turn = PREVIEW_DIR / "cerberus_turnaround_4angle_preview.png"
-    t_strip.save(out_turn)
-    print(f"TURNAROUND_OK: {out_turn}")
-
-    pw, ph = 520, 520
-    sheet = Image.new("RGB", (pw * 2, ph * 2), (24, 24, 28))
-    dr = ImageDraw.Draw(sheet)
-    for im, gx, gy, title in (
-        (raster(cam_mat(180,  4), pw, ph, 12.6, ctr_full), 0, 0, "1. FRONT - ALL-BLACKSTONE + 4 RAISED PLATES + 0% BROWN"),
-        (raster(cam_mat(  0,  4), pw, ph, 12.6, ctr_full), 1, 0, "2. BACK - DORSAL STONE RIDGE + NARROW MAGMA + HEEL FIRE"),
-        (raster(cam_mat(+90,  4), pw, ph, 12.6, ctr_full), 0, 1, "3. SIDE - SLEEK OBSIDIAN HORNS + BARE FOREARMS + CLAWS"),
-        (raster(cam_mat(150, 10), pw, ph, 12.8, ctr_full), 1, 1, "4. 3/4 HERO - CERBERUS BLACKSTONE & OBSIDIAN ARMOR"),
-    ):
-        sheet.paste(im, (gx * pw, gy * ph))
-        dr.text((gx * pw + 10, gy * ph + 10), title, fill=(214, 198, 242))
-    out_4 = PREVIEW_DIR / "cerberus_armor_4angle_preview.png"
-    sheet.save(out_4)
-    print(f"PREVIEW_OK: {out_4}")
-
-    ipw, iph = 440, 440
-    isheet = Image.new("RGB", (ipw * 2, iph * 2), (24, 24, 28))
-    idr = ImageDraw.Draw(isheet)
-    for im, gx, gy, title in (
-        (raster(cam_mat(208, 12), ipw, iph, 17.5, np.array([0.0, 29.8, -1.0]), face_list=piece_faces["helmet"]), 0, 0, "CERBERUS (HELMET) - FULL-ENCLOSED BEAST MASK"),
-        (raster(cam_mat(150, 12), ipw, iph, 13.8, np.array([0.0, 20.0, -0.4]), face_list=piece_faces["chest"]),  1, 0, "CERBERUS (CHESTPLATE) - 1.0F BLACKSTONE + LARGE 3-HEAD PAULDRONS"),
-        (raster(cam_mat(150, 14), ipw, iph, 23.0, np.array([0.0,  8.6, -0.4]), face_list=piece_faces["legs"]),   0, 1, "CERBERUS (LEGGINGS) - 0.5F BLACKSTONE + LAVA VEINS"),
-        (raster(cam_mat(145, 16), ipw, iph, 23.0, np.array([0.0,  2.8, -0.4]), face_list=piece_faces["boots"]),  1, 1, "CERBERUS (BOOTS) - 1.0F BLACKSTONE + OBSIDIAN CLAWS"),
-    ):
-        isheet.paste(im, (gx * ipw, gy * iph))
-        idr.text((gx * ipw + 10, gy * iph + 10), title, fill=(255, 172, 114))
-    out_iso = PREVIEW_DIR / "cerberus_isolated_pieces_preview.png"
-    isheet.save(out_iso)
-    print(f"ISOLATED_PREVIEW_OK: {out_iso}")
-
-    ctr_head = np.array([0.0, 29.8, -0.8], dtype=np.float64)
-    hpw, hph = 440, 440
-    hsheet = Image.new("RGB", (hpw * 2, hph * 2), (24, 24, 28))
-    hdr = ImageDraw.Draw(hsheet)
-    for im, gx, gy, title in (
-        (raster(cam_mat(180,  4), hpw, hph, 17.8, ctr_head, face_list=helm_faces), 0, 0, "HELM 1. FRONT - FULL ENCLOSED + FIERY MAW & FANGS"),
-        (raster(cam_mat(  0,  4), hpw, hph, 17.8, ctr_head, face_list=helm_faces), 1, 0, "HELM 2. BACK - SPIKY MANE + CROWN CREST + HORNS"),
-        (raster(cam_mat(+90,  0), hpw, hph, 17.8, ctr_head, face_list=helm_faces), 0, 1, "HELM 3. SIDE - WOLF SNOUT + JAGGED JAW + MANE"),
-        (raster(cam_mat(146, 10), hpw, hph, 17.8, ctr_head, face_list=helm_faces), 1, 1, "HELM 4. 3/4 - FULL-HEAD CERBERUS BEAST HELMET"),
-    ):
-        hsheet.paste(im, (gx * hpw, gy * hph))
-        hdr.text((gx * hpw + 10, gy * hph + 10), title, fill=(214, 198, 242))
-    out_helm = PREVIEW_DIR / "cerberus_helmet_4angle_preview.png"
-    hsheet.save(out_helm)
-    print(f"HELM_PREVIEW_OK: {out_helm}")
+    out_p = PREVIEW_DIR / "cerberus_hellhound_warden_v6_pixelart_preview.png"
+    sheet.save(out_p)
+    print(f"PREVIEW_OK: {out_p}")
 
 
 if __name__ == "__main__":
+    # GEO + ANIM ONLY: TUYỆT ĐỐI KHÔNG chỉnh sửa hay ghi đè bất kỳ file .png nào!
     geo_data, cubes = build_cerberus_armor_geo()
     build_cerberus_armor_animations()
-    diff_img, glow_img = build_cerberus_armor_textures()
-    build_cerberus_item_icons()
+    diff_img = np.array(Image.open(ASSETS / "textures" / "armor" / "cerberus_armor.png").convert("RGBA"), dtype=np.uint8)
+    glow_img = np.array(Image.open(ASSETS / "textures" / "armor" / "cerberus_armor_glowmask.png").convert("RGBA"), dtype=np.uint8)
     render_cerberus_previews(geo_data, diff_img, glow_img)
-    print(f"ALL_DONE: Cerberus Sleek Blackstone & Obsidian Edition ({TEX_W}x{TEX_H}, {cubes} cubes)")
+    print(f"ALL_DONE: Cerberus Armor v8 DBS Broly Waist Wrap + Flowing A-Line Cape (GEO+ANIM ONLY, {cubes} cubes, PNG untouched)")

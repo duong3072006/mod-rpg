@@ -112,6 +112,9 @@ public abstract class PlayerRendererMixin {
                 .getGeoArmorRenderer(player, chestStack, EquipmentSlot.CHEST, playerModel);
         if (armorRenderer instanceof CerberusArmorRenderer cerberusRenderer) {
             try {
+                // EntityModel.young mặc định là `true` trước khi LivingEntityRenderer.render() chạy lần đầu (khi mới log ở góc nhìn 1),
+                // khiến GeoArmorRenderer.scaleModelForBaby() thu nhỏ cánh tay 0.5x! Luôn đồng bộ `young` trước khi render tay góc nhìn 1.
+                playerModel.young = player.isBaby();
                 playerModel.attackTime = 0.0F;
                 playerModel.crouching = false;
                 playerModel.swimAmount = 0.0F;

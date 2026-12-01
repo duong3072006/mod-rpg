@@ -132,14 +132,19 @@ public final class CerberusArmorHandler {
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.70F, 1.15F);
         level.sendParticles(
-                ParticleTypes.FLAME,
+                ParticleTypes.SMALL_FLAME,
                 player.getX(), player.getY() + 1.15, player.getZ(),
-                16, 0.55, 0.35, 0.55, 0.05
+                10, 0.42, 0.28, 0.42, 0.035
         );
         level.sendParticles(
-                ParticleTypes.LAVA,
+                ParticleTypes.ASH,
                 player.getX(), player.getY() + 1.15, player.getZ(),
-                6, 0.45, 0.25, 0.45, 0.04
+                8, 0.45, 0.30, 0.45, 0.02
+        );
+        level.sendParticles(
+                ParticleTypes.SOUL,
+                player.getX(), player.getY() + 1.25, player.getZ(),
+                2, 0.32, 0.18, 0.32, 0.015
         );
 
         ModNetworking.sendCerberusArmorSyncNearby(
@@ -348,15 +353,26 @@ public final class CerberusArmorHandler {
         }
         if (victim.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(
-                    ParticleTypes.FLAME,
+                    ParticleTypes.SMALL_FLAME,
                     victim.getX(),
                     victim.getY() + victim.getBbHeight() * 0.55,
                     victim.getZ(),
-                    6,
-                    victim.getBbWidth() * 0.35,
-                    victim.getBbHeight() * 0.25,
-                    victim.getBbWidth() * 0.35,
-                    0.03
+                    5,
+                    victim.getBbWidth() * 0.30,
+                    victim.getBbHeight() * 0.22,
+                    victim.getBbWidth() * 0.30,
+                    0.025
+            );
+            serverLevel.sendParticles(
+                    ParticleTypes.ASH,
+                    victim.getX(),
+                    victim.getY() + victim.getBbHeight() * 0.55,
+                    victim.getZ(),
+                    3,
+                    victim.getBbWidth() * 0.28,
+                    victim.getBbHeight() * 0.20,
+                    victim.getBbWidth() * 0.28,
+                    0.015
             );
         }
     }

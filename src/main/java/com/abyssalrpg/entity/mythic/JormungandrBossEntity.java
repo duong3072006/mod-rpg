@@ -88,19 +88,25 @@ import java.util.UUID;
  *   Lắc Đầu Gạt Kiếm (35% Parry -> nối Hit 1 tốc +50%), Lột Xác Thuấn Di (mất > 15% HP / 2.0s -> vỏ xác + thuấn di 10b sau lưng quật Hit 3!).
  */
 public class JormungandrBossEntity extends AbstractGeoMythicBoss {
-    // --- Hằng số tên xương Rig 2 nhánh v4 ---
+    // --- Hằng số tên xương Rig 2 nhánh v5 (4 đốt cổ, 3 tầng mang giọt nước, 14 đốt thân + đuôi ~1.85x) ---
     public static final String PIVOT_CENTER_BONE = "pivot_center";
     public static final String CHEST_BONE = "chest";
     public static final String NECK_1_BONE = "neck_1";
     public static final String NECK_2_BONE = "neck_2";
+    public static final String NECK_3_BONE = "neck_3";
+    public static final String NECK_4_BONE = "neck_4";
     public static final String HEAD_BONE = "head";
     public static final String JAW_BONE = "jaw";
     public static final String TONGUE_BONE = "tongue";
     public static final String HORN_L_BONE = "horn_l";
     public static final String HORN_R_BONE = "horn_r";
-    public static final String HOOD_L_BONE = "hood_left";
-    public static final String HOOD_R_BONE = "hood_right";
-    public static final String BODY_PREFIX = "body_"; // body_1 .. body_8
+    public static final String HOOD_LEFT_1_BONE = "hood_left_1";
+    public static final String HOOD_RIGHT_1_BONE = "hood_right_1";
+    public static final String HOOD_LEFT_2_BONE = "hood_left_2";
+    public static final String HOOD_RIGHT_2_BONE = "hood_right_2";
+    public static final String HOOD_LEFT_3_BONE = "hood_left_3";
+    public static final String HOOD_RIGHT_3_BONE = "hood_right_3";
+    public static final String BODY_PREFIX = "body_"; // body_1 .. body_14
     public static final String TAIL_TIP_BONE = "tail_tip";
     public static final String LOC_MOUTH_VENOM = "mouth_venom";
     public static final String LOC_TAIL_TIP_FX = "tail_tip_fx";
@@ -210,22 +216,24 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     private static final EntityDataAccessor<Boolean> DATA_SPRINTING = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_HEAD_ANIM_LOCKED = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> DATA_ACTION_SPEED = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<String> DATA_ACTION_ANIM_KEY = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> DATA_ACTION_NONCE = SynchedEntityData.defineId(JormungandrBossEntity.class, EntityDataSerializers.INT);
 
-    // --- Tọa độ proxy hitbox trong không gian model v4 (pivot_center -> upper & lower branch) ---
+    // --- Tọa độ proxy hitbox trong không gian model v6 S-Curve (6 đốt nâng cong mượt + 12 đốt thân dưới + đuôi!) ---
     private record ProxyBoneSpec(PartZone zone, float mx, float my, float mz, float diameterBlocks) {}
     private static final ProxyBoneSpec[] PROXY_SPECS = {
-            new ProxyBoneSpec(PartZone.HEAD,  0.0f, 82.0f, -26.0f, 3.2f),  // 0: Cụm Đầu (điểm yếu x1.5!)
-            new ProxyBoneSpec(PartZone.BODY,  0.0f, 68.0f, -15.0f, 2.3f),  // 1: neck_2
-            new ProxyBoneSpec(PartZone.BODY,  0.0f, 44.0f, -13.0f, 2.4f),  // 2: neck_1
-            new ProxyBoneSpec(PartZone.BODY,  0.0f, 20.0f,  -8.0f, 2.5f),  // 3: chest
-            new ProxyBoneSpec(PartZone.BODY,  0.0f, 14.0f,   2.0f, 2.6f),  // 4: pivot_center
-            new ProxyBoneSpec(PartZone.BODY,  0.0f, 13.0f,  24.0f, 2.4f),  // 5: body_1
-            new ProxyBoneSpec(PartZone.BODY,  0.0f, 12.0f,  46.0f, 2.3f),  // 6: body_2
-            new ProxyBoneSpec(PartZone.BODY,  0.0f, 11.0f,  68.0f, 2.1f),  // 7: body_3
-            new ProxyBoneSpec(PartZone.TAIL,  0.0f, 10.0f,  92.0f, 1.9f),  // 8: body_4-5 (đuôi x0.75)
-            new ProxyBoneSpec(PartZone.TAIL,  0.0f,  8.5f, 120.0f, 1.7f),  // 9: body_6
-            new ProxyBoneSpec(PartZone.TAIL,  0.0f,  7.0f, 150.0f, 1.5f),  // 10: body_7-8
-            new ProxyBoneSpec(PartZone.TAIL,  0.0f,  5.5f, 186.0f, 1.3f),  // 11: tail_tip
+            new ProxyBoneSpec(PartZone.HEAD,  0.0f, 115.0f, -54.0f, 3.2f),  // 0: Cụm Đầu ngang (+90°, điểm yếu x1.5!)
+            new ProxyBoneSpec(PartZone.BODY,  0.0f,  96.0f, -42.5f, 2.4f),  // 1: neck_3..4 + mang trên/giữa
+            new ProxyBoneSpec(PartZone.BODY,  0.0f,  56.0f, -37.0f, 2.4f),  // 2: neck_1..2 + mang dưới
+            new ProxyBoneSpec(PartZone.BODY,  0.0f,  26.0f, -14.0f, 2.5f),  // 3: body_1..2 (cung nâng S-Curve)
+            new ProxyBoneSpec(PartZone.BODY,  0.0f,  13.8f,  24.0f, 2.6f),  // 4: pivot_center (điểm tiếp đất)
+            new ProxyBoneSpec(PartZone.BODY,  0.0f,  13.1f,  63.0f, 2.5f),  // 5: body_3..4
+            new ProxyBoneSpec(PartZone.BODY,  0.0f,  11.8f, 116.0f, 2.3f),  // 6: body_5..6
+            new ProxyBoneSpec(PartZone.BODY,  0.0f,  10.4f, 169.0f, 2.1f),  // 7: body_7..8
+            new ProxyBoneSpec(PartZone.TAIL,  0.0f,   8.8f, 221.0f, 1.9f),  // 8: body_9..10 (đuôi x0.75)
+            new ProxyBoneSpec(PartZone.TAIL,  0.0f,   7.0f, 272.0f, 1.7f),  // 9: body_11..12
+            new ProxyBoneSpec(PartZone.TAIL,  0.0f,   5.2f, 322.0f, 1.5f),  // 10: body_13..14
+            new ProxyBoneSpec(PartZone.TAIL,  0.0f,   4.0f, 384.0f, 1.3f),  // 11: tail_tip
     };
 
     private static volatile boolean debugLoggingEnabled = false;
@@ -285,6 +293,9 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     // Cache vị trí bone thật trên Client (capture từ GeoBone worldPosition trong renderer!)
     private volatile Vec3 clientMouthWorldPos = null;
     private volatile Vec3 clientTailTipWorldPos = null;
+    private int lastClientActionNonce = -1;
+    private boolean clientActionWasActive = false;
+    private int activeSkillWatchdogTicks = 0;
 
     private static final class VenomPuddle {
         final Vec3 pos;
@@ -350,6 +361,8 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         builder.define(DATA_SPRINTING, false);
         builder.define(DATA_HEAD_ANIM_LOCKED, false);
         builder.define(DATA_ACTION_SPEED, 1.0f);
+        builder.define(DATA_ACTION_ANIM_KEY, "");
+        builder.define(DATA_ACTION_NONCE, 0);
     }
 
     @Override
@@ -419,9 +432,9 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
 
     @Override
     public AABB getBoundingBoxForCulling() {
-        float r = 24.0f * getTotalRenderScale();
+        float r = 42.0f * getTotalRenderScale();
         return new AABB(this.getX() - r, this.getY() - 8.0, this.getZ() - r,
-                this.getX() + r, this.getY() + 18.0 * getTotalRenderScale(), this.getZ() + r);
+                this.getX() + r, this.getY() + 26.0 * getTotalRenderScale(), this.getZ() + r);
     }
 
     // --- Accessors & Rig Coordinate Helpers ---
@@ -450,20 +463,20 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         return new Vec3(-Math.sin(rad), 0.0, Math.cos(rad)).normalize();
     }
 
-    /** Vị trí miệng thực tế (`mouth_venom` ở đầu cổ vươn cao) để bắn Hắc Độc Long Hống, Ánh Nhìn Gorgon & 7 Mũi Nanh! */
+    /** Vị trí miệng thực tế (`mouth_venom` ở đầu cổ S-Curve v6) để bắn Hắc Độc Long Hống, Ánh Nhìn Gorgon & 7 Mũi Nanh! */
     public Vec3 getMouthWorldPos() {
         if (this.level().isClientSide && this.clientMouthWorldPos != null) {
             return this.clientMouthWorldPos;
         }
-        return serpentModelPointToWorld(0.0f, 77.2f, -41.8f);
+        return serpentModelPointToWorld(0.0f, 109.5f, -68.4f);
     }
 
-    /** Vị trí chóp đuôi thực tế trong thế giới. */
+    /** Vị trí chóp đuôi thực tế trong thế giới (cuối `body_14 -> tail_tip`). */
     public Vec3 getTailTipWorldPos() {
         if (this.level().isClientSide && this.clientTailTipWorldPos != null) {
             return this.clientTailTipWorldPos;
         }
-        return serpentModelPointToWorld(0.0f, 6.0f, 200.0f);
+        return serpentModelPointToWorld(0.0f, 4.0f, 421.0f);
     }
 
     public void updateClientCapturedBones(@Nullable Vec3 mouthPos, @Nullable Vec3 tailPos) {
@@ -484,6 +497,8 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     public void setSprintingCharge(boolean sprinting) { this.entityData.set(DATA_SPRINTING, sprinting); }
     public float getActionSpeedMultiplier() { return this.entityData.get(DATA_ACTION_SPEED); }
     public void setActionSpeedMultiplier(float spd) { this.entityData.set(DATA_ACTION_SPEED, Mth.clamp(spd, 0.5f, 2.5f)); }
+    public String getActionAnimKey() { return this.entityData.get(DATA_ACTION_ANIM_KEY); }
+    public int getActionNonce() { return this.entityData.get(DATA_ACTION_NONCE); }
     public void setWantRearUp(boolean rear) { /* Giữ chữ ký tương thích */ }
     public void setHeadAnimationLocked(boolean locked) { this.entityData.set(DATA_HEAD_ANIM_LOCKED, locked); }
 
@@ -616,12 +631,19 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     public void consumePendingShedSkinSlip() { this.pendingShedSkinSlip = false; }
     public void consumePendingHoodAegis() { this.pendingHoodAegis = false; }
 
-    public void finishSkill(int restTicks) {
-        SkillState finished = getSkillState();
+    public void clearSyncedActionState() {
         setHeadAnimationLocked(false);
         setBurrowed(false);
+        setSprintingCharge(false);
         setActionSpeedMultiplier(1.0f);
+        this.entityData.set(DATA_ACTION_ANIM_KEY, "");
         setSkillState(SkillState.IDLE);
+        this.activeSkillWatchdogTicks = 0;
+    }
+
+    public void finishSkill(int restTicks) {
+        SkillState finished = getSkillState();
+        clearSyncedActionState();
         if (isMeleeSkill(finished)) {
             this.meleeIntervalTicks = MELEE_ATTACK_INTERVAL_TICKS; // Đúng 3.0s giữa các đòn vật lý
         } else if (finished != SkillState.IDLE
@@ -636,7 +658,10 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     }
 
     public void playActionAnim(String key) {
-        this.triggerAnim("action", key);
+        String safeKey = (key == null) ? "" : key;
+        this.entityData.set(DATA_ACTION_ANIM_KEY, safeKey);
+        this.entityData.set(DATA_ACTION_NONCE, this.entityData.get(DATA_ACTION_NONCE) + 1);
+        this.activeSkillWatchdogTicks = 0;
     }
 
     public void playScaledSound(ServerLevel level, SoundEvent sound, float vol, float pitch) {
@@ -965,8 +990,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         this.entityData.set(DATA_PHASE_TRANS_TICKS, ticksLeft);
         if (ticksLeft <= 0) {
             finalizePhase2Stats(true);
-            this.setSkillState(SkillState.IDLE);
-            this.setHeadAnimationLocked(false);
+            clearSyncedActionState();
             this.setGlobalSkillRestTicks(18);
             this.snapSyncPrevAngles();
             playScaledSound(level, ModSounds.JORMUNGANDR_FLARE, 2.2f, 0.72f);
@@ -1015,9 +1039,19 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         if (this.stuckRecoveryCooldown > 0) this.stuckRecoveryCooldown--;
 
         if (getSkillState() == SkillState.IDLE && !this.isTransitioningPhase()) {
+            this.activeSkillWatchdogTicks = 0;
+            if (!getActionAnimKey().isEmpty()) {
+                this.entityData.set(DATA_ACTION_ANIM_KEY, "");
+            }
             if (this.globalSkillRestTicks > 0) this.globalSkillRestTicks--;
             if (this.meleeIntervalTicks > 0) this.meleeIntervalTicks--;
             if (this.magicIntervalTicks > 0) this.magicIntervalTicks--;
+        } else if (getSkillState() != SkillState.DEATH && !this.isTransitioningPhase()) {
+            // Watchdog chống kẹt trạng thái skill trên Server/Client (nếu bị gián đoạn bởi khóa xoay hoặc quá thời hạn 6s -> reset sạch về IDLE!)
+            this.activeSkillWatchdogTicks++;
+            if (this.isRotationLocked() || this.activeSkillWatchdogTicks > 120) {
+                finishSkill(8);
+            }
         }
         if (!this.skillCooldowns.isEmpty()) {
             int cdStep = (this.tickCount % 2 == 0) ? 2 : 1;
@@ -1204,11 +1238,14 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
 
     @Override
     public void die(DamageSource source) {
+        this.entityData.set(DATA_ACTION_ANIM_KEY, "");
         this.setSkillState(SkillState.DEATH);
         this.setHeadAnimationLocked(true);
         this.setBurrowed(false);
         this.setSerpentSleeping(false);
         this.setSprintingCharge(false);
+        this.setActionSpeedMultiplier(1.0f);
+        this.activeSkillWatchdogTicks = 0;
         discardAllProxyParts();
         this.venomPuddles.clear();
         this.activeGaleBlades.clear();
@@ -1257,16 +1294,20 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     }
 
     // =========================================================================
-    // ĐĂNG KÝ GECKOLIB CONTROLLERS (LOCOMOTION/SLEEP + 19 ACTION TRIGGERABLE)
+    // ĐĂNG KÝ GECKOLIB CONTROLLERS (MOVEMENT LUÔN GIỮ DÁNG ĐỨNG S-CURVE + ACTION ĐỒNG BỘ SYNCHED DATA)
     // =========================================================================
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 5, state -> {
-            if (!this.isAlive() || getSkillState() == SkillState.DEATH) {
+        // Controller chính ("movement"): KHÔNG BAO GIỜ trả về PlayState.STOP!
+        // Luôn duy trì tư thế đứng chiến đấu chữ S (`serpent_combat_idle` / `serpent_slither_walk`) làm nền bên dưới,
+        // đảm bảo GeckoLib 4 không bao giờ reset xương về bind pose 0° nằm bẹp trên đất khi chuyển giao skill!
+        controllers.add(new AnimationController<>(this, "movement", 3, state -> {
+            if (!this.isAlive() || this.deathTime > 0 || getSkillState() == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);
             }
-            if (getSkillState() != SkillState.IDLE) {
-                return PlayState.STOP;
+            SkillState skill = getSkillState();
+            if (skill != SkillState.IDLE || this.isTransitioningPhase()) {
+                return state.setAndContinue(ANIM_COMBAT_IDLE);
             }
             if (isSerpentSleeping()) {
                 return state.setAndContinue(ANIM_SLEEP);
@@ -1280,29 +1321,67 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             return state.setAndContinue(ANIM_COMBAT_IDLE);
         }));
 
-        controllers.add(new AnimationController<>(this, "action", 3, state -> {
-            state.getController().setAnimationSpeed(getActionSpeedMultiplier());
-            return PlayState.STOP;
-        })
-                .triggerableAnim("burrow", ANIM_BURROW)
-                .triggerableAnim("emerge", ANIM_EMERGE)
-                .triggerableAnim("viper_strike", ANIM_VIPER_STRIKE)
-                .triggerableAnim("hood_sweep", ANIM_HOOD_SWEEP)
-                .triggerableAnim("tail_whip", ANIM_TAIL_WHIP)
-                .triggerableAnim("tail_spear_slam", ANIM_TAIL_SPEAR_SLAM)
-                .triggerableAnim("constrictor_spin", ANIM_CONSTRICTOR_SPIN)
-                .triggerableAnim("venom_roar", ANIM_VENOM_ROAR)
-                .triggerableAnim("fang_barrage", ANIM_FANG_BARRAGE)
-                .triggerableAnim("subterranean_ambush", ANIM_SUBTERRANEAN_AMBUSH)
-                .triggerableAnim("coiling_death_domain", ANIM_COILING_DEATH_DOMAIN)
-                .triggerableAnim("hood_gale_slash", ANIM_HOOD_GALE_SLASH)
-                .triggerableAnim("phantom_mirage", ANIM_PHANTOM_MIRAGE)
-                .triggerableAnim("gorgon_glare", ANIM_GORGON_GLARE)
-                .triggerableAnim("world_eater", ANIM_WORLD_EATER)
-                .triggerableAnim("hood_aegis", ANIM_HOOD_AEGIS)
-                .triggerableAnim("fang_deflect", ANIM_FANG_DEFLECT)
-                .triggerableAnim("shed_skin_slip", ANIM_SHED_SKIN_SLIP)
-                .triggerableAnim("phase_change", ANIM_PHASE_CHANGE));
+        // Controller đòn đánh & kỹ năng ("action", transition = 0, đồng bộ trực tiếp qua SynchedEntityData):
+        // Trả về PlayState.STOP NGAY LẬP TỨC khi SkillState về IDLE hoặc animation vừa chạm khung cuối,
+        // giúp controller "movement" tiếp quản ngay trong cùng frame và giữ boss luôn đứng thẳng uy nghi!
+        controllers.add(new AnimationController<>(this, "action", 0, state -> {
+            SkillState skill = getSkillState();
+            String animKey = getActionAnimKey();
+            if (!this.isAlive() || this.deathTime > 0
+                    || skill == SkillState.IDLE || skill == SkillState.DEATH
+                    || animKey.isEmpty()) {
+                if (this.clientActionWasActive) {
+                    this.clientActionWasActive = false;
+                    state.getController().forceAnimationReset();
+                }
+                return PlayState.STOP;
+            }
+
+            int nonce = getActionNonce();
+            if (nonce != this.lastClientActionNonce) {
+                this.lastClientActionNonce = nonce;
+                this.clientActionWasActive = true;
+                state.getController().forceAnimationReset();
+            } else if (state.getController().hasAnimationFinished()) {
+                // Animation kỹ năng vừa phát xong -> nhả ngay PlayState.STOP để Idle/Walk giữ dáng S-Curve!
+                this.clientActionWasActive = false;
+                return PlayState.STOP;
+            }
+
+            RawAnimation anim = rawAnimationForKey(animKey);
+            if (anim == null) {
+                this.clientActionWasActive = false;
+                return PlayState.STOP;
+            }
+            this.clientActionWasActive = true;
+            return state.setAndContinue(anim);
+        }).setAnimationSpeedHandler(animatable -> (double) animatable.getActionSpeedMultiplier()));
+    }
+
+    @Nullable
+    private static RawAnimation rawAnimationForKey(String key) {
+        return switch (key) {
+            case "burrow" -> ANIM_BURROW;
+            case "emerge" -> ANIM_EMERGE;
+            case "viper_strike" -> ANIM_VIPER_STRIKE;
+            case "hood_sweep" -> ANIM_HOOD_SWEEP;
+            case "tail_whip" -> ANIM_TAIL_WHIP;
+            case "tail_spear_slam" -> ANIM_TAIL_SPEAR_SLAM;
+            case "constrictor_spin" -> ANIM_CONSTRICTOR_SPIN;
+            case "venom_roar" -> ANIM_VENOM_ROAR;
+            case "fang_barrage" -> ANIM_FANG_BARRAGE;
+            case "subterranean_ambush" -> ANIM_SUBTERRANEAN_AMBUSH;
+            case "coiling_death_domain" -> ANIM_COILING_DEATH_DOMAIN;
+            case "hood_gale_slash" -> ANIM_HOOD_GALE_SLASH;
+            case "phantom_mirage" -> ANIM_PHANTOM_MIRAGE;
+            case "gorgon_glare" -> ANIM_GORGON_GLARE;
+            case "world_eater" -> ANIM_WORLD_EATER;
+            case "hood_aegis" -> ANIM_HOOD_AEGIS;
+            case "fang_deflect" -> ANIM_FANG_DEFLECT;
+            case "shed_skin_slip" -> ANIM_SHED_SKIN_SLIP;
+            case "phase_change" -> ANIM_PHASE_CHANGE;
+            default -> null;
+        };
     }
 
     // =========================================================================

@@ -10,10 +10,11 @@ import software.bernie.geckolib.renderer.GeoArmorRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /**
- * GeckoLib 4.8.3 `GeoArmorRenderer` cho Bộ Giáp Nightmare Knight v4:
+ * GeckoLib 4.8.3 `GeoArmorRenderer` cho Bộ Giáp Nightmare Knight v6 (Sleek Abyssal Black-Blood):
  * - `entityCutoutNoCull`: hiển thị 2 mặt sắc nét cho đôi cánh dơi đỏ rách, áo choàng toàn lưng & khố trước.
- * - `AutoGlowingGeoLayer`: chỉ phát sáng fullbright cho Trái Tim **Nightmare Core** trong lồng ngực mở
- *   (`textures/armor/nightmare_armor_glowmask.png` — toàn bộ phần giáp còn lại giữ nguyên 0 phát sáng).
+ * - `AutoGlowingGeoLayer`: phát sáng fullbright theo `textures/armor/nightmare_armor_glowmask.png` cho:
+ *   lõi trái tim **Nightmare Core** trước ngực, **2 viên ngọc ở vai** (+ 2 chốt ruby ngực),
+ *   và các **đường khắc cổ ngữ (Runes) màu đỏ rực loang quầng đỏ thẫm (`#7A121B`)** trên lưng mũ, giáp vai & cẳng tay.
  */
 public final class NightmareArmorRenderer extends GeoArmorRenderer<NightmareArmorItem> {
     public NightmareArmorRenderer() {

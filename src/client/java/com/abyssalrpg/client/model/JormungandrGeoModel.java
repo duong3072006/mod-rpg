@@ -94,15 +94,22 @@ public class JormungandrGeoModel extends GeoModel<JormungandrBossEntity> {
                 float rawLookDownDeg = -Mth.wrapDegrees(data.headPitch());
                 float clampedLookDownDeg = Mth.clamp(rawLookDownDeg, -22.0f, 18.0f);
 
-                GeoBone neck2 = getAnimationProcessor().getBone(JormungandrBossEntity.NECK_2_BONE);
-                if (neck2 != null) {
-                    neck2.setRotY(neck2.getRotY() + (clampedYawDeg * 0.35f) * Mth.DEG_TO_RAD);
+                // Với Rig S-Curve v6/v7, `neck_2`, `neck_3` & `neck_4` nằm ngang theo `-Z` ở bind pose rồi nâng `-90°`,
+                // chia nhẹ góc nhìn qua `neck_3` (30%), `neck_4` (20%) và `head` (50%) để tầng mang trên `hood_left/right_1` xoay mượt cùng đầu!
+                GeoBone neck3 = getAnimationProcessor().getBone(JormungandrBossEntity.NECK_3_BONE);
+                if (neck3 != null) {
+                    neck3.setRotZ(neck3.getRotZ() - (clampedYawDeg * 0.30f) * Mth.DEG_TO_RAD);
+                }
+
+                GeoBone neck4 = getAnimationProcessor().getBone(JormungandrBossEntity.NECK_4_BONE);
+                if (neck4 != null) {
+                    neck4.setRotZ(neck4.getRotZ() - (clampedYawDeg * 0.20f) * Mth.DEG_TO_RAD);
                 }
 
                 GeoBone head = getAnimationProcessor().getBone(JormungandrBossEntity.HEAD_BONE);
                 if (head != null) {
-                    head.setRotY(head.getRotY() + (clampedYawDeg * 0.65f) * Mth.DEG_TO_RAD);
-                    // Trong GeckoLib Java: +rotX ngẩng lên, -rotX cúi xuống -> cộng (-clampedLookDownDeg)
+                    // `head` đã bù `+90°` về phương ngang thế giới -> dùng `rotY` quay trái/phải & `-rotX` cúi/ngẩng!
+                    head.setRotY(head.getRotY() + (clampedYawDeg * 0.50f) * Mth.DEG_TO_RAD);
                     head.setRotX(head.getRotX() - clampedLookDownDeg * Mth.DEG_TO_RAD);
                 }
             }

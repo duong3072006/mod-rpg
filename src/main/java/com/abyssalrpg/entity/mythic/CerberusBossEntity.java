@@ -1,13 +1,12 @@
 package com.abyssalrpg.entity.mythic;
 
 import com.abyssalrpg.AbyssalRpgMod;
+import com.abyssalrpg.combat.KatanaCombatHandler;
 import com.abyssalrpg.config.CerberusConfig;
 import com.abyssalrpg.entity.mythic.cerberus.CerberusForm;
 import com.abyssalrpg.entity.mythic.cerberus.CerberusGroupManager;
 import com.abyssalrpg.entity.mythic.cerberus.CerberusGroupManager.EncounterGroup;
 import com.abyssalrpg.entity.mythic.cerberus.CerberusSkillGoals;
-import com.abyssalrpg.entity.vfx.MagicCircleEntity;
-import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
 import com.abyssalrpg.network.CerberusVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModEntities;
@@ -37,71 +36,53 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
-import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * BOSS CERBERUS (GeckoLib 4.8.3 — Tái sử dụng hạ tầng lớp cha AbstractGeoMythicBoss + BossHealthHolder).
- *
- * =========================================================================
- * HƯỚNG DẪN TÊN BONE BẮT BUỘC KHI XUẤT TỪ BLOCKBENCH (.bbmodel -> GeckoLib):
- * Khi chuyển đổi model gốc Sketchfab (opERR0R / MythicMobs x ModelEngine):
- * - XÓA / ĐỔI TÊN các bone chỉ dành cho ModelEngine: `hitbox`, `mount`, `nametag`, mọi bone tiền tố
- *   `h_`, `b_`, `p_`, và các locator thuần ModelEngine.
- * - GIỮ ĐÚNG các tên bone bắt buộc dưới đây (đã định nghĩa thành hằng số tập trung):
- *   + Gốc & Thân : `root`, `body`, `chest`
- *   + 3 Cổ       : `neck_1` (trái / Fire), `neck_2` (giữa / Alpha & dạng 1 đầu), `neck_3` (phải / Shadow)
- *   + 3 Đầu      : `head_1`, `head_2`, `head_3`
- *   + 3 Hàm dưới : `jaw_1`, `jaw_2`, `jaw_3`
- *   + 4 Chân     : `leg_fl`, `leg_fr`, `leg_bl`, `leg_br`
- *   + Đuôi       : `tail_1`, `tail_2`, `tail_3`
- * - Dạng 1 đầu (Phase 2):
- *   + Nếu `useSeparateSingleGeo = true` (mặc định): nạp `assets/abyssalrpg/geo/entity/cerberus_single.geo.json`
- *     (chỉ giữ `neck_2` / `head_2` / `jaw_2` ở chính giữa ngực).
- *   + Nếu `useSeparateSingleGeo = false`: dùng chung `cerberus.geo.json`, `CerberusGeoModel` tự ẩn `neck_1/head_1/jaw_1`
- *     và `neck_3/head_3/jaw_3` cho mọi form Phase 2.
- *
- * CÁCH ĐO & CHỈNH SCALE KHI THAY .bbmodel THẬT:
- * - Kích thước mục tiêu (ngang Leviathan & Spirit Hydra): rộng 8.0 block × cao 6.5 block (`BASE_WIDTH = 3.2`,
- *   `BASE_HEIGHT = 2.6`, `SCALE = 2.5`, `BASE_RENDER_SCALE = 1.25`).
- * - Trong Blockbench, đo chiều cao gốc theo pixel `H_px` (từ y=0 đến đỉnh đầu cao nhất) -> `H_orig = H_px / 16.0`.
- * - Khi `BASE_RENDER_SCALE = 1.25f`, hệ số render cần thiết = `6.5 / H_orig`, do đó đặt
- *   `scale = (6.5 / H_orig) / 1.25` trong `config/abyssalrpg_cerberus.json` (hoặc chỉnh hằng số `SCALE`).
- * - Dạng 1 đầu Phase 2 tự động nhân thêm `splitScaleFactor` (mặc định 0.75, chỉnh lên 1.0 trong config).
- * =========================================================================
+ * BOSS CERBERUS v7 — Chúa Tể Tam Thủ Địa Ngục (GeckoLib 4.8.3):
+ * - Pha 1 (`TRIPLE`, 3 đầu):
+ *     + Combo 6 Nhịp Cận Chiến (tầm 2.5x) + 7 Kỹ Năng Hỏa Ngục (vòng phép Fairy Tail & Smart Target 3 đầu)
+ *       + 3 Thế Đỡ Đòn & Phản Công (Molten Phalanx Guard, Triple-Horn Parry, Hellhound Backstep).
+ *     + Cuồng Nộ Tam Thủ (Overdrive ở `< 40% HP`): rực sáng dung nham, +30% tốc độ đánh/chạy, mỗi đòn thường bắn kiếm khí lửa 12b!
+ * - Pha 2 — PHÂN THÂN TAM THỦ (`<= 5% HP` hoặc đòn chí mạng):
+ *     + Chặn chết -> 5.0s bất tử nổ thành 3 quả cầu lửa bay hình tam giác (ALPHA Đỏ · FIRE Cam Vàng · SHADOW Tím)
+ *       -> tách thành 3 cá thể Cerberus 1 đầu (`cerberus_single.geo.json`, scale 0.75x) dùng chung 1 BossBar (`CerberusGroupManager`),
+ *       Attack Token (<=1 đòn nặng cùng lúc), 3 chế độ máu (`SPLIT_EQUAL` / `FULL_EACH` / `SHARED_POOL`), rơi Loot/XP 1 lần khi con cuối chết!
+ * - Single Unified `AnimationController("main", 1)` + `CerberusSmoothMoveControl` chống quay vòng khi chạy (tốc độ x1.3).
  */
 public class CerberusBossEntity extends AbstractGeoMythicBoss {
-    // =========================================================================
-    // HẰNG SỐ KÍCH THƯỚC & BONE / LOCATOR GECKOLIB (MODEL V4: 75.8w x 69.8h x 195.2l px, 38 bones, 1174 cubes)
-    // SCALE cơ sở = 1.49f (H=6.50 blk) × visualScaleMultiplier (mặc định 1.10) -> SCALE hiệu dụng 1.639f (cao 7.15 blk)!
-    // Hitbox Phase 1 = 8.80 x 7.15 blk (Phase 2 × splitScaleFactor=0.75 -> 6.60 x 5.36 blk).
-    // =========================================================================
-    public static final float NATIVE_HEIGHT_PX = 69.8f;
+    public static final float NATIVE_HEIGHT_PX = 77.8f;
     public static final float TARGET_HITBOX_WIDTH = 8.0f;
     public static final float TARGET_HITBOX_HEIGHT = 6.5f;
     public static final float SCALE = 1.49f;
@@ -109,128 +90,106 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     public static final float BASE_WIDTH = TARGET_HITBOX_WIDTH / SCALE;
     public static final float BASE_HEIGHT = TARGET_HITBOX_HEIGHT / SCALE;
     public static final float BASE_EYE_HEIGHT = BASE_HEIGHT * 0.72f;
-    /** Chuẩn quy đổi tầm đòn/VFX (2.5f × visualScaleMultiplier = 2.75f ở Phase 1, 2.06f ở Phase 2). */
     private static final float GAMEPLAY_REACH_UNIT = 2.5f;
 
     public static final int HEAD_COUNT = 3;
-    public static final int SINGLE_ACTIVE_HEAD_INDEX = 1; // head_2 (đầu giữa cho dạng 1 đầu Phase 2)
+    public static final int SINGLE_ACTIVE_HEAD_INDEX = 1; // head_2 (đầu giữa & dạng 1 đầu Phase 2)
     public static final int FULL_HEADS_MASK = (1 << HEAD_COUNT) - 1;
 
-    // Bone gốc (giữ nguyên 100% tên tương thích Code & Animation, 100% bind rotation = [0,0,0])
-    public static final String ROOT_BONE = "root";
-    public static final String BODY_BONE = "body";
-    public static final String CHEST_BONE = "chest";
     public static final String[] NECK_BONES = { "neck_1", "neck_2", "neck_3" };
     public static final String[] UPPER_NECK_BONES = { "neck_1_upper", "neck_2_upper", "neck_3_upper" };
     public static final String[] HEAD_BONES = { "head_1", "head_2", "head_3" };
     public static final String[] JAW_BONES = { "jaw_1", "jaw_2", "jaw_3" };
-    public static final String[] LEG_BONES = { "leg_fl", "leg_fr", "leg_bl", "leg_br" };
-    public static final String[] LOWER_LEG_BONES = { "leg_fl_lower", "leg_fr_lower", "leg_bl_lower", "leg_br_lower" };
-    public static final String[] FOOT_BONES = { "foot_fl", "foot_fr", "foot_bl", "foot_br" };
-    public static final String[] TAIL_BONES = { "tail_1", "tail_2", "tail_3", "tail_4", "tail_5", "tail_6" };
-    public static final String[] MOUTH_FIRE_LOCATORS = { "mouth_fire_l", "mouth_fire_c", "mouth_fire_r" };
-    public static final String TAIL_FIRE_LOCATOR = "tail_fire";
-    public static final String TAIL_TIP_LOCATOR = "tail_tip";
-    public static final String[] SPIKE_TIP_LOCATORS = {
-            "spike_tip_l1", "spike_tip_r1", "spike_tip_l2", "spike_tip_r2", "spike_tip_l3", "spike_tip_r3"
-    };
-    public static final String[] CRACK_VENT_LOCATORS = {
-            "crack_vent_fl", "crack_vent_fr", "crack_vent_bl", "crack_vent_br", "crack_vent_back"
-    };
-    public static final String[] FOOT_PAD_LOCATORS = { "foot_pad_fl", "foot_pad_fr", "foot_pad_bl", "foot_pad_br" };
 
-    /** Tọa độ locator mouth_fire_l/c/r chính xác trong không gian Bedrock model v4 (1/16 block, -Z hướng trước). */
+    /** Tọa độ mõm 3 đầu trong không gian Bedrock model (-Z trước, -X trái = head_1, +X phải = head_3). */
     public static final float[][] HEAD_MODEL_MOUTH_PIVOTS = {
-            { -26.87f, 32.59f, -58.85f }, // head_1 (trái — FIRE, góc quạt +20°)
-            {   0.00f, 37.87f, -66.94f }, // head_2 (giữa — ALPHA / dạng 1 đầu, hướng thẳng 0°)
-            {  26.87f, 32.59f, -58.85f }  // head_3 (phải — SHADOW, góc quạt -20°)
+            { -24.04f, 42.34f, -55.00f }, // 0 = head_1 (Trái)
+            {   0.00f, 47.59f, -62.34f }, // 1 = head_2 (Giữa / Dạng 1 đầu Phase 2)
+            {  24.04f, 42.34f, -55.00f }  // 2 = head_3 (Phải)
     };
-    /** Tọa độ locator tail_fire & tail_tip ở chóp lửa 3 cánh đầu đuôi (model px). */
-    public static final float[] TAIL_FIRE_MODEL_PIVOT = { 0.00f, 22.00f, 106.10f };
-    public static final float[] TAIL_TIP_MODEL_PIVOT  = { 0.00f, 22.00f, 118.60f };
-    /** Tọa độ 6 locator đỉnh giáp sống lưng vát ngược (model v4). */
-    public static final float[][] SPIKE_TIP_MODEL_PIVOTS = {
-            { -4.20f, 46.50f, -18.00f },
-            {  4.20f, 46.50f, -18.00f },
-            { -3.20f, 42.00f,   6.00f },
-            {  3.20f, 42.00f,   6.00f },
-            { -2.40f, 39.50f,  26.00f },
-            {  2.40f, 39.50f,  26.00f }
-    };
-    /** Tọa độ 5 locator khe nứt dung nham quanh vai, hông và sống lưng (crack_vent_*). */
-    public static final float[][] CRACK_VENT_MODEL_PIVOTS = {
-            { -17.20f, 33.00f, -15.00f },
-            {  17.20f, 33.00f, -15.00f },
-            { -14.00f, 30.50f,  28.00f },
-            {  14.00f, 30.50f,  28.00f },
-            {   0.00f, 44.30f,  -6.00f }
-    };
-    /** Tọa độ 4 locator đệm bàn chân xòe rộng (foot_pad_fl/fr/bl/br). */
+    public static final float[] TAIL_FIRE_MODEL_PIVOT = { 0.00f, 38.90f,  96.50f };
+    public static final float[] TAIL_TIP_MODEL_PIVOT  = { 0.00f, 40.90f, 105.30f };
     public static final float[][] FOOT_PAD_MODEL_PIVOTS = {
-            { -29.20f, 0.20f, -21.20f },
-            {  29.20f, 0.20f, -21.20f },
-            { -24.20f, 0.20f,  23.80f },
-            {  24.20f, 0.20f,  23.80f }
+            { -19.40f, 0.20f, -16.80f },
+            {  19.40f, 0.20f, -16.80f },
+            { -17.20f, 0.20f,  22.40f },
+            {  17.20f, 0.20f,  22.40f }
     };
-    public static final float[] HEAD_BASE_FAN_YAW_DEG = { 20.0f, 0.0f, -20.0f };
 
-    // --- Bảng màu VFX Cerberus ---
-    public static final int COLOR_HELLFIRE_ORANGE = 0xFF6A14;
-    public static final int COLOR_ALPHA_CRIMSON = 0xFF1E32;
-    public static final int COLOR_FIRE_GOLD = 0xFF9E1A;
-    public static final int COLOR_SHADOW_VIOLET = 0xA828FF;
-
-    // --- EntityAttributeModifier cố định Phase 2 (ADD_MULTIPLIED_BASE +0.5 = x1.5, idempotent khi reload NBT) ---
+    // --- Attribute Modifiers (Idempotent khi load NBT) ---
+    private static final ResourceLocation OVERDRIVE_SPEED_MOD_ID = AbyssalRpgMod.id("cerberus_overdrive_speed");
+    private static final ResourceLocation OVERDRIVE_DAMAGE_MOD_ID = AbyssalRpgMod.id("cerberus_overdrive_damage");
     private static final ResourceLocation PHASE2_ARMOR_MOD_ID = AbyssalRpgMod.id("cerberus_phase2_armor");
     private static final ResourceLocation PHASE2_DAMAGE_MOD_ID = AbyssalRpgMod.id("cerberus_phase2_damage");
     private static final ResourceLocation PHASE2_SPEED_MOD_ID = AbyssalRpgMod.id("cerberus_phase2_speed");
 
-    // --- Khai báo RawAnimation GeckoLib ---
-    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("animation.cerberus.idle");
-    private static final RawAnimation ANIM_MOVE = RawAnimation.begin().thenLoop("animation.cerberus.move");
-    private static final RawAnimation ANIM_DEATH = RawAnimation.begin().thenPlayAndHold("animation.cerberus.death");
-    private static final RawAnimation ANIM_SPLIT_FIREBALL = RawAnimation.begin().thenLoop("animation.cerberus.split_fireball");
+    // --- Khai báo 23 RawAnimation GeckoLib ---
+    private static final RawAnimation ANIM_COMBAT_IDLE = RawAnimation.begin().thenLoop("cerberus_combat_idle");
+    private static final RawAnimation ANIM_SLEEP_REST = RawAnimation.begin().thenLoop("cerberus_sleep_rest");
+    private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("cerberus_walk");
+    private static final RawAnimation ANIM_GALLOP_SPRINT = RawAnimation.begin().thenLoop("cerberus_gallop_sprint");
 
-    private static final RawAnimation ANIM_BITE_1 = RawAnimation.begin().thenPlay("animation.cerberus.bite_1");
-    private static final RawAnimation ANIM_BITE_2 = RawAnimation.begin().thenPlay("animation.cerberus.bite_2");
-    private static final RawAnimation ANIM_BITE_3 = RawAnimation.begin().thenPlay("animation.cerberus.bite_3");
-    private static final RawAnimation ANIM_BREATH = RawAnimation.begin().thenPlay("animation.cerberus.breath");
-    private static final RawAnimation ANIM_POUNCE = RawAnimation.begin().thenPlay("animation.cerberus.pounce");
-    private static final RawAnimation ANIM_SLAM = RawAnimation.begin().thenPlay("animation.cerberus.slam");
-    private static final RawAnimation ANIM_HOWL = RawAnimation.begin().thenPlay("animation.cerberus.howl");
-    private static final RawAnimation ANIM_PHASE_CHANGE = RawAnimation.begin().thenPlay("animation.cerberus.phase_change");
-    private static final RawAnimation ANIM_LAND_SPAWN = RawAnimation.begin().thenPlay("animation.cerberus.land_spawn");
-    private static final RawAnimation ANIM_NOVA = RawAnimation.begin().thenPlay("animation.cerberus.nova");
-    private static final RawAnimation ANIM_DASH = RawAnimation.begin().thenPlay("animation.cerberus.dash");
-    private static final RawAnimation ANIM_SHADOW_STEP = RawAnimation.begin().thenPlay("animation.cerberus.shadow_step");
-    private static final RawAnimation ANIM_PACK_HUNT = RawAnimation.begin().thenPlay("animation.cerberus.pack_hunt");
+    private static final RawAnimation ANIM_TRIPLE_BITE = RawAnimation.begin().thenPlayAndHold("cerberus_triple_bite");
+    private static final RawAnimation ANIM_MAGMA_CLAW = RawAnimation.begin().thenPlayAndHold("cerberus_magma_claw_swipe");
+    private static final RawAnimation ANIM_CROSS_CLAW = RawAnimation.begin().thenPlayAndHold("cerberus_cross_claw_rend");
+    private static final RawAnimation ANIM_POUNCE = RawAnimation.begin().thenPlayAndHold("cerberus_hellhound_pounce");
+    private static final RawAnimation ANIM_TAIL_WHIP = RawAnimation.begin().thenPlayAndHold("cerberus_molten_tail_whip");
+    private static final RawAnimation ANIM_UPPERCUT = RawAnimation.begin().thenPlayAndHold("cerberus_triple_horn_uppercut");
 
-    // --- State Machine cho toàn bộ skill Phase 1 + 3 vai trò Phase 2 + Pack Hunt ---
+    private static final RawAnimation ANIM_TRI_BREATH = RawAnimation.begin().thenPlayAndHold("cerberus_tri_breath");
+    private static final RawAnimation ANIM_TARTARUS_PRISON = RawAnimation.begin().thenPlayAndHold("cerberus_tartarus_prison");
+    private static final RawAnimation ANIM_METEOR_BARRAGE = RawAnimation.begin().thenPlayAndHold("cerberus_meteor_barrage");
+    private static final RawAnimation ANIM_TRINITY_BEAM = RawAnimation.begin().thenPlayAndHold("cerberus_trinity_beam");
+    private static final RawAnimation ANIM_MAELSTROM_SPIN = RawAnimation.begin().thenPlayAndHold("cerberus_maelstrom_spin");
+    private static final RawAnimation ANIM_CHAINS_HADES = RawAnimation.begin().thenPlayAndHold("cerberus_chains_of_hades");
+    private static final RawAnimation ANIM_CHTHONIC_SHOCKWAVE = RawAnimation.begin().thenPlayAndHold("cerberus_chthonic_shockwave");
+    private static final RawAnimation ANIM_OVERDRIVE = RawAnimation.begin().thenPlayAndHold("cerberus_overdrive");
+
+    private static final RawAnimation ANIM_MOLTEN_PHALANX = RawAnimation.begin().thenPlayAndHold("cerberus_molten_phalanx");
+    private static final RawAnimation ANIM_HORN_PARRY = RawAnimation.begin().thenPlayAndHold("cerberus_triple_horn_parry");
+    private static final RawAnimation ANIM_BACKSTEP = RawAnimation.begin().thenPlayAndHold("cerberus_hellhound_backstep");
+    private static final RawAnimation ANIM_LAND_SPAWN = RawAnimation.begin().thenPlayAndHold("cerberus_land_spawn");
+    private static final RawAnimation ANIM_DEATH = RawAnimation.begin().thenPlayAndHold("cerberus_death");
+
+    // --- State Machine Toàn Hệ Thống Cerberus ---
     public enum SkillState {
-        IDLE,
-        // Phase 1 (TRIPLE)
-        TRIPLE_BITE,
-        HELLFIRE_BREATH,
-        POUNCE,
-        GROUND_SLAM,
-        HOWL,
-        // Phase 2 chuyên biệt theo vai trò
-        BITE_COMBO,      // ALPHA_HEAD
-        WRATH_CHARGE,    // ALPHA_HEAD
-        FLAME_RAIN,      // FIRE_HEAD
-        HELLFIRE_NOVA,   // FIRE_HEAD
-        SHADOW_DASH,     // SHADOW_HEAD
-        SHADOW_STEP,     // SHADOW_HEAD
-        PHANTOM_CLAW,    // SHADOW_HEAD
-        // Combo 3 cá thể
-        PACK_HUNT,
-        // Chuyển phase & Chết
-        PHASE_CHANGE,
-        DEATH;
+        IDLE(0),
+        // II. 6-Hit Melee Combo
+        TRIPLE_ALTERNATING_BITE(1),
+        MAGMA_CLAW_SWIPE(2),
+        CROSS_CLAW_REND(3),
+        HELLHOUND_POUNCE(4),
+        MOLTEN_TAIL_WHIP(5),
+        TRIPLE_HORN_UPPERCUT(6),
+        // III. 8 Signature Hellfire Skills
+        CERBERUS_TRI_BREATH(7),
+        TARTARUS_MAGMA_PRISON(8),
+        HELLFIRE_METEOR_BARRAGE(9),
+        TRINITY_HELL_BEAM(10),
+        INFERNAL_MAELSTROM_SPIN(11),
+        CHAINS_OF_HADES(12),
+        CHTHONIC_SHOCKWAVE(13),
+        CERBERUS_OVERDRIVE(14),
+        // IV. 3 Guard / Parry / Counter
+        MOLTEN_PHALANX_GUARD(15),
+        TRIPLE_HORN_PARRY(16),
+        HELLHOUND_BACKSTEP(17),
+        // V. Phase 2 Triangle Split & Death
+        PHASE_SPLIT(18),
+        LAND_SPAWN(19),
+        DEATH(20);
+
+        public final int id;
+
+        SkillState(int id) {
+            this.id = id;
+        }
 
         public static SkillState byId(int id) {
-            SkillState[] vals = values();
-            return (id >= 0 && id < vals.length) ? vals[id] : IDLE;
+            for (SkillState s : values()) {
+                if (s.id == id) return s;
+            }
+            return IDLE;
         }
     }
 
@@ -243,8 +202,18 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
             SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_SPLIT_STAGE =
             SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> DATA_ANIM_LOCKED_HEADS_MASK =
+    private static final EntityDataAccessor<Boolean> DATA_OVERDRIVE =
+            SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> DATA_ACTION_ANIM_SPEED =
+            SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_ACTION_NONCE =
             SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_SLEEPING =
+            SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_GALLOPING =
+            SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_HEAD_ANIM_LOCKED =
+            SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> DATA_GROUP_ID =
             SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> DATA_GROUP_TOTAL_HP =
@@ -253,18 +222,17 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
             SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DATA_GROUP_ALIVE_COUNT =
             SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> DATA_SHADOW_CLOAKED =
-            SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Float> DATA_ACTION_ANIM_SPEED =
-            SynchedEntityData.defineId(CerberusBossEntity.class, EntityDataSerializers.FLOAT);
 
     public static final int CUSTOM_DEATH_DURATION = 55;
-    private static final int MAX_FIRE_TRAIL_PATCHES = 12;
+    public static final int MELEE_INTERVAL_TICKS = 60;
+    public static final int MAGIC_INTERVAL_TICKS = 160;
 
     private static volatile boolean debugLoggingEnabled = false;
 
-    // --- Trạng thái nhóm & chuyển phase ---
+    // --- Trạng thái Nhóm, Overdrive (<40%) & Phase 2 Split (<=5%) ---
     private UUID groupId = UUID.randomUUID();
+    private boolean hasTriggeredOverdrive = false;
+    private int overdriveIntroTicks = 0;
     private boolean hasSplit = false;
     private boolean splitChildrenSpawned = false;
     private boolean finalGroupDeath = true;
@@ -273,47 +241,62 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     private Vec3 splitOriginPos = Vec3.ZERO;
     private final Vec3[] splitLandingTargets = { Vec3.ZERO, Vec3.ZERO, Vec3.ZERO };
 
-    // --- Pack Hunt slot runtime ---
-    private int packHuntSlotIndex = -1;
-    private int packHuntDelayTicks = 0;
-    @Nullable
-    private UUID packHuntTargetId = null;
-
-    // --- Khoảng cách nhịp chiến đấu chuẩn Fel (Vật lý 3.0s / Phép & Skill đặc biệt 8.0s) ---
-    public static final int MELEE_ATTACK_INTERVAL_TICKS = 60;  // 3.0s giữa các đòn cận chiến
-    public static final int MAGIC_SKILL_INTERVAL_TICKS = 160;  // 8.0s giữa các skill phép/đặc biệt
+    // --- Cooldowns & Runtime ---
     private final Map<SkillState, Integer> skillCooldowns = new EnumMap<>(SkillState.class);
-    private SkillState lastSkill1 = SkillState.IDLE;
-    private SkillState lastSkill2 = SkillState.IDLE;
-    private int globalSkillRestTicks = 20;
-    private int meleeSkillRestTicks = 30;
-    private int magicSkillRestTicks = 100;
+    private int globalSkillRestTicks = 16;
+    private int meleeCooldownTicks = 24;
+    private int magicCooldownTicks = 80;
+    private int activeSkillWatchdogTicks = 0;
+    private int outOfCombatTicks = 0;
     private int targetRefreshTicks = 0;
     private int footstepStrideTicks = 0;
-    private boolean footstepPairToggle = false;
 
-    private final List<FireTrailPatch> fireTrails = new ArrayList<>();
+    // --- Guard / Parry / Backstep Runtime Trackers ---
+    private int phalanxCooldownTicks = 0;
+    private int phalanxReflectDebounce = 0;
+    private int parryCooldownTicks = 0;
+    private int backstepCooldownTicks = 0;
+    private int consecutiveCloseHits = 0;
+    private long lastCloseHitTick = -100L;
 
-    // --- Cache vị trí bone đầu thật & góc head-tracking mượt trên Client + cờ reset góc khi đổi form ---
+    public boolean pendingMoltenPhalanx = false;
+    public boolean pendingTripleHornParry = false;
+    public boolean pendingHellhoundBackstep = false;
+    public boolean pendingChainTriBreath = false;
+    @Nullable
+    public UUID counterAttackerId = null;
+
+    private record RecentDamage(long tick, float amount) {}
+    private final Deque<RecentDamage> recentDamageWindow = new ArrayDeque<>();
+
+    // --- Overdrive Flame Blade Waves (12 blocks trên mọi đòn đánh thường!) ---
+    private static final class ActiveOverdriveWave {
+        Vec3 pos;
+        final Vec3 dir;
+        final float damage;
+        double traveled = 0.0;
+        final double maxDist = 12.0;
+        final Set<UUID> hit = new HashSet<>();
+
+        ActiveOverdriveWave(Vec3 pos, Vec3 dir, float damage) {
+            this.pos = pos;
+            this.dir = dir;
+            this.damage = damage;
+        }
+    }
+    private final List<ActiveOverdriveWave> activeOverdriveWaves = new ArrayList<>();
+
+    // --- Client Cache ---
     private final Vec3[] clientHeadWorldPositions = new Vec3[HEAD_COUNT];
     private final float[] clientTrackedHeadYawDeg = new float[HEAD_COUNT];
     private final float[] clientTrackedHeadPitchDeg = new float[HEAD_COUNT];
-    private int lastClientAmbientEmberTick = -100;
+    private int lastClientActionNonce = -1;
     private volatile boolean pendingClientHeadReset = false;
-
-    private static final class FireTrailPatch {
-        final Vec3 pos;
-        int ticksLeft;
-
-        FireTrailPatch(Vec3 pos, int ticks) {
-            this.pos = pos;
-            this.ticksLeft = ticks;
-        }
-    }
 
     @SuppressWarnings("this-escape")
     public CerberusBossEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level, BossEvent.BossBarColor.YELLOW);
+        this.moveControl = new CerberusSmoothMoveControl(this);
         this.xpReward = 260;
         for (SkillState s : SkillState.values()) {
             skillCooldowns.put(s, 0);
@@ -332,80 +315,125 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     }
 
     // =========================================================================
-    // GECKOLIB 4.x ANIMATION CONTROLLERS
+    // SINGLE UNIFIED GECKOLIB 4.8.3 ANIMATION CONTROLLER (0-TICK SYNC)
     // =========================================================================
+    private static RawAnimation resolveStateAnimation(SkillState st) {
+        return switch (st) {
+            case TRIPLE_ALTERNATING_BITE -> ANIM_TRIPLE_BITE;
+            case MAGMA_CLAW_SWIPE -> ANIM_MAGMA_CLAW;
+            case CROSS_CLAW_REND -> ANIM_CROSS_CLAW;
+            case HELLHOUND_POUNCE -> ANIM_POUNCE;
+            case MOLTEN_TAIL_WHIP -> ANIM_TAIL_WHIP;
+            case TRIPLE_HORN_UPPERCUT -> ANIM_UPPERCUT;
+            case CERBERUS_TRI_BREATH -> ANIM_TRI_BREATH;
+            case TARTARUS_MAGMA_PRISON -> ANIM_TARTARUS_PRISON;
+            case HELLFIRE_METEOR_BARRAGE -> ANIM_METEOR_BARRAGE;
+            case TRINITY_HELL_BEAM -> ANIM_TRINITY_BEAM;
+            case INFERNAL_MAELSTROM_SPIN -> ANIM_MAELSTROM_SPIN;
+            case CHAINS_OF_HADES -> ANIM_CHAINS_HADES;
+            case CHTHONIC_SHOCKWAVE -> ANIM_CHTHONIC_SHOCKWAVE;
+            case CERBERUS_OVERDRIVE, PHASE_SPLIT -> ANIM_OVERDRIVE;
+            case MOLTEN_PHALANX_GUARD -> ANIM_MOLTEN_PHALANX;
+            case TRIPLE_HORN_PARRY -> ANIM_HORN_PARRY;
+            case HELLHOUND_BACKSTEP -> ANIM_BACKSTEP;
+            case LAND_SPAWN -> ANIM_LAND_SPAWN;
+            case DEATH -> ANIM_DEATH;
+            default -> ANIM_COMBAT_IDLE;
+        };
+    }
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 5, state -> {
+        controllers.add(new AnimationController<>(this, "main", 1, state -> {
             if (!this.isAlive() || this.deathTime > 0 || getSkillState() == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);
             }
-            if (getSplitStage() == 2) {
-                return state.setAndContinue(ANIM_SPLIT_FIREBALL);
+            SkillState st = getSkillState();
+            if (st != SkillState.IDLE) {
+                int nonce = getActionNonce();
+                if (nonce != this.lastClientActionNonce) {
+                    this.lastClientActionNonce = nonce;
+                    state.getController().forceAnimationReset();
+                }
+                return state.setAndContinue(resolveStateAnimation(st));
             }
-            if (isTransitioningPhase()) {
-                return state.setAndContinue(ANIM_IDLE);
+            if (isCerberusSleeping()) {
+                return state.setAndContinue(ANIM_SLEEP_REST);
             }
-            if (state.isMoving() || this.getDeltaMovement().horizontalDistanceSqr() > 0.0025) {
-                return state.setAndContinue(ANIM_MOVE);
+            if (isGallopSprinting()) {
+                return state.setAndContinue(ANIM_GALLOP_SPRINT);
             }
-            return state.setAndContinue(ANIM_IDLE);
+            if (state.isMoving() || this.getDeltaMovement().horizontalDistanceSqr() > 0.0020) {
+                return state.setAndContinue(ANIM_WALK);
+            }
+            return state.setAndContinue(ANIM_COMBAT_IDLE);
+        }).setAnimationSpeedHandler(anim -> {
+            if (anim.getSkillState() != SkillState.IDLE && !anim.isTransitioningPhase()) {
+                return (double) anim.getSyncedActionAnimSpeed();
+            }
+            if (anim.getSkillState() == SkillState.IDLE && !anim.isCerberusSleeping()
+                    && (anim.isGallopSprinting() || anim.getDeltaMovement().horizontalDistanceSqr() > 0.0020)) {
+                return anim.isOverdriveActive() ? 1.42 : 1.22;
+            }
+            return 1.0;
         }));
-
-        controllers.add(new AnimationController<>(this, "action", 2, state -> PlayState.STOP)
-                .setAnimationSpeedHandler(anim -> (double) anim.getSyncedActionAnimSpeed())
-                .triggerableAnim("bite_1", ANIM_BITE_1)
-                .triggerableAnim("bite_2", ANIM_BITE_2)
-                .triggerableAnim("bite_3", ANIM_BITE_3)
-                .triggerableAnim("breath", ANIM_BREATH)
-                .triggerableAnim("pounce", ANIM_POUNCE)
-                .triggerableAnim("slam", ANIM_SLAM)
-                .triggerableAnim("howl", ANIM_HOWL)
-                .triggerableAnim("phase_change", ANIM_PHASE_CHANGE)
-                .triggerableAnim("split_fireball", ANIM_SPLIT_FIREBALL)
-                .triggerableAnim("land_spawn", ANIM_LAND_SPAWN)
-                .triggerableAnim("nova", ANIM_NOVA)
-                .triggerableAnim("dash", ANIM_DASH)
-                .triggerableAnim("shadow_step", ANIM_SHADOW_STEP)
-                .triggerableAnim("pack_hunt", ANIM_PACK_HUNT));
     }
 
-    public float getSyncedActionAnimSpeed() {
-        return Mth.clamp(this.entityData.get(DATA_ACTION_ANIM_SPEED), 0.5f, 2.0f);
-    }
-
-    public void setSyncedActionAnimSpeed(float speed) {
-        this.entityData.set(DATA_ACTION_ANIM_SPEED, Mth.clamp(speed, 0.5f, 2.0f));
-    }
-
-    public void playActionAnim(String key) {
-        playActionAnim(key, 1.0f);
-    }
-
-    public void playActionAnim(String key, float speed) {
+    /**
+     * Khởi chạy skill nguyên tử trong ĐÚNG 1 SERVER TICK (đồng bộ cùng 1 gói SynchedEntityData:
+     * `DATA_SKILL_STATE` + `DATA_ACTION_ANIM_SPEED` + `DATA_ACTION_NONCE++`) -> loại bỏ 100% độ trễ
+     * reset animation 2 tick giữa selector và goal!
+     */
+    public void startSkill(SkillState state) {
         if (!this.level().isClientSide) {
-            setSyncedActionAnimSpeed(speed);
-            this.triggerAnim("action", key);
+            float speed = com.abyssalrpg.entity.mythic.cerberus.CerberusAttackTiming.getAnimSpeed(state, isOverdriveActive());
+            this.getNavigation().stop();
+            this.setCerberusSleeping(false);
+            this.setGallopSprinting(false);
+            this.setHeadAnimationLocked(true);
+            this.setSyncedActionAnimSpeed(speed);
+            this.setSkillState(state);
+            this.entityData.set(DATA_ACTION_NONCE, this.entityData.get(DATA_ACTION_NONCE) + 1);
+            this.activeSkillWatchdogTicks = 0;
         }
     }
 
+    public void playActionAnim(String animKey, float speed) {
+        if (!this.level().isClientSide) {
+            setSyncedActionAnimSpeed(speed);
+            this.entityData.set(DATA_ACTION_NONCE, this.entityData.get(DATA_ACTION_NONCE) + 1);
+            this.activeSkillWatchdogTicks = 0;
+        }
+    }
+
+    public void clearSyncedActionState() {
+        setHeadAnimationLocked(false);
+        setGallopSprinting(false);
+        setSyncedActionAnimSpeed(1.0f);
+        setSkillState(SkillState.IDLE);
+        this.activeSkillWatchdogTicks = 0;
+    }
+
     // =========================================================================
-    // DATA TRACKER, FORM, SCALE ĐỘNG & VỊ TRÍ BONE ĐẦU THẬT
+    // SYNCHED DATA, FORM, SCALE & GROUP ACCESSORS
     // =========================================================================
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_FORM, CerberusForm.TRIPLE.id());
-        builder.define(DATA_SKILL_STATE, SkillState.IDLE.ordinal());
+        builder.define(DATA_SKILL_STATE, SkillState.IDLE.id);
         builder.define(DATA_HAS_SPLIT, false);
         builder.define(DATA_SPLIT_STAGE, 0);
-        builder.define(DATA_ANIM_LOCKED_HEADS_MASK, 0);
+        builder.define(DATA_OVERDRIVE, false);
+        builder.define(DATA_ACTION_ANIM_SPEED, 1.0f);
+        builder.define(DATA_ACTION_NONCE, 0);
+        builder.define(DATA_SLEEPING, false);
+        builder.define(DATA_GALLOPING, false);
+        builder.define(DATA_HEAD_ANIM_LOCKED, false);
         builder.define(DATA_GROUP_ID, "");
         builder.define(DATA_GROUP_TOTAL_HP, (float) CerberusConfig.get().maxHealth);
         builder.define(DATA_GROUP_MAX_HP, (float) CerberusConfig.get().maxHealth);
         builder.define(DATA_GROUP_ALIVE_COUNT, 1);
-        builder.define(DATA_SHADOW_CLOAKED, false);
-        builder.define(DATA_ACTION_ANIM_SPEED, 1.0f);
     }
 
     @Override
@@ -422,16 +450,222 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         }
     }
 
+    public boolean consumePendingClientHeadReset() {
+        if (this.pendingClientHeadReset) {
+            this.pendingClientHeadReset = false;
+            return true;
+        }
+        return false;
+    }
+
+    public CerberusForm getCerberusForm() { return CerberusForm.byId(this.entityData.get(DATA_FORM)); }
+    public void setCerberusForm(CerberusForm form) {
+        this.entityData.set(DATA_FORM, form.id());
+        this.refreshDimensions();
+        applyFormScaledMovementAttributes();
+    }
+
+    public SkillState getSkillState() { return SkillState.byId(this.entityData.get(DATA_SKILL_STATE)); }
+    public void setSkillState(SkillState state) { this.entityData.set(DATA_SKILL_STATE, state.id); }
+
+    public boolean hasSplit() { return this.hasSplit || this.entityData.get(DATA_HAS_SPLIT); }
+    public int getSplitStage() { return this.entityData.get(DATA_SPLIT_STAGE); }
+    public boolean isShadowCloaked() { return false; }
+
+    public float getSyncedActionAnimSpeed() { return Mth.clamp(this.entityData.get(DATA_ACTION_ANIM_SPEED), 0.5f, 2.5f); }
+    public void setSyncedActionAnimSpeed(float speed) { this.entityData.set(DATA_ACTION_ANIM_SPEED, Mth.clamp(speed, 0.5f, 2.5f)); }
+    public int getActionNonce() { return this.entityData.get(DATA_ACTION_NONCE); }
+
+    public boolean isCerberusSleeping() { return this.entityData.get(DATA_SLEEPING); }
+    public void setCerberusSleeping(boolean sleeping) { this.entityData.set(DATA_SLEEPING, sleeping); }
+
+    public boolean isGallopSprinting() { return this.entityData.get(DATA_GALLOPING); }
+    public void setGallopSprinting(boolean galloping) { this.entityData.set(DATA_GALLOPING, galloping); }
+
+    public void setHeadAnimationLocked(boolean locked) { this.entityData.set(DATA_HEAD_ANIM_LOCKED, locked); }
+
+    /** Overdrive (<40% HP Pha 1) HOẶC đã tách thành 3 cá thể Cuồng Bạo Pha 2! */
+    public boolean isOverdriveActive() {
+        return this.hasTriggeredOverdrive || this.entityData.get(DATA_OVERDRIVE)
+                || this.hasEnteredPhase2() || this.hasSplit();
+    }
+
+    public boolean isBlazingEmissive() {
+        SkillState st = getSkillState();
+        return isOverdriveActive()
+                || isTransitioningPhase()
+                || st == SkillState.CERBERUS_TRI_BREATH
+                || st == SkillState.TRINITY_HELL_BEAM
+                || st == SkillState.INFERNAL_MAELSTROM_SPIN
+                || st == SkillState.CERBERUS_OVERDRIVE
+                || st == SkillState.PHASE_SPLIT
+                || st == SkillState.MOLTEN_PHALANX_GUARD;
+    }
+
+    @Override
+    public boolean isTransitioningPhase() {
+        return super.isTransitioningPhase()
+                || this.overdriveIntroTicks > 0
+                || getSkillState() == SkillState.CERBERUS_OVERDRIVE
+                || getSkillState() == SkillState.PHASE_SPLIT
+                || getSkillState() == SkillState.LAND_SPAWN;
+    }
+
+    public boolean isHeadLockedByAnimation(int headIdx) {
+        if (!this.isAlive() || this.deathTime > 0 || this.isSpawningIn()
+                || this.isTransitioningPhase() || isCerberusSleeping() || isGallopSprinting()) {
+            return true;
+        }
+        if (this.entityData.get(DATA_HEAD_ANIM_LOCKED)) {
+            return true;
+        }
+        return getSkillState() != SkillState.IDLE;
+    }
+
+    public UUID getGroupId() { return this.groupId; }
+    public String getSyncedGroupId() {
+        String s = this.entityData.get(DATA_GROUP_ID);
+        return (s != null && !s.isEmpty()) ? s : this.groupId.toString();
+    }
+    public float getSyncedGroupTotalHp() {
+        return hasSplit() ? this.entityData.get(DATA_GROUP_TOTAL_HP) : this.getHealth();
+    }
+    public float getSyncedGroupMaxHp() {
+        if (hasSplit()) return Math.max(1.0f, this.entityData.get(DATA_GROUP_MAX_HP));
+        return Math.max(1.0f, getBossMaxHealth() > 0f ? getBossMaxHealth() : this.getMaxHealth());
+    }
+    public int getSyncedGroupAliveCount() {
+        return hasSplit() ? this.entityData.get(DATA_GROUP_ALIVE_COUNT) : (this.isAlive() ? 1 : 0);
+    }
+
+    public void syncGroupHudState(float totalHp, float totalMax, int aliveCount) {
+        this.entityData.set(DATA_GROUP_TOTAL_HP, Math.max(0.0f, totalHp));
+        this.entityData.set(DATA_GROUP_MAX_HP, Math.max(1.0f, totalMax));
+        this.entityData.set(DATA_GROUP_ALIVE_COUNT, Math.max(0, aliveCount));
+    }
+
+    public void syncSharedPoolHealth(float poolHp, float poolMaxHp) {
+        setBossMaxHealth(poolMaxHp);
+        this.setHealth(Mth.clamp(poolHp, 0.0f, poolMaxHp));
+    }
+
+    public void forceKillFromSharedPool(DamageSource source, boolean allowRewards) {
+        this.forceKilledBySharedPool = true;
+        this.finalGroupDeath = allowRewards;
+        this.setHealth(0.0f);
+        this.die(source);
+    }
+
+    public void beginPackHuntSlot(LivingEntity target, int slotIdx, int delayTicks) {}
+
+    @Nullable
+    public EncounterGroup getGroup() {
+        if (this.level() instanceof ServerLevel sl) {
+            return CerberusGroupManager.get(sl.getServer()).getOrCreateGroup(this.groupId);
+        }
+        return null;
+    }
+
+    // --- Scale động theo Form (1.0x TRIPLE / 0.75x Phase 2 Single) ---
+    public float getFormScaleRatio() {
+        return getCerberusForm().isSplitSingle() ? CerberusConfig.get().splitScaleFactor : 1.0f;
+    }
+
+    public float getEffectiveScale() {
+        CerberusConfig cfg = CerberusConfig.get();
+        return cfg.scale * cfg.visualScaleMultiplier * getFormScaleRatio();
+    }
+
+    public float getRelativeScaleFactor() { return getEffectiveScale() / SCALE; }
+    public float getGameplayScale() { return GAMEPLAY_REACH_UNIT * getRelativeScaleFactor(); }
+
+    @Override
+    protected EntityDimensions getDefaultDimensions(Pose pose) {
+        return super.getDefaultDimensions(pose).scale(getRelativeScaleFactor());
+    }
+
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        float sc = getGameplayScale();
+        return this.getBoundingBox().inflate(10.0 * sc, 6.0 * sc, 10.0 * sc);
+    }
+
+    private void applyFormScaledMovementAttributes() {
+        CerberusConfig cfg = CerberusConfig.get();
+        float sf = getRelativeScaleFactor();
+        setAttr(Attributes.FOLLOW_RANGE, cfg.detectionRadius * Math.max(0.65f, sf));
+        setAttr(Attributes.STEP_HEIGHT, cfg.stepHeight * Math.max(0.60f, sf));
+    }
+
+    // =========================================================================
+    // TỌA ĐỘ 3D CHUẨN XÁC CỦA 3 MÕM, ĐUÔI & 4 BÀN CHÂN (KHỚP 100% GECKOLIB)
+    // =========================================================================
+    public Vec3 cerberusModelPointToWorld(float modelX, float modelY, float modelZ) {
+        double unitScale = (BASE_RENDER_SCALE * getEffectiveScale()) / 16.0;
+        double rad = this.yBodyRot * Mth.DEG_TO_RAD;
+        double fwdX = -Math.sin(rad);
+        double fwdZ = Math.cos(rad);
+        double leftX = Math.cos(rad);
+        double leftZ = Math.sin(rad);
+
+        double wx = this.getX() + (leftX * (-modelX) + fwdX * (-modelZ)) * unitScale;
+        double wy = this.getY() + (modelY * unitScale);
+        double wz = this.getZ() + (leftZ * (-modelX) + fwdZ * (-modelZ)) * unitScale;
+        return new Vec3(wx, wy, wz);
+    }
+
+    public Vec3 getBodyForwardHorizontal() {
+        double rad = this.yBodyRot * Mth.DEG_TO_RAD;
+        return new Vec3(-Math.sin(rad), 0.0, Math.cos(rad)).normalize();
+    }
+
+    public Vec3 getBodyRightHorizontal() {
+        Vec3 fwd = getBodyForwardHorizontal();
+        return new Vec3(-fwd.z, 0.0, fwd.x).normalize();
+    }
+
+    public Vec3 getHeadWorldPosition(int headIdx) {
+        int idx = getCerberusForm().isSplitSingle()
+                ? SINGLE_ACTIVE_HEAD_INDEX
+                : Mth.clamp(headIdx, 0, HEAD_COUNT - 1);
+        if (this.level().isClientSide && clientHeadWorldPositions[idx] != null) {
+            return clientHeadWorldPositions[idx];
+        }
+        float[] pivot = HEAD_MODEL_MOUTH_PIVOTS[idx];
+        return cerberusModelPointToWorld(pivot[0], pivot[1], pivot[2]);
+    }
+
+    public Vec3 getTrinityCenterMouthPosition() {
+        return cerberusModelPointToWorld(0.0f, 34.5f, -66.0f);
+    }
+
+    public Vec3 getTailFireWorldPosition() {
+        return cerberusModelPointToWorld(TAIL_FIRE_MODEL_PIVOT[0], TAIL_FIRE_MODEL_PIVOT[1], TAIL_FIRE_MODEL_PIVOT[2]);
+    }
+
+    public Vec3 getTailTipWorldPosition() {
+        return cerberusModelPointToWorld(TAIL_TIP_MODEL_PIVOT[0], TAIL_TIP_MODEL_PIVOT[1], TAIL_TIP_MODEL_PIVOT[2]);
+    }
+
+    public Vec3 getFootPadWorldPosition(int idx) {
+        float[] p = FOOT_PAD_MODEL_PIVOTS[Math.floorMod(idx, FOOT_PAD_MODEL_PIVOTS.length)];
+        return cerberusModelPointToWorld(p[0], p[1], p[2]);
+    }
+
+    public void updateClientHeadWorldPosition(int headIdx, double wx, double wy, double wz) {
+        if (headIdx >= 0 && headIdx < HEAD_COUNT) {
+            this.clientHeadWorldPositions[headIdx] = new Vec3(wx, wy, wz);
+        }
+    }
+
     public void stepClientHeadTracking(int headIdx, float targetYawDeg, float targetPitchDeg,
                                        float maxYawDeg, float maxPitchDeg) {
         if (headIdx < 0 || headIdx >= HEAD_COUNT) return;
-        float curYaw = clientTrackedHeadYawDeg[headIdx];
-        float curPitch = clientTrackedHeadPitchDeg[headIdx];
-        float maxStep = 3.2f; // Mượt theo khung hình client (~64°/s ở 20fps, cực dịu ở 60fps+)
+        float maxStep = 3.2f;
         clientTrackedHeadYawDeg[headIdx] = Mth.clamp(
-                Mth.approachDegrees(curYaw, targetYawDeg, maxStep), -maxYawDeg, maxYawDeg);
+                Mth.approachDegrees(clientTrackedHeadYawDeg[headIdx], targetYawDeg, maxStep), -maxYawDeg, maxYawDeg);
         clientTrackedHeadPitchDeg[headIdx] = Mth.clamp(
-                Mth.approachDegrees(curPitch, targetPitchDeg, maxStep), -maxPitchDeg, maxPitchDeg);
+                Mth.approachDegrees(clientTrackedHeadPitchDeg[headIdx], targetPitchDeg, maxStep), 0.0f, maxPitchDeg);
     }
 
     public void resetClientHeadTracking(int headIdx) {
@@ -448,212 +682,64 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         return (headIdx >= 0 && headIdx < HEAD_COUNT) ? clientTrackedHeadPitchDeg[headIdx] : 0.0f;
     }
 
-    public boolean consumeClientAmbientEmberTick() {
-        if (this.tickCount - this.lastClientAmbientEmberTick >= 14) {
-            this.lastClientAmbientEmberTick = this.tickCount;
-            return true;
+    // =========================================================================
+    // SMOOTH MOVE CONTROL CHỐNG QUAY VÒNG & NAVIGATION
+    // =========================================================================
+    private static final class CerberusSmoothMoveControl extends MoveControl {
+        private final CerberusBossEntity boss;
+
+        CerberusSmoothMoveControl(CerberusBossEntity boss) {
+            super(boss);
+            this.boss = boss;
         }
-        return false;
-    }
 
-    public boolean consumePendingClientHeadReset() {
-        if (this.pendingClientHeadReset) {
-            this.pendingClientHeadReset = false;
-            return true;
+        @Override
+        public void tick() {
+            if (boss.isRotationLocked() || boss.getSkillState() != SkillState.IDLE) {
+                this.operation = Operation.WAIT;
+                this.mob.setZza(0.0f);
+                this.mob.setXxa(0.0f);
+                return;
+            }
+            if (this.operation != Operation.MOVE_TO) {
+                this.mob.setZza(0.0f);
+                return;
+            }
+            this.operation = Operation.WAIT;
+
+            double dx = this.wantedX - this.mob.getX();
+            double dy = this.wantedY - this.mob.getY();
+            double dz = this.wantedZ - this.mob.getZ();
+            double horizSq = dx * dx + dz * dz;
+            if (horizSq < 0.36) {
+                this.mob.setZza(0.0f);
+                return;
+            }
+
+            float targetYaw = wrapAngle((float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90.0f);
+            float maxTurn = boss.isOverdriveActive() ? 15.0f : 12.0f;
+            float newYaw = approachAngle(this.mob.getYRot(), targetYaw, maxTurn);
+            float newBody = approachAngle(this.mob.yBodyRot, newYaw, maxTurn * 0.92f);
+            float rawHead = approachAngle(this.mob.yHeadRot, targetYaw, maxTurn * 1.15f);
+            float clampedRelHead = Mth.clamp(Mth.wrapDegrees(rawHead - newBody), -40.0f, 40.0f);
+            float newHead = wrapAngle(newBody + clampedRelHead);
+
+            this.mob.setYRot(newYaw);
+            this.mob.yRotO = alignPrevAngle(this.mob.yRotO, newYaw);
+            this.mob.yBodyRot = newBody;
+            this.mob.yBodyRotO = alignPrevAngle(this.mob.yBodyRotO, newBody);
+            this.mob.yHeadRot = newHead;
+            this.mob.yHeadRotO = alignPrevAngle(this.mob.yHeadRotO, newHead);
+
+            float yawDiff = Math.abs(Mth.wrapDegrees(targetYaw - newYaw));
+            float turnBrake = (yawDiff > 50.0f) ? Mth.clamp(1.0f - (yawDiff - 50.0f) / 130.0f, 0.25f, 1.0f) : 1.0f;
+            float speed = (float) (this.speedModifier * this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED)) * turnBrake;
+            this.mob.setSpeed(speed);
+
+            if (dy > this.mob.maxUpStep() && horizSq < Math.max(4.0, this.mob.getBbWidth() * this.mob.getBbWidth())) {
+                this.mob.getJumpControl().jump();
+            }
         }
-        return false;
-    }
-
-    public CerberusForm getCerberusForm() {
-        return CerberusForm.byId(this.entityData.get(DATA_FORM));
-    }
-
-    public void setCerberusForm(CerberusForm form) {
-        this.entityData.set(DATA_FORM, form.id());
-        this.refreshDimensions();
-        applyFormScaledMovementAttributes();
-    }
-
-    public SkillState getSkillState() {
-        return SkillState.byId(this.entityData.get(DATA_SKILL_STATE));
-    }
-
-    public void setSkillState(SkillState state) {
-        this.entityData.set(DATA_SKILL_STATE, state.ordinal());
-    }
-
-    public boolean hasSplit() {
-        return this.hasSplit || this.entityData.get(DATA_HAS_SPLIT);
-    }
-
-    public int getSplitStage() {
-        return this.entityData.get(DATA_SPLIT_STAGE);
-    }
-
-    public boolean isShadowCloaked() {
-        return this.entityData.get(DATA_SHADOW_CLOAKED);
-    }
-
-    public void setShadowCloaked(boolean cloaked) {
-        this.entityData.set(DATA_SHADOW_CLOAKED, cloaked);
-    }
-
-    public UUID getGroupId() {
-        return this.groupId;
-    }
-
-    public String getSyncedGroupId() {
-        String s = this.entityData.get(DATA_GROUP_ID);
-        return (s != null && !s.isEmpty()) ? s : this.groupId.toString();
-    }
-
-    public float getSyncedGroupTotalHp() { return this.entityData.get(DATA_GROUP_TOTAL_HP); }
-    public float getSyncedGroupMaxHp() { return Math.max(1.0f, this.entityData.get(DATA_GROUP_MAX_HP)); }
-    public int getSyncedGroupAliveCount() { return this.entityData.get(DATA_GROUP_ALIVE_COUNT); }
-
-    public void syncGroupHudState(float totalHp, float totalMax, int aliveCount) {
-        this.entityData.set(DATA_GROUP_TOTAL_HP, Math.max(0.0f, totalHp));
-        this.entityData.set(DATA_GROUP_MAX_HP, Math.max(1.0f, totalMax));
-        this.entityData.set(DATA_GROUP_ALIVE_COUNT, Math.max(0, aliveCount));
-    }
-
-    /** Hệ số tỉ lệ dạng hiện tại so với dạng 3 đầu: 1.0 (TRIPLE) hoặc SPLIT_SCALE_FACTOR (0.75..1.0 ở Phase 2). */
-    public float getFormScaleRatio() {
-        return getCerberusForm().isSplitSingle() ? CerberusConfig.get().splitScaleFactor : 1.0f;
-    }
-
-    /** Scale render model thực tế (Phase 1 mặc định 1.88 * 1.25 = 2.35f; Phase 2 mặc định 2.35 * 0.75 = 1.7625f). */
-    public float getEffectiveScale() {
-        CerberusConfig cfg = CerberusConfig.get();
-        return cfg.scale * cfg.visualScaleMultiplier * getFormScaleRatio();
-    }
-
-    /** Hệ số scale tương đối so với EntityType mặc định (1.25f ở Phase 1 -> 10.0x8.125; 0.9375f ở Phase 2 -> 7.5x6.09). */
-    public float getRelativeScaleFactor() {
-        return getEffectiveScale() / SCALE;
-    }
-
-    /** Hệ số tầm đòn/particle/projectile đồng bộ theo kích thước thực tế (3.125f ở Phase 1, 2.344f ở Phase 2). */
-    public float getGameplayScale() {
-        return GAMEPLAY_REACH_UNIT * getRelativeScaleFactor();
-    }
-
-    @Override
-    protected EntityDimensions getDefaultDimensions(Pose pose) {
-        float rel = getRelativeScaleFactor();
-        return super.getDefaultDimensions(pose).scale(rel);
-    }
-
-    @Override
-    public AABB getBoundingBoxForCulling() {
-        float sc = getGameplayScale();
-        return this.getBoundingBox().inflate(9.5 * sc, 5.5 * sc, 9.5 * sc);
-    }
-
-    private void applyFormScaledMovementAttributes() {
-        CerberusConfig cfg = CerberusConfig.get();
-        float scaleFactor = getRelativeScaleFactor();
-        setAttr(Attributes.FOLLOW_RANGE, cfg.detectionRadius * Math.max(0.65f, scaleFactor));
-        setAttr(Attributes.STEP_HEIGHT, cfg.stepHeight * Math.max(0.60f, scaleFactor));
-    }
-
-    @Override
-    public boolean isTransitioningPhase() {
-        return super.isTransitioningPhase() || getSkillState() == SkillState.PHASE_CHANGE;
-    }
-
-    public boolean isHeadLockedByAnimation(int headIdx) {
-        if (!this.isAlive() || this.deathTime > 0 || this.isSpawningIn() || this.isTransitioningPhase()) {
-            return true;
-        }
-        SkillState st = getSkillState();
-        if (st == SkillState.PHASE_CHANGE || st == SkillState.DEATH || st == SkillState.GROUND_SLAM
-                || st == SkillState.HOWL || st == SkillState.HELLFIRE_NOVA || st == SkillState.PACK_HUNT
-                || st == SkillState.WRATH_CHARGE || st == SkillState.SHADOW_DASH || st == SkillState.POUNCE) {
-            return true;
-        }
-        if (headIdx >= 0 && headIdx < HEAD_COUNT) {
-            return (this.entityData.get(DATA_ANIM_LOCKED_HEADS_MASK) & (1 << headIdx)) != 0;
-        }
-        return false;
-    }
-
-    public void setHeadAnimationLock(int headIdx, boolean locked) {
-        if (headIdx < 0 || headIdx >= HEAD_COUNT) return;
-        int cur = this.entityData.get(DATA_ANIM_LOCKED_HEADS_MASK);
-        int next = locked ? (cur | (1 << headIdx)) : (cur & ~(1 << headIdx));
-        this.entityData.set(DATA_ANIM_LOCKED_HEADS_MASK, next);
-    }
-
-    public void setAllHeadsAnimationLocked(boolean locked) {
-        this.entityData.set(DATA_ANIM_LOCKED_HEADS_MASK, locked ? FULL_HEADS_MASK : 0);
-    }
-
-    public void updateClientHeadWorldPosition(int headIdx, double wx, double wy, double wz) {
-        if (headIdx >= 0 && headIdx < HEAD_COUNT) {
-            this.clientHeadWorldPositions[headIdx] = new Vec3(wx, wy, wz);
-        }
-    }
-
-    /**
-     * Trả về vị trí thế giới thật của miệng bone đầu `headIdx`:
-     * - Dạng 1 đầu Phase 2 luôn quy về đầu giữa `SINGLE_ACTIVE_HEAD_INDEX` (`head_2`).
-     * - Trên Client: ưu tiên ma trận thật `GeoBone.getWorldPosition()`.
-     * - Trên Server: tính chính xác từ pivot model nhân `BASE_RENDER_SCALE * getEffectiveScale()`.
-     */
-    public Vec3 getHeadWorldPosition(int headIdx) {
-        int idx = getCerberusForm().isSplitSingle()
-                ? SINGLE_ACTIVE_HEAD_INDEX
-                : Mth.clamp(headIdx, 0, HEAD_COUNT - 1);
-        if (this.level().isClientSide && clientHeadWorldPositions[idx] != null) {
-            return clientHeadWorldPositions[idx];
-        }
-        float[] pivot = HEAD_MODEL_MOUTH_PIVOTS[idx];
-        return modelPointToWorld(pivot[0], pivot[1], pivot[2], BASE_RENDER_SCALE * getEffectiveScale());
-    }
-
-    /** Vị trí thế giới thực của locator `tail_fire` tại chùy dung nham đầu đuôi. */
-    public Vec3 getTailFireWorldPosition() {
-        return modelPointToWorld(
-                TAIL_FIRE_MODEL_PIVOT[0], TAIL_FIRE_MODEL_PIVOT[1], TAIL_FIRE_MODEL_PIVOT[2],
-                BASE_RENDER_SCALE * getEffectiveScale()
-        );
-    }
-
-    /** Vị trí thế giới thực của locator `tail_tip` tại mũi nhọn chùy đuôi. */
-    public Vec3 getTailTipWorldPosition() {
-        return modelPointToWorld(
-                TAIL_TIP_MODEL_PIVOT[0], TAIL_TIP_MODEL_PIVOT[1], TAIL_TIP_MODEL_PIVOT[2],
-                BASE_RENDER_SCALE * getEffectiveScale()
-        );
-    }
-
-    /** Vị trí thế giới thực của locator đỉnh gai lưng `spike_tip_*`. */
-    public Vec3 getSpikeTipWorldPosition(int idx) {
-        float[] p = SPIKE_TIP_MODEL_PIVOTS[Math.floorMod(idx, SPIKE_TIP_MODEL_PIVOTS.length)];
-        return modelPointToWorld(p[0], p[1], p[2], BASE_RENDER_SCALE * getEffectiveScale());
-    }
-
-    /** Vị trí thế giới thực của locator khe nứt dung nham `crack_vent_*`. */
-    public Vec3 getCrackVentWorldPosition(int idx) {
-        float[] p = CRACK_VENT_MODEL_PIVOTS[Math.floorMod(idx, CRACK_VENT_MODEL_PIVOTS.length)];
-        return modelPointToWorld(p[0], p[1], p[2], BASE_RENDER_SCALE * getEffectiveScale());
-    }
-
-    /** Vị trí thế giới thực của locator đệm bàn chân `foot_pad_*` (0=fl, 1=fr, 2=bl, 3=br). */
-    public Vec3 getFootPadWorldPosition(int idx) {
-        float[] p = FOOT_PAD_MODEL_PIVOTS[Math.floorMod(idx, FOOT_PAD_MODEL_PIVOTS.length)];
-        return modelPointToWorld(p[0], p[1], p[2], BASE_RENDER_SCALE * getEffectiveScale());
-    }
-
-    /** Helper lấy mặt nền rắn dưới 1 vị trí thế giới để bắn mảnh đá/bụi khớp địa hình. */
-    public static BlockState sampleGroundBlockState(ServerLevel level, Vec3 pos) {
-        BlockPos bp = BlockPos.containing(pos.x, pos.y - 0.35, pos.z);
-        BlockState st = level.getBlockState(bp);
-        if (st.isAir() || !st.getFluidState().isEmpty()) {
-            st = level.getBlockState(bp.below());
-        }
-        return (st.isAir() || !st.getFluidState().isEmpty()) ? Blocks.BASALT.defaultBlockState() : st;
     }
 
     @Override
@@ -668,10 +754,17 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
 
     @Override
     protected Component getStandaloneBossTitle() {
-        boolean enraged = this.hasEnteredPhase2() || this.isEnragedVisual() || getCerberusForm().isSplitSingle();
-        int rgb = enraged ? 0xFF2E2E : 0xFF8C1A;
-        return Component.literal("Cerberus - Chúa Tể Ba Đầu")
-                .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true));
+        CerberusForm form = getCerberusForm();
+        if (form.isSplitSingle()) {
+            return Component.literal("🔥 Cerberus — " + form.roleSubtitle() + " 🔥")
+                    .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(form.accentRgb())).withBold(true));
+        }
+        if (isOverdriveActive()) {
+            return Component.literal("🔥 CERBERUS — CUỒNG NỘ TAM THỦ 🔥")
+                    .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xFF2E2E)).withBold(true));
+        }
+        return Component.literal("🔥 Cerberus — Chúa Tể Ba Đầu 🔥")
+                .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xFF8C1A)).withBold(true));
     }
 
     public static AttributeSupplier.Builder createBossAttributes() {
@@ -698,7 +791,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         setAttr(Attributes.ARMOR_TOUGHNESS, cfg.armorToughness);
         setAttr(Attributes.KNOCKBACK_RESISTANCE, cfg.knockbackResistance);
         setAttr(Attributes.MOVEMENT_SPEED, cfg.baseMoveSpeed);
-        setAttr(Attributes.SCALE, 1.0); // Scale áp đồng nhất qua EntityDimensions + GeoRenderer
+        setAttr(Attributes.SCALE, 1.0);
         applyFormScaledMovementAttributes();
 
         if (this.hasEnteredPhase2 || getCerberusForm().isSplitSingle()) {
@@ -708,26 +801,17 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
             float targetMax = (grp != null) ? grp.getIndividualTargetMaxHp() : (float) (cfg.maxHealth * cfg.phase2StatMultiplier / 3.0);
             setBossMaxHealth(targetMax);
             if (this.getHealth() > targetMax) this.setHealth(targetMax);
+            this.bossEvent.setColor(BossEvent.BossBarColor.RED);
         } else {
             initializeBossHealth((float) cfg.maxHealth);
+            this.bossEvent.setColor(BossEvent.BossBarColor.YELLOW);
         }
-
         Component title = getStandaloneBossTitle();
-        if (title != null) {
-            this.setCustomName(title);
-        }
+        if (title != null) this.setCustomName(title);
         snapSyncPrevAngles();
         if (this.level() instanceof ServerLevel sl) {
             CerberusGroupManager.get(sl.getServer()).getOrCreateGroup(this.groupId).registerMember(this);
         }
-    }
-
-    @Nullable
-    public EncounterGroup getGroup() {
-        if (this.level() instanceof ServerLevel sl) {
-            return CerberusGroupManager.get(sl.getServer()).getOrCreateGroup(this.groupId);
-        }
-        return null;
     }
 
     @Override
@@ -739,12 +823,17 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         this.goalSelector.addGoal(8, new SafeRandomLookGoal(this));
 
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
     }
 
     // =========================================================================
-    // CHẶN CHẾT PHASE 1 -> CHUỖI CHUYỂN PHASE 2 TÁCH 3 CÁ THỂ 1 ĐẦU
+    // ĐỠ ĐÒN, PHẢN CÔNG, OVERDRIVE (<40% HP) & CHẶN CHẾT PHASE 2 TÁCH 3 CÁ THỂ (<=5% HP)
     // =========================================================================
-    private float getPhase2TriggerThreshold() {
+    private float getOverdriveTriggerThreshold() {
+        return Math.max(1.0f, this.getMaxHealth() * (float) CerberusConfig.get().overdriveTriggerHpRatio);
+    }
+
+    private float getPhase2SplitThreshold() {
         return Math.max(1.0f, this.getMaxHealth() * (float) CerberusConfig.get().phase2TriggerHpRatio);
     }
 
@@ -758,16 +847,72 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
                 || source.is(DamageTypes.IN_WALL)) {
             return false;
         }
-        if (this.isSpawningIn() || this.isTransitioningPhase() || this.isShadowCloaked()) {
+        if (this.isSpawningIn() || this.isTransitioningPhase() || getSplitStage() == 2) {
             return false;
         }
 
-        // Phase 1 (dạng 3 đầu, chưa vào Phase 2): chặn đòn đưa máu xuống <= 5% hoặc <= 1 HP
+        if (this.isCerberusSleeping()) {
+            this.setCerberusSleeping(false);
+            this.outOfCombatTicks = 0;
+        }
+
+        CerberusConfig cfg = CerberusConfig.get();
+        LivingEntity attacker = (source.getEntity() instanceof LivingEntity le) ? le : null;
+        float rawIncoming = amount;
+
+        // --- GUARD 1: GIÁP NHAM THẠCH TAM ĐẦU (Molten Phalanx Guard) ---
+        if (getSkillState() == SkillState.MOLTEN_PHALANX_GUARD && this.level() instanceof ServerLevel sl) {
+            boolean fromFront = true;
+            if (attacker != null) {
+                Vec3 toAttacker = horizontalAimToward(attacker, getBodyForwardHorizontal());
+                fromFront = toAttacker.dot(getBodyForwardHorizontal()) > -0.15;
+            }
+            if (fromFront) {
+                amount = rawIncoming * (1.0f - cfg.moltenPhalanxDamageReduction);
+                if (attacker != null && attacker.isAlive() && this.phalanxReflectDebounce <= 0) {
+                    this.phalanxReflectDebounce = 5;
+                    triggerMoltenPhalanxReflect(sl, attacker, rawIncoming);
+                }
+            }
+        }
+
+        // --- GUARD 2: TAM GIÁC GẠT KIẾM (Triple-Horn Parry — 35%) ---
+        if (attacker != null && attacker.isAlive() && !source.is(DamageTypeTags.IS_PROJECTILE)
+                && getSkillState() == SkillState.IDLE && this.level() instanceof ServerLevel sl) {
+            double dist = this.distanceTo(attacker);
+            if (dist <= 12.5) {
+                long now = sl.getGameTime();
+                if (now - this.lastCloseHitTick <= 50L) this.consecutiveCloseHits++;
+                else this.consecutiveCloseHits = 1;
+                this.lastCloseHitTick = now;
+
+                if (this.consecutiveCloseHits >= 2 && this.parryCooldownTicks <= 0
+                        && this.random.nextFloat() < cfg.tripleHornParryChance) {
+                    this.consecutiveCloseHits = 0;
+                    this.parryCooldownTicks = cfg.tripleHornParryCooldown;
+                    this.pendingTripleHornParry = true;
+                    this.counterAttackerId = attacker.getUUID();
+
+                    Vec3 clashPos = getHeadWorldPosition(2).lerp(attacker.position().add(0.0, 1.2, 0.0), 0.50);
+                    Vec3 dir = horizontalAimToward(attacker, getBodyForwardHorizontal());
+                    ModNetworking.sendCerberusVfxNearby(sl, CerberusVfxPayload.KIND_PARRY_CLANG, clashPos, dir, 3.8f, 1);
+                    sl.playSound(null, this.blockPosition(), SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 2.5f, 1.48f);
+                    sl.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.6f, 1.15f);
+
+                    attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 16, 3, false, true, true));
+                    attacker.setDeltaMovement(dir.x * 0.45, 0.16, dir.z * 0.45);
+                    attacker.hurtMarked = true;
+                    return false;
+                }
+            }
+        }
+
+        // --- CHẶN CHẾT PHA 1 -> BẮT ĐẦU CHUỖI PHÂN THÂN PHASE 2 TÁCH 3 CÁ THỂ (<= 5% HP hoặc đòn chí mạng!) ---
         if (!this.hasEnteredPhase2 && !this.hasSplit() && this.level() instanceof ServerLevel serverLevel) {
-            float triggerHp = getPhase2TriggerThreshold();
-            float estDamage = estimatePostArmorDamage(source, amount);
-            if (this.getHealth() - estDamage <= triggerHp) {
-                this.setHealth(Math.max(1.0f, Math.min(this.getHealth(), triggerHp)));
+            float splitHp = getPhase2SplitThreshold();
+            float estDmg = estimatePostArmorDamage(source, amount);
+            if (this.getHealth() - estDmg <= splitHp) {
+                this.setHealth(Math.max(1.0f, Math.min(this.getHealth(), splitHp)));
                 beginPhase2SplitTransition(serverLevel);
                 return false;
             }
@@ -776,57 +921,802 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         float hpBefore = this.getHealth();
         boolean applied = super.hurt(source, amount);
 
-        if (applied && this.level() instanceof ServerLevel serverLevel) {
-            if (!this.hasEnteredPhase2 && !this.hasSplit() && this.isAlive()) {
-                float triggerHp = getPhase2TriggerThreshold();
-                if (this.getHealth() <= triggerHp) {
-                    this.setHealth(Math.max(1.0f, this.getHealth()));
-                    beginPhase2SplitTransition(serverLevel);
-                    return true;
-                }
-            } else if (this.hasSplit() && this.isAlive()) {
+        if (applied && this.isAlive() && this.level() instanceof ServerLevel serverLevel) {
+            float actualLost = Math.max(0.0f, hpBefore - this.getHealth());
+
+            // Kiểm tra dự phòng Phase 2 Split (<= 5% HP)
+            if (!this.hasEnteredPhase2 && !this.hasSplit() && this.getHealth() <= getPhase2SplitThreshold()) {
+                this.setHealth(Math.max(1.0f, this.getHealth()));
+                beginPhase2SplitTransition(serverLevel);
+                return true;
+            }
+
+            // Kiểm tra Cuồng Nộ Tam Thủ (Overdrive ở < 40% HP trong Pha 1!)
+            if (!this.hasTriggeredOverdrive && !this.hasSplit() && this.getHealth() <= getOverdriveTriggerThreshold()) {
+                beginOverdriveTransition(serverLevel);
+                return true;
+            }
+
+            // Đồng bộ quỹ máu chung SHARED_POOL ở Phase 2
+            if (this.hasSplit()) {
                 EncounterGroup group = getGroup();
                 if (group != null && group.getHealthMode() == CerberusConfig.SplitHealthMode.SHARED_POOL
-                        && !group.isApplyingSharedPoolDamage()) {
-                    float actualDelta = Math.max(0.0f, hpBefore - this.getHealth());
-                    if (actualDelta > 0.0f) {
-                        group.applySharedPoolDamage(serverLevel, this, source, actualDelta);
-                    }
+                        && !group.isApplyingSharedPoolDamage() && actualLost > 0.0f) {
+                    group.applySharedPoolDamage(serverLevel, this, source, actualLost);
                 }
+            }
+
+            // --- GUARD 3: BẬT NHẢY BÙNG NỔ (> 15% HP trong 2.0s) ---
+            if (actualLost > 0.0f && getSkillState() != SkillState.HELLHOUND_BACKSTEP
+                    && !this.isTransitioningPhase()) {
+                long now = serverLevel.getGameTime();
+                this.recentDamageWindow.addLast(new RecentDamage(now, actualLost));
+                while (!this.recentDamageWindow.isEmpty() && now - this.recentDamageWindow.peekFirst().tick() > 40L) {
+                    this.recentDamageWindow.removeFirst();
+                }
+                float sumLost = 0.0f;
+                for (RecentDamage rd : this.recentDamageWindow) sumLost += rd.amount();
+                if (sumLost > this.getMaxHealth() * cfg.hellhoundBackstepHpThreshold && this.backstepCooldownTicks <= 0) {
+                    this.recentDamageWindow.clear();
+                    this.backstepCooldownTicks = cfg.hellhoundBackstepCooldown;
+                    this.pendingHellhoundBackstep = true;
+                    if (attacker != null) this.counterAttackerId = attacker.getUUID();
+                    if (getSkillState() != SkillState.IDLE) {
+                        clearSyncedActionState();
+                    }
+                    return true;
+                }
+            }
+
+            if (attacker != null && getSkillState() == SkillState.IDLE && this.phalanxCooldownTicks <= 0
+                    && !this.pendingTripleHornParry && !this.pendingHellhoundBackstep
+                    && this.consecutiveCloseHits >= 3 && this.random.nextFloat() < 0.35f) {
+                this.pendingMoltenPhalanx = true;
+                this.counterAttackerId = attacker.getUUID();
             }
         }
         return applied;
     }
 
-    /** Đồng bộ máu khi đồng đội chịu sát thương ở chế độ SHARED_POOL. */
-    public void syncSharedPoolHealth(float poolHp, float poolMaxHp) {
-        setBossMaxHealth(poolMaxHp);
-        this.setHealth(Mth.clamp(poolHp, 0.0f, poolMaxHp));
+    private void triggerMoltenPhalanxReflect(ServerLevel level, LivingEntity attacker, float rawDamage) {
+        CerberusConfig cfg = CerberusConfig.get();
+        float reflectDmg = Math.max(4.0f, rawDamage * cfg.moltenPhalanxReflectRatio);
+        Vec3 fwd = getBodyForwardHorizontal();
+        Vec3 shieldPos = getTrinityCenterMouthPosition().add(fwd.scale(1.4));
+
+        ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_PHALANX_REFLECT, shieldPos, fwd, 5.2f, 1);
+        level.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.8f, 1.15f);
+        level.playSound(null, attacker.blockPosition(), SoundEvents.FIRECHARGE_USE, SoundSource.HOSTILE, 2.0f, 0.90f);
+
+        KatanaCombatHandler.runUnparryableMagic(() ->
+                attacker.hurt(this.damageSources().inFire(), reflectDmg));
+        attacker.igniteForSeconds(3);
+
+        Vec3 push = horizontalAimToward(attacker, fwd);
+        attacker.setDeltaMovement(push.x * 1.48, 0.42, push.z * 1.48);
+        attacker.hurtMarked = true;
     }
 
-    /** Kết liễu tức thì từ quỹ chung SHARED_POOL (chỉ 1 thành viên được `allowRewards = true`). */
-    public void forceKillFromSharedPool(DamageSource source, boolean allowRewards) {
-        this.forceKilledBySharedPool = true;
-        this.finalGroupDeath = allowRewards;
-        this.setHealth(0.0f);
-        this.die(source);
+    // =========================================================================
+    // CUỒNG NỘ TAM THỦ (OVERDRIVE Ở < 40% HP PHA 1)
+    // =========================================================================
+    public void beginOverdriveTransition(ServerLevel level) {
+        if (this.hasTriggeredOverdrive || this.hasSplit()) return;
+        CerberusConfig cfg = CerberusConfig.get();
+
+        this.hasTriggeredOverdrive = true;
+        this.entityData.set(DATA_OVERDRIVE, true);
+        this.entityData.set(DATA_ENRAGED_VISUAL, true);
+        this.setCustomName(getStandaloneBossTitle());
+
+        lockCurrentRotation();
+        this.getNavigation().stop();
+        this.setDeltaMovement(Vec3.ZERO);
+        this.setCerberusSleeping(false);
+        this.setGallopSprinting(false);
+        this.setHeadAnimationLocked(true);
+
+        applyPermanentMultiplier(Attributes.MOVEMENT_SPEED, OVERDRIVE_SPEED_MOD_ID, cfg.overdriveMoveSpeedBonus);
+        applyPermanentMultiplier(Attributes.ATTACK_DAMAGE, OVERDRIVE_DAMAGE_MOD_ID, 0.25);
+
+        this.overdriveIntroTicks = 40;
+        setSkillState(SkillState.CERBERUS_OVERDRIVE);
+        playActionAnim("cerberus_overdrive", 1.0f);
+
+        level.playSound(null, this.blockPosition(), ModSounds.CERBERUS_PHASE_CHANGE, SoundSource.HOSTILE, 3.0f, 0.78f);
+        ModNetworking.sendShakeNearby(level, this.position(), 88.0, 2.0f, 18);
+        announceToNearbyWithRadius(level,
+                Component.literal("🔥 CUỒNG NỘ TAM THỦ — CERBERUS BÙNG CHÁY DUNG NHAM (+30% TỐC ĐỘ & KIẾM KHÍ LỬA 12 BLOCKS)! 🔥")
+                        .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+                cfg.bossBarRadius);
     }
 
+    private void tickOverdriveIntro(ServerLevel level) {
+        this.getNavigation().stop();
+        this.setDeltaMovement(Vec3.ZERO);
+        normalizeAnglesAndSyncPrev();
+
+        int elapsed = 40 - this.overdriveIntroTicks;
+        this.overdriveIntroTicks--;
+
+        if (elapsed == 16) {
+            ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_OVERDRIVE_BURST,
+                    this.position().add(0.0, 0.15, 0.0), Vec3.ZERO, 14.0f, 1);
+            level.playSound(null, this.blockPosition(), ModSounds.CERBERUS_ROAR, SoundSource.HOSTILE, 3.4f, 0.65f);
+            level.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 2.2f, 0.72f);
+            ModNetworking.sendShakeNearby(level, this.position(), 96.0, 2.5f, 18);
+
+            float burstDmg = CerberusConfig.get().overdriveBurstDamage * skillDamageScale();
+            damageEntitiesInRadius(level, this.position(), 13.5, burstDmg, 1.45, 0.55, true);
+        }
+
+        if (this.overdriveIntroTicks <= 0) {
+            this.overdriveIntroTicks = 0;
+            clearSyncedActionState();
+            snapSyncPrevAngles();
+            this.globalSkillRestTicks = 10;
+        }
+    }
+
+    // =========================================================================
+    // PHASE 2: PHÂN THÂN TAM THỦ (5.0s = 100 TICKS -> 3 CẦU LỬA TAM GIÁC -> 3 CÁ THỂ 1 ĐẦU!)
+    // =========================================================================
+    public void beginPhase2SplitTransition(ServerLevel level) {
+        if (this.hasEnteredPhase2 || this.hasSplit()) return;
+        CerberusConfig cfg = CerberusConfig.get();
+
+        this.hasEnteredPhase2 = true;
+        this.hasTriggeredOverdrive = true;
+        this.overdriveIntroTicks = 0;
+        this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
+        this.entityData.set(DATA_OVERDRIVE, true);
+        this.entityData.set(DATA_ENRAGED_VISUAL, true);
+        this.splitChildrenSpawned = false;
+        this.splitOriginPos = this.position();
+
+        lockCurrentRotation();
+        this.getNavigation().stop();
+        this.setDeltaMovement(Vec3.ZERO);
+        this.scheduledActions.clear();
+        this.setCerberusSleeping(false);
+        this.setGallopSprinting(false);
+        this.setHeadAnimationLocked(true);
+
+        // Tính 3 điểm đáp an toàn theo hình tam giác đều quanh người chơi gần nhất
+        Player nearest = level.getNearestPlayer(this, cfg.detectionRadius);
+        Vec3 anchor = (nearest != null && nearest.isAlive() && !nearest.isSpectator())
+                ? nearest.position() : this.position();
+        double baseAng = this.getRandom().nextDouble() * Math.PI * 2.0;
+        double triRadius = 11.5 * Math.max(1.0, getRelativeScaleFactor());
+        for (int i = 0; i < 3; i++) {
+            double ang = baseAng + i * (Math.PI * 2.0 / 3.0);
+            Vec3 desired = new Vec3(anchor.x + Math.cos(ang) * triRadius, anchor.y, anchor.z + Math.sin(ang) * triRadius);
+            this.splitLandingTargets[i] = findSafeLandingPosition(level, desired, this.position(), 8);
+        }
+
+        this.transitionStartHp = Math.max(1.0f, this.getHealth());
+        this.transitionTotalTicks = Math.max(60, cfg.phaseTransitionTicks); // 100 ticks = 5.0s
+        this.entityData.set(DATA_PHASE_TRANS_TICKS, this.transitionTotalTicks);
+        this.entityData.set(DATA_SPLIT_STAGE, 1);
+        setSkillState(SkillState.PHASE_SPLIT);
+        playActionAnim("cerberus_overdrive", 1.0f);
+
+        level.playSound(null, this.blockPosition(), ModSounds.CERBERUS_PHASE_CHANGE, SoundSource.HOSTILE, 3.2f, 0.70f);
+        ModNetworking.sendShakeNearby(level, this.position(), 96.0, 2.8f, 32);
+        announceToNearbyWithRadius(level,
+                Component.literal("⚠ PHASE 2: CERBERUS BỐC CHÁY CUỒNG BẠO — TAM THỦ PHÂN TÁCH THÀNH BA HỎA CẦU! ⚠")
+                        .withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                cfg.bossBarRadius);
+    }
+
+    private void tickPhase2SplitTransition(ServerLevel level) {
+        this.getNavigation().stop();
+        this.setDeltaMovement(Vec3.ZERO);
+        normalizeAnglesAndSyncPrev();
+
+        int pTrans = this.entityData.get(DATA_PHASE_TRANS_TICKS);
+        int nextTrans = pTrans - 1;
+        this.entityData.set(DATA_PHASE_TRANS_TICKS, nextTrans);
+
+        int total = Math.max(60, this.transitionTotalTicks);
+        int elapsed = total - nextTrans;
+        int stage2Start = (int) Math.round(total * 0.35); // t=35: nổ thành 3 quả cầu lửa
+        int stage3Start = (int) Math.round(total * 0.68); // t=68: 3 cầu lửa đáp đất hóa 3 cá thể 1 đầu
+
+        // Cá thể sau khi tách chạy Stage 3 `cerberus_land_spawn` hồi đầy máu và mở AI!
+        if (this.hasSplit()) {
+            this.entityData.set(DATA_SPLIT_STAGE, 3);
+            float prog = Mth.clamp(1.0f - (nextTrans / (float) Math.max(1, total - stage3Start)), 0.0f, 1.0f);
+            float targetHp = Mth.lerp(prog, this.transitionStartHp, this.getMaxHealth());
+            if (targetHp > this.getHealth()) {
+                this.setHealth(Math.min(this.getMaxHealth(), targetHp));
+            }
+            if (nextTrans <= 0) {
+                finishPhase2Unlock();
+            }
+            return;
+        }
+
+        // === STAGE 1 (0..35%): GẦM & BÙNG XOÁY LỬA ===
+        if (elapsed < stage2Start) {
+            this.entityData.set(DATA_SPLIT_STAGE, 1);
+            float u = elapsed / (float) Math.max(1, stage2Start);
+            if (elapsed % 5 == 0) {
+                float r = (float) ((3.2 + (1.0 - u) * 4.5) * getEffectiveScale());
+                ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_SPIRAL,
+                        this.position().add(0.0, 0.25 + u * 2.5, 0.0), Vec3.ZERO, r, 0);
+            }
+            if (elapsed % 12 == 0) {
+                ModNetworking.sendShakeNearby(level, this.position(), 88.0, 1.4f, 10);
+            }
+            return;
+        }
+
+        // === STAGE 2 (35%..68%): NỔ THÀNH 3 QUẢ CẦU LỬA BAY HÌNH TAM GIÁC ===
+        if (elapsed == stage2Start) {
+            this.entityData.set(DATA_SPLIT_STAGE, 2);
+            this.noPhysics = true;
+            this.splitOriginPos = this.position();
+
+            level.playSound(null, this.blockPosition(), ModSounds.CERBERUS_SPLIT_BURST, SoundSource.HOSTILE, 3.2f, 0.78f);
+            ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_EXPLOSION,
+                    this.position().add(0.0, 1.0, 0.0), Vec3.ZERO, 13.0f, CerberusForm.ALPHA_HEAD.id());
+            ModNetworking.sendShakeNearby(level, this.position(), 96.0, 2.6f, 20);
+
+            CerberusForm[] forms = { CerberusForm.ALPHA_HEAD, CerberusForm.FIRE_HEAD, CerberusForm.SHADOW_HEAD };
+            for (int i = 0; i < 3; i++) {
+                ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_LAND_CIRCLE,
+                        this.splitLandingTargets[i].add(0.0, 0.10, 0.0), Vec3.ZERO, 5.2f, forms[i].id());
+            }
+        }
+
+        if (elapsed < stage3Start) {
+            float u = Mth.clamp((elapsed - stage2Start) / (float) Math.max(1, stage3Start - stage2Start), 0.0f, 1.0f);
+            double arcHeight = Math.sin(u * Math.PI) * 9.0;
+
+            Vec3 p0 = splitOriginPos.lerp(splitLandingTargets[0], u).add(0.0, arcHeight, 0.0);
+            Vec3 p1 = splitOriginPos.lerp(splitLandingTargets[1], u).add(0.0, arcHeight, 0.0);
+            Vec3 p2 = splitOriginPos.lerp(splitLandingTargets[2], u).add(0.0, arcHeight, 0.0);
+            this.setPos(p0.x, p0.y, p0.z);
+
+            if (elapsed % 2 == 0) {
+                ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_FIREBALL, p0, Vec3.ZERO, 1.8f, CerberusForm.ALPHA_HEAD.id());
+                ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_FIREBALL, p1, Vec3.ZERO, 1.8f, CerberusForm.FIRE_HEAD.id());
+                ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_FIREBALL, p2, Vec3.ZERO, 1.8f, CerberusForm.SHADOW_HEAD.id());
+            }
+            return;
+        }
+
+        // === STAGE 3 (68%..100%): ĐÁP ĐẤT TÁCH THÀNH 3 CÁ THỂ 1 ĐẦU ===
+        if (!this.splitChildrenSpawned) {
+            executeTriangleSplitLanding(level, Math.max(20, nextTrans));
+        }
+        if (nextTrans <= 0) {
+            finishPhase2Unlock();
+        }
+    }
+
+    private void executeTriangleSplitLanding(ServerLevel level, int remainingLockTicks) {
+        this.splitChildrenSpawned = true;
+        this.noPhysics = false;
+        this.hasSplit = true;
+        this.entityData.set(DATA_HAS_SPLIT, true);
+        this.entityData.set(DATA_SPLIT_STAGE, 3);
+        this.entityData.set(DATA_ENRAGED_VISUAL, true);
+        this.entityData.set(DATA_OVERDRIVE, true);
+        this.phase = 2;
+
+        CerberusConfig cfg = CerberusConfig.get();
+        EncounterGroup group = CerberusGroupManager.get(level.getServer()).getOrCreateGroup(this.groupId);
+        float totalP2Hp = (float) (cfg.maxHealth * cfg.phase2StatMultiplier);
+        group.configurePhase2Split(cfg.splitHealthMode, totalP2Hp);
+
+        Player nearest = level.getNearestPlayer(this, cfg.detectionRadius);
+        Vec3 lookTarget = nearest != null ? nearest.position() : this.splitOriginPos;
+
+        // 1. Thực thể gốc hóa thân thành ALPHA_HEAD (Đỏ — Thủ Lĩnh Cận Chiến)
+        Vec3 land0 = this.splitLandingTargets[0];
+        this.setPos(land0.x, land0.y, land0.z);
+        this.setCerberusForm(CerberusForm.ALPHA_HEAD);
+        this.applyPhase2Modifiers();
+        float eachMax = group.getIndividualTargetMaxHp();
+        setBossMaxHealth(eachMax);
+        this.transitionStartHp = Math.max(1.0f, eachMax * 0.25f);
+        this.setHealth(this.transitionStartHp);
+        this.facePositionImmediately(lookTarget);
+        this.setCustomName(getStandaloneBossTitle());
+        setSkillState(SkillState.LAND_SPAWN);
+        playActionAnim("cerberus_land_spawn", 1.0f);
+        triggerFireballLandingImpact(level, land0, CerberusForm.ALPHA_HEAD);
+        group.registerMember(this);
+
+        // 2. Tạo 2 thực thể con: FIRE_HEAD (Cam Vàng — Hỏa Ngục) & SHADOW_HEAD (Tím — Sát Thủ Kéo Xích)
+        CerberusForm[] childForms = { CerberusForm.FIRE_HEAD, CerberusForm.SHADOW_HEAD };
+        for (int i = 0; i < 2; i++) {
+            Vec3 land = this.splitLandingTargets[i + 1];
+            CerberusBossEntity child = ModEntities.CERBERUS.create(level);
+            if (child != null) {
+                child.moveTo(land.x, land.y, land.z, 0.0f, 0.0f);
+                child.initializeAsSplitChild(this.groupId, childForms[i], this.floor, this.arenaCenter, this.dungeonBoss,
+                        eachMax, remainingLockTicks, lookTarget);
+                level.addFreshEntity(child);
+                group.registerMember(child);
+            }
+            triggerFireballLandingImpact(level, land, childForms[i]);
+        }
+
+        group.syncGroupHudToLoadedMembers(level.getServer());
+        announceToNearbyWithRadius(level,
+                Component.literal("🔥 CERBERUS ĐÃ PHÂN THÂN THÀNH 3 CÁ THỂ CUỒNG BẠO (ALPHA · PYRE · UMBRA)! 🔥")
+                        .withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                cfg.bossBarRadius);
+    }
+
+    private void initializeAsSplitChild(UUID sharedGroupId, CerberusForm form, int parentFloor,
+                                        @Nullable BlockPos parentArena, boolean isDungeon,
+                                        float maxHp, int lockTicks, Vec3 facePos) {
+        this.configured = true;
+        this.groupId = sharedGroupId;
+        this.entityData.set(DATA_GROUP_ID, sharedGroupId.toString());
+        this.floor = parentFloor;
+        this.arenaCenter = parentArena;
+        this.dungeonBoss = isDungeon;
+        this.phase = 2;
+        this.hasEnteredPhase2 = true;
+        this.hasTriggeredOverdrive = true;
+        this.hasSplit = true;
+        this.splitChildrenSpawned = true;
+        this.finalGroupDeath = false;
+
+        this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
+        this.entityData.set(DATA_HAS_SPLIT, true);
+        this.entityData.set(DATA_OVERDRIVE, true);
+        this.entityData.set(DATA_ENRAGED_VISUAL, true);
+        this.entityData.set(DATA_SPLIT_STAGE, 3);
+        this.entityData.set(DATA_PHASE_TRANS_TICKS, lockTicks);
+        this.transitionTotalTicks = CerberusConfig.get().phaseTransitionTicks;
+        setSkillState(SkillState.LAND_SPAWN);
+        setHeadAnimationLocked(true);
+
+        CerberusConfig cfg = CerberusConfig.get();
+        setAttr(Attributes.MAX_HEALTH, Math.min(VANILLA_SAFE_MAX_HEALTH_ATTR, cfg.maxHealth));
+        setAttr(Attributes.ATTACK_DAMAGE, cfg.meleeDamage);
+        setAttr(Attributes.ARMOR, cfg.armor);
+        setAttr(Attributes.ARMOR_TOUGHNESS, cfg.armorToughness);
+        setAttr(Attributes.KNOCKBACK_RESISTANCE, cfg.knockbackResistance);
+        setAttr(Attributes.MOVEMENT_SPEED, cfg.baseMoveSpeed);
+        setAttr(Attributes.SCALE, 1.0);
+
+        setCerberusForm(form);
+        applyPhase2Modifiers();
+        setBossMaxHealth(maxHp);
+        this.transitionStartHp = Math.max(1.0f, maxHp * 0.25f);
+        this.setHealth(this.transitionStartHp);
+        this.setCustomName(getStandaloneBossTitle());
+        this.setCustomNameVisible(true);
+        facePositionImmediately(facePos);
+        playActionAnim("cerberus_land_spawn", 1.0f);
+    }
+
+    private void triggerFireballLandingImpact(ServerLevel level, Vec3 pos, CerberusForm form) {
+        level.playSound(null, BlockPos.containing(pos), ModSounds.CERBERUS_ROAR, SoundSource.HOSTILE, 2.5f,
+                form == CerberusForm.SHADOW_HEAD ? 1.15f : (form == CerberusForm.FIRE_HEAD ? 0.95f : 0.78f));
+        ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_EXPLOSION,
+                pos.add(0.0, 0.20, 0.0), Vec3.ZERO, 8.0f, form.id());
+        ModNetworking.sendShakeNearby(level, pos, 64.0, 1.75f, 12);
+
+        float landDmg = CerberusConfig.get().splitLandingDamage;
+        if (landDmg > 0.01f) {
+            damageEntitiesInRadius(level, pos, 5.2, landDmg, 0.65, 0.35, true);
+        }
+    }
+
+    private void finishPhase2Unlock() {
+        this.entityData.set(DATA_SPLIT_STAGE, 0);
+        this.entityData.set(DATA_PHASE_TRANS_TICKS, 0);
+        this.noPhysics = false;
+        this.phase = 2;
+        this.setHealth(this.getMaxHealth());
+        clearSyncedActionState();
+        snapSyncPrevAngles();
+        this.globalSkillRestTicks = 12 + this.getRandom().nextInt(14);
+        if (this.level() instanceof ServerLevel sl) {
+            EncounterGroup grp = getGroup();
+            if (grp != null) {
+                grp.registerMember(this);
+                grp.syncGroupHudToLoadedMembers(sl.getServer());
+            }
+        }
+    }
+
+    private void applyPhase2Modifiers() {
+        CerberusConfig cfg = CerberusConfig.get();
+        double bonus = Math.max(0.0, cfg.phase2StatMultiplier - 1.0); // +0.5 -> x1.5
+
+        double baseArmor = Math.max(0.0, cfg.armor);
+        double maxAllowedArmorBonus = (baseArmor > 0.0) ? Math.max(0.0, (30.0 / baseArmor) - 1.0) : 0.0;
+        applyPermanentMultiplier(Attributes.ARMOR, PHASE2_ARMOR_MOD_ID, Math.min(bonus, maxAllowedArmorBonus));
+
+        // Xóa modifier Overdrive cũ trước khi áp Phase 2 để không cộng dồn 2 lần tốc độ!
+        removeAttributeModifierIfPresent(Attributes.MOVEMENT_SPEED, OVERDRIVE_SPEED_MOD_ID);
+        removeAttributeModifierIfPresent(Attributes.ATTACK_DAMAGE, OVERDRIVE_DAMAGE_MOD_ID);
+
+        applyPermanentMultiplier(Attributes.ATTACK_DAMAGE, PHASE2_DAMAGE_MOD_ID, bonus);
+        applyPermanentMultiplier(Attributes.MOVEMENT_SPEED, PHASE2_SPEED_MOD_ID, cfg.overdriveMoveSpeedBonus);
+    }
+
+    // =========================================================================
+    // KIẾM KHÍ LỬA 12 BLOCKS KHI OVERDRIVE / PHASE 2
+    // =========================================================================
+    public void launchOverdriveFlameWave(ServerLevel level, Vec3 origin, Vec3 rawDir, int rollStyle) {
+        if (!isOverdriveActive()) return;
+        Vec3 hDir = new Vec3(rawDir.x, 0.0, rawDir.z);
+        if (hDir.lengthSqr() < 1e-4) hDir = getBodyForwardHorizontal();
+        else hDir = hDir.normalize();
+
+        double gy = sampleGroundY(level, origin.x, origin.z, origin.y);
+        Vec3 startPos = new Vec3(origin.x, gy + 1.55, origin.z);
+        float dmg = CerberusConfig.get().overdriveSlashWaveDamage * skillDamageScale();
+        this.activeOverdriveWaves.add(new ActiveOverdriveWave(startPos, hDir, dmg));
+
+        ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_OVERDRIVE_SLASH_WAVE,
+                startPos, hDir, 12.0f, rollStyle);
+        level.playSound(null, BlockPos.containing(startPos), SoundEvents.BLAZE_SHOOT, SoundSource.HOSTILE, 2.0f, 0.78f);
+    }
+
+    private void tickActiveOverdriveWaves(ServerLevel level) {
+        if (this.activeOverdriveWaves.isEmpty()) return;
+        Iterator<ActiveOverdriveWave> it = this.activeOverdriveWaves.iterator();
+        while (it.hasNext()) {
+            ActiveOverdriveWave w = it.next();
+            double step = 1.50;
+            Vec3 next = w.pos.add(w.dir.x * step, 0.0, w.dir.z * step);
+            double gy = sampleGroundY(level, next.x, next.z, w.pos.y);
+            w.pos = new Vec3(next.x, gy + 1.50, next.z);
+            w.traveled += step;
+
+            AABB box = new AABB(w.pos.x - 2.6, w.pos.y - 1.6, w.pos.z - 2.6,
+                    w.pos.x + 2.6, w.pos.y + 2.2, w.pos.z + 2.6);
+            for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+                if (w.hit.add(victim.getUUID())) {
+                    KatanaCombatHandler.runUnparryableMagic(() ->
+                            victim.hurt(this.damageSources().mobAttack(this), w.damage));
+                    victim.igniteForSeconds(4);
+                    victim.setDeltaMovement(victim.getDeltaMovement().add(w.dir.x * 0.65, 0.22, w.dir.z * 0.65));
+                    victim.hurtMarked = true;
+                }
+            }
+            if (w.traveled >= w.maxDist) it.remove();
+        }
+    }
+
+    // =========================================================================
+    // TICK SERVER CHÍNH
+    // =========================================================================
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        if (!(this.level() instanceof ServerLevel serverLevel)) return;
+
+        CerberusConfig cfg = CerberusConfig.get();
+        this.fallDistance = 0.0f;
+
+        if (!this.hasSplit()) {
+            syncBossBarPlayers(serverLevel, cfg.bossBarRadius);
+        }
+        tickActiveOverdriveWaves(serverLevel);
+
+        // Hỗ trợ test trực tiếp bằng /data merge hoặc /damage
+        if (!this.hasEnteredPhase2 && !this.hasSplit() && this.isAlive()
+                && !this.isSpawningIn() && !this.isTransitioningPhase()) {
+            if (this.getHealth() <= getPhase2SplitThreshold()) {
+                this.setHealth(Math.max(1.0f, this.getHealth()));
+                beginPhase2SplitTransition(serverLevel);
+            } else if (!this.hasTriggeredOverdrive && this.getHealth() <= getOverdriveTriggerThreshold()) {
+                beginOverdriveTransition(serverLevel);
+            }
+        }
+
+        // Ưu tiên 1: Chuỗi chuyển Phase 2 tách 3 cá thể (100 ticks)
+        if (this.entityData.get(DATA_PHASE_TRANS_TICKS) > 0) {
+            tickPhase2SplitTransition(serverLevel);
+            return;
+        }
+
+        // Ưu tiên 2: Intro bùng nổ Cuồng Nộ Tam Thủ (40 ticks)
+        if (this.overdriveIntroTicks > 0) {
+            tickOverdriveIntro(serverLevel);
+            return;
+        }
+
+        // Phân tán mục tiêu khi đã tách 3 cá thể Phase 2 (>= 2 người chơi)
+        if (this.hasSplit() && --this.targetRefreshTicks <= 0) {
+            this.targetRefreshTicks = 15;
+            EncounterGroup group = getGroup();
+            if (group != null) {
+                Player picked = group.chooseTargetFor(serverLevel, this);
+                if (picked != null) {
+                    this.setTarget(picked);
+                }
+            }
+        }
+
+        int cdStep = (isOverdriveActive() && this.tickCount % 3 == 0) ? 2 : 1;
+        for (SkillState s : SkillState.values()) {
+            int cd = skillCooldowns.getOrDefault(s, 0);
+            if (cd > 0) skillCooldowns.put(s, Math.max(0, cd - cdStep));
+        }
+        if (phalanxCooldownTicks > 0) phalanxCooldownTicks--;
+        if (phalanxReflectDebounce > 0) phalanxReflectDebounce--;
+        if (parryCooldownTicks > 0) parryCooldownTicks--;
+        if (backstepCooldownTicks > 0) backstepCooldownTicks--;
+
+        SkillState st = getSkillState();
+        if (st == SkillState.IDLE && !this.isTransitioningPhase()) {
+            if (meleeCooldownTicks > 0) meleeCooldownTicks--;
+            if (magicCooldownTicks > 0) magicCooldownTicks--;
+            if (globalSkillRestTicks > 0) globalSkillRestTicks--;
+            activeSkillWatchdogTicks = 0;
+        } else if (st != SkillState.CERBERUS_OVERDRIVE && st != SkillState.PHASE_SPLIT
+                && st != SkillState.LAND_SPAWN && st != SkillState.DEATH) {
+            if (++activeSkillWatchdogTicks > 120) {
+                clearSyncedActionState();
+            }
+        }
+
+        // Quản lý dáng ngủ canh cổng (`cerberus_sleep_rest`) khi không có mục tiêu > 10s
+        LivingEntity target = this.getTarget();
+        if (target != null && target.isAlive()) {
+            this.outOfCombatTicks = 0;
+            if (this.isCerberusSleeping()) this.setCerberusSleeping(false);
+        } else if (st == SkillState.IDLE && !this.isTransitioningPhase() && !this.isSpawningIn()) {
+            if (++this.outOfCombatTicks >= 200 && !this.isCerberusSleeping()) {
+                this.setCerberusSleeping(true);
+            }
+        }
+
+        if (cfg.footstepShakeEnabled && cfg.footstepShakeIntensity > 0.005f
+                && this.onGround() && getSplitStage() != 2 && this.getDeltaMovement().horizontalDistanceSqr() > 0.003) {
+            int stridePeriod = isGallopSprinting() ? 6 : 12;
+            if (++this.footstepStrideTicks >= stridePeriod) {
+                this.footstepStrideTicks = 0;
+                ModNetworking.sendShakeNearby(serverLevel, this.position(),
+                        22.0 * getRelativeScaleFactor(), cfg.footstepShakeIntensity, 4);
+            }
+        } else {
+            this.footstepStrideTicks = 0;
+        }
+    }
+
+    // =========================================================================
+    // CHỐNG ĐÁNH ĐỒNG ĐỘI PHASE 2 & HELPERS CHIẾN ĐẤU
+    // =========================================================================
+    @Override
+    public boolean isValidBossVictim(@Nullable LivingEntity entity) {
+        if (!super.isValidBossVictim(entity)) return false;
+        if (entity instanceof CerberusBossEntity other && this.groupId.equals(other.groupId)) {
+            return false; // 3 cá thể Cerberus Phase 2 cùng nhóm không gây sát thương cho nhau!
+        }
+        return true;
+    }
+
+    public Vec3 horizontalAimToward(@Nullable Entity target, Vec3 fallback) {
+        if (target != null) {
+            Vec3 d = new Vec3(target.getX() - this.getX(), 0.0, target.getZ() - this.getZ());
+            if (d.lengthSqr() > 1e-4) return d.normalize();
+        }
+        return fallback.horizontalDistanceSqr() > 1e-4 ? new Vec3(fallback.x, 0.0, fallback.z).normalize() : new Vec3(0, 0, 1);
+    }
+
+    public void smoothRotateToward(Vec3 dir, float baseMaxDegPerTick) {
+        smoothRotateToward(dir, baseMaxDegPerTick, (float) CerberusConfig.get().phase2TurnSpeedMultiplier);
+    }
+
+    public double sampleGroundY(ServerLevel level, double x, double z, double fallbackY) {
+        int bx = Mth.floor(x);
+        int bz = Mth.floor(z);
+        int startY = Mth.clamp(Mth.floor(fallbackY) + 4, level.getMinBuildHeight() + 2, level.getMaxBuildHeight() - 2);
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos(bx, startY, bz);
+        for (int dy = 0; dy <= 14; dy++) {
+            mp.setY(startY - dy);
+            BlockState st = level.getBlockState(mp);
+            if (!st.isAir() && !st.getCollisionShape(level, mp).isEmpty()) {
+                return mp.getY() + 1.0;
+            }
+        }
+        int hm = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+        return (hm > level.getMinBuildHeight() + 1) ? hm : fallbackY;
+    }
+
+    public void placeSafeSurfaceFire(ServerLevel level, double x, double z, double refY) {
+        double gy = sampleGroundY(level, x, z, refY);
+        BlockPos bp = BlockPos.containing(x, gy, z);
+        if (level.isEmptyBlock(bp) && BaseFireBlock.canBePlacedAt(level, bp, net.minecraft.core.Direction.UP)) {
+            level.setBlock(bp, Blocks.FIRE.defaultBlockState(), 3);
+        }
+    }
+
+    public List<LivingEntity> collectSmartTargets(ServerLevel level, double radius) {
+        AABB box = this.getBoundingBox().inflate(radius);
+        List<LivingEntity> list = level.getEntitiesOfClass(LivingEntity.class, box,
+                e -> isValidBossVictim(e) && e.distanceToSqr(this) <= radius * radius);
+        LivingEntity primary = this.getTarget();
+        list.sort((a, b) -> {
+            if (primary != null) {
+                if (a == primary) return -1;
+                if (b == primary) return 1;
+            }
+            return Double.compare(a.distanceToSqr(this), b.distanceToSqr(this));
+        });
+        return list;
+    }
+
+    public int damageEntitiesInRadius(ServerLevel level, Vec3 center, double radius, float damage,
+                                      double horizontalKb, double verticalKb, boolean ignite) {
+        AABB box = new AABB(center.x - radius, center.y - 3.5, center.z - radius,
+                center.x + radius, center.y + 6.5, center.z + radius);
+        int hits = 0;
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+            Vec3 diff = victim.position().subtract(center);
+            if (diff.horizontalDistance() <= radius) {
+                KatanaCombatHandler.runUnparryableMagic(() ->
+                        victim.hurt(this.damageSources().mobAttack(this), damage));
+                if (ignite) victim.igniteForSeconds(4);
+                Vec3 push = (diff.horizontalDistanceSqr() > 1e-4)
+                        ? new Vec3(diff.x, 0.0, diff.z).normalize()
+                        : getBodyForwardHorizontal();
+                victim.setDeltaMovement(victim.getDeltaMovement().add(push.x * horizontalKb, verticalKb, push.z * horizontalKb));
+                victim.hurtMarked = true;
+                hits++;
+            }
+        }
+        return hits;
+    }
+
+    public int damageEntitiesInCone(ServerLevel level, Vec3 origin, Vec3 forward, double range, double halfAngleDeg,
+                                    float damage, double horizontalKb, double verticalKb, boolean ignite) {
+        return damageEntitiesInCone(level, origin, forward, range, halfAngleDeg, damage, horizontalKb, verticalKb, ignite, false);
+    }
+
+    public int damageEntitiesInCone(ServerLevel level, Vec3 origin, Vec3 forward, double range, double halfAngleDeg,
+                                    float damage, double horizontalKb, double verticalKb, boolean ignite, boolean bypassIframes) {
+        Vec3 fwdH = new Vec3(forward.x, 0.0, forward.z);
+        if (fwdH.lengthSqr() < 1e-4) fwdH = getBodyForwardHorizontal();
+        else fwdH = fwdH.normalize();
+        double minCos = Math.cos(Math.toRadians(halfAngleDeg));
+
+        AABB box = new AABB(origin.x - range, origin.y - 3.5, origin.z - range,
+                origin.x + range, origin.y + 6.5, origin.z + range);
+        int hits = 0;
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+            Vec3 to = new Vec3(victim.getX() - origin.x, 0.0, victim.getZ() - origin.z);
+            double dist = to.length();
+            if (dist <= range) {
+                boolean inCone = (dist < 4.5) || (to.scale(1.0 / dist).dot(fwdH) >= minCos);
+                if (inCone) {
+                    KatanaCombatHandler.runUnparryableMagic(() -> {
+                        if (bypassIframes) {
+                            this.hurtComboHit(victim, this.damageSources().mobAttack(this), damage);
+                        } else {
+                            victim.hurt(this.damageSources().mobAttack(this), damage);
+                        }
+                    });
+                    if (ignite) victim.igniteForSeconds(4);
+                    Vec3 push = (dist > 1e-3) ? to.scale(1.0 / dist) : fwdH;
+                    victim.setDeltaMovement(victim.getDeltaMovement().add(push.x * horizontalKb, verticalKb, push.z * horizontalKb));
+                    victim.hurtMarked = true;
+                    hits++;
+                }
+            }
+        }
+        return hits;
+    }
+
+    public int damageEntitiesAlongRay(ServerLevel level, Vec3 start, Vec3 dirNorm, double maxLen, double beamRadius,
+                                      float damage, double kb, boolean ignite) {
+        Vec3 end = start.add(dirNorm.scale(maxLen));
+        AABB box = new AABB(
+                Math.min(start.x, end.x) - beamRadius - 1.5, Math.min(start.y, end.y) - beamRadius - 2.0, Math.min(start.z, end.z) - beamRadius - 1.5,
+                Math.max(start.x, end.x) + beamRadius + 1.5, Math.max(start.y, end.y) + beamRadius + 2.0, Math.max(start.z, end.z) + beamRadius + 1.5);
+        int hits = 0;
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+            Vec3 center = victim.position().add(0.0, victim.getBbHeight() * 0.50, 0.0);
+            Vec3 rel = center.subtract(start);
+            double proj = rel.dot(dirNorm);
+            if (proj >= -1.5 && proj <= maxLen + 1.0) {
+                Vec3 closest = start.add(dirNorm.scale(Mth.clamp(proj, 0.0, maxLen)));
+                double distSq = center.distanceToSqr(closest);
+                double hitR = beamRadius + victim.getBbWidth() * 0.55;
+                if (distSq <= hitR * hitR) {
+                    KatanaCombatHandler.runUnparryableMagic(() ->
+                            victim.hurt(this.damageSources().inFire(), damage));
+                    if (ignite) victim.igniteForSeconds(5);
+                    if (kb > 0.01) {
+                        victim.setDeltaMovement(victim.getDeltaMovement().add(dirNorm.x * kb, 0.14, dirNorm.z * kb));
+                        victim.hurtMarked = true;
+                    }
+                    hits++;
+                }
+            }
+        }
+        return hits;
+    }
+
+    public float skillDamageScale() {
+        if (this.hasSplit() || this.phase >= 2) return (float) CerberusConfig.get().phase2StatMultiplier;
+        return this.hasTriggeredOverdrive ? 1.20f : 1.0f;
+    }
+
+    public int getSkillCooldown(SkillState state) { return skillCooldowns.getOrDefault(state, 0); }
+
+    public void setSkillCooldown(SkillState state, int baseTicks) {
+        float div = isOverdriveActive() ? CerberusConfig.get().overdriveAttackSpeedMultiplier : 1.0f;
+        skillCooldowns.put(state, Math.max(20, Math.round(baseTicks / div)));
+    }
+
+    public int getGlobalSkillRestTicks() { return globalSkillRestTicks; }
+    public boolean isMeleeIntervalReady() { return meleeCooldownTicks <= 0; }
+    public boolean isMagicIntervalReady() { return magicCooldownTicks <= 0; }
+
+    public static boolean isMeleeState(SkillState st) {
+        return st == SkillState.TRIPLE_ALTERNATING_BITE
+                || st == SkillState.MAGMA_CLAW_SWIPE
+                || st == SkillState.CROSS_CLAW_REND
+                || st == SkillState.HELLHOUND_POUNCE
+                || st == SkillState.MOLTEN_TAIL_WHIP
+                || st == SkillState.TRIPLE_HORN_UPPERCUT;
+    }
+
+    public static boolean isGuardCounterState(SkillState st) {
+        return st == SkillState.MOLTEN_PHALANX_GUARD
+                || st == SkillState.TRIPLE_HORN_PARRY
+                || st == SkillState.HELLHOUND_BACKSTEP;
+    }
+
+    public static boolean isHeavySkillState(SkillState st) {
+        return !isMeleeState(st) && !isGuardCounterState(st)
+                && st != SkillState.IDLE && st != SkillState.DEATH
+                && st != SkillState.CERBERUS_OVERDRIVE && st != SkillState.PHASE_SPLIT && st != SkillState.LAND_SPAWN;
+    }
+
+    public void finishSkill(int restTicks) {
+        SkillState finished = getSkillState();
+        clearSyncedActionState();
+
+        // Trả Heavy Attack Token cho EncounterGroup khi kết thúc đòn nặng ở Phase 2!
+        if (this.hasSplit() && (isHeavySkillState(finished) || finished == SkillState.HELLHOUND_POUNCE)) {
+            EncounterGroup grp = getGroup();
+            if (grp != null) grp.releaseHeavyToken(this.getUUID());
+        }
+
+        float speedDiv = isOverdriveActive() ? CerberusConfig.get().overdriveAttackSpeedMultiplier : 1.0f;
+        if (isMeleeState(finished)) {
+            this.meleeCooldownTicks = Math.max(26, Math.round(MELEE_INTERVAL_TICKS / speedDiv));
+        } else if (!isGuardCounterState(finished) && finished != SkillState.IDLE) {
+            this.magicCooldownTicks = Math.max(80, Math.round(MAGIC_INTERVAL_TICKS / speedDiv));
+            this.meleeCooldownTicks = Math.max(this.meleeCooldownTicks, 24);
+        }
+        this.globalSkillRestTicks = Math.max(6, Math.round(restTicks / speedDiv));
+    }
+
+    // =========================================================================
+    // DIE, LOOT 1 LẦN & GROUP LIFECYCLE
+    // =========================================================================
     @Override
     public void die(DamageSource damageSource) {
-        // Lưới bảo vệ cuối cùng ở Phase 1: không chết nếu chưa tách (trừ /kill)
+        // Lưới bảo vệ cuối ở Phase 1: không chết nếu chưa tách 3 cá thể (trừ /kill)
         if (!this.hasEnteredPhase2 && !this.hasSplit()
                 && !damageSource.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
                 && this.level() instanceof ServerLevel serverLevel) {
-            this.setHealth(getPhase2TriggerThreshold());
+            this.setHealth(getPhase2SplitThreshold());
             beginPhase2SplitTransition(serverLevel);
             return;
         }
 
+        clearSyncedActionState();
         setSkillState(SkillState.DEATH);
-        setAllHeadsAnimationLocked(true);
-        setShadowCloaked(false);
-        this.fireTrails.clear();
+        setHeadAnimationLocked(true);
+        this.activeOverdriveWaves.clear();
 
         if (this.level() instanceof ServerLevel serverLevel) {
             EncounterGroup group = getGroup();
@@ -835,14 +1725,12 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
                         && this.hasSplit()
                         && group.getHealthMode() == CerberusConfig.SplitHealthMode.SHARED_POOL
                         && !group.isApplyingSharedPoolDamage()) {
-                    // Cú đánh chí mạng trực tiếp lên 1 cá thể ở chế độ SHARED_POOL -> kết liễu đồng loạt 2 con còn lại trước!
                     group.applySharedPoolDamage(serverLevel, this, damageSource, Math.max(1.0f, group.getSharedPoolHp()));
                     return;
                 }
                 if (!this.forceKilledBySharedPool) {
                     this.finalGroupDeath = group.onMemberKilled(serverLevel, this, damageSource);
                 } else {
-                    // Đã xác định allowRewards từ forceKillFromSharedPool; chỉ ghi nhận sổ nhóm nếu cần
                     boolean groupSaysDrop = group.onMemberKilled(serverLevel, this, damageSource);
                     this.finalGroupDeath = this.finalGroupDeath && groupSaysDrop;
                 }
@@ -852,7 +1740,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
 
             serverLevel.playSound(null, this.blockPosition(), ModSounds.CERBERUS_DEATH, SoundSource.HOSTILE, 2.8f,
                     getCerberusForm().isSplitSingle() ? 0.92f : 0.72f);
-            ModNetworking.sendShakeNearby(serverLevel, this.position(), 76.0, this.finalGroupDeath ? 2.6f : 1.4f, 18);
+            ModNetworking.sendShakeNearby(serverLevel, this.position(), 80.0, this.finalGroupDeath ? 2.5f : 1.4f, 20);
 
             if (this.finalGroupDeath) {
                 announceToNearbyWithRadius(serverLevel,
@@ -870,20 +1758,9 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         super.die(damageSource);
     }
 
-    @Override
-    protected boolean shouldDropLoot() {
-        return this.finalGroupDeath;
-    }
-
-    @Override
-    public boolean shouldDropExperience() {
-        return this.finalGroupDeath;
-    }
-
-    @Override
-    protected boolean shouldAwardBossDefeatRewards() {
-        return this.finalGroupDeath;
-    }
+    @Override protected boolean shouldDropLoot() { return this.finalGroupDeath; }
+    @Override public boolean shouldDropExperience() { return this.finalGroupDeath; }
+    @Override protected boolean shouldAwardBossDefeatRewards() { return this.finalGroupDeath; }
 
     @Override
     public void remove(RemovalReason reason) {
@@ -904,540 +1781,14 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         super.remove(reason);
     }
 
-    // =========================================================================
-    // CHUỖI CHUYỂN PHASE 2 (5.0s = 100 TICKS): GẦM -> 3 CẦU LỬA TAM GIÁC -> 3 CÁ THỂ
-    // =========================================================================
-    private void beginPhase2SplitTransition(ServerLevel level) {
-        if (this.hasEnteredPhase2 || this.hasSplit()) return;
-        CerberusConfig cfg = CerberusConfig.get();
-
-        this.hasEnteredPhase2 = true;
-        this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
-        this.splitChildrenSpawned = false;
-        this.splitOriginPos = this.position();
-
-        lockCurrentRotation();
-        this.getNavigation().stop();
-        this.setDeltaMovement(Vec3.ZERO);
-        this.scheduledActions.clear();
-        setAllHeadsAnimationLocked(true);
-
-        // Tính 3 điểm đáp an toàn theo hình tam giác đều quanh người chơi gần nhất (hoặc quanh boss)
-        Player nearest = level.getNearestPlayer(this, cfg.detectionRadius);
-        Vec3 anchor = (nearest != null && nearest.isAlive() && !nearest.isSpectator())
-                ? nearest.position() : this.position();
-        double baseAng = this.getRandom().nextDouble() * Math.PI * 2.0;
-        double triRadius = 11.5 * Math.max(1.0, getRelativeScaleFactor());
-        for (int i = 0; i < 3; i++) {
-            double ang = baseAng + i * (Math.PI * 2.0 / 3.0);
-            Vec3 desired = new Vec3(anchor.x + Math.cos(ang) * triRadius, anchor.y, anchor.z + Math.sin(ang) * triRadius);
-            this.splitLandingTargets[i] = findSafeLandingPosition(level, desired, this.position(), 8);
-        }
-
-        this.transitionStartHp = Math.max(1.0f, this.getHealth());
-        this.transitionTotalTicks = Math.max(80, cfg.phaseTransitionTicks); // Mặc định 100 ticks = 5.0s
-        this.entityData.set(DATA_PHASE_TRANS_TICKS, this.transitionTotalTicks);
-        this.entityData.set(DATA_SPLIT_STAGE, 1);
-        setSkillState(SkillState.PHASE_CHANGE);
-        playActionAnim("phase_change");
-
-        level.playSound(null, this.blockPosition(), ModSounds.CERBERUS_PHASE_CHANGE, SoundSource.HOSTILE, 3.2f, 0.70f);
-        ModNetworking.sendShakeNearby(level, this.position(), 96.0, 2.8f, 32);
-        announceToNearbyWithRadius(level,
-                Component.literal("⚠ CERBERUS BỐC CHÁY CUỒNG BẠO — TAM THỦ SẮP PHÂN TÁCH THÀNH BA HỎA CẦU! ⚠")
-                        .withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
-                cfg.bossBarRadius);
-    }
-
-    private void tickPhase2Transition(ServerLevel level) {
-        this.getNavigation().stop();
-        this.setDeltaMovement(Vec3.ZERO);
-        normalizeAnglesAndSyncPrev();
-
-        int pTrans = this.entityData.get(DATA_PHASE_TRANS_TICKS);
-        int nextTrans = pTrans - 1;
-        this.entityData.set(DATA_PHASE_TRANS_TICKS, nextTrans);
-
-        int total = Math.max(80, this.transitionTotalTicks);
-        int elapsed = total - nextTrans;
-        int stage2Start = (int) Math.round(total * 0.35); // tick 35: bùng nổ thành 3 cầu lửa
-        int stage3Start = (int) Math.round(total * 0.68); // tick 68: 3 cầu lửa chạm đất tách 3 con
-
-        logCerberusDebug("Cerberus-P2Trans", nextTrans);
-
-        // Cá thể con (FIRE_HEAD / SHADOW_HEAD) chỉ chạy Stage 3 `land_spawn` hồi đầy máu và mở AI
-        if (this.hasSplit()) {
-            this.entityData.set(DATA_SPLIT_STAGE, 3);
-            float prog = Mth.clamp(1.0f - (nextTrans / (float) Math.max(1, total - stage3Start)), 0.0f, 1.0f);
-            float targetHp = Mth.lerp(prog, this.transitionStartHp, this.getMaxHealth());
-            if (targetHp > this.getHealth()) {
-                this.setHealth(Math.min(this.getMaxHealth(), targetHp));
-            }
-            spawnRoleBurstParticles(level, this.position().add(0, 1.4, 0), getCerberusForm(), 6);
-            if (nextTrans <= 0) {
-                finishPhase2Unlock();
-            }
-            return;
-        }
-
-        // === STAGE 1: GẦM & BỐC CHÁY (0..35%) ===
-        if (elapsed < stage2Start) {
-            this.entityData.set(DATA_SPLIT_STAGE, 1);
-            float u = elapsed / (float) Math.max(1, stage2Start);
-            if (elapsed % 3 == 0) {
-                float r = (float) ((3.0 + (1.0 - u) * 3.5) * getEffectiveScale());
-                double hOff = (0.6 + u * 2.4) * getEffectiveScale();
-                ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_PHASE_SPIRAL,
-                        this.position(), new Vec3(0.0, hOff, 0.0), r, (byte) getCerberusForm().id());
-            }
-            if (elapsed % 12 == 0) {
-                ModNetworking.sendShakeNearby(level, this.position(), 88.0, 1.4f, 10);
-            }
-            return;
-        }
-
-        // === STAGE 2: NỔ THÀNH 3 QUẢ CẦU LỬA BAY HÌNH TAM GIÁC (35%..68%) ===
-        if (elapsed == stage2Start) {
-            this.entityData.set(DATA_SPLIT_STAGE, 2);
-            this.noPhysics = true;
-            this.splitOriginPos = this.position();
-            playActionAnim("split_fireball");
-
-            level.playSound(null, this.blockPosition(), ModSounds.CERBERUS_SPLIT_BURST, SoundSource.HOSTILE, 3.2f, 0.78f);
-            ShockwaveRingEntity.spawn(level, this.position(), 15.0f * getEffectiveScale(), COLOR_ALPHA_CRIMSON, 20);
-            ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_EXPLOSION,
-                    this.position(), Vec3.ZERO, 6.0f * getEffectiveScale(), (byte) CerberusForm.ALPHA_HEAD.id());
-            ModNetworking.sendShakeNearby(level, this.position(), 96.0, 2.6f, 20);
-
-            int flightLen = Math.max(16, stage3Start - stage2Start);
-            int[] colors = { COLOR_ALPHA_CRIMSON, COLOR_FIRE_GOLD, COLOR_SHADOW_VIOLET };
-            float warnRadius = 3.8f * getRelativeScaleFactor();
-            for (int i = 0; i < 3; i++) {
-                MagicCircleEntity.spawn(level, this, this.splitLandingTargets[i], warnRadius, flightLen, colors[i], 0.0f, false, false);
-            }
-        }
-
-        if (elapsed < stage3Start) {
-            float u = Mth.clamp((elapsed - stage2Start) / (float) Math.max(1, stage3Start - stage2Start), 0.0f, 1.0f);
-            double arcHeight = Math.sin(u * Math.PI) * 8.5;
-
-            // Quả cầu #0 kéo chính thực thể gốc tới điểm đáp ALPHA_HEAD
-            Vec3 p0 = splitOriginPos.lerp(splitLandingTargets[0], u).add(0.0, arcHeight, 0.0);
-            this.setPos(p0.x, p0.y, p0.z);
-
-            // Quả cầu #1 (FIRE_HEAD) và #2 (SHADOW_HEAD) bay tỏa hình tam giác đồng bộ
-            Vec3 p1 = splitOriginPos.lerp(splitLandingTargets[1], u).add(0.0, arcHeight, 0.0);
-            Vec3 p2 = splitOriginPos.lerp(splitLandingTargets[2], u).add(0.0, arcHeight, 0.0);
-
-            spawnFireballCoreParticles(level, p0, CerberusForm.ALPHA_HEAD);
-            spawnFireballCoreParticles(level, p1, CerberusForm.FIRE_HEAD);
-            spawnFireballCoreParticles(level, p2, CerberusForm.SHADOW_HEAD);
-            return;
-        }
-
-        // === STAGE 3: CHẠM ĐẤT -> HIỆN RA 3 CÁ THỂ 1 ĐẦU (68%..100%) ===
-        if (!this.splitChildrenSpawned) {
-            executeTriangleSplitLanding(level, Math.max(16, nextTrans));
-        }
-        if (nextTrans <= 0) {
-            finishPhase2Unlock();
-        }
-    }
-
-    private void executeTriangleSplitLanding(ServerLevel level, int remainingLockTicks) {
-        this.splitChildrenSpawned = true;
-        this.noPhysics = false;
-        this.hasSplit = true;
-        this.entityData.set(DATA_HAS_SPLIT, true);
-        this.entityData.set(DATA_SPLIT_STAGE, 3);
-        this.entityData.set(DATA_ENRAGED_VISUAL, true);
-        this.phase = 2;
-
-        CerberusConfig cfg = CerberusConfig.get();
-        EncounterGroup group = CerberusGroupManager.get(level.getServer()).getOrCreateGroup(this.groupId);
-        float totalP2Hp = (float) (cfg.maxHealth * cfg.phase2StatMultiplier);
-        group.configurePhase2Split(cfg.splitHealthMode, totalP2Hp);
-
-        Player nearest = level.getNearestPlayer(this, cfg.detectionRadius);
-        Vec3 lookTarget = nearest != null ? nearest.position() : this.splitOriginPos;
-
-        // 1. Thực thể gốc trở thành cá thể #1: ALPHA_HEAD tại điểm đáp 0
-        Vec3 land0 = this.splitLandingTargets[0];
-        this.setPos(land0.x, land0.y, land0.z);
-        this.setCerberusForm(CerberusForm.ALPHA_HEAD);
-        this.applyPhase2Modifiers();
-        float eachMax = group.getIndividualTargetMaxHp();
-        setBossMaxHealth(eachMax);
-        this.transitionStartHp = Math.max(1.0f, eachMax * 0.25f);
-        this.setHealth(this.transitionStartHp);
-        this.facePositionImmediately(lookTarget);
-        this.setCustomName(getStandaloneBossTitle());
-        playActionAnim("land_spawn");
-        triggerFireballLandingImpact(level, land0, CerberusForm.ALPHA_HEAD);
-        group.registerMember(this);
-
-        // 2. Tạo 2 thực thể mới cùng EntityType cho FIRE_HEAD (#2) và SHADOW_HEAD (#3)
-        CerberusForm[] childForms = { CerberusForm.FIRE_HEAD, CerberusForm.SHADOW_HEAD };
-        for (int i = 0; i < 2; i++) {
-            Vec3 land = this.splitLandingTargets[i + 1];
-            CerberusBossEntity child = ModEntities.CERBERUS.create(level);
-            if (child != null) {
-                child.moveTo(land.x, land.y, land.z, 0.0f, 0.0f);
-                child.initializeAsSplitChild(this.groupId, childForms[i], this.floor, this.arenaCenter, this.dungeonBoss,
-                        eachMax, remainingLockTicks, lookTarget);
-                level.addFreshEntity(child);
-                group.registerMember(child);
-            }
-            triggerFireballLandingImpact(level, land, childForms[i]);
-        }
-
-        group.syncGroupHudToLoadedMembers(level.getServer());
-        announceToNearbyWithRadius(level,
-                Component.literal("🔥 CERBERUS ĐÃ PHÂN THÂN THÀNH 3 CÁ THỂ CUỒNG BẠO (ALPHA · PYRE · UMBRA) — CHẾ ĐỘ MÁU: "
-                        + cfg.splitHealthMode + "! 🔥").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
-                cfg.bossBarRadius);
-    }
-
-    private void initializeAsSplitChild(UUID sharedGroupId, CerberusForm form, int parentFloor,
-                                        @Nullable BlockPos parentArena, boolean isDungeon,
-                                        float maxHp, int lockTicks, Vec3 facePos) {
-        this.configured = true;
-        this.groupId = sharedGroupId;
-        this.entityData.set(DATA_GROUP_ID, sharedGroupId.toString());
-        this.floor = parentFloor;
-        this.arenaCenter = parentArena;
-        this.dungeonBoss = isDungeon;
-        this.phase = 2;
-        this.hasEnteredPhase2 = true;
-        this.hasSplit = true;
-        this.splitChildrenSpawned = true;
-        this.finalGroupDeath = false;
-
-        this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
-        this.entityData.set(DATA_HAS_SPLIT, true);
-        this.entityData.set(DATA_ENRAGED_VISUAL, true);
-        this.entityData.set(DATA_SPLIT_STAGE, 3);
-        this.entityData.set(DATA_PHASE_TRANS_TICKS, lockTicks);
-        this.transitionTotalTicks = CerberusConfig.get().phaseTransitionTicks;
-        setSkillState(SkillState.PHASE_CHANGE);
-        setAllHeadsAnimationLocked(true);
-
-        CerberusConfig cfg = CerberusConfig.get();
-        setAttr(Attributes.MAX_HEALTH, Math.min(VANILLA_SAFE_MAX_HEALTH_ATTR, cfg.maxHealth));
-        setAttr(Attributes.ATTACK_DAMAGE, cfg.meleeDamage);
-        setAttr(Attributes.ARMOR, cfg.armor);
-        setAttr(Attributes.ARMOR_TOUGHNESS, cfg.armorToughness);
-        setAttr(Attributes.KNOCKBACK_RESISTANCE, cfg.knockbackResistance);
-        setAttr(Attributes.MOVEMENT_SPEED, cfg.baseMoveSpeed);
-        setAttr(Attributes.SCALE, 1.0);
-
-        setCerberusForm(form);
-        applyPhase2Modifiers();
-        setBossMaxHealth(maxHp);
-        this.transitionStartHp = Math.max(1.0f, maxHp * 0.25f);
-        this.setHealth(this.transitionStartHp);
-        this.setCustomName(getStandaloneBossTitle());
-        this.setCustomNameVisible(true);
-        facePositionImmediately(facePos);
-        playActionAnim("land_spawn");
-    }
-
-    private void triggerFireballLandingImpact(ServerLevel level, Vec3 pos, CerberusForm form) {
-        float rel = getRelativeScaleFactor();
-        level.playSound(null, BlockPos.containing(pos), ModSounds.CERBERUS_ROAR, SoundSource.HOSTILE, 2.4f,
-                form == CerberusForm.SHADOW_HEAD ? 1.15f : (form == CerberusForm.FIRE_HEAD ? 0.95f : 0.78f));
-        ShockwaveRingEntity.spawn(level, pos, 6.5f * rel, form.accentRgb(), 14);
-        ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_EXPLOSION,
-                pos, Vec3.ZERO, 3.6f * rel, (byte) form.id());
-        ModNetworking.sendShakeNearby(level, pos, 64.0 * rel, 1.6f, 12);
-
-        float landDmg = CerberusConfig.get().splitLandingDamage;
-        if (landDmg > 0.01f) {
-            com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
-                    damagePlayersInRadius(level, pos, 4.5 * rel, landDmg, 0.35));
-        }
-    }
-
-    private void finishPhase2Unlock() {
-        this.entityData.set(DATA_SPLIT_STAGE, 0);
-        this.entityData.set(DATA_PHASE_TRANS_TICKS, 0);
-        this.noPhysics = false;
-        this.phase = 2;
-        this.setHealth(this.getMaxHealth());
-        setAllHeadsAnimationLocked(false);
-        snapSyncPrevAngles();
-        setSkillState(SkillState.IDLE);
-        this.globalSkillRestTicks = 18 + this.getRandom().nextInt(14);
-        if (this.level() instanceof ServerLevel sl) {
-            EncounterGroup grp = getGroup();
-            if (grp != null) {
-                grp.registerMember(this);
-                grp.syncGroupHudToLoadedMembers(sl.getServer());
-            }
-        }
-    }
-
-    private void applyPhase2Modifiers() {
-        CerberusConfig cfg = CerberusConfig.get();
-        double bonus = Math.max(0.0, cfg.phase2StatMultiplier - 1.0); // +0.5 -> x1.5
-
-        // Giáp 18 -> 27 (kẹp không vượt trần vanilla 30)
-        double baseArmor = Math.max(0.0, cfg.armor);
-        double maxAllowedArmorBonus = (baseArmor > 0.0) ? Math.max(0.0, (30.0 / baseArmor) - 1.0) : 0.0;
-        applyPermanentMultiplier(Attributes.ARMOR, PHASE2_ARMOR_MOD_ID, Math.min(bonus, maxAllowedArmorBonus));
-
-        // Sát thương x1.5 & tốc độ di chuyển x1.5
-        applyPermanentMultiplier(Attributes.ATTACK_DAMAGE, PHASE2_DAMAGE_MOD_ID, bonus);
-        applyPermanentMultiplier(Attributes.MOVEMENT_SPEED, PHASE2_SPEED_MOD_ID, bonus);
-    }
-
-    private void spawnFireballCoreParticles(ServerLevel level, Vec3 pos, CerberusForm form) {
-        if (this.tickCount % 2 == 0) {
-            ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_SPLIT_FIREBALL,
-                    pos, Vec3.ZERO, 1.4f, (byte) form.id());
-        }
-    }
-
-    public static void spawnRoleBurstParticles(ServerLevel level, Vec3 pos, CerberusForm form, int count) {
-        ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_ROLE_BURST,
-                pos, Vec3.ZERO, Math.max(1.2f, count * 0.14f), (byte) form.id());
-    }
-
-    // =========================================================================
-    // TICK SERVER: QUẢN LÝ CHUYỂN PHASE, VỆT LỬA, MỤC TIÊU PHÂN TÁN & COOLDOWN
-    // =========================================================================
-    @Override
-    protected void customServerAiStep() {
-        super.customServerAiStep();
-        if (!(this.level() instanceof ServerLevel serverLevel)) return;
-
-        CerberusConfig cfg = CerberusConfig.get();
-        this.fallDistance = 0.0f;
-
-        // Hỗ trợ test trực tiếp bằng /data merge entity ... {Health:50f} hoặc /damage
-        if (!this.hasEnteredPhase2 && !this.hasSplit() && this.isAlive()
-                && !this.isSpawningIn() && !this.isTransitioningPhase()) {
-            if (this.getHealth() <= getPhase2TriggerThreshold()) {
-                this.setHealth(Math.max(1.0f, this.getHealth()));
-                beginPhase2SplitTransition(serverLevel);
-            }
-        }
-
-        // Giảm cooldown toàn bộ skill (tăng tốc hồi chiêu 1.5x để tăng tần suất tấn công)
-        int cdStep = (this.tickCount % 2 == 0) ? 2 : 1;
-        for (SkillState s : SkillState.values()) {
-            int cd = skillCooldowns.getOrDefault(s, 0);
-            if (cd > 0) skillCooldowns.put(s, Math.max(0, cd - cdStep));
-        }
-        if (getSkillState() == SkillState.IDLE) {
-            if (this.globalSkillRestTicks > 0) this.globalSkillRestTicks--;
-            if (this.meleeSkillRestTicks > 0) this.meleeSkillRestTicks--;
-            if (this.magicSkillRestTicks > 0) this.magicSkillRestTicks--;
-        }
-
-        // Xử lý vệt lửa ngắn nhẹ của FIRE_HEAD (giới hạn 12 ô, tự dọn sau 3 giây -> 0 lag)
-        tickFireTrails(serverLevel);
-
-        // Ưu tiên 1: Chuỗi chuyển Phase 2 (5.0s bất tử, tách 3 cá thể)
-        if (this.entityData.get(DATA_PHASE_TRANS_TICKS) > 0) {
-            tickPhase2Transition(serverLevel);
-            return;
-        }
-
-        // Cập nhật phân tán mục tiêu theo nhóm (mỗi 15 tick)
-        if (--this.targetRefreshTicks <= 0) {
-            this.targetRefreshTicks = 15;
-            EncounterGroup group = getGroup();
-            if (group != null) {
-                Player picked = group.chooseTargetFor(serverLevel, this);
-                if (picked != null) {
-                    this.setTarget(picked);
-                } else if (this.getTarget() != null && (!this.getTarget().isAlive()
-                        || this.getTarget() instanceof Player p && (p.isCreative() || p.isSpectator()))) {
-                    this.setTarget(null);
-                }
-            }
-        }
-
-        // FIRE_HEAD để lại vệt lửa ngắn khi di chuyển nhanh trong chiến đấu
-        if (getCerberusForm() == CerberusForm.FIRE_HEAD && this.tickCount % 10 == 0
-                && this.getDeltaMovement().horizontalDistanceSqr() > 0.004 && this.getTarget() != null) {
-            addFireTrailPatch(this.position(), 55);
-        }
-
-        // Bụi bước chân gắn locator foot_pad_* (gửi 1 gói VFX gọn sang Client) + rung nhẹ
-        if (cfg.cerberusFancyEffects && this.onGround() && !this.isShadowCloaked() && getSplitStage() != 2
-                && this.getDeltaMovement().horizontalDistanceSqr() > 0.0025) {
-            if (++this.footstepStrideTicks >= 9) {
-                this.footstepStrideTicks = 0;
-                this.footstepPairToggle = !this.footstepPairToggle;
-                int pawA = this.footstepPairToggle ? 0 : 1; // FL hoặc FR
-                Vec3 pawPos = getFootPadWorldPosition(pawA);
-                ModNetworking.sendCerberusVfxNearby(serverLevel, CerberusVfxPayload.KIND_FOOTSTEP_DUST,
-                        pawPos, Vec3.ZERO, 1.0f, (byte) getCerberusForm().id());
-                if (cfg.footstepShakeEnabled && cfg.footstepShakeIntensity > 0.005f) {
-                    ModNetworking.sendShakeNearby(serverLevel, this.position(),
-                            22.0 * getRelativeScaleFactor(), cfg.footstepShakeIntensity, 4);
-                }
-            }
-        } else {
-            this.footstepStrideTicks = 0;
-        }
-    }
-
-    public void addFireTrailPatch(Vec3 pos, int durationTicks) {
-        if (this.fireTrails.size() >= MAX_FIRE_TRAIL_PATCHES) {
-            this.fireTrails.remove(0);
-        }
-        this.fireTrails.add(new FireTrailPatch(pos, durationTicks));
-    }
-
-    @Override
-    public boolean isValidBossVictim(@Nullable LivingEntity entity) {
-        if (!super.isValidBossVictim(entity)) {
-            return false;
-        }
-        if (entity instanceof CerberusBossEntity other && this.groupId.equals(other.groupId)) {
-            return false; // 3 cá thể Cerberus Phase 2 cùng nhóm không gây sát thương cho nhau!
-        }
-        return true;
-    }
-
-    private void tickFireTrails(ServerLevel level) {
-        if (this.fireTrails.isEmpty()) return;
-        boolean checkDamage = (this.tickCount % 10 == 0);
-        boolean emitParticles = (this.tickCount % 6 == 0);
-        float trailDmg = 4.0f * skillDamageScale();
-
-        List<FireTrailPatch> snapshot = new ArrayList<>(this.fireTrails);
-        for (FireTrailPatch patch : snapshot) {
-            if (!this.fireTrails.contains(patch)) continue;
-            patch.ticksLeft--;
-            if (patch.ticksLeft <= 0) {
-                this.fireTrails.remove(patch);
-                continue;
-            }
-            if (emitParticles) {
-                ModNetworking.sendCerberusVfxNearby(level, CerberusVfxPayload.KIND_FIRE_TRAIL,
-                        patch.pos, Vec3.ZERO, 1.1f, (byte) getCerberusForm().id());
-            }
-            if (checkDamage) {
-                AABB box = new AABB(patch.pos.x - 1.3, patch.pos.y - 0.5, patch.pos.z - 1.3,
-                        patch.pos.x + 1.3, patch.pos.y + 1.6, patch.pos.z + 1.3);
-                for (LivingEntity p : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
-                    com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
-                            p.hurt(this.damageSources().mobAttack(this), trailDmg));
-                    p.igniteForSeconds(2);
-                }
-            }
-        }
-    }
-
-    /** Đã gỡ bỏ khả năng triệu hồi Hellhound. */
-    public int summonHellhounds(ServerLevel level, int desiredCount, @Nullable LivingEntity target) {
-        return 0;
-    }
-
-    // =========================================================================
-    // PACK HUNT & HELPER KỸ NĂNG DÙNG BỞI CerberusSkillGoals
-    // =========================================================================
-    public void beginPackHuntSlot(LivingEntity target, int slotIdx, int delayTicks) {
-        this.packHuntSlotIndex = slotIdx;
-        this.packHuntDelayTicks = delayTicks;
-        this.packHuntTargetId = target.getUUID();
-        setSkillState(SkillState.PACK_HUNT);
-        setAllHeadsAnimationLocked(true);
-        playActionAnim("pack_hunt");
-    }
-
-    public int getPackHuntSlotIndex() { return packHuntSlotIndex; }
-    public int getPackHuntDelayTicks() { return packHuntDelayTicks; }
-    @Nullable public UUID getPackHuntTargetId() { return packHuntTargetId; }
-
-    public int getSkillCooldown(SkillState state) { return skillCooldowns.getOrDefault(state, 0); }
-
-    public void setSkillCooldown(SkillState state, int baseTicks) {
-        float div = (this.phase >= 2) ? (float) CerberusConfig.get().phase2StatMultiplier : 1.0f;
-        int scaled = Math.max(20, Math.round(baseTicks / div));
-        skillCooldowns.put(state, scaled);
-    }
-
-    public boolean wasUsedTwiceInARow(SkillState state) {
-        return state != SkillState.IDLE && state == lastSkill1 && state == lastSkill2;
-    }
-
-    public void recordUsedSkill(SkillState state) {
-        lastSkill2 = lastSkill1;
-        lastSkill1 = state;
-    }
-
-    public int getGlobalSkillRestTicks() { return globalSkillRestTicks; }
-
-    public static boolean isMeleeSkill(SkillState state) {
-        return state == SkillState.TRIPLE_BITE
-                || state == SkillState.BITE_COMBO
-                || state == SkillState.PHANTOM_CLAW;
-    }
-
-    public boolean isMeleeIntervalReady() { return this.meleeSkillRestTicks <= 0; }
-    public boolean isMagicIntervalReady() { return this.magicSkillRestTicks <= 0; }
-    public void markBasicMeleeUsed() { this.meleeSkillRestTicks = MELEE_ATTACK_INTERVAL_TICKS; }
-
-    public float skillDamageScale() {
-        return (this.phase >= 2) ? (float) CerberusConfig.get().phase2StatMultiplier : 1.0f;
-    }
-
-    public int safeTelegraph(int baseTicks) {
-        return computeSafeTelegraph(baseTicks, CerberusConfig.get().minTelegraphTicks);
-    }
-
-    public void finishSkill(int restMinTicks, boolean releaseHeavyToken, boolean releaseUltLock) {
-        SkillState finished = getSkillState();
-        setAllHeadsAnimationLocked(false);
-        setShadowCloaked(false);
-        setSkillState(SkillState.IDLE);
-        this.packHuntSlotIndex = -1;
-        this.packHuntDelayTicks = 0;
-
-        EncounterGroup group = getGroup();
-        if (group != null) {
-            if (releaseHeavyToken) group.releaseHeavyToken(this.getUUID());
-            if (releaseUltLock) group.releaseUltimateLock(this.getUUID());
-        }
-        // Đồng bộ giãn nhịp chuẩn Fel: đòn vật lý nghỉ 3.0s (60t), skill phép/đặc biệt nghỉ 8.0s (160t) sau khi chiêu kết thúc!
-        if (isMeleeSkill(finished)) {
-            this.meleeSkillRestTicks = MELEE_ATTACK_INTERVAL_TICKS;
-        } else if (finished != SkillState.IDLE) {
-            this.magicSkillRestTicks = MAGIC_SKILL_INTERVAL_TICKS;
-            this.meleeSkillRestTicks = Math.max(this.meleeSkillRestTicks, 36);
-        }
-        this.globalSkillRestTicks = 12;
-    }
-
-    public void logCerberusDebug(String tag, int ticksLeft) {
-        boolean force = isDebugLoggingEnabled();
-        if (!force && !AbyssalRpgMod.LOGGER.isDebugEnabled()) return;
-        logGeoRotationDebug(tag + ":" + getCerberusForm().name(), ticksLeft, force);
-        EncounterGroup grp = getGroup();
-        if (grp != null && force) {
-            AbyssalRpgMod.LOGGER.info("[{}#{}] form={} splitStage={} skill={} hasToken={} {}",
-                    tag, this.getId(), getCerberusForm(), getSplitStage(), getSkillState(),
-                    grp.hasHeavyToken(this.getUUID()), grp.formatDebugSummary());
-        }
-    }
-
     @Override
     protected void tickDeath() {
         this.deathTime++;
         this.setDeltaMovement(Vec3.ZERO);
         if (this.level() instanceof ServerLevel sl) {
-            if (this.deathTime % 6 == 0) {
-                spawnRoleBurstParticles(sl, this.position().add(0, 1.5 * getEffectiveScale(), 0), getCerberusForm(), 10);
-            }
             if (this.deathTime == CUSTOM_DEATH_DURATION - 8) {
-                ShockwaveRingEntity.spawn(sl, this.position(), 11.0f * getEffectiveScale(), getCerberusForm().accentRgb(), 18);
                 ModNetworking.sendCerberusVfxNearby(sl, CerberusVfxPayload.KIND_DEATH_CLIMAX,
-                        this.position(), Vec3.ZERO, 4.5f * getEffectiveScale(), (byte) getCerberusForm().id());
+                        this.position().add(0.0, 0.25, 0.0), Vec3.ZERO, 12.0f * getFormScaleRatio(), getCerberusForm().id());
             }
             if (this.deathTime >= CUSTOM_DEATH_DURATION && !this.isRemoved()) {
                 this.level().broadcastEntityEvent(this, (byte) 60);
@@ -1446,17 +1797,13 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         }
     }
 
-    @Override
-    protected void spawnAmbientAura(ServerLevel level) {
-        // NO-OP trên Server: chóp lửa 3 cánh fullbright + tàn lửa idle cực nhẹ được render 100% phía Client (CerberusGeoRenderer)!
-    }
-
+    @Override protected void spawnAmbientAura(ServerLevel level) {}
     @Override protected SoundEvent getAmbientSound() { return ModSounds.CERBERUS_AMBIENT; }
     @Override protected SoundEvent getHurtSound(DamageSource source) { return SoundEvents.RAVAGER_HURT; }
     @Override protected SoundEvent getDeathSound() { return ModSounds.CERBERUS_DEATH; }
 
     // =========================================================================
-    // LƯU & KHÔI PHỤC NBT (FORM, GROUP ID, PHASE 2, MODIFIER, SPLIT TARGETS)
+    // SAVE / LOAD NBT
     // =========================================================================
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
@@ -1466,6 +1813,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         tag.putBoolean("CerberusHasSplit", this.hasSplit());
         tag.putInt("CerberusSplitStage", getSplitStage());
         tag.putBoolean("CerberusSplitSpawned", this.splitChildrenSpawned);
+        tag.putBoolean("CerberusOverdrive", this.hasTriggeredOverdrive);
         tag.putUUID("CerberusGroupId", this.groupId);
         tag.putInt("CerberusGlobalRest", this.globalSkillRestTicks);
         tag.putDouble("SplitOrigX", splitOriginPos.x);
@@ -1482,15 +1830,14 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         loadSharedGeoBossData(tag, null, null, null, null, null, null);
-
-        if (tag.hasUUID("CerberusGroupId")) {
-            this.groupId = tag.getUUID("CerberusGroupId");
-        }
+        if (tag.hasUUID("CerberusGroupId")) this.groupId = tag.getUUID("CerberusGroupId");
         this.entityData.set(DATA_GROUP_ID, this.groupId.toString());
 
         CerberusForm savedForm = CerberusForm.byId(tag.getInt("CerberusForm"));
         this.hasSplit = tag.getBoolean("CerberusHasSplit") || savedForm.isSplitSingle();
+        this.hasTriggeredOverdrive = tag.getBoolean("CerberusOverdrive") || this.hasSplit;
         this.entityData.set(DATA_HAS_SPLIT, this.hasSplit);
+        this.entityData.set(DATA_OVERDRIVE, this.hasTriggeredOverdrive);
         this.entityData.set(DATA_SPLIT_STAGE, Math.max(0, tag.getInt("CerberusSplitStage")));
         this.splitChildrenSpawned = tag.getBoolean("CerberusSplitSpawned");
         if (tag.contains("CerberusGlobalRest")) this.globalSkillRestTicks = tag.getInt("CerberusGlobalRest");
@@ -1505,14 +1852,18 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
             }
         }
 
+        setAttr(Attributes.MOVEMENT_SPEED, CerberusConfig.get().baseMoveSpeed);
         setCerberusForm(savedForm);
         if (this.hasEnteredPhase2 || this.hasSplit) {
             this.phase = 2;
-            applyPhase2Modifiers(); // Idempotent: không cộng dồn khi reload world
+            applyPhase2Modifiers();
             if (getPhaseTransitionTicks() > 0) {
-                setSkillState(SkillState.PHASE_CHANGE);
-                setAllHeadsAnimationLocked(true);
+                setSkillState(this.hasSplit ? SkillState.LAND_SPAWN : SkillState.PHASE_SPLIT);
+                setHeadAnimationLocked(true);
             }
+        } else if (this.hasTriggeredOverdrive) {
+            applyPermanentMultiplier(Attributes.MOVEMENT_SPEED, OVERDRIVE_SPEED_MOD_ID, CerberusConfig.get().overdriveMoveSpeedBonus);
+            applyPermanentMultiplier(Attributes.ATTACK_DAMAGE, OVERDRIVE_DAMAGE_MOD_ID, 0.25);
         }
         if (this.level() instanceof ServerLevel sl) {
             EncounterGroup grp = CerberusGroupManager.get(sl.getServer()).getOrCreateGroup(this.groupId);
@@ -1524,4 +1875,3 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         snapSyncPrevAngles();
     }
 }
-

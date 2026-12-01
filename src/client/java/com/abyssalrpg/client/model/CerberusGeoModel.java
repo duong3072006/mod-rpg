@@ -14,18 +14,12 @@ import software.bernie.geckolib.model.data.EntityModelData;
 import software.bernie.geckolib.renderer.GeoRenderer;
 
 /**
- * GeckoLib 4.8.3 GeoModel cho Boss Cerberus v4:
- * - Chọn model theo form & config:
- *   + Phase 1 (`TRIPLE`): `geo/entity/cerberus.geo.json` (3 đầu hướng thẳng theo hình quạt chặt ±20°).
- *   + Phase 2 (`ALPHA_HEAD` / `FIRE_HEAD` / `SHADOW_HEAD`):
- *     - `cerberus_single.geo.json` (mặc định) có giáp đá bịt kín hai hốc vai.
- *     - Hoặc dùng chung `cerberus.geo.json` và tự ẩn `neck_1/head_1/jaw_1` & `neck_3/head_3/jaw_3`.
- * - MỌI bone trong `.geo.json` đều có `"rotation": [0, 0, 0]` (dáng đứng & góc quạt ±20° đúc thẳng vào cube),
- *   xóa sổ vĩnh viễn lỗi cộng dồn góc quay khiến đầu giữa dựng đứng lên trời & 2 đầu bên bẻ ngang 90°!
- * - Head-tracking mượt bằng `stepAngleTowards` trên từng thực thể + kẹp cứng tuyệt đối:
- *   + Đầu giữa (`head_2`): yaw `±35°`, pitch `±25°`.
- *   + Hai đầu bên (`head_1` / `head_3`): yaw `±18°` (quanh góc quạt gốc ±20°), pitch `±22°`.
- *   + TẮT hoàn toàn head-tracking trên đúng đầu đang chạy animation skill / cắn / phun lửa / chuyển phase / chết!
+ * GeckoLib 4.8.3 GeoModel cho Boss Cerberus v7:
+ * - Pha 1 (`TRIPLE`): `cerberus.geo.json` (3 đầu; bật `cerberus_enraged.png` khi Cuồng Nộ Tam Thủ `< 40% HP`).
+ * - Pha 2 (`ALPHA_HEAD` / `FIRE_HEAD` / `SHADOW_HEAD`):
+ *     + Nạp `cerberus_single.geo.json` (hoặc ẩn `neck_1/head_1/jaw_1` & `neck_3/head_3/jaw_3`) kèm texture từng vai trò
+ *       (`cerberus_alpha.png`, `cerberus_fire.png`, `cerberus_shadow.png`).
+ * - KHÓA CỨNG `netHeadPitch` trong `[0°, +18°]` để cả 3 đầu KHÔNG BAO GIỜ cắm mũi xuống mặt cỏ!
  */
 public class CerberusGeoModel extends GeoModel<CerberusBossEntity> {
     private static final ResourceLocation MODEL_TRIPLE = AbyssalRpgMod.id("geo/entity/cerberus.geo.json");
@@ -59,7 +53,7 @@ public class CerberusGeoModel extends GeoModel<CerberusBossEntity> {
             case ALPHA_HEAD -> TEX_ALPHA;
             case FIRE_HEAD -> TEX_FIRE;
             case SHADOW_HEAD -> TEX_SHADOW;
-            case TRIPLE -> animatable.isEnragedVisual() || animatable.isTransitioningPhase() ? TEX_ENRAGED : TEX_NORMAL;
+            case TRIPLE -> (animatable.isOverdriveActive() || animatable.isTransitioningPhase()) ? TEX_ENRAGED : TEX_NORMAL;
         };
     }
 
@@ -85,7 +79,8 @@ public class CerberusGeoModel extends GeoModel<CerberusBossEntity> {
 
         EntityModelData modelData = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
         float safeNetYawDeg = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -35.0f, 35.0f) : 0.0f;
-        float safePitchDeg = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), -25.0f, 25.0f) : 0.0f;
+        // KHÓA CỨNG góc nhìn đầu: chỉ ngang (0°) hoặc ngẩng nhẹ (+18°), TUYỆT ĐỐI KHÔNG cho cắm mũi xuống cỏ!
+        float safePitchDeg = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), 0.0f, 18.0f) : 0.0f;
 
         for (int i = 0; i < CerberusBossEntity.HEAD_COUNT; i++) {
             boolean visible = !singleMode || (i == CerberusBossEntity.SINGLE_ACTIVE_HEAD_INDEX);
@@ -117,9 +112,7 @@ public class CerberusGeoModel extends GeoModel<CerberusBossEntity> {
             }
             if (jaw != null) {
                 jaw.setHidden(!visible);
-                if (resetNow) {
-                    jaw.setRotX(0.0f);
-                }
+                if (resetNow) jaw.setRotX(0.0f);
             }
 
             if (!visible) {
@@ -127,42 +120,29 @@ public class CerberusGeoModel extends GeoModel<CerberusBossEntity> {
                 continue;
             }
 
-            // Khi đầu đang bị khóa bởi animation skill / cắn / phun lửa / chuyển phase / chết:
-            // nhường 100% quyền điều khiển cho GeckoLib animation (không ghi đè góc cổ/đầu!).
             if (animatable.isHeadLockedByAnimation(i)) {
-                animatable.stepClientHeadTracking(i, 0.0f, 0.0f, 35.0f, 25.0f);
+                animatable.stepClientHeadTracking(i, 0.0f, 0.0f, 35.0f, 18.0f);
                 continue;
             }
 
             boolean isCenter = (i == CerberusBossEntity.SINGLE_ACTIVE_HEAD_INDEX);
-            float maxYawDeg = isCenter ? 35.0f : 18.0f;
-            float maxPitchDeg = isCenter ? 25.0f : 22.0f;
+            float maxYawDeg = isCenter ? 34.0f : 16.0f;
+            float maxPitchDeg = isCenter ? 18.0f : 14.0f;
 
-            float desiredYawDeg = Mth.clamp(safeNetYawDeg * (isCenter ? 1.0f : 0.55f), -maxYawDeg, maxYawDeg);
-            float desiredPitchDeg = Mth.clamp(safePitchDeg * (isCenter ? 0.90f : 0.72f), -maxPitchDeg, maxPitchDeg);
+            float desiredYawDeg = Mth.clamp(safeNetYawDeg * (isCenter ? 1.0f : 0.45f), -maxYawDeg, maxYawDeg);
+            float desiredPitchDeg = Mth.clamp(safePitchDeg * (isCenter ? 0.85f : 0.60f), 0.0f, maxPitchDeg);
 
             animatable.stepClientHeadTracking(i, desiredYawDeg, desiredPitchDeg, maxYawDeg, maxPitchDeg);
             float smYawDeg = animatable.getClientTrackedHeadYawDeg(i);
             float smPitchDeg = animatable.getClientTrackedHeadPitchDeg(i);
 
-            // Chia tỉ lệ mượt 35% lên đốt cổ trên (`neck_i_upper`) + 65% lên sọ (`head_i`), kẹp cứng tuyệt đối
-            // trên nền bind rotation = [0, 0, 0] để vừa giữ nhịp thở `idle` vừa KHÔNG BAO GIỜ gập ngược hay bẻ ngang!
-            float maxUpperYawRad = (maxYawDeg * 0.45f) * Mth.DEG_TO_RAD;
-            float maxUpperPitchRad = (maxPitchDeg * 0.45f) * Mth.DEG_TO_RAD;
-            float maxHeadYawRad = maxYawDeg * Mth.DEG_TO_RAD;
-            float maxHeadPitchRad = maxPitchDeg * Mth.DEG_TO_RAD;
-
             if (upperNeck != null) {
-                upperNeck.setRotY(Mth.clamp(upperNeck.getRotY() + smYawDeg * 0.35f * Mth.DEG_TO_RAD,
-                        -maxUpperYawRad, maxUpperYawRad));
-                upperNeck.setRotX(Mth.clamp(upperNeck.getRotX() + smPitchDeg * 0.35f * Mth.DEG_TO_RAD,
-                        -maxUpperPitchRad, maxUpperPitchRad));
+                upperNeck.setRotY(upperNeck.getRotY() + smYawDeg * 0.35f * Mth.DEG_TO_RAD);
+                upperNeck.setRotX(upperNeck.getRotX() + smPitchDeg * 0.35f * Mth.DEG_TO_RAD);
             }
             if (head != null) {
-                head.setRotY(Mth.clamp(head.getRotY() + smYawDeg * 0.65f * Mth.DEG_TO_RAD,
-                        -maxHeadYawRad, maxHeadYawRad));
-                head.setRotX(Mth.clamp(head.getRotX() + smPitchDeg * 0.65f * Mth.DEG_TO_RAD,
-                        -maxHeadPitchRad, maxHeadPitchRad));
+                head.setRotY(head.getRotY() + smYawDeg * 0.65f * Mth.DEG_TO_RAD);
+                head.setRotX(head.getRotX() + smPitchDeg * 0.65f * Mth.DEG_TO_RAD);
             }
         }
     }

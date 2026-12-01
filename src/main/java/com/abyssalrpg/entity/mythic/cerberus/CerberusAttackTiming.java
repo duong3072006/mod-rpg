@@ -7,25 +7,16 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Bảng định nghĩa timeline thống nhất — Một Nguồn Chân Lý Duy Nhất (Single Source of Truth)
- * giữa `cerberus.animation.json` và cửa sổ sát thương / VFX trên Server của Boss Cerberus v4.
- *
- * Quy ước cứng (20 tick = 1.00 giây ở tốc độ 1.0x):
- * - `totalTicks` khớp tuyệt đối 1:1 với `Math.round(animation_length * 20)` trong `cerberus.animation.json`.
- * - Mỗi `HitWindow(hitStartTick, hitEndTick, impactTick)` khớp chính xác khung hình cắn / phun lửa /
- *   vồ đáp đất / đập chân / sóng lửa / lao húc / ám sát -> 0 tick lệch pha giữa hình ảnh và sát thương!
- * - Tốc độ phát animation (`getAnimSpeed`) dùng chung cho cả Server (`animTick += speed`) lẫn GeckoLib Client
- *   (`AnimationController.setAnimationSpeedHandler`) kèm `transitionLength = 2 ticks`.
+ * Bảng định nghĩa timeline thống nhất (Single Source of Truth) 1:1 giữa `cerberus.animation.json`
+ * và toàn bộ cửa sổ sát thương / VFX trên Server của Boss Cerberus v5:
+ * - 6-Hit Melee Combo
+ * - 8 Signature Hellfire Skills (bao gồm Tuyệt Kỹ Pha 2 Overdrive)
+ * - 3 Thế Đỡ Đòn & Phản Công (Molten Phalanx Guard, Triple-Horn Parry, Hellhound Backstep)
+ * - Đồng bộ 0-tick drift với single unified `AnimationController("main", 1)`!
  */
 public final class CerberusAttackTiming {
     private CerberusAttackTiming() {}
 
-    /** Thời lượng & mốc chạm chuẩn của 1 clip cắn đơn (`bite_1` / `bite_2` / `bite_3`: 0.80s = 16t, impact 9t). */
-    public static final int BITE_CLIP_TICKS = 16;
-    public static final int BITE_IMPACT_TICK = 9;
-    public static final int LAND_SPAWN_TICKS = 32;
-
-    /** Cửa sổ khung hình chủ động `[hitStartTick, hitEndTick]` và mốc chạm đích `impactTick`. */
     public record HitWindow(int hitStartTick, int hitEndTick, int impactTick) {
         public boolean isActive(double prevAnimTick, double currAnimTick) {
             return currAnimTick >= hitStartTick && prevAnimTick <= hitEndTick;
@@ -34,13 +25,8 @@ public final class CerberusAttackTiming {
         public boolean crossedImpact(double prevAnimTick, double currAnimTick) {
             return prevAnimTick < impactTick && currAnimTick >= impactTick;
         }
-
-        public double impactSeconds() {
-            return impactTick / 20.0;
-        }
     }
 
-    /** Timeline đầy đủ của 1 kỹ năng Cerberus. */
     public record SkillTimeline(
             SkillState state,
             String animKey,
@@ -48,61 +34,98 @@ public final class CerberusAttackTiming {
             int lockAimTick,
             boolean allowSpeedup,
             HitWindow... hitWindows
-    ) {
-        public double animationLengthSeconds() {
-            return totalTicks / 20.0;
-        }
-    }
+    ) {}
 
     private static final Map<SkillState, SkillTimeline> TABLE = new EnumMap<>(SkillState.class);
 
     static {
-        // --- Phase 1 & Dùng chung (khớp 1:1 animation_length * 20 trong cerberus.animation.json) ---
-        reg(new SkillTimeline(SkillState.TRIPLE_BITE, "bite_1", 16, 7, false,
-                new HitWindow(8, 10, 9)));
+        // === II. COMBO ĐÁNH THƯỜNG 6 NHỊP (khớp 1:1 với generate_cerberus_animations.py) ===
+        // Hit 1: Tam Đầu Liên Phệ (0.90s = 18t -> Trái t=5, Phải t=9, Giữa t=13)
+        reg(new SkillTimeline(SkillState.TRIPLE_ALTERNATING_BITE, "cerberus_triple_bite", 18, 12, true,
+                new HitWindow(4, 6, 5),
+                new HitWindow(8, 10, 9),
+                new HitWindow(12, 14, 13)));
 
-        reg(new SkillTimeline(SkillState.HELLFIRE_BREATH, "breath", 52, 14, true,
-                new HitWindow(18, 44, 18)));
+        // Hit 2: Hỏa Trảo Hoành Tảo (0.95s = 19t -> Impact t=9)
+        reg(new SkillTimeline(SkillState.MAGMA_CLAW_SWIPE, "cerberus_magma_claw_swipe", 19, 7, true,
+                new HitWindow(8, 11, 9)));
 
-        reg(new SkillTimeline(SkillState.POUNCE, "pounce", 40, 14, true,
-                new HitWindow(16, 30, 30)));
+        // Hit 3: Song Trảo Thập Tự (1.10s = 22t -> Trái t=5, Phải t=10 = dấu X!)
+        reg(new SkillTimeline(SkillState.CROSS_CLAW_REND, "cerberus_cross_claw_rend", 22, 8, true,
+                new HitWindow(4, 6, 5),
+                new HitWindow(9, 11, 10)));
 
-        reg(new SkillTimeline(SkillState.GROUND_SLAM, "slam", 36, 14, true,
-                new HitWindow(18, 20, 18)));
+        // Hit 4: Địa Ngục Phi Phác (1.40s = 28t -> Crouch 0..5, Leap 6..15, Slam t=16)
+        reg(new SkillTimeline(SkillState.HELLHOUND_POUNCE, "cerberus_hellhound_pounce", 28, 7, true,
+                new HitWindow(6, 15, 6),
+                new HitWindow(15, 18, 16)));
 
-        reg(new SkillTimeline(SkillState.HOWL, "howl", 40, 14, true,
-                new HitWindow(18, 20, 18)));
+        // Hit 5: Nham Thạch Vĩ Trảm (1.15s = 23t -> Whip Sweep Impact t=11)
+        reg(new SkillTimeline(SkillState.MOLTEN_TAIL_WHIP, "cerberus_molten_tail_whip", 23, 5, true,
+                new HitWindow(9, 14, 11)));
 
-        // --- Phase 2 chuyên biệt theo vai trò ---
-        reg(new SkillTimeline(SkillState.BITE_COMBO, "bite_2", 16, 7, true,
-                new HitWindow(8, 10, 9)));
+        // Hit 6: Tam Giác Hất Tung (1.05s = 21t -> Uppercut Impact t=10)
+        reg(new SkillTimeline(SkillState.TRIPLE_HORN_UPPERCUT, "cerberus_triple_horn_uppercut", 21, 7, true,
+                new HitWindow(9, 12, 10)));
 
-        reg(new SkillTimeline(SkillState.WRATH_CHARGE, "dash", 32, 12, true,
-                new HitWindow(14, 26, 14)));
+        // === III. 8 KỸ NĂNG ĐẶC BIỆT ===
+        // Skill 1: Tam Đầu Hỏa Ngục Hống (2.40s = 48t -> Active 3-beam Smart Target 12..38t)
+        reg(new SkillTimeline(SkillState.CERBERUS_TRI_BREATH, "cerberus_tri_breath", 48, 10, true,
+                new HitWindow(12, 38, 12)));
 
-        reg(new SkillTimeline(SkillState.FLAME_RAIN, "howl", 40, 12, true,
+        // Skill 2: Địa Ngục Trận Pháp (1.50s = 30t -> Circle t=2, Slam & Magma Pillars erupt +0.6s = t=14)
+        reg(new SkillTimeline(SkillState.TARTARUS_MAGMA_PRISON, "cerberus_tartarus_prison", 30, 10, true,
+                new HitWindow(13, 18, 14)));
+
+        // Skill 3: Mưa Thiên Thạch Địa Ngục (1.80s = 36t -> 6 sky circles launch t=10,13,16,19,22,25)
+        reg(new SkillTimeline(SkillState.HELLFIRE_METEOR_BARRAGE, "cerberus_meteor_barrage", 36, 8, true,
+                new HitWindow(10, 11, 10),
+                new HitWindow(13, 14, 13),
                 new HitWindow(16, 17, 16),
-                new HitWindow(28, 29, 28)));
+                new HitWindow(19, 20, 19),
+                new HitWindow(22, 23, 22),
+                new HitWindow(25, 26, 25)));
 
-        reg(new SkillTimeline(SkillState.HELLFIRE_NOVA, "nova", 42, 14, false,
-                new HitWindow(18, 40, 18)));
+        // Skill 4: Hội Tụ Hủy Diệt (2.10s = 42t -> 3-head triangle 0..14t -> Colossal 38b beam 15..34t)
+        reg(new SkillTimeline(SkillState.TRINITY_HELL_BEAM, "cerberus_trinity_beam", 42, 13, true,
+                new HitWindow(15, 34, 15)));
 
-        reg(new SkillTimeline(SkillState.SHADOW_DASH, "dash", 32, 12, true,
-                new HitWindow(14, 26, 14)));
+        // Skill 5: Bão Lửa Xoáy Tròn (1.60s = 32t -> 2 full 360° spins 6..25t, r=13b)
+        reg(new SkillTimeline(SkillState.INFERNAL_MAELSTROM_SPIN, "cerberus_maelstrom_spin", 32, 4, true,
+                new HitWindow(6, 25, 6)));
 
-        reg(new SkillTimeline(SkillState.SHADOW_STEP, "shadow_step", 24, 12, false,
-                new HitWindow(13, 16, 13)));
+        // Skill 6: Xiềng Xích Linh Hồn (1.30s = 26t -> Chain Latch & Yank t=6..14 -> Double Side-Head Bite t=17)
+        reg(new SkillTimeline(SkillState.CHAINS_OF_HADES, "cerberus_chains_of_hades", 26, 5, true,
+                new HitWindow(6, 14, 6),
+                new HitWindow(16, 19, 17)));
 
-        reg(new SkillTimeline(SkillState.PHANTOM_CLAW, "bite_3", 16, 7, true,
-                new HitWindow(8, 10, 9)));
+        // Skill 7: Sóng Xung Kích Địa Chấn (1.40s = 28t -> Headbutt Slam t=11 -> Sequential 24b Spike Line 11..22t)
+        reg(new SkillTimeline(SkillState.CHTHONIC_SHOCKWAVE, "cerberus_chthonic_shockwave", 28, 9, true,
+                new HitWindow(11, 22, 11)));
 
-        // --- Combo nhóm 3 cá thể ---
-        reg(new SkillTimeline(SkillState.PACK_HUNT, "pack_hunt", 48, 16, false,
-                new HitWindow(18, 28, 18)));
+        // Skill 8: Cuồng Nộ Tam Thủ (Tuyệt Kỹ Pha 2 <40% HP — 2.00s = 40t, Burst t=16, fixed 1.0x)
+        reg(new SkillTimeline(SkillState.CERBERUS_OVERDRIVE, "cerberus_overdrive", 40, 0, false,
+                new HitWindow(15, 20, 16)));
 
-        // --- Trạng thái đặc biệt (cố định tốc độ 1.0x) ---
-        reg(new SkillTimeline(SkillState.PHASE_CHANGE, "phase_change", 36, 0, false));
-        reg(new SkillTimeline(SkillState.DEATH, "death", 55, 0, false));
+        // === IV. 3 THẾ ĐỠ ĐÒN & PHẢN CÔNG ===
+        // Guard 1: Giáp Nham Thạch Tam Đầu (1.50s = 30t -> Guard active 3..26t)
+        reg(new SkillTimeline(SkillState.MOLTEN_PHALANX_GUARD, "cerberus_molten_phalanx", 30, 4, false,
+                new HitWindow(3, 26, 4)));
+
+        // Guard 2: Tam Giác Gạt Kiếm (0.85s = 17t -> Parry Clang t=2, 2-Head Counter Bite t=9)
+        reg(new SkillTimeline(SkillState.TRIPLE_HORN_PARRY, "cerberus_triple_horn_parry", 17, 6, true,
+                new HitWindow(2, 4, 2),
+                new HitWindow(8, 11, 9)));
+
+        // Guard 3: Bật Nhảy Bùng Nổ (0.90s = 18t -> Stomp Blast 8b KB t=4, Backstep 10b t=5..14 -> Chains into TRI_BREATH!)
+        reg(new SkillTimeline(SkillState.HELLHOUND_BACKSTEP, "cerberus_hellhound_backstep", 18, 4, false,
+                new HitWindow(3, 6, 4),
+                new HitWindow(5, 14, 5)));
+
+        // === CHUYỂN PHASE 2 TÁCH 3 CÁ THỂ & ĐÁP ĐẤT & CHẾT ===
+        reg(new SkillTimeline(SkillState.PHASE_SPLIT, "cerberus_overdrive", 40, 0, false));
+        reg(new SkillTimeline(SkillState.LAND_SPAWN, "cerberus_land_spawn", 24, 0, false));
+        reg(new SkillTimeline(SkillState.DEATH, "cerberus_death", 55, 0, false));
     }
 
     private static void reg(SkillTimeline tl) {
@@ -118,17 +141,15 @@ public final class CerberusAttackTiming {
     }
 
     /**
-     * Tốc độ phát animation đồng bộ 100% giữa Server và GeckoLib Client:
-     * - Phase 1: `1.0f`
-     * - Phase 2: `cfg.phase2AttackAnimSpeed` (mặc định `1.15f`) cho các đòn đánh nhanh được phép tăng tốc;
-     *   các chiêu nhạy timing (`HELLFIRE_NOVA`, `SHADOW_STEP`, `PACK_HUNT`, `PHASE_CHANGE`, `DEATH`) giữ `1.0f`.
+     * Tốc độ phát animation đồng bộ 1:1 giữa Server và GeckoLib Client:
+     * - Phase 1: 1.00f
+     * - Phase 2 (Cuồng Nộ Tam Thủ <40% HP): +30% (`1.30f`) cho các đòn đánh & kỹ năng!
      */
-    public static float getAnimSpeed(SkillState state, boolean phase2) {
+    public static float getAnimSpeed(SkillState state, boolean overdriveActive) {
         SkillTimeline tl = TABLE.get(state);
-        if (tl == null || !tl.allowSpeedup() || !phase2) {
+        if (tl == null || !tl.allowSpeedup() || !overdriveActive) {
             return 1.0f;
         }
-        return CerberusConfig.get().phase2AttackAnimSpeed;
+        return CerberusConfig.get().overdriveAttackSpeedMultiplier;
     }
 }
-

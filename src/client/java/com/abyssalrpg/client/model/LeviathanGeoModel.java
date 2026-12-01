@@ -12,17 +12,10 @@ import software.bernie.geckolib.model.data.EntityModelData;
 import software.bernie.geckolib.renderer.GeoRenderer;
 
 /**
- * GeckoLib GeoModel chuẩn cho Boss Leviathan (2.5x Colossal + Chống quay đầu nhiều vòng):
- * - Model:      assets/abyssalrpg/geo/entity/leviathan.geo.json
- * - Animation:  assets/abyssalrpg/animations/entity/leviathan.animation.json
- * - Texture P1: assets/abyssalrpg/textures/entity/leviathan.png (+ leviathan_glowmask.png)
- * - Texture P2: assets/abyssalrpg/textures/entity/leviathan_enraged.png (+ leviathan_enraged_glowmask.png)
- *
- * SỬA LỖI XOAY ĐẦU NHIỀU VÒNG:
- * 1. Trước đây `netHeadYaw` không được wrapDegrees/clamp và bị cộng dồn (`neck.getRotY() + ...`),
- *    nên khi yaw tích lũy > 360° hoặc animation đang điều khiển bone đầu, đầu bị xoay liên tục nhiều vòng.
- * 2. Nay khóa hoàn toàn head-tracking khi boss đang chuyển Phase / Roar / Spawn / Death (để animation điều khiển),
- *    và khi bình thường dùng `Mth.wrapDegrees` + `Mth.clamp(±45° yaw, ±30° pitch)` đặt góc tuyệt đối (không cộng dồn).
+ * GeckoLib GeoModel cho Boss Leviathan v3:
+ * - Khóa hoàn toàn `netHeadPitch` không cho đầu chúi xuống cỏ (`Head Pitch: 0°` ở dáng chiến đấu & chỉ cho phép ngẩng lên nhẹ).
+ * - Tắt hoàn toàn head-tracking khi đang chạy skill / chuyển phase / ngủ / độn thổ / chết để keyframe animation điều khiển 100%!
+ * - Kẹp cứng `netHeadYaw` trong [-42°, +42°] chống tuyệt đối xoay đầu nhiều vòng.
  */
 public class LeviathanGeoModel extends GeoModel<LeviathanBossEntity> {
     private static final ResourceLocation MODEL =
@@ -47,7 +40,6 @@ public class LeviathanGeoModel extends GeoModel<LeviathanBossEntity> {
 
     @Override
     public ResourceLocation getTextureResource(LeviathanBossEntity animatable, GeoRenderer<LeviathanBossEntity> renderer) {
-        // Đọc cờ đồng bộ DataTracker `isEnragedVisual()` (giữ đúng cả khi reload world giữa Phase 2)
         return animatable.isEnragedVisual() ? TEX_ENRAGED : TEX_NORMAL;
     }
 
@@ -73,8 +65,7 @@ public class LeviathanGeoModel extends GeoModel<LeviathanBossEntity> {
         if (head != null) head.setTrackingMatrices(true);
         if (tailTip != null) tailTip.setTrackingMatrices(true);
 
-        // Tắt hoàn toàn phần nhìn theo mục tiêu trên bone cổ/đầu khi animation đang chủ động điều khiển
-        // (phase_change, roar_shockwave, spawn emergence, death) để tránh xung đột với keyframe animation!
+        // Khi đang dùng skill, ngủ, lặn độn thổ, chuyển phase hoặc chết -> animation điều khiển 100%!
         if (animatable.isHeadLockedByAnimation()) {
             return;
         }
@@ -82,29 +73,28 @@ public class LeviathanGeoModel extends GeoModel<LeviathanBossEntity> {
         EntityModelData modelData = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
         if (modelData == null) return;
 
-        // Chuẩn hóa góc về [-180, 180] trước khi kẹp ±45° yaw và ±30° pitch — ngăn tuyệt đối xoay nhiều vòng
-        float safeNetYaw = Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -45.0f, 45.0f);
-        float safePitch = Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), -30.0f, 30.0f);
+        // Kẹp cứng Yaw ±42° & KHÓA netHeadPitch không bao giờ cho chúi đầu xuống mặt cỏ (chỉ ngang 0° hoặc ngẩng nhẹ lên trời)!
+        float safeNetYaw = Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -42.0f, 42.0f);
+        float safePitch = Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), 0.0f, 18.0f);
 
         float headYawRad = safeNetYaw * Mth.DEG_TO_RAD;
         float headPitchRad = safePitch * Mth.DEG_TO_RAD;
 
-        // Đặt góc tuyệt đối (KHÔNG cộng dồn `getRotY() + ...` mỗi frame)
         if (neck != null) {
-            neck.setRotY(headYawRad * 0.35f);
-            neck.setRotX(headPitchRad * 0.30f);
+            neck.setRotY(neck.getRotY() + headYawRad * 0.32f);
+            neck.setRotX(neck.getRotX() + headPitchRad * 0.25f);
         }
         if (head != null) {
-            head.setRotY(headYawRad * 0.55f);
-            head.setRotX(headPitchRad * 0.45f);
+            head.setRotY(head.getRotY() + headYawRad * 0.52f);
+            head.setRotX(head.getRotX() + headPitchRad * 0.35f);
         }
 
-        // Đuôi bám trễ nhẹ theo góc cua (đã kẹp cứng để không bao giờ xoắn ngược)
-        float tailLagYaw = Mth.clamp(-headYawRad * 0.14f, -0.28f, 0.28f);
+        // Đuôi bám trễ mềm theo góc cua
+        float tailLagYaw = Mth.clamp(-headYawRad * 0.12f, -0.24f, 0.24f);
         for (int i = 1; i <= 8; i++) {
             GeoBone tail = getAnimationProcessor().getBone("tail_" + i);
             if (tail != null) {
-                tail.setRotY(tail.getRotY() + tailLagYaw * (0.35f + i * 0.06f));
+                tail.setRotY(tail.getRotY() + tailLagYaw * (0.30f + i * 0.05f));
             }
         }
     }

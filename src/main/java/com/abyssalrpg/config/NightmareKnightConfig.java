@@ -16,54 +16,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Cấu hình JSON cho Boss Nightmare Knight (lưu tại `config/abyssalrpg_nightmare_knight.json`).
- *
- * =========================================================================
- * 1. BẢNG KIỂM TRA SÁT THƯƠNG THEO GIÁP VANILLA (MC 1.21.1, ĐỘ KHÓ NORMAL, KHÔNG ENCHANT):
- *    Công thức vanilla `CombatRules.getDamageAfterAbsorb`:
- *      effectiveDefense = min(20, max(armor / 5, armor - (4 * dmg) / (toughness + 8)))
- *      damageTaken      = dmg * (1 - effectiveDefense / 25)
- *    (Người chơi máu gốc 20.0 HP = 10 tim; DamageSource = `mobAttack`, KHÔNG bypass giáp, KHÔNG `setHealth`)
- * -------------------------------------------------------------------------
- * Bộ giáp (Armor / Toughness)  | P1 Nặng (34)   | P1 AoE (24) | P1 Thường (16) | P2 Nặng (61.2) | P2 AoE (43.2) | P2 Thường (28.8)
- * -------------------------------------------------------------------------
- * Không giáp      ( 0 /  0)    | 34.00 (CHẾT)   | 24.00 (CHẾT)| 16.00 (4.0 HP) | 61.20 (CHẾT)   | 43.20 (CHẾT)  | 28.80 (CHẾT)
- * Giáp Da full    ( 7 /  0)    | 32.10 (CHẾT)   | 22.66 (CHẾT)| 15.10 (4.9 HP) | 57.77 (CHẾT)   | 40.78 (CHẾT)  | 27.19 (CHẾT)
- * Giáp Sắt full   (15 /  0)    | 29.92 (CHẾT)   | 21.12 (CHẾT)| 11.52 (8.5 HP) | 53.86 (CHẾT)   | 38.02 (CHẾT)  | 25.34 (CHẾT)
- * Giáp Kim Cương  (20 /  8)    | 18.36 (1.64 HP)| 10.56 (9.4) |  5.76 (14.2 HP)| 49.69 (CHẾT)   | 27.30 (CHẾT)  | 14.75 (5.25 HP)
- * Giáp Netherite  (20 / 12)    | 16.05 (3.95 HP)|  9.41 (10.6)|  5.25 (14.8 HP)| 42.20 (CHẾT)   | 23.57 (CHẾT)  | 13.06 (6.94 HP)
- * -------------------------------------------------------------------------
- * KIỂM CHỨNG ĐẠT CHUẨN THIẾT KẾ NGAY TẠI ĐÒN NẶNG = 34.0:
- * - Full Kim Cương không enchant (Normal): nhận 18.36 HP -> còn lại **1.64 HP (0.82 tim — dưới 1 tim, "gần one-shot")**!
- * - Full Sắt / Da / Không giáp: nhận 29.92..34.00 >= 20 HP -> **ONE-SHOT**.
- * - Full Netherite không enchant: nhận 16.05 HP -> còn 3.95 HP (~2 tim).
- *
- * SAI SỐ KHI CÓ ENCHANT / BUFF / ĐỘ KHÓ KHÁC:
- * - Protection IV full 4 món (EPF = 16 -> giảm thêm 64% sát thương sau giáp):
- *     P1 Nặng (34) trên Kim Cương = 18.36 * 0.36 = 6.61 HP; P2 Nặng (61.2) trên Netherite = 42.20 * 0.36 = 15.19 HP (sống sót!).
- * - Resistance I..IV: giảm tiếp 20% mỗi cấp (Resistance I = x0.80, Resistance II = x0.60).
- * - Absorption (Golden Apple / Totem): cộng khiên máu vàng hấp thụ trực tiếp trước khi trừ 20 HP gốc.
- * - Độ khó Hard: vanilla nhân sát thương `mobAttack` của quái thêm x1.5 -> P1 Nặng thành 51.0 (Kim Cương nhận 36.21 HP -> one-shot nếu không Protection/khiên).
- *   Độ khó Easy: vanilla nhân x0.5 + 1.
- *
- * =========================================================================
- * 2. BẢNG ƯỚC TÍNH THỜI GIAN HẠ GỤC (TTK) — KIẾM NETHERITE SHARPNESS V (MC 1.21.1):
- *    - Sát thương gốc kiếm Netherite Sharpness V:
- *        Đánh thường = 8.0 + 3.0 = 11.0 raw | Đánh chí mạng (Crit) = 8.0 * 1.5 + 3.0 = 15.0 raw.
- *        (Tốc độ đánh tối đa 1.6 đòn/giây; tốc độ thực chiến có né telegraph ~0.90 đòn/giây).
- *    - Tổng HP cần đánh xuyên 2 phase: 3800 HP (Phase 1 xuống ngưỡng 5% = 200 HP) + 7200 HP (Phase 2) = 11,000 HP.
- *    - Với Defense 40 (P1) và 72 (P2), toughness = 0: `def - dmg/2` >= 32.5 > mọi trần `maxDamageReduction * 25` (15..20),
- *      nên toàn bộ đòn kiếm đều bị kẹp ở đúng mức `maxDamageReduction`:
- * -------------------------------------------------------------------------
- * maxDamageReduction | Dmg/đòn (Thường / Crit) | Số đòn (Thường / Crit) | TTK Liên tục 1.6/s (Thường / Crit) | TTK Thực chiến 0.9/s (Crit)
- * -------------------------------------------------------------------------
- * 0.60 (60% giảm)    | 4.40 / 6.00 HP          | 2,500 / 1,834 đòn      | 26.0 phút / 19.1 phút              | ~34.0 phút (solo vanilla)
- * 0.70 (70% giảm)*   | 3.30 / 4.50 HP          | 3,334 / 2,445 đòn      | 34.7 phút / 25.5 phút              | ~45.3 phút (solo vanilla)
- * 0.80 (80% giảm)    | 2.20 / 3.00 HP          | 5,000 / 3,667 đòn      | 52.1 phút / 38.2 phút              | ~67.9 phút (solo vanilla)
- * -------------------------------------------------------------------------
- * (*) Mặc định 0.70 — raid boss cấp cuối dành cho vũ khí RPG bậc cao (T7-T10) / Strength II / tổ đội 2-4 người
- *     (tổ đội 3 người dùng vũ khí RPG + Strength II hạ trong ~5-8 phút). Giảm về 0.60 nếu muốn solo nhanh bằng đồ vanilla.
- * =========================================================================
+ * Cấu hình JSON cho Boss Nightmare Knight v4 (lưu tại `config/abyssalrpg_nightmare_knight.json`).
+ * Giữ nguyên toàn bộ thông số lõi Phase 1 (4000 HP, Defense 40, Scale 7.5f) và Phase 2 Cuồng Bạo
+ * (<= 5% HP hồi đầy lên 7200 HP, Defense 72, x1.8 stat, Ultimate Eclipse < 45% HP), đồng thời bổ sung
+ * thông số cân bằng cho Combo 6 Nhịp Đại Kiếm, 8 Kỹ Năng Đặc Biệt và 3 Thế Đỡ Đòn – Phản Công.
  */
 public final class NightmareKnightConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -84,91 +40,90 @@ public final class NightmareKnightConfig {
         }
     }
 
-    public int configVersion = 3;
+    public int configVersion = 4;
 
-    // --- Kích thước: 3x mốc SCALE = 2.5f của Leviathan/Spirit Hydra/Cerberus cơ sở ---
-    /** SCALE tuyến tính = 3 * 2.5f = 7.5f (chiều cao hiển thị ~19.5 block = 3x mốc 6.5 block). */
+    // --- Kích thước & Đồng bộ Animation ---
     public float scale = 7.5f;
-    /** Tốc độ phát animation + tiến trình đòn đánh đồng bộ ở Phase 2 (1.0x–1.35x, mặc định 1.20x). */
     public float phase2AttackAnimSpeed = 1.20f;
-    /** Bật chế độ tối ưu VFX giảm mạnh hạt particle (mặc định bật để ổn định FPS/MSPT). */
     public boolean reducedVfxMode = true;
-    /** Preset chất lượng VFX mặc định MINIMAL (có thể đổi LOW / MEDIUM trên máy mạnh). */
     public VfxQuality vfxQuality = VfxQuality.MINIMAL;
-    /** Hệ số mật độ hạt particle mặc định 0.20 (chống tụt FPS trên máy tầm trung). */
     public float particleMultiplier = 0.20f;
-    /** Bật rung camera cực nhẹ đúng nhịp chân đặt xuống kiểu Pacific Rim (tắt được trong config). */
     public boolean footstepScreenShakeEnabled = true;
 
-    // --- Chỉ số Phase 1 ---
-    public double maxHealth = 4000.0;               // Phase 2 = 4000 * 1.8 = 7200 HP (qua BossHealthHolder)
-    public float defense = 40.0f;                   // Phase 2 = 40 * 1.8 = 72 (qua BossDefenseHolder, vượt trần vanilla 30)
-    public float bossToughness = 0.0f;              // Độ cứng giáp tùy chỉnh trong `2 + toughness / 4`
-    public float maxDamageReduction = 0.70f;        // Trần giảm sát thương mặc định 70% (kẹp cứng <= 0.90)
-    public float minDamagePerHit = 0.5f;            // Sàn sát thương tối thiểu mỗi đòn
+    // --- Chỉ số gốc Phase 1 (Phase 2 giữ nguyên x1.8 -> 7200 HP / 72 Def) ---
+    public double maxHealth = 4000.0;
+    public float defense = 40.0f;
+    public float bossToughness = 0.0f;
+    public float maxDamageReduction = 0.70f;
+    public float minDamagePerHit = 0.5f;
     public double knockbackResistance = 1.0;
-    public double baseMoveSpeed = 0.28;             // Phase 2 = x1.8 -> 0.504
-    public double stepHeight = 3.8;                 // Leo bậc lớn cho thân khổng lồ
+    public double baseMoveSpeed = 0.34;
+    public double wingDashSpeedMultiplier = 1.75;
+    public double stepHeight = 3.8;
     public double detectionRadius = 128.0;
     public double bossBarRadius = 140.0;
     public float soundRangeMultiplier = 2.5f;
     public float screenShakeRadiusMultiplier = 2.2f;
 
     // --- Địa hình & Hồi máu ngoài giao tranh ---
-    /** Mặc định KHÔNG phá terrain; khi bật chỉ phá lá, cỏ, hoa, dây leo, lớp tuyết mềm trên đường đi. */
     public boolean terrainDamageEnabled = false;
     public double outOfCombatHealRadius = 128.0;
-    public int outOfCombatHealDelayTicks = 600;     // 30 giây không có người chơi trong 128 block
-    public float outOfCombatHealPerSecond = 25.0f;  // Hồi dần 25 HP/giây ngoài giao tranh
+    public int outOfCombatHealDelayTicks = 600;
+    public float outOfCombatHealPerSecond = 25.0f;
 
-    // --- Phase 2 "Cuồng bạo" ---
-    public double phase2TriggerHpRatio = 0.05;      // <= 5% maxHP (200 HP) hoặc đòn đưa xuống <= 1 HP
-    public double phase2StatMultiplier = 1.80;      // HP, Defense, Damage, MoveSpeed x1.8; Cooldown /1.8
-    public double phase2TurnSpeedMultiplier = 1.30; // Tốc độ xoay tối đa x1.3 (không x1.8 để tránh giật)
-    public int phaseTransitionTicks = 120;          // 6.0 giây (5-7 giây) bất tử chuyển phase
-    public int minTelegraphTicks = 10;              // Telegraph tối thiểu 0.5 giây (10 ticks) ở Phase 2
+    // --- Phase 2 "Cuồng Bạo" (KHÔNG XÓA!) ---
+    public double phase2TriggerHpRatio = 0.05;
+    public double phase2StatMultiplier = 1.80;
+    public double phase2TurnSpeedMultiplier = 1.30;
+    public int phaseTransitionTicks = 120;
+    public int minTelegraphTicks = 10;
 
-    // --- Nightmare Realm (Skill #11 Phase 2) ---
-    public double nightmareRealmRadius = 36.0;
-    public boolean nightmareRealmEffectsEnabled = true;
-    public float nightmareRealmBossHealPerSecond = 8.0f;
+    // --- Lãnh Địa Hắc Ám (Skill 7) ---
+    public double darkDomainRadius = 18.0;
+    public int darkDomainDurationTicks = 120;
+    public int darkDomainBlindnessTicks = 40;
 
-    // --- Sát thương từng skill Phase 1 (Phase 2 tự nhân phase2StatMultiplier = 1.8x) ---
-    public float greatswordSlashDamage = 34.0f;     // Đòn nặng (P2: ~61.2)
-    public float overheadSmashDamage = 34.0f;       // Đòn nặng (P2: ~61.2)
-    public float overheadShockwaveDamage = 24.0f;   // Sóng quạt diện rộng (P2: ~43.2)
-    public float thrustDamage = 34.0f;              // Đòn nặng tầm xa (P2: ~61.2)
-    public float clawSwipeDamage = 16.0f;           // Đòn thường 2 nhát (P2: ~28.8)
-    public float leapImpactDamage = 34.0f;          // Đáp xuống nặng (P2: ~61.2)
-    public float leapWaveDamage = 24.0f;            // Sóng xung kích khi đáp (P2: ~43.2)
-    public float boneSpikeDamage = 24.0f;           // Gai xương trồi lên (P2: ~43.2)
-    public float swordWaveDamage = 24.0f;           // Sóng kiếm mặt đất (P2: ~43.2)
-    public float boneCageEruptDamage = 14.0f;       // Sát thương nhẹ khi lồng mọc (không giam chết)
-    // Phase 2 skills (giá trị gốc Phase 1 -> tự nhân x1.8 khi thi triển ở Phase 2)
-    public float nightmareComboHitDamage = 20.0f;   // Chuỗi 3-4 đòn chém (P2: 36/nhát, nhát cuối x1.35)
-    public float spikeStormDamage = 22.0f;          // Mưa gai xương (P2: ~39.6)
-    public float spinSlashDamage = 24.0f;           // Xoáy chém 360° (P2: ~43.2)
-    public float flameSwordWaveDamage = 24.0f;      // Sóng kiếm lửa (P2: ~43.2)
-    public float flameTrailTickDamage = 10.0f;      // Vệt lửa mặt đất (P2: ~18)
-    public float ultimateBurstDamage = 34.0f;       // Ultimate Nightmare Descent (P2: ~61.2)
-    public float ultimateWaveDamage = 24.0f;        // 3 lớp sóng xung kích Ultimate (P2: ~43.2)
+    // --- Sát thương 6 Nhịp Đánh Thường Đại Kiếm (Phase 1; Phase 2 tự nhân phase2StatMultiplier) ---
+    public float wideSweepDamage = 28.0f;        // Hit 1: Hoành Tảo Ác Mộng (AABB 12x5x12)
+    public float risingCleaveDamage = 26.0f;     // Hit 2: Nghịch Trảm Xé Gió (hất tung)
+    public float execSlamDamage = 34.0f;         // Hit 3: Trọng Kiếm Giáng Đỉnh
+    public float lungeThrustDamage = 32.0f;      // Hit 4: Xuyên Tâm Ác Quỷ
+    public float wingWhirlwindDamage = 22.0f;    // Hit 5: Huyết Dực Toàn Phong (2 nhịp xoay 360°)
+    public float doomCrossDamage = 22.0f;        // Hit 6: Tử Thần Thập Tự Trảm (2 nhát chữ X)
 
-    // --- Cooldown Phase 1 (ticks; Phase 2 tự chia cho phase2StatMultiplier = 1.8) ---
-    public int greatswordSlashCooldown = 110;
-    public int overheadSmashCooldown = 140;
-    public int thrustCooldown = 130;
-    public int clawSwipeCooldown = 80;
-    public int leapSmashCooldown = 190;
-    public int boneSpikeEruptionCooldown = 150;
-    public int swordWaveCooldown = 130;
-    public int boneCageCooldown = 260;
-    public int nightmareComboCooldown = 200;
-    public int spikeStormCooldown = 260;
-    public int nightmareRealmCooldown = 460;
-    public int spinSlashCooldown = 190;
-    public int flameSwordWaveCooldown = 170;
-    public double ultimateHpThreshold = 0.20;       // Chỉ dùng dưới 20% HP ở Phase 2
-    public int ultimateCooldownTicks = 1200;        // Tối đa 1 lần mỗi 60 giây (cố định)
+    // --- Sát thương 8 Kỹ Năng Đặc Biệt (Phase 1; Phase 2 tự nhân phase2StatMultiplier) ---
+    public float crescentWaveDamage = 28.0f;     // Skill 1: Huyết Nguyệt Kiếm Khí (35b)
+    public float crossBarrageDamage = 20.0f;     // Skill 2: Thập Tự Hủy Diệt (3 đợt 30b)
+    public float swordRainDamage = 22.0f;        // Skill 3: Địa Ngục Kiếm Trận (7 đại kiếm)
+    public float meteorSlamDamage = 36.0f;       // Skill 4: Ác Mộng Giáng Thế (r=15b + 6 đường chém)
+    public float wingChargeDamage = 30.0f;       // Skill 5: Huyết Dực Xung Kích (22b)
+    public float soulGraspDamage = 18.0f;        // Skill 6: Xiềng Xích Ác Mộng (kéo về nối Hit 3)
+    public float darkDomainSlashDamage = 18.0f;  // Skill 7: Lãnh Địa Hắc Ám (vệt chém không gian ngẫu nhiên)
+    public float eclipseDamage = 44.0f;          // Skill 8: Nhật Thực Ác Quỷ (Phase 2 < 45% HP, quét 22b!)
+
+    // --- 3 Thế Đỡ Đòn & Phản Công ---
+    public float wingAegisDamageReduction = 0.80f;  // Giảm 80% sát thương phía trước
+    public float wingAegisReflectRatio = 0.40f;     // Phản 40% sát thương + đẩy lùi 6 blocks
+    public float wingAegisKnockbackBlocks = 6.0f;
+    public float parryChance = 0.40f;               // 40% gạt đòn cận chiến -> nối Hit 4 (+50% tốc độ)
+    public float parryCounterSpeedMult = 1.50f;
+    public float shadowCounterBurstHpRatio = 0.15f; // Mất > 15% máu trong 2.0s -> dịch chuyển sau lưng 8b + Hit 1
+    public int shadowCounterWindowTicks = 40;
+
+    // --- Cooldown (ticks; Phase 2 tự chia cho phase2StatMultiplier ngoại trừ Eclipse) ---
+    public int aerialVaultCooldown = 180;
+    public int crescentWaveCooldown = 140;
+    public int crossBarrageCooldown = 180;
+    public int swordRainCooldown = 220;
+    public int meteorSlamCooldown = 240;
+    public int wingChargeCooldown = 170;
+    public int soulGraspCooldown = 200;
+    public int darkDomainCooldown = 340;
+    public int wingAegisCooldown = 220;
+    public int parryCooldown = 110;
+    public int shadowCounterCooldown = 200;
+    public double ultimateHpThreshold = 0.45;       // Tuyệt Kỹ Nhật Thực Ác Quỷ: Pha 2 < 45% HP!
+    public int ultimateCooldownTicks = 600;         // 30s hồi chiêu Eclipse
 
     // --- Debug xoay & phòng thủ (/abyss nightmare debug) ---
     public boolean debugRotationLogs = false;
@@ -177,7 +132,6 @@ public final class NightmareKnightConfig {
         return INSTANCE;
     }
 
-    /** Hệ số hạt thực tế tổng hợp giữa `vfxQuality` và `particleMultiplier` (mặc định 0.20 ở MINIMAL). */
     public float getEffectiveParticleMultiplier() {
         VfxQuality q = this.vfxQuality != null ? this.vfxQuality : VfxQuality.MINIMAL;
         if (q == VfxQuality.MINIMAL) {
@@ -195,17 +149,15 @@ public final class NightmareKnightConfig {
                     NightmareKnightConfig loaded = GSON.fromJson(obj, NightmareKnightConfig.class);
                     if (loaded != null) {
                         boolean migrated = false;
-                        if (loaded.configVersion < 2) {
-                            loaded.configVersion = 2;
-                            loaded.phase2AttackAnimSpeed = 1.20f;
-                            loaded.reducedVfxMode = true;
-                            migrated = true;
-                        }
-                        if (loaded.configVersion < 3) {
-                            loaded.configVersion = 3;
-                            loaded.vfxQuality = VfxQuality.MINIMAL;
-                            loaded.particleMultiplier = 0.20f;
-                            loaded.footstepScreenShakeEnabled = true;
+                        if (loaded.configVersion < 4) {
+                            loaded.configVersion = 4;
+                            loaded.baseMoveSpeed = 0.34;
+                            loaded.wingDashSpeedMultiplier = 1.75;
+                            loaded.ultimateHpThreshold = 0.45;
+                            loaded.ultimateCooldownTicks = 600;
+                            loaded.darkDomainRadius = 18.0;
+                            loaded.darkDomainDurationTicks = 120;
+                            loaded.darkDomainBlindnessTicks = 40;
                             migrated = true;
                         }
                         loaded.sanitize();
@@ -239,7 +191,7 @@ public final class NightmareKnightConfig {
 
     private void sanitize() {
         this.scale = Math.max(2.0f, Math.min(16.0f, this.scale));
-        this.phase2AttackAnimSpeed = Math.max(1.0f, Math.min(1.35f, this.phase2AttackAnimSpeed));
+        this.phase2AttackAnimSpeed = Math.max(1.0f, Math.min(1.40f, this.phase2AttackAnimSpeed));
         if (this.vfxQuality == null) {
             this.vfxQuality = VfxQuality.MINIMAL;
         }
@@ -250,7 +202,8 @@ public final class NightmareKnightConfig {
         this.maxDamageReduction = Math.max(0.10f, Math.min(0.90f, this.maxDamageReduction));
         this.minDamagePerHit = Math.max(0.1f, Math.min(10.0f, this.minDamagePerHit));
         this.knockbackResistance = Math.max(0.0, Math.min(1.0, this.knockbackResistance));
-        this.baseMoveSpeed = Math.max(0.15, Math.min(0.65, this.baseMoveSpeed));
+        this.baseMoveSpeed = Math.max(0.18, Math.min(0.70, this.baseMoveSpeed));
+        this.wingDashSpeedMultiplier = Math.max(1.1, Math.min(2.6, this.wingDashSpeedMultiplier));
         this.stepHeight = Math.max(1.0, Math.min(6.0, this.stepHeight));
         this.detectionRadius = Math.max(48.0, Math.min(256.0, this.detectionRadius));
         this.bossBarRadius = Math.max(64.0, Math.min(256.0, this.bossBarRadius));
@@ -263,11 +216,17 @@ public final class NightmareKnightConfig {
         this.phase2StatMultiplier = Math.max(1.0, Math.min(3.0, this.phase2StatMultiplier));
         this.phase2TurnSpeedMultiplier = Math.max(1.0, Math.min(2.0, this.phase2TurnSpeedMultiplier));
         this.phaseTransitionTicks = Math.max(100, Math.min(140, this.phaseTransitionTicks));
-        this.minTelegraphTicks = Math.max(10, Math.min(40, this.minTelegraphTicks));
-        this.nightmareRealmRadius = Math.max(12.0, Math.min(96.0, this.nightmareRealmRadius));
-        this.nightmareRealmBossHealPerSecond = Math.max(0.0f, Math.min(100.0f, this.nightmareRealmBossHealPerSecond));
-        this.ultimateHpThreshold = Math.max(0.05, Math.min(0.50, this.ultimateHpThreshold));
-        this.ultimateCooldownTicks = Math.max(400, Math.min(3600, this.ultimateCooldownTicks));
+        this.minTelegraphTicks = Math.max(8, Math.min(40, this.minTelegraphTicks));
+        this.darkDomainRadius = Math.max(10.0, Math.min(36.0, this.darkDomainRadius));
+        this.darkDomainDurationTicks = Math.max(40, Math.min(400, this.darkDomainDurationTicks));
+        this.darkDomainBlindnessTicks = Math.max(20, Math.min(120, this.darkDomainBlindnessTicks));
+        this.wingAegisDamageReduction = Math.max(0.20f, Math.min(0.95f, this.wingAegisDamageReduction));
+        this.wingAegisReflectRatio = Math.max(0.05f, Math.min(1.00f, this.wingAegisReflectRatio));
+        this.parryChance = Math.max(0.0f, Math.min(0.85f, this.parryChance));
+        this.parryCounterSpeedMult = Math.max(1.1f, Math.min(2.0f, this.parryCounterSpeedMult));
+        this.shadowCounterBurstHpRatio = Math.max(0.05f, Math.min(0.40f, this.shadowCounterBurstHpRatio));
+        this.shadowCounterWindowTicks = Math.max(20, Math.min(100, this.shadowCounterWindowTicks));
+        this.ultimateHpThreshold = Math.max(0.10, Math.min(0.75, this.ultimateHpThreshold));
+        this.ultimateCooldownTicks = Math.max(200, Math.min(3600, this.ultimateCooldownTicks));
     }
 }
-

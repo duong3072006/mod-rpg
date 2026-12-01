@@ -229,9 +229,11 @@ public final class BossBarHudRenderer {
 
         // 2. Boss Title + Decorative Side Filigree + Phase Badge + Numeric HP!
         Component rawName = (boss instanceof CerberusBossEntity cerb)
-                ? Component.literal(phase >= 2
-                        ? "Cerberus - Chúa Tể Ba Đầu (" + cerb.getSyncedGroupAliveCount() + ")"
-                        : "Cerberus - Chúa Tể Ba Đầu")
+                ? Component.literal(cerb.hasSplit()
+                        ? "Cerberus — CUỒNG BẠO (" + cerb.getSyncedGroupAliveCount() + ")"
+                        : (cerb.isOverdriveActive()
+                            ? "Cerberus — CUỒNG NỘ TAM THỦ"
+                            : "Cerberus — Chúa Tể Ba Đầu"))
                 : (boss.hasCustomName() ? boss.getCustomName() : boss.getDisplayName());
         String titleStr = rawName != null ? rawName.getString() : "Boss";
         int maxTitleW = barW - (compact ? 58 : 76);
@@ -468,9 +470,13 @@ public final class BossBarHudRenderer {
             return new BossPalette(0x38F2FF, 0x1096D6, 0x0A3D73, 0x5CD6FF, "Abyssal Deep-Sea Titan");
         }
         if (boss instanceof CerberusBossEntity cerb) {
-            if (cerb.isEnragedVisual() || cerb.hasEnteredPhase2() || boss.getSyncedPhase() >= 2) {
+            if (cerb.hasSplit()) {
                 return new BossPalette(0xFF3E3E, 0xC91414, 0x590606, 0xFF7B47,
-                        "Cerberus — CUỒNG BẠO (" + cerb.getSyncedGroupAliveCount() + " Cá Thể)");
+                        "Cerberus — PHASE 2 PHÂN THÂN (" + cerb.getSyncedGroupAliveCount() + " Cá Thể)");
+            }
+            if (cerb.isOverdriveActive() || boss.getSyncedPhase() >= 2) {
+                return new BossPalette(0xFF5228, 0xD42A14, 0x5E0E06, 0xFFB040,
+                        "Cerberus — CUỒNG NỘ TAM THỦ (OVERDRIVE)");
             }
             return new BossPalette(0xFFA834, 0xD95814, 0x631908, 0xFFD25A, "Three-Headed Hound of the Underworld");
         }

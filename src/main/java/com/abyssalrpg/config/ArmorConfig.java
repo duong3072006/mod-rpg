@@ -23,14 +23,14 @@ import java.nio.file.Path;
  * 2. **Cinder Dragon Armor**: Defense 6/13/11/5 (= 35), Toughness 5.0 (= 20.0), KB Res 0.10 (= 40%),
  *    Độ bền 111x (×3 Netherite: 1221/1776/1665/1443); Full Set 4/4: Kháng Lửa, Sức Mạnh II, Tốc Độ I, Nhảy Cao I, +16.0 Máu Tối Đa (+8 tim).
  * 3. **Spirit Hydra Armor**: Defense 6/13/11/5 (= 35), Toughness 5.0 (= 20.0), KB Res 0.10 (= 40%),
- *    Độ bền 37x (407/592/555/481); Full Set 4/4: Hồi Phục II, Thở Dưới Nước, +4.0 Máu Tối Đa,
- *    Độc II (3s) + Hồn Lửa Xanh (3s) khi đánh trúng.
+ *    Độ bền 37x (407/592/555/481); Full Set 4/4: Hồi Máu II, Sức Mạnh I, Tốc Độ I, Hấp Thụ II,
+ *    Kháng Lửa, +8.0 Máu Tối Đa (+4 tim).
  * 4. **Cerberus Armor**: Defense 6/13/11/5 (= 35), Toughness 5.0 (= 20.0), KB Res 0.10 (= 40%),
  *    Độ bền 37x (407/592/555/481); Full Set 4/4: Kháng Lửa, Tốc Độ I, Sức Mạnh I, +4.0 Máu Tối Đa,
  *    đòn đánh thiêu đốt Lửa Địa Ngục 4s.
  */
 public final class ArmorConfig {
-    public static final int CURRENT_CONFIG_VERSION = 11;
+    public static final int CURRENT_CONFIG_VERSION = 12;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance()
@@ -128,18 +128,29 @@ public final class ArmorConfig {
 
     // --- Full Set Bonus 4/4: Spirit Hydra Set ---
     public boolean hydraEnableSetBonus = true;
-    /** Cấp Hồi Phục II (`MobEffects.REGENERATION`, amp 1) khi mặc đủ 4/4 Spirit Hydra Armor. */
+    /** Cấp Hồi Máu II (`MobEffects.REGENERATION`, amp 1) khi mặc đủ 4/4 Spirit Hydra Armor. */
     public boolean hydraSetBonusRegeneration = true;
     public int hydraSetBonusRegenerationAmplifier = 1;
-    /** Cấp Thở Dưới Nước (`MobEffects.WATER_BREATHING`, amp 0) khi mặc đủ 4/4 Spirit Hydra Armor. */
-    public boolean hydraSetBonusWaterBreathing = true;
-    /** Máu tối đa cộng thêm (`ADD_VALUE` trên `Attributes.MAX_HEALTH`, mặc định +4.0 HP = +2 tim). */
-    public double hydraSetBonusMaxHealth = 4.0;
-    /** Thời gian gây Độc II khi đánh trúng mục tiêu (mặc định 3s, 0 để tắt). */
-    public int hydraSetBonusPoisonSeconds = 3;
+    /** Cấp Sức Mạnh I (`MobEffects.DAMAGE_BOOST`, amp 0) khi mặc đủ 4/4 Spirit Hydra Armor. */
+    public boolean hydraSetBonusStrength = true;
+    public int hydraSetBonusStrengthAmplifier = 0;
+    /** Cấp Tốc Độ I (`MobEffects.MOVEMENT_SPEED`, amp 0) khi mặc đủ 4/4 Spirit Hydra Armor. */
+    public boolean hydraSetBonusSpeed = true;
+    public int hydraSetBonusSpeedAmplifier = 0;
+    /** Cấp Hấp Thụ II (`MobEffects.ABSORPTION`, amp 1 = +4 tim vàng) khi mặc đủ 4/4 Spirit Hydra Armor. */
+    public boolean hydraSetBonusAbsorption = true;
+    public int hydraSetBonusAbsorptionAmplifier = 1;
+    /** Cấp Kháng Lửa I (`MobEffects.FIRE_RESISTANCE`, amp 0) khi mặc đủ 4/4 Spirit Hydra Armor. */
+    public boolean hydraSetBonusFireResistance = true;
+    /** Đã thay thế buff cũ — mặc định tắt Thở Dưới Nước. */
+    public boolean hydraSetBonusWaterBreathing = false;
+    /** Máu tối đa cộng thêm (`ADD_VALUE` trên `Attributes.MAX_HEALTH`, mặc định +8.0 HP = +4 tim). */
+    public double hydraSetBonusMaxHealth = 8.0;
+    /** Đã thay thế buff cũ — mặc định tắt Độc khi đánh trúng (0 để tắt). */
+    public int hydraSetBonusPoisonSeconds = 0;
     public int hydraSetBonusPoisonAmplifier = 1;
-    /** Thời gian thiêu đốt Hồn Lửa Xanh khi đánh trúng mục tiêu (mặc định 3s, 0 để tắt). */
-    public int hydraSetBonusSoulFlameSeconds = 3;
+    /** Đã thay thế buff cũ — mặc định tắt Hồn Lửa Xanh khi đánh trúng (0 để tắt). */
+    public int hydraSetBonusSoulFlameSeconds = 0;
     public int hydraSetBonusTickInterval = 20;
     public int hydraSetBonusEffectDurationTicks = 60;
 
@@ -266,6 +277,21 @@ public final class ArmorConfig {
                             loaded.cerberusBootsDefense = 5;
                             loaded.cerberusToughness = 5.0f;
                         }
+                        if (fileVersion < 12) {
+                            loaded.hydraSetBonusRegeneration = true;
+                            loaded.hydraSetBonusRegenerationAmplifier = 1;
+                            loaded.hydraSetBonusStrength = true;
+                            loaded.hydraSetBonusStrengthAmplifier = 0;
+                            loaded.hydraSetBonusSpeed = true;
+                            loaded.hydraSetBonusSpeedAmplifier = 0;
+                            loaded.hydraSetBonusAbsorption = true;
+                            loaded.hydraSetBonusAbsorptionAmplifier = 1;
+                            loaded.hydraSetBonusFireResistance = true;
+                            loaded.hydraSetBonusWaterBreathing = false;
+                            loaded.hydraSetBonusMaxHealth = 8.0;
+                            loaded.hydraSetBonusPoisonSeconds = 0;
+                            loaded.hydraSetBonusSoulFlameSeconds = 0;
+                        }
                         loaded.configVersion = CURRENT_CONFIG_VERSION;
                         migrated = true;
                         AbyssalRpgMod.LOGGER.info("Tự động cập nhật cấu hình giáp Boss: ArmorConfig v{} -> v{}", fileVersion, CURRENT_CONFIG_VERSION);
@@ -361,8 +387,11 @@ public final class ArmorConfig {
         }
         this.hydraHeartDropChance = Math.max(0.0f, Math.min(1.0f, this.hydraHeartDropChance));
         this.hydraSetBonusRegenerationAmplifier = Math.max(0, Math.min(4, this.hydraSetBonusRegenerationAmplifier));
+        this.hydraSetBonusStrengthAmplifier = Math.max(0, Math.min(4, this.hydraSetBonusStrengthAmplifier));
+        this.hydraSetBonusSpeedAmplifier = Math.max(0, Math.min(4, this.hydraSetBonusSpeedAmplifier));
+        this.hydraSetBonusAbsorptionAmplifier = Math.max(0, Math.min(4, this.hydraSetBonusAbsorptionAmplifier));
         if (!Double.isFinite(this.hydraSetBonusMaxHealth)) {
-            this.hydraSetBonusMaxHealth = 4.0;
+            this.hydraSetBonusMaxHealth = 8.0;
         }
         this.hydraSetBonusMaxHealth = Math.max(0.0, Math.min(40.0, this.hydraSetBonusMaxHealth));
         this.hydraSetBonusPoisonSeconds = Math.max(0, Math.min(20, this.hydraSetBonusPoisonSeconds));

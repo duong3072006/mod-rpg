@@ -6,8 +6,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
- * Gói tin S2C siêu gọn kích hoạt hiệu ứng VFX phía Client cho Boss Cerberus v4
- * (thay thế 100% vòng lặp `ServerLevel.sendParticles` trên Server -> tối ưu MSPT khi cả 3 cá thể Phase 2 cùng giao chiến!).
+ * Gói tin S2C siêu gọn kích hoạt hiệu ứng VFX Additive 24-Segment & Vòng Phép 2D Fairy Tail
+ * màu cam đỏ dung nham cho Boss Cerberus v5 trên Client (0 khói mù, 0 vòng lặp sendParticles trên Server).
  */
 public record CerberusVfxPayload(
         byte kind,
@@ -18,31 +18,41 @@ public record CerberusVfxPayload(
         float dirY,
         float dirZ,
         float radius,
-        byte formId
+        int aux
 ) implements CustomPacketPayload {
-    public static final byte KIND_BITE_TELEGRAPH = 1;
-    public static final byte KIND_BITE_IMPACT = 2;
-    public static final byte KIND_BREATH_TELEGRAPH = 3;
-    public static final byte KIND_BREATH_STREAM = 4;
-    public static final byte KIND_SLAM_TELEGRAPH = 5;
-    public static final byte KIND_SLAM_IMPACT = 6;
-    public static final byte KIND_POUNCE_IMPACT = 7;
-    public static final byte KIND_HOWL_CHARGE = 8;
-    public static final byte KIND_DASH_TELEGRAPH = 9;
-    public static final byte KIND_DASH_TRAIL = 10;
-    public static final byte KIND_NOVA_CHARGE = 11;
-    public static final byte KIND_NOVA_RING = 12;
-    public static final byte KIND_SHADOW_VANISH = 13;
-    public static final byte KIND_SHADOW_WARN = 14;
-    public static final byte KIND_SHADOW_APPEAR = 15;
-    public static final byte KIND_PHASE_SPIRAL = 16;
-    public static final byte KIND_SPLIT_EXPLOSION = 17;
-    public static final byte KIND_SPLIT_FIREBALL = 18;
-    public static final byte KIND_ROLE_BURST = 19;
-    public static final byte KIND_FOOTSTEP_DUST = 20;
-    public static final byte KIND_FIRE_TRAIL = 21;
-    public static final byte KIND_HELLHOUND_SUMMON = 22;
-    public static final byte KIND_DEATH_CLIMAX = 23;
+    // --- 6-Hit Melee Combo & Phase 2 Overdrive Sword Wave ---
+    public static final byte KIND_BITE_FANG_FLASH = 1;
+    public static final byte KIND_CLAW_TRIPLE = 2;
+    public static final byte KIND_CLAW_CROSS = 3;
+    public static final byte KIND_LAVA_SHOCKWAVE = 4;
+    public static final byte KIND_TAIL_WHIP_ARC = 5;
+    public static final byte KIND_UPPERCUT_ARC = 6;
+    public static final byte KIND_OVERDRIVE_SLASH_WAVE = 7;
+
+    // --- 8 Signature Hellfire Skills ---
+    public static final byte KIND_TRI_BREATH_CIRCLE = 8;
+    public static final byte KIND_TRI_BREATH_BEAM = 9;
+    public static final byte KIND_TARTARUS_CIRCLE = 10;
+    public static final byte KIND_TARTARUS_PILLAR = 11;
+    public static final byte KIND_METEOR_SKY_CIRCLE = 12;
+    public static final byte KIND_METEOR_STREAK = 13;
+    public static final byte KIND_METEOR_CLEAR_CIRCLE = 14;
+    public static final byte KIND_TRINITY_CIRCLE_3LAYER = 15;
+    public static final byte KIND_TRINITY_BEAM = 16;
+    public static final byte KIND_MAELSTROM_VORTEX = 17;
+    public static final byte KIND_HADES_CHAIN = 18;
+    public static final byte KIND_CHTHONIC_SPIKE = 19;
+    public static final byte KIND_OVERDRIVE_BURST = 20;
+
+    // --- 3 Guard / Parry / Counter, Phase 2 Split & Death ---
+    public static final byte KIND_PHALANX_SHIELD = 21;
+    public static final byte KIND_PHALANX_REFLECT = 22;
+    public static final byte KIND_PARRY_CLANG = 23;
+    public static final byte KIND_DEATH_CLIMAX = 24;
+    public static final byte KIND_SPLIT_SPIRAL = 25;
+    public static final byte KIND_SPLIT_EXPLOSION = 26;
+    public static final byte KIND_SPLIT_FIREBALL = 27;
+    public static final byte KIND_SPLIT_LAND_CIRCLE = 28;
 
     public static final Type<CerberusVfxPayload> TYPE = new Type<>(AbyssalRpgMod.id("cerberus_vfx"));
 
@@ -56,7 +66,7 @@ public record CerberusVfxPayload(
                 buf.writeFloat(p.dirY);
                 buf.writeFloat(p.dirZ);
                 buf.writeFloat(p.radius);
-                buf.writeByte(p.formId);
+                buf.writeVarInt(p.aux);
             },
             buf -> new CerberusVfxPayload(
                     buf.readByte(),
@@ -67,7 +77,7 @@ public record CerberusVfxPayload(
                     buf.readFloat(),
                     buf.readFloat(),
                     buf.readFloat(),
-                    buf.readByte()
+                    buf.readVarInt()
             )
     );
 
@@ -76,4 +86,3 @@ public record CerberusVfxPayload(
         return TYPE;
     }
 }
-

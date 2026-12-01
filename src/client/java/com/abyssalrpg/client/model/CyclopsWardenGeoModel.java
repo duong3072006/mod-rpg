@@ -88,7 +88,8 @@ public class CyclopsWardenGeoModel extends GeoModel<CyclopsWardenBossEntity> {
         }
         EntityModelData data = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
         float targetYaw = (data != null) ? Mth.clamp(Mth.wrapDegrees(data.netHeadYaw()), -34.0f, 34.0f) : 0.0f;
-        float targetPitch = (data != null) ? Mth.clamp(Mth.wrapDegrees(data.headPitch()), -20.0f, 20.0f) : 0.0f;
+        // Kẹp góc headPitch tối đa +15° (trong GeckoLib âm = cúi xuống, dương = ngước lên -> kẹp [-15°, +15°] không cắm đầu xuống đất!)
+        float targetPitch = (data != null) ? Mth.clamp(Mth.wrapDegrees(data.headPitch()), -15.0f, 15.0f) : 0.0f;
         animatable.stepClientHeadTracking(targetYaw, targetPitch);
 
         float yawRad = animatable.getClientHeadYawDeg() * Mth.DEG_TO_RAD;

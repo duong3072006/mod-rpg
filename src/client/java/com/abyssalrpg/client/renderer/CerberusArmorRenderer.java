@@ -15,7 +15,6 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -25,7 +24,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoArmorRenderer;
@@ -33,20 +31,18 @@ import software.bernie.geckolib.renderer.GeoRenderer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 
 /**
- * GeckoLib 4.8.3 `GeoArmorRenderer` cho Bộ Giáp Cerberus:
- * - `entityCutoutNoCull`: hiển thị 2 mặt sắc nét cho các tấm lửa pixel 3D bốc lên từ gót giày.
- * - `CerberusArmorEmissiveLayer` (`RenderType.eyes` + `LightTexture.FULL_BRIGHT`): phát sáng rực rỡ
- *   trên đôi mắt đỏ cả 3 đầu sói, lõi magma ngực, khe nứt magma quần/giày & ngọn lửa pixel gót chân.
- * - `renderFinal` (trên slot `FEET`): phát hạt lửa pixel địa ngục (0 sát thương!) bốc lên từ gót chân
- *   và vòng tàn lửa đỏ-cam quanh đôi giày (tắt trong GUI kho đồ, không che tầm nhìn góc nhìn thứ nhất).
+ * GeckoLib 4.8.3 `GeoArmorRenderer` cho Bộ Giáp Cerberus — Hellhound Warden v4:
+ * - `entityTranslucent`: hiển thị 2 mặt & chuyển mờ mượt cho gấu rách Tấm Bờm Lông Địa Ngục sau lưng,
+ *   mắt xích sắt 3D lỗ rỗng (ngực, vai, thắt lưng) và tà giáp/lông hông vát chéo.
+ * - `CerberusArmorEmissiveLayer` (`RenderType.entityTranslucentEmissive` + `LightTexture.FULL_BRIGHT`):
+ *   giữ nguyên độ sáng rực (`#FFF2A6 -> #FF6A00 -> #6E0F0F`, không bị xỉn nâu cam!) cho mắt mũ, khe sáng lòng tai,
+ *   vết cào chữ V sau gáy, Lõi Lò Lửa ngực, khóa thắt lưng, khe nứt vai/tay/chân/gót & viền cháy bờm lưng.
+ * - `renderFinal` (trên slot `HEAD` & `CHEST`): tàn lửa tinh gọn thưa (`SMALL_FLAME` / `ASH` / `SOUL` nhẹ)
+ *   tỏa nhẹ quanh vành trán mũ sói, 2 giáp vai xích sắt và gấu bờm lưng (0 che khuất mặt hay giáp chân!).
  */
 public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorItem> {
     private static final ResourceLocation GLOW_TEXTURE =
             AbyssalRpgMod.id("textures/armor/cerberus_armor_glowmask.png");
-    private static final DustParticleOptions HELLFIRE_ORANGE =
-            new DustParticleOptions(new Vector3f(1.00F, 0.38F, 0.06F), 0.72F);
-    private static final DustParticleOptions HELLFIRE_CRIMSON =
-            new DustParticleOptions(new Vector3f(0.92F, 0.14F, 0.06F), 0.68F);
 
     private final CerberusArmorModel cerberusModel;
     /** 0 = render bình thường (góc nhìn thứ 3 / kho đồ), +1 = tay phải góc nhìn thứ nhất, -1 = tay trái góc nhìn thứ nhất. */
@@ -63,8 +59,10 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
     }
 
     /**
-     * Render trực tiếp cánh tay giáp Cerberus 3D (gồm găng tay móng vuốt, lớp phát sáng Emissive & lưỡi đao co rút)
-     * ngay trên cánh tay ở góc nhìn thứ nhất (`PlayerRenderer.renderHand`), ẩn đầu vai để không che tầm nhìn!
+     * Render trực tiếp cánh tay giáp Cerberus 3D (ống giáp bắp tay + cẳng tay nứt nham thạch sắc cạnh + còng sắt cổ tay +
+     * găng tay móng vuốt sói + lớp Emissive & Song Đao co rút) ở góc nhìn thứ nhất (`PlayerRenderer.renderHand`),
+     * tự động ẩn giáp vai bờm lông xích sắt (`cerberus_pauldron_r/l`) và xích cổ tay (`cerberus_wrist_chain_r/l`)
+     * để tay góc nhìn thứ nhất gọn sắc, không bị khối cầu vai che màn hình!
      */
     public void renderFirstPersonArm(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
             AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> playerModel,
@@ -84,39 +82,54 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
             this.firstPersonArmMode = 0;
             this.cerberusModel.setFirstPersonArmPass(false);
             this.animatable = null;
-            GeoBone shR = this.cerberusModel.getAnimationProcessor().getBone("cerberus_shoulder_head_r");
-            GeoBone shL = this.cerberusModel.getAnimationProcessor().getBone("cerberus_shoulder_head_l");
-            if (shR != null) {
-                shR.setHidden(false);
-            }
-            if (shL != null) {
-                shL.setHidden(false);
+            setFirstPersonOnlyHiddenBones(false);
+        }
+    }
+
+    private void setFirstPersonOnlyHiddenBones(boolean hidden) {
+        String[] hiddenInFirstPerson = {
+                "cerberus_pauldron_r",
+                "cerberus_pauldron_l",
+                "cerberus_wrist_chain_r",
+                "cerberus_wrist_chain_l"
+        };
+        for (String boneName : hiddenInFirstPerson) {
+            GeoBone bone = this.cerberusModel.getAnimationProcessor().getBone(boneName);
+            if (bone != null) {
+                bone.setHidden(hidden);
             }
         }
     }
 
     @Override
+    protected void applyBaseModel(HumanoidModel<?> baseModel) {
+        super.applyBaseModel(baseModel);
+        if (this.firstPersonArmMode != 0) {
+            // Đảm bảo pass tay góc nhìn thứ nhất không bao giờ dính `young = true` mặc định của EntityModel khi mới vào game!
+            this.young = false;
+            this.crouching = false;
+            this.riding = false;
+        }
+    }
+
+    @Override
+    public void scaleModelForBaby(PoseStack poseStack, CerberusArmorItem animatable, float partialTick, boolean isReRender) {
+        if (this.firstPersonArmMode != 0) {
+            return;
+        }
+        super.scaleModelForBaby(poseStack, animatable, partialTick, isReRender);
+    }
+
+    @Override
     protected void applyBoneVisibilityBySlot(EquipmentSlot currentSlot) {
-        GeoBone shR = this.cerberusModel.getAnimationProcessor().getBone("cerberus_shoulder_head_r");
-        GeoBone shL = this.cerberusModel.getAnimationProcessor().getBone("cerberus_shoulder_head_l");
         if (this.firstPersonArmMode != 0) {
             setAllBonesVisible(false);
             setBoneVisible(this.firstPersonArmMode > 0 ? this.rightArm : this.leftArm, true);
-            if (shR != null) {
-                shR.setHidden(true);
-            }
-            if (shL != null) {
-                shL.setHidden(true);
-            }
+            setFirstPersonOnlyHiddenBones(true);
             return;
         }
         super.applyBoneVisibilityBySlot(currentSlot);
-        if (shR != null) {
-            shR.setHidden(false);
-        }
-        if (shL != null) {
-            shL.setHidden(false);
-        }
+        setFirstPersonOnlyHiddenBones(false);
     }
 
     @Override
@@ -131,13 +144,13 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
             this.cerberusModel.syncFirstPersonArm(this.currentEntity);
             return;
         }
-        this.cerberusModel.syncLookFromBaseModel(this.currentEntity, baseModel, this.partialTick);
+        this.cerberusModel.syncFromBaseModel(this.currentEntity);
     }
 
     @Override
     public RenderType getRenderType(CerberusArmorItem animatable, ResourceLocation texture,
             @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityCutoutNoCull(texture);
+        return RenderType.entityTranslucent(texture);
     }
 
     @Override
@@ -146,7 +159,11 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
             int packedLight, int packedOverlay, int colour) {
         super.renderFinal(poseStack, animatable, model, bufferSource, buffer, partialTick, packedLight, packedOverlay, colour);
 
-        if (this.getCurrentSlot() != EquipmentSlot.FEET) {
+        if (this.firstPersonArmMode != 0) {
+            return;
+        }
+        EquipmentSlot slot = this.getCurrentSlot();
+        if (slot != EquipmentSlot.HEAD && slot != EquipmentSlot.CHEST) {
             return;
         }
         Entity entity = this.getCurrentEntity();
@@ -164,54 +181,96 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
         boolean localFirstPerson = (living == mc.player) && mc.options.getCameraType().isFirstPerson();
         double nowSec = (living.tickCount + partialTick) / 20.0;
         double hSpeed = Math.hypot(living.getDeltaMovement().x, living.getDeltaMovement().z);
-        double interval = hSpeed > 0.08 ? 0.065 : 0.115;
-        if (!this.cerberusModel.shouldEmitFootParticles(living, nowSec, interval)) {
-            return;
-        }
+        RandomSource rng = level.random;
 
         double ex = Mth.lerp(partialTick, living.xo, living.getX());
         double ey = Mth.lerp(partialTick, living.yo, living.getY());
         double ez = Mth.lerp(partialTick, living.zo, living.getZ());
-        float bodyYawRad = Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot) * Mth.DEG_TO_RAD;
 
-        double backX = Mth.sin(bodyYawRad);
-        double backZ = -Mth.cos(bodyYawRad);
+        // 1. Mũ Sói Hở Mặt (`HEAD`): tàn lửa nhỏ thưa (`SMALL_FLAME` / `ASH`) tỏa nhẹ từ đỉnh vành trán sói (trên tầm mắt, tắt ở 1st-person!)
+        if (slot == EquipmentSlot.HEAD) {
+            if (localFirstPerson) {
+                return;
+            }
+            double headInterval = hSpeed > 0.08 ? 0.26 : 0.38;
+            if (!this.cerberusModel.shouldEmitHeadEmbers(living, nowSec, headInterval)) {
+                return;
+            }
+            float headYawRad = Mth.rotLerp(partialTick, living.yHeadRotO, living.yHeadRot) * Mth.DEG_TO_RAD;
+            double fwdX = -Mth.sin(headYawRad);
+            double fwdZ = Mth.cos(headYawRad);
+            double rightX = -Mth.cos(headYawRad);
+            double rightZ = -Mth.sin(headYawRad);
+
+            double mx = ex + fwdX * 0.36 + rightX * ((rng.nextDouble() - 0.5) * 0.24);
+            double my = ey + living.getEyeHeight() + 0.16 + rng.nextDouble() * 0.08;
+            double mz = ez + fwdZ * 0.36 + rightZ * ((rng.nextDouble() - 0.5) * 0.24);
+            if (rng.nextFloat() < 0.58F) {
+                level.addParticle(ParticleTypes.SMALL_FLAME, mx, my, mz,
+                        fwdX * 0.010 + (rng.nextDouble() - 0.5) * 0.008,
+                        0.014 + rng.nextDouble() * 0.010,
+                        fwdZ * 0.010 + (rng.nextDouble() - 0.5) * 0.008);
+            } else {
+                level.addParticle(ParticleTypes.ASH, mx, my + 0.03, mz,
+                        fwdX * 0.008, 0.010 + rng.nextDouble() * 0.008, fwdZ * 0.008);
+            }
+            return;
+        }
+
+        // 2. Giáp Ngực (`CHEST`): tàn lửa nhỏ thưa quanh khe lửa 2 giáp vai xích sắt & gấu rách Tấm Bờm Lông sau lưng!
+        //    (KHÔNG spawn FLAME cỡ lớn hay vòng bụi quanh chân/ủng để lộ rõ 100% giáp chân, khiên gối nanh sói & 3 móng vuốt!)
+        double chestInterval = hSpeed > 0.08 ? 0.18 : 0.28;
+        if (!this.cerberusModel.shouldEmitChestEmbers(living, nowSec, chestInterval)) {
+            return;
+        }
+
+        float bodyYawRad = Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot) * Mth.DEG_TO_RAD;
+        double fwdX = -Mth.sin(bodyYawRad);
+        double fwdZ = Mth.cos(bodyYawRad);
+        double backX = -fwdX;
+        double backZ = -fwdZ;
         double rightX = -Mth.cos(bodyYawRad);
         double rightZ = -Mth.sin(bodyYawRad);
-        RandomSource rng = level.random;
+        double crouchOffset = living.isCrouching() ? -0.22 : 0.0;
 
-        // Hạt lửa pixel bốc lên từ 2 gót giày & vòng tàn lửa đỏ-cam quanh chân (100% thuần hình ảnh, 0 sát thương!)
-        int count = localFirstPerson ? 1 : (hSpeed > 0.08 ? 3 : 2);
-        for (int i = 0; i < count; i++) {
-            double side = (i % 2 == 0 ? 1.0 : -1.0) * (0.16 + rng.nextDouble() * 0.24);
-            double backOff = (localFirstPerson ? 0.34 : 0.18) + rng.nextDouble() * 0.22;
-            double px = ex + rightX * side + backX * backOff + (rng.nextDouble() - 0.5) * 0.16;
-            double py = ey + 0.06 + rng.nextDouble() * 0.22;
-            double pz = ez + rightZ * side + backZ * backOff + (rng.nextDouble() - 0.5) * 0.16;
-            double vy = 0.032 + rng.nextDouble() * 0.036;
+        // (a) Luân phiên 1 tàn lửa nhỏ từ khe nứt / viền lông của 1 trong 2 giáp vai xích sắt (chỉ ở góc nhìn thứ 3!)
+        if (!localFirstPerson) {
+            double sideSign = rng.nextBoolean() ? 1.0 : -1.0;
+            double sx = ex + rightX * (sideSign * 0.48) + backX * 0.06 + (rng.nextDouble() - 0.5) * 0.08;
+            double sy = ey + 1.38 + crouchOffset + (rng.nextDouble() - 0.5) * 0.06;
+            double sz = ez + rightZ * (sideSign * 0.48) + backZ * 0.06 + (rng.nextDouble() - 0.5) * 0.08;
+            double driftX = (backX * 0.008) + (rightX * sideSign * 0.006);
+            double driftZ = (backZ * 0.008) + (rightZ * sideSign * 0.006);
 
-            if (i == 0) {
-                level.addParticle(ParticleTypes.FLAME, px, py, pz,
-                        backX * 0.015 + (rng.nextDouble() - 0.5) * 0.015,
-                        vy,
-                        backZ * 0.015 + (rng.nextDouble() - 0.5) * 0.015);
+            float roll = rng.nextFloat();
+            if (roll < 0.56F) {
+                level.addParticle(ParticleTypes.SMALL_FLAME, sx, sy, sz,
+                        driftX, 0.012 + rng.nextDouble() * 0.010, driftZ);
+            } else if (roll < 0.88F) {
+                level.addParticle(ParticleTypes.ASH, sx, sy + 0.02, sz,
+                        driftX * 0.7, 0.009 + rng.nextDouble() * 0.008, driftZ * 0.7);
             } else {
-                level.addParticle(rng.nextBoolean() ? HELLFIRE_ORANGE : HELLFIRE_CRIMSON,
-                        px, py + 0.04, pz, 0.0, vy * 0.7, 0.0);
+                level.addParticle(ParticleTypes.SOUL, sx, sy + 0.02, sz,
+                        driftX * 0.5, 0.012 + rng.nextDouble() * 0.008, driftZ * 0.5);
             }
         }
-        // Vòng lửa pixel nhỏ nhảy múa quanh đôi giày như ảnh concept (100% thuần hình ảnh, 0 sát thương!)
-        if (!localFirstPerson) {
-            int haloCount = hSpeed > 0.08 ? 2 : 1;
-            for (int h = 0; h < haloCount; h++) {
-                double ang = rng.nextDouble() * Math.PI * 2.0;
-                double rad = 0.38 + rng.nextDouble() * 0.34;
-                level.addParticle(rng.nextFloat() < 0.55F ? ParticleTypes.FLAME : ParticleTypes.SMALL_FLAME,
-                        ex + Math.cos(ang) * rad,
-                        ey + 0.04 + rng.nextDouble() * 0.14,
-                        ez + Math.sin(ang) * rad,
-                        0.0, 0.022 + rng.nextDouble() * 0.018, 0.0);
-            }
+
+        // (b) 1 tàn than hồng nhẹ bay tỏa từ mép gấu rách cháy của Tấm Bờm Lông Địa Ngục sau lưng
+        double hemSide = (rng.nextDouble() - 0.5) * 0.62;
+        double hemBack = (localFirstPerson ? 0.44 : 0.34) + rng.nextDouble() * 0.14;
+        double px = ex + backX * hemBack + rightX * hemSide;
+        double py = ey + 0.70 + crouchOffset + rng.nextDouble() * 0.26;
+        double pz = ez + backZ * hemBack + rightZ * hemSide;
+        if (rng.nextFloat() < 0.58F) {
+            level.addParticle(ParticleTypes.SMALL_FLAME, px, py, pz,
+                    backX * 0.012 + (rng.nextDouble() - 0.5) * 0.008,
+                    0.014 + rng.nextDouble() * 0.014,
+                    backZ * 0.012 + (rng.nextDouble() - 0.5) * 0.008);
+        } else {
+            level.addParticle(ParticleTypes.ASH, px, py, pz,
+                    backX * 0.010 + (rng.nextDouble() - 0.5) * 0.010,
+                    0.010 + rng.nextDouble() * 0.012,
+                    backZ * 0.010 + (rng.nextDouble() - 0.5) * 0.010);
         }
     }
 
@@ -225,13 +284,15 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
                 @Nullable RenderType renderType, MultiBufferSource bufferSource,
                 @Nullable VertexConsumer buffer, float partialTick, int packedLight, int packedOverlay) {
             Entity entity = CerberusArmorRenderer.this.getCurrentEntity();
-            float pulse = CerberusArmorRenderer.this.cerberusModel.getMagmaPulse(entity);
-            int r = Mth.clamp(Math.round(Mth.lerp(pulse, 0xCC, 0xFF)), 0, 255);
-            int g = Mth.clamp(Math.round(Mth.lerp(pulse, 0xAE, 0xFF)), 0, 255);
-            int b = Mth.clamp(Math.round(Mth.lerp(pulse, 0x98, 0xF0)), 0, 255);
-            int argb = (0xFF << 24) | (r << 16) | (g << 8) | b;
+            float pulse = Mth.clamp(CerberusArmorRenderer.this.cerberusModel.getMagmaPulse(entity), 0.0F, 1.0F);
+            // Giữ biên độ sáng cao (0xEC..0xFF) để lõi vàng trắng #FFF2A6 -> #FF6A00 luôn rực sáng, 0 bị xỉn nâu cam!
+            int a = Mth.clamp(Math.round(Mth.lerp(pulse, 0xEC, 0xFF)), 0, 255);
+            int r = 0xFF;
+            int g = Mth.clamp(Math.round(Mth.lerp(pulse, 0xEE, 0xFF)), 0, 255);
+            int b = Mth.clamp(Math.round(Mth.lerp(pulse, 0xE4, 0xFF)), 0, 255);
+            int argb = (a << 24) | (r << 16) | (g << 8) | b;
 
-            RenderType glowType = RenderType.eyes(GLOW_TEXTURE);
+            RenderType glowType = RenderType.entityTranslucentEmissive(GLOW_TEXTURE);
             getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
                     bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, argb);
         }

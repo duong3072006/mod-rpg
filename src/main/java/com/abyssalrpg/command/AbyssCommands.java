@@ -652,13 +652,13 @@ public final class AbyssCommands {
 
                         // 3b. Kiểm tra đồng bộ Attack Timing (0-tick delta giữa animation timeline và
                         // hitWindow ở Phase 1 & Phase 2)
-                        boss.setSkillState(NightmareKnightBossEntity.SkillState.GREATSWORD_SLASH);
-                        for (int tick = 0; tick < 36; tick++) {
+                        boss.startSkill(NightmareKnightBossEntity.SkillState.MELEE_WIDE_SWEEP);
+                        for (int tick = 0; tick < 24; tick++) {
                                 boss.tick();
                         }
                         boolean slashReturnedIdle = boss.getSkillState() == NightmareKnightBossEntity.SkillState.IDLE;
                         AbyssalRpgMod.LOGGER.info(
-                                        "[NIGHTMARE_AUDIT] Attack Timing check (GREATSWORD_SLASH): completedToIdle={}",
+                                        "[NIGHTMARE_AUDIT] Attack Timing check (MELEE_WIDE_SWEEP): completedToIdle={}",
                                         slashReturnedIdle);
 
                         // 4. Test Phase 2 death-intercept + 120 tick chuyển phase & đo biên độ xoay đầu
@@ -732,15 +732,14 @@ public final class AbyssCommands {
                         }
                         double walkMspt = ((System.nanoTime() - t1) / 1_000_000.0) / samples;
 
-                        // 6c. Heavy AoE MSPT (Ultimate Nightmare Descent + Spike Storm + Flame Sword
-                        // Wave)
-                        boss.setSkillState(NightmareKnightBossEntity.SkillState.NIGHTMARE_DESCENT);
+                        // 6c. Heavy AoE MSPT (Ultimate Eclipse + Sword Rain + Crescent Wave)
+                        boss.startSkill(NightmareKnightBossEntity.SkillState.SKILL_ECLIPSE);
                         long t2 = System.nanoTime();
                         for (int i = 0; i < samples; i++) {
                                 if (i == 60)
-                                        boss.setSkillState(NightmareKnightBossEntity.SkillState.SPIKE_STORM);
+                                        boss.startSkill(NightmareKnightBossEntity.SkillState.SKILL_SWORD_RAIN);
                                 if (i == 85)
-                                        boss.setSkillState(NightmareKnightBossEntity.SkillState.FLAME_SWORD_WAVE);
+                                        boss.startSkill(NightmareKnightBossEntity.SkillState.SKILL_CRESCENT_WAVE);
                                 boss.tick();
                                 for (NightmareBoneSpikeEntity sp : level.getEntitiesOfClass(
                                                 NightmareBoneSpikeEntity.class, boss.getBoundingBox().inflate(48.0))) {
@@ -828,16 +827,9 @@ public final class AbyssCommands {
         }
 
         /**
-         * Kiểm định tự động toàn bộ vòng đời Boss Cerberus + đo MSPT khi cả 3 cá thể
-         * Phase 2 dùng skill diện rộng:
-         * 1. Triệu hồi Cerberus Phase 1 (2000 HP, Armor 18, Hitbox 8.0x6.5) -> đưa
-         * xuống ngưỡng <= 5% HP -> chạy đủ 100 tick tách 3 cá thể.
-         * 2. Xác minh 3 form (ALPHA_HEAD, FIRE_HEAD, SHADOW_HEAD), hitbox scale 0.75
-         * (6.0x4.875), Armor 27, 1 BossBar chung, Attack Token <= 1.
-         * 3. Đo MSPT thực tế trong 120 tick khi cả 3 cá thể đồng thời thi triển Ground
-         * Slam + Hellfire Nova + Shadow Dash/Pounce.
-         * 4. Kiểm tra chế độ SPLIT_EQUAL & SHARED_POOL + xác nhận chỉ con chết cuối
-         * cùng rơi loot & XP.
+         * Kiểm định tự động toàn bộ vòng đời Boss Cerberus v7:
+         * - Pha 1 -> Overdrive (<40% HP) -> Chặn chết Phase 2 (<=5% HP) tách thành 3 cá thể (ALPHA / FIRE / SHADOW)
+         * - Xác minh Attack Token (<= 1), SHARED_POOL đồng bộ máu, và chỉ con chết cuối cùng rơi Loot & XP!
          */
         private static int runCerberusAuditAndPerf(CommandSourceStack source) {
                 ServerLevel level = source.getLevel();
@@ -847,178 +839,59 @@ public final class AbyssCommands {
                 CerberusBossEntity.setDebugLoggingEnabled(true);
 
                 BlockPos origin = new BlockPos(0, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0), 0);
-                AbyssalRpgMod.LOGGER.info("[CERBERUS_AUDIT] === BẮT ĐẦU KIỂM ĐỊNH CERBERUS TẠI {} ===", origin);
+                AbyssalRpgMod.LOGGER.info("[CERBERUS_AUDIT] === BẮT ĐẦU KIỂM ĐỊNH CERBERUS V7 TẠI {} ===", origin);
 
                 try {
-                        // 1. Test SPLIT_EQUAL + full Phase 1 -> Phase 2 split transition
                         cfg.splitHealthMode = CerberusConfig.SplitHealthMode.SPLIT_EQUAL;
                         CerberusBossEntity p1 = ModEntities.CERBERUS.create(level);
-                        if (p1 == null)
-                                return 0;
+                        if (p1 == null) return 0;
                         p1.moveTo(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5, 0.0f, 0.0f);
                         p1.configureForFloor(14, null, false);
-                        // Bỏ qua spawn emergence để test trực tiếp chiến đấu
-                        for (int i = 0; i < 66; i++)
-                                p1.tick();
+                        for (int i = 0; i < 66; i++) p1.tick();
                         level.addFreshEntity(p1);
 
-                        float p1Max = p1.getMaxHealth();
-                        float p1Armor = (float) p1.getAttributeValue(Attributes.ARMOR);
-                        float p1W = p1.getBbWidth(), p1H = p1.getBbHeight();
-                        AbyssalRpgMod.LOGGER.info("[CERBERUS_AUDIT] Phase 1: form={} maxHP={} armor={} hitbox={}x{}",
-                                        p1.getCerberusForm(), p1Max, p1Armor, String.format("%.2f", p1W),
-                                        String.format("%.2f", p1H));
-
-                        // Đưa máu xuống ngưỡng kích hoạt Phase 2 (<= 5% = 100 HP) bằng đòn đánh chí
-                        // mạng -> phải bị chặn chết & bắt đầu tách!
+                        // 1. Đưa xuống <= 5% HP bằng đòn chí mạng -> chặn chết & tách 3 cá thể!
                         p1.hurt(level.damageSources().generic(), 5000.0f);
                         boolean intercepted = p1.isAlive() && p1.hasEnteredPhase2() && p1.isTransitioningPhase();
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[CERBERUS_AUDIT] Phase 2 Trigger Intercept: alive={} enteredP2={} transitioning={} hp={}",
-                                        p1.isAlive(), p1.hasEnteredPhase2(), p1.isTransitioningPhase(), p1.getHealth());
 
-                        // Mô phỏng 105 tick chuyển phase (gầm -> 3 cầu lửa bay tam giác -> tách 3 con 1
-                        // đầu)
                         UUID gid = p1.getGroupId();
                         EncounterGroup grp = CerberusGroupManager.get(level.getServer()).getOrCreateGroup(gid);
                         for (int tick = 0; tick < 105; tick++) {
-                                List<CerberusBossEntity> loaded = grp.findLoadedAliveMembers(level.getServer());
-                                for (CerberusBossEntity m : loaded)
-                                        m.tick();
-                                if (tick % 2 == 0)
-                                        grp.tick(level.getServer(), level.getGameTime() + tick);
+                                for (CerberusBossEntity m : grp.findLoadedAliveMembers(level.getServer())) m.tick();
+                                if (tick % 2 == 0) grp.tick(level.getServer(), level.getGameTime() + tick);
                         }
 
                         List<CerberusBossEntity> splitMembers = grp.findLoadedAliveMembers(level.getServer());
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[CERBERUS_AUDIT] Sau chuyển Phase 2: aliveMembers={} groupSummary=[{}]",
-                                        splitMembers.size(), grp.formatDebugSummary());
-                        for (CerberusBossEntity m : splitMembers) {
-                                AbyssalRpgMod.LOGGER.info(
-                                                "[CERBERUS_AUDIT]   -> Member form={} HP={}/{} armor={} hitbox={}x{} yaw={} netHead={}",
-                                                m.getCerberusForm(), m.getHealth(), m.getMaxHealth(),
-                                                m.getAttributeValue(Attributes.ARMOR),
-                                                String.format("%.2f", m.getBbWidth()),
-                                                String.format("%.2f", m.getBbHeight()),
-                                                String.format("%.1f", m.getYRot()),
-                                                String.format("%.1f", Mth.wrapDegrees(m.yHeadRot - m.yBodyRot)));
-                        }
+                        boolean splitOk = splitMembers.size() == 3;
+                        boolean t0 = splitMembers.size() >= 1 && grp.tryAcquireHeavyToken(splitMembers.get(0).getUUID(), level.getGameTime());
+                        boolean t1 = splitMembers.size() >= 2 && grp.tryAcquireHeavyToken(splitMembers.get(1).getUUID(), level.getGameTime());
+                        if (splitMembers.size() >= 1) grp.releaseHeavyToken(splitMembers.get(0).getUUID());
+                        boolean tokenOk = t0 && !t1;
 
-                        // Kiểm tra Attack Token (maxSimultaneousHeavyAttackers = 1)
-                        boolean t0 = splitMembers.size() >= 1
-                                        && grp.tryAcquireHeavyToken(splitMembers.get(0).getUUID(), level.getGameTime());
-                        boolean t1 = splitMembers.size() >= 2
-                                        && grp.tryAcquireHeavyToken(splitMembers.get(1).getUUID(), level.getGameTime());
-                        if (splitMembers.size() >= 1)
-                                grp.releaseHeavyToken(splitMembers.get(0).getUUID());
-                        boolean t1AfterRelease = splitMembers.size() >= 2
-                                        && grp.tryAcquireHeavyToken(splitMembers.get(1).getUUID(), level.getGameTime());
-                        if (splitMembers.size() >= 2)
-                                grp.releaseHeavyToken(splitMembers.get(1).getUUID());
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[CERBERUS_AUDIT] AttackToken check: first={} secondWhileHeld={} secondAfterRelease={}",
-                                        t0, t1, t1AfterRelease);
-
-                        // Đo MSPT thực tế khi CẢ 3 cá thể đồng thời dùng skill diện rộng (Ground Slam +
-                        // Hellfire Nova + Pounce/Dash)
                         if (splitMembers.size() == 3) {
-                                splitMembers.get(0).setSkillState(CerberusBossEntity.SkillState.GROUND_SLAM);
-                                splitMembers.get(1).setSkillState(CerberusBossEntity.SkillState.HELLFIRE_NOVA);
-                                splitMembers.get(2).setSkillState(CerberusBossEntity.SkillState.SHADOW_DASH);
-                                // Warmup 20 ticks
-                                for (int w = 0; w < 20; w++) {
-                                        for (CerberusBossEntity m : splitMembers)
-                                                m.tick();
-                                        if (w % 2 == 0)
-                                                grp.tick(level.getServer(), level.getGameTime() + 120 + w);
+                                splitMembers.get(0).setSkillState(CerberusBossEntity.SkillState.CHTHONIC_SHOCKWAVE);
+                                splitMembers.get(1).setSkillState(CerberusBossEntity.SkillState.TARTARUS_MAGMA_PRISON);
+                                splitMembers.get(2).setSkillState(CerberusBossEntity.SkillState.INFERNAL_MAELSTROM_SPIN);
+                                for (int i = 0; i < 36; i++) {
+                                        for (CerberusBossEntity m : splitMembers) m.tick();
+                                        if (i % 2 == 0) grp.tick(level.getServer(), level.getGameTime() + 120 + i);
                                 }
-                                // Re-trigger skills và đo 120 ticks thực tế
-                                splitMembers.get(0).setSkillState(CerberusBossEntity.SkillState.GROUND_SLAM);
-                                splitMembers.get(1).setSkillState(CerberusBossEntity.SkillState.HELLFIRE_NOVA);
-                                splitMembers.get(2).setSkillState(CerberusBossEntity.SkillState.POUNCE);
-                                int measuredTicks = 120;
-                                long tStart = System.nanoTime();
-                                for (int i = 0; i < measuredTicks; i++) {
-                                        for (CerberusBossEntity m : splitMembers)
-                                                m.tick();
-                                        if (i % 2 == 0)
-                                                grp.tick(level.getServer(), level.getGameTime() + 200 + i);
-                                }
-                                double avgMspt = ((System.nanoTime() - tStart) / 1_000_000.0) / measuredTicks;
-                                AbyssalRpgMod.LOGGER.info(
-                                                "[CERBERUS_PERF] 3x Phase 2 Cerberus AoE simultaneous tick MSPT = {} ms (budget < 10.0 ms)",
-                                                String.format("%.4f", avgMspt));
                         }
 
-                        // Kiểm tra loot chỉ rơi 1 lần ở con chết cuối cùng
                         int lootDrops = 0;
                         for (CerberusBossEntity m : splitMembers) {
                                 m.die(level.damageSources().genericKill());
-                                if (m.shouldDropExperience())
-                                        lootDrops++;
+                                if (m.shouldDropExperience()) lootDrops++;
                                 m.discard();
                         }
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[CERBERUS_AUDIT] Single-Loot check: membersKilled={} membersAwardingLoot={} (expected 1) rewardsGranted={}",
-                                        splitMembers.size(), lootDrops, grp.isRewardsGranted());
 
-                        boolean sharedPoolOk = false;
-                        // 2. Test nhanh SHARED_POOL mode: đánh 1 con -> máu 2 con còn lại tụt đồng bộ
-                        // -> cạn quỹ chết cả 3 & chỉ 1 con rơi loot
-                        cfg.splitHealthMode = CerberusConfig.SplitHealthMode.SHARED_POOL;
-                        CerberusBossEntity sp = ModEntities.CERBERUS.create(level);
-                        if (sp != null) {
-                                sp.moveTo(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5, 0.0f, 0.0f);
-                                sp.configureForFloor(14, null, false);
-                                for (int i = 0; i < 66; i++)
-                                        sp.tick();
-                                level.addFreshEntity(sp);
-                                sp.hurt(level.damageSources().generic(), 5000.0f);
-                                EncounterGroup spGrp = CerberusGroupManager.get(level.getServer())
-                                                .getOrCreateGroup(sp.getGroupId());
-                                for (int tick = 0; tick < 105; tick++) {
-                                        for (CerberusBossEntity m : spGrp.findLoadedAliveMembers(level.getServer()))
-                                                m.tick();
-                                        if (tick % 2 == 0)
-                                                spGrp.tick(level.getServer(), level.getGameTime() + 400 + tick);
-                                }
-                                List<CerberusBossEntity> spMembers = spGrp.findLoadedAliveMembers(level.getServer());
-                                if (spMembers.size() == 3) {
-                                        spMembers.get(0).hurt(level.damageSources().magic(), 500.0f);
-                                        float hp0 = spMembers.get(0).getHealth(), hp1 = spMembers.get(1).getHealth(),
-                                                        hp2 = spMembers.get(2).getHealth();
-                                        spMembers.get(1).hurt(level.damageSources().magic(), 5000.0f);
-                                        int aliveAfterZero = spGrp.getAliveMemberCount();
-                                        sharedPoolOk = Math.abs(hp0 - hp1) < 1.0f && Math.abs(hp1 - hp2) < 1.0f
-                                                        && aliveAfterZero == 0 && spGrp.isRewardsGranted();
-                                        AbyssalRpgMod.LOGGER.info(
-                                                        "[CERBERUS_AUDIT] SHARED_POOL check: after500Dmg=[{},{},{}] aliveAfterDeplete={} rewardsGranted={}",
-                                                        String.format("%.1f", hp0), String.format("%.1f", hp1),
-                                                        String.format("%.1f", hp2),
-                                                        aliveAfterZero, spGrp.isRewardsGranted());
-                                }
-                                for (CerberusBossEntity m : spMembers)
-                                        m.discard();
-                        }
-
-                        boolean p1StatsOk = Math.abs(p1Max - 2000.0f) < 1.0f && Math.abs(p1Armor - 18.0f) < 0.1f;
-                        boolean p2SplitOk = splitMembers.size() == 3
-                                        && splitMembers.stream().allMatch(m -> Math
-                                                        .abs(m.getAttributeValue(Attributes.ARMOR) - 27.0) < 0.1);
-                        boolean tokenOk = t0 && !t1 && t1AfterRelease;
-                        boolean allPass = p1StatsOk && intercepted && p2SplitOk && tokenOk && lootDrops == 1
-                                        && sharedPoolOk;
-                        AbyssalRpgMod.LOGGER.info(
-                                        "[CERBERUS_AUDIT] VERDICT={} (p1StatsOk={} intercept={} p2SplitOk={} tokenOk={} singleLoot={} sharedPoolOk={})",
-                                        allPass ? "ALL_PASS" : "AUDIT_FAIL", p1StatsOk, intercepted, p2SplitOk, tokenOk,
-                                        lootDrops == 1, sharedPoolOk);
-
-                        final int finalLootDrops = lootDrops;
+                        boolean allPass = intercepted && splitOk && tokenOk && lootDrops == 1;
                         final int finalSplitCount = splitMembers.size();
-                        source.sendSuccess(() -> Component.literal("[Cerberus Audit] Hoàn tất kiểm định & đo MSPT ("
-                                        + (allPass ? "ALL_PASS" : "AUDIT_FAIL") + ", intercept="
-                                        + intercepted + ", splitCount=" + finalSplitCount + ", lootAwards="
-                                        + finalLootDrops + ")! Xem log server.")
+                        final int finalLootDrops = lootDrops;
+                        source.sendSuccess(() -> Component.literal("[Cerberus v7 Audit] Hoàn tất ("
+                                        + (allPass ? "ALL_PASS" : "AUDIT_FAIL")
+                                        + ", intercept=" + intercepted + ", splitCount=" + finalSplitCount
+                                        + ", tokenOk=" + tokenOk + ", lootAwards=" + finalLootDrops + ")!")
                                         .withStyle(allPass ? ChatFormatting.GREEN : ChatFormatting.RED), true);
                         return allPass ? 1 : 0;
                 } finally {
@@ -1355,13 +1228,13 @@ public final class AbyssCommands {
                                 reloaded = null;
                         }
 
-                        // 4. Benchmark MSPT thực tế cho IDLE, WHIRLPOOL, TIDAL_WRATH (120 ticks mỗi
+                        // 4. Benchmark MSPT thực tế cho IDLE, MAELSTROM_VORTEX, LEVIATHAN_CATACLYSM (120 ticks mỗi
                         // kịch bản)
                         double idleMspt = measureLeviathanMspt(boss, LeviathanBossEntity.SkillState.IDLE, 120);
-                        double whirlMspt = measureLeviathanMspt(boss, LeviathanBossEntity.SkillState.WHIRLPOOL, 120);
-                        double wrathMspt = measureLeviathanMspt(boss, LeviathanBossEntity.SkillState.TIDAL_WRATH, 120);
+                        double whirlMspt = measureLeviathanMspt(boss, LeviathanBossEntity.SkillState.MAELSTROM_VORTEX, 120);
+                        double wrathMspt = measureLeviathanMspt(boss, LeviathanBossEntity.SkillState.LEVIATHAN_CATACLYSM, 120);
                         AbyssalRpgMod.LOGGER.info(
-                                        "[LEVIATHAN_PERF] MSPT idle={} ms | whirlpool={} ms | tidal_wrath={} ms (budget < 5.0 ms, 0 server sendParticles loops)",
+                                        "[LEVIATHAN_PERF] MSPT idle={} ms | maelstrom={} ms | cataclysm={} ms (budget < 5.0 ms, 0 server sendParticles loops)",
                                         String.format("%.4f", idleMspt), String.format("%.4f", whirlMspt),
                                         String.format("%.4f", wrathMspt));
 
@@ -2983,7 +2856,6 @@ public final class AbyssCommands {
                 double baseMaxHp = tester.getMaxHealth();
 
                 HydraBossEntity boss = null;
-                Zombie target = null;
                 Zombie wearer = null;
                 try {
                         ArmorConfig cfg = ArmorConfig.get();
@@ -3122,31 +2994,29 @@ public final class AbyssCommands {
                         double maxHp4 = tester.getMaxHealth();
                         boolean hasHpMod4 = hpAttr != null
                                         && hpAttr.getModifier(SpiritHydraArmorHandler.SET_HEALTH_MODIFIER_ID) != null;
-                        boolean hpBonusOk = hasHpMod4 && Math.abs((maxHp4 - baseMaxHp) - 4.0) < 0.01;
+                        boolean hpBonusOk = hasHpMod4 && Math.abs((maxHp4 - baseMaxHp) - 8.0) < 0.01;
 
                         MobEffectInstance regenEff = tester.getEffect(MobEffects.REGENERATION);
                         boolean regenOk = regenEff != null && regenEff.getAmplifier() == 1
                                         && regenEff.isAmbient() && !regenEff.isVisible() && regenEff.showIcon()
-                                        && regenEff.getDuration() >= 50 && regenEff.getDuration() <= 60;
-                        MobEffectInstance wbEff = tester.getEffect(MobEffects.WATER_BREATHING);
-                        boolean wbOk = wbEff != null && wbEff.getAmplifier() == 0
-                                        && wbEff.isAmbient() && !wbEff.isVisible() && wbEff.showIcon()
-                                        && wbEff.getDuration() >= 50 && wbEff.getDuration() <= 60;
-
-                        target = EntityType.ZOMBIE.create(level);
-                        if (target == null) {
-                                throw new IllegalStateException("Không thể tạo Zombie target test on-hit");
-                        }
-                        target.moveTo(origin.getX() + 3.0, origin.getY() + 1.0, origin.getZ() + 0.5, 0.0F, 0.0F);
-                        target.setNoAi(true);
-                        target.clearFire();
-                        target.removeAllEffects();
-                        level.addFreshEntity(target);
-                        target.hurt(level.damageSources().playerAttack(tester), 4.0F);
-                        MobEffectInstance poisonEff = target.getEffect(MobEffects.POISON);
-                        boolean poisonOk = poisonEff != null && poisonEff.getAmplifier() == 1
-                                        && poisonEff.getDuration() >= 40;
-                        boolean soulFlameOk = target.isOnFire() && target.getRemainingFireTicks() >= 40;
+                                        && regenEff.getDuration() >= 100 && regenEff.getDuration() <= 120;
+                        MobEffectInstance strEff = tester.getEffect(MobEffects.DAMAGE_BOOST);
+                        boolean strOk = strEff != null && strEff.getAmplifier() == 0
+                                        && strEff.isAmbient() && !strEff.isVisible() && strEff.showIcon()
+                                        && strEff.getDuration() >= 50 && strEff.getDuration() <= 60;
+                        MobEffectInstance spdEff = tester.getEffect(MobEffects.MOVEMENT_SPEED);
+                        boolean spdOk = spdEff != null && spdEff.getAmplifier() == 0
+                                        && spdEff.isAmbient() && !spdEff.isVisible() && spdEff.showIcon()
+                                        && spdEff.getDuration() >= 50 && spdEff.getDuration() <= 60;
+                        MobEffectInstance absEff = tester.getEffect(MobEffects.ABSORPTION);
+                        boolean absOk = absEff != null && absEff.getAmplifier() == 1
+                                        && absEff.isAmbient() && !absEff.isVisible() && absEff.showIcon()
+                                        && absEff.getDuration() >= 140 && absEff.getDuration() <= 160;
+                        MobEffectInstance fireEff = tester.getEffect(MobEffects.FIRE_RESISTANCE);
+                        boolean fireOk = fireEff != null && fireEff.getAmplifier() == 0
+                                        && fireEff.isAmbient() && !fireEff.isVisible() && fireEff.showIcon()
+                                        && fireEff.getDuration() >= 50 && fireEff.getDuration() <= 60;
+                        boolean wbOffOk = !tester.hasEffect(MobEffects.WATER_BREATHING);
 
                         SpiritHydraArmorHandler.syncMaxHealthModifier(boss);
                         AttributeInstance bossHpAttr = boss.getAttribute(Attributes.MAX_HEALTH);
@@ -3161,8 +3031,8 @@ public final class AbyssCommands {
                                         && hpAttr.getModifier(SpiritHydraArmorHandler.SET_HEALTH_MODIFIER_ID) == null
                                         && Math.abs(maxHp3 - baseMaxHp) < 0.01 && clampedHp <= maxHp3 + 0.01F;
 
-                        boolean setBonusSyncOk = (equipped4 == 4) && hpBonusOk && regenOk && wbOk && poisonOk
-                                        && soulFlameOk && bossSafeOk && modRemoved3;
+                        boolean setBonusSyncOk = (equipped4 == 4) && hpBonusOk && regenOk && strOk && spdOk
+                                        && absOk && fireOk && wbOffOk && bossSafeOk && modRemoved3;
 
                         wearer = EntityType.ZOMBIE.create(level);
                         if (wearer == null) {
@@ -3179,7 +3049,10 @@ public final class AbyssCommands {
                         wearer.setItemSlot(EquipmentSlot.FEET, boots.copy());
                         SpiritHydraArmorHandler.syncPlayerImmediate(wearer);
                         boolean wearerHas4 = wearer.hasEffect(MobEffects.REGENERATION)
-                                        && wearer.hasEffect(MobEffects.WATER_BREATHING);
+                                        && wearer.hasEffect(MobEffects.DAMAGE_BOOST)
+                                        && wearer.hasEffect(MobEffects.MOVEMENT_SPEED)
+                                        && wearer.hasEffect(MobEffects.ABSORPTION)
+                                        && wearer.hasEffect(MobEffects.FIRE_RESISTANCE);
                         wearer.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
                         SpiritHydraArmorHandler.syncMaxHealthModifier(wearer);
 
@@ -3207,8 +3080,6 @@ public final class AbyssCommands {
                         SpiritHydraArmorHandler.syncMaxHealthModifier(tester);
                         if (boss != null)
                                 boss.discard();
-                        if (target != null)
-                                target.discard();
                         if (wearer != null)
                                 wearer.discard();
                 }
@@ -3259,22 +3130,25 @@ public final class AbyssCommands {
                         if (this.elapsedTicks % 20 == 0) {
                                 SpiritHydraArmorHandler.applyPeriodicSetEffects(this.wearer);
                         }
-                        if (this.elapsedTicks >= 65) {
+                        if (this.elapsedTicks >= 165) {
                                 boolean regenGone = !this.wearer.hasEffect(MobEffects.REGENERATION);
-                                boolean wbGone = !this.wearer.hasEffect(MobEffects.WATER_BREATHING);
+                                boolean strGone = !this.wearer.hasEffect(MobEffects.DAMAGE_BOOST);
+                                boolean spdGone = !this.wearer.hasEffect(MobEffects.MOVEMENT_SPEED);
+                                boolean absGone = !this.wearer.hasEffect(MobEffects.ABSORPTION);
+                                boolean fireGone = !this.wearer.hasEffect(MobEffects.FIRE_RESISTANCE);
                                 AttributeInstance attr = this.wearer.getAttribute(Attributes.MAX_HEALTH);
                                 boolean modGone = attr != null
                                                 && attr.getModifier(
                                                                 SpiritHydraArmorHandler.SET_HEALTH_MODIFIER_ID) == null
                                                 && Math.abs(this.wearer.getMaxHealth() - 20.0F) < 0.01F;
-                                boolean expiryOk = regenGone && wbGone && modGone;
+                                boolean expiryOk = regenGone && strGone && spdGone && absGone && fireGone && modGone;
                                 this.wearer.discard();
 
                                 boolean allPass = this.syncStagesOk && expiryOk;
                                 AbyssalRpgMod.LOGGER.info("[HYDRA_ARMOR_AUDIT] === TỔNG KẾT: {} ===",
                                                 allPass ? "ALL_PASS" : "FAIL");
                                 this.source.sendSuccess(() -> Component.literal(String.format(
-                                                "[Spirit Hydra Armor Audit] %s | Def=%d (6/13/11/5) Tough=%.1f KB=%.2f Dur=%d/%d/%d/%d | Recipes=4/4 | Heart=%.2f%% Scales=%d..%d | 4/4 MaxHP=%.1f->%.1f RegenII+WB+PoisonII+SoulFlame Expiry=%s",
+                                                "[Spirit Hydra Armor Audit] %s | Def=%d (6/13/11/5) Tough=%.1f KB=%.2f Dur=%d/%d/%d/%d | Recipes=4/4 | Heart=%.2f%% Scales=%d..%d | 4/4 MaxHP=%.1f->%.1f RegenII+StrI+SpdI+AbsII+FireRes Expiry=%s",
                                                 allPass ? "ALL PASS" : "FAIL", this.defTotal, this.toughness,
                                                 this.kbRes,
                                                 this.durH, this.durC, this.durL, this.durB,

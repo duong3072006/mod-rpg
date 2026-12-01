@@ -10,10 +10,11 @@ import software.bernie.geckolib.renderer.GeoArmorRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /**
- * GeckoLib 4.8.3 `GeoArmorRenderer` cho Bộ Giáp Cinder Dragon:
- * - `entityCutoutNoCull`: hiển thị 2 mặt sắc nét cho đôi cánh rồng cắt rách răng cưa & hàng gai sống lưng siêu mỏng.
- * - `AutoGlowingGeoLayer`: chỉ phát sáng fullbright tinh tế tại khe lõi dung nham giữa ngực và lõi than ở chóp đuôi
- *   (`textures/armor/cinder_dragon_armor_glowmask.png` — 0 phát sáng lên mũ/cánh/tay/chân).
+ * GeckoLib 4.8.3 `GeoArmorRenderer` cho Bộ Giáp Cinder Dragon v5 (Volcanic Ash & Smoldering Embers):
+ * - `entityCutoutNoCull`: hiển thị 2 mặt sắc nét cho đôi cánh rồng cắt rách răng cưa & hàng gai sống lưng.
+ * - `AutoGlowingGeoLayer`: phát sáng fullbright theo `textures/armor/cinder_dragon_armor_glowmask.png` cho:
+ *   khe dung nham trước ngực (+ ngọc lửa & khóa đai), 2 mắt rồng trên mũ, tinh thể lửa ở chóp đuôi,
+ *   và các khe nứt than hồng mảnh (`#FF6A00`) loang viền đỏ sẫm chạy dọc giáp vai, cẳng tay và sau gáy mũ.
  * - Kế thừa đầy đủ xoay xương từ `HumanoidModel` sau `PlayerRendererMixin` & `HumanoidModelMixin`
  *   -> tương thích xoay liền khối 100% với `Dual Knife` thế 2 tầng, lướt 15 block & xoay 360°.
  */

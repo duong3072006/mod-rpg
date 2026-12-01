@@ -1,12 +1,13 @@
 package com.abyssalrpg.entity.mythic;
 
 import com.abyssalrpg.AbyssalRpgMod;
+import com.abyssalrpg.entity.mythic.cyclops.CyclopsSkillGoals;
 import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
+import com.abyssalrpg.network.CyclopsVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -24,38 +25,55 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.npc.VillagerType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.RawAnimation;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
 /**
- * BOSS CYCLOPS WARDEN — Khổng Lồ Một Mắt Giam Tù (`abyssalrpg:cyclops_warden`):
- * - Kích thước cỡ trung bình (~3.8 block), 1,000 HP, Defense 10, Sát thương ~10 dame.
- * - Vác Đại Chùy Chiến 6 Cánh viền bạc & đeo Lồng Sắt Giam Tù sau lưng chứa Thương Nhân bị xích.
- * - Cơ chế đặc trưng: Khi Boss bị tiêu diệt, xiềng xích vỡ tan, cửa lồng sắt bật mở và
- *   **Người bị xích trong lồng được giải thoát** ngay tại vị trí lồng kèm hiệu ứng & quà cảm ơn!
+ * MINI-BOSS CYCLOPS WARDEN — Khổng Lồ Giam Tù v3 (`abyssalrpg:cyclops_warden`):
+ * - Dáng đứng uy vệ (`idle`, kẹp góc đầu <= +15°), di chuyển nặng nề (`walk`) & chạy nước rút húc vai lồng sắt (`sprint`).
+ * - Combo 4 nhịp: Hoành Tảo Chùy Gai Ngang, Đấm Móc Tay Trái, Đập Chùy Dọc Xuống Đất, Húc Vai Lồng Giam Sắt
+ *   (mọi đòn đều tự hồi về đúng tư thế `idle` ở 0.35s cuối, tầm kích hoạt mở rộng 2.5x).
+ * - 3 Kỹ năng vòng phép 2D kiểu Fairy Tail màu cam đỏ:
+ *   1. Địa Chấn Thiết Chùy (5 mũi gai đá nhọn theo đường thẳng 18 blocks)
+ *   2. Hắc Ngục Triệu Hồi (vòng phép cảnh báo dưới chân mục tiêu -> giam cầm/làm chậm 2.0s)
+ *   3. Cuồng Nộ Khổng Lồ (gầm đẩy lùi 8 blocks + cường hóa đòn đánh thường phóng thêm vệt sóng đất!)
+ * - Đỡ đòn & Phản công: Đưa chùy gai trước ngực giảm 70% sát thương + phản đòn đấm móc; dậm chân sóng đẩy lùi khi bị đánh sau lưng!
+ * - Giữ nguyên cơ chế giải thoát Dân Làng khỏi lồng sắt khi bị tiêu diệt!
  */
 public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
-    // Tăng kích thước 1.3x theo yêu cầu (1.08 * 1.3 ≈ 1.40f -> ~5.0 block cao uy nghi!)
     public static final float RENDER_SCALE = 1.40f;
     public static final float HITBOX_WIDTH = 2.55f;
     public static final float HITBOX_HEIGHT = 4.65f;
@@ -65,7 +83,7 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
     public static final float BASE_DEFENSE = 10.0f;
     public static final double BASE_ATTACK_DAMAGE = 10.0;
 
-    // Tên các bone khớp 100% với `assets/abyssalrpg/geo/entity/cyclops_warden.geo.json` V2 (55 khớp!)
+    // --- Tên bone khớp 100% cyclops_warden.geo.json (55 bones) ---
     public static final String NECK_BONE = "neck";
     public static final String HEAD_BONE = "head";
     public static final String EYELID_UP_BONE = "eyelid_up";
@@ -84,35 +102,49 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
     public static final String KILT_SIDE_R_BONE = "kilt_side_r";
     public static final String KILT_BACK_BONE = "kilt_back";
 
-    public static final int COLOR_EARTH_SHOCK = 0xD98245;
+    public static final int COLOR_EARTH_SHOCK = 0xFF551A;
     public static final int COLOR_CRIMSON_EYE = 0xE82424;
     public static final int COLOR_LIBERATION_GOLD = 0xFFD24A;
 
-    private static final DustParticleOptions CRIMSON_GLARE_DUST =
-            new DustParticleOptions(new Vector3f(0.95f, 0.16f, 0.16f), 1.45f);
     private static final ResourceLocation PHASE2_SPEED_MOD_ID = AbyssalRpgMod.id("cyclops_warden_p2_speed");
 
-    // 8 Animation GeckoLib 4.8.3 (1 controller thống nhất, 0 xung đột!)
-    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("animation.cyclops_warden.idle");
-    private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("animation.cyclops_warden.walk");
-    private static final RawAnimation ANIM_EMERGE = RawAnimation.begin().thenPlayAndHold("animation.cyclops_warden.emerge");
-    private static final RawAnimation ANIM_DEATH = RawAnimation.begin().thenPlayAndHold("animation.cyclops_warden.death");
+    // --- 14 Animation GeckoLib 4.8.3 (1 controller "main" thống nhất, 0-tick lag) ---
+    private static final RawAnimation ANIM_IDLE          = RawAnimation.begin().thenLoop("animation.cyclops_warden.idle");
+    private static final RawAnimation ANIM_WALK          = RawAnimation.begin().thenLoop("animation.cyclops_warden.walk");
+    private static final RawAnimation ANIM_SPRINT        = RawAnimation.begin().thenLoop("animation.cyclops_warden.sprint");
+    private static final RawAnimation ANIM_EMERGE        = RawAnimation.begin().thenPlayAndHold("animation.cyclops_warden.emerge");
+    private static final RawAnimation ANIM_DEATH         = RawAnimation.begin().thenPlayAndHold("animation.cyclops_warden.death");
 
-    private static final RawAnimation ANIM_MACE_SLAM = RawAnimation.begin().thenPlay("animation.cyclops_warden.mace_slam");
-    private static final RawAnimation ANIM_MACE_SWEEP = RawAnimation.begin().thenPlay("animation.cyclops_warden.mace_sweep");
-    private static final RawAnimation ANIM_BRACER_BASH = RawAnimation.begin().thenPlay("animation.cyclops_warden.bracer_bash");
-    private static final RawAnimation ANIM_ROAR = RawAnimation.begin().thenPlay("animation.cyclops_warden.roar");
+    private static final RawAnimation ANIM_MACE_SWEEP    = RawAnimation.begin().thenPlay("animation.cyclops_warden.melee_mace_sweep");
+    private static final RawAnimation ANIM_LEFT_HOOK     = RawAnimation.begin().thenPlay("animation.cyclops_warden.melee_left_hook");
+    private static final RawAnimation ANIM_MACE_SLAM     = RawAnimation.begin().thenPlay("animation.cyclops_warden.melee_mace_slam");
+    private static final RawAnimation ANIM_CAGE_BASH     = RawAnimation.begin().thenPlay("animation.cyclops_warden.melee_cage_bash");
+
+    private static final RawAnimation ANIM_SEISMIC_MACE  = RawAnimation.begin().thenPlay("animation.cyclops_warden.skill_seismic_mace");
+    private static final RawAnimation ANIM_DARK_PRISON   = RawAnimation.begin().thenPlay("animation.cyclops_warden.skill_dark_prison");
+    private static final RawAnimation ANIM_GIANTS_RAMPAGE= RawAnimation.begin().thenPlay("animation.cyclops_warden.skill_giants_rampage");
+
+    private static final RawAnimation ANIM_GUARD_BLOCK   = RawAnimation.begin().thenPlay("animation.cyclops_warden.guard_mace_block");
+    private static final RawAnimation ANIM_BACK_STOMP    = RawAnimation.begin().thenPlay("animation.cyclops_warden.counter_back_stomp");
 
     private static final int DEATH_DURATION_TICKS = 40;
     private static final int CAGE_BREAK_DEATH_TICK = 14;
 
     public enum SkillState {
         IDLE(0),
-        MACE_SLAM(1),
-        MACE_SWEEP(2),
-        BRACER_BASH(3),
-        ROAR(4),
-        DEATH(5);
+        // Combo 4 nhịp đánh thường
+        MELEE_MACE_SWEEP(1),     // Hit 1: Hoành tảo chùy gai ngang
+        MELEE_LEFT_HOOK(2),      // Hit 2: Đấm móc tay trái
+        MELEE_MACE_SLAM(3),      // Hit 3: Đập chùy dọc xuống đất
+        MELEE_CAGE_BASH(4),      // Hit 4: Húc vai lồng giam sắt
+        // 3 Kỹ năng đặc trưng
+        SKILL_SEISMIC_MACE(5),   // Skill 1: Địa Chấn Thiết Chùy (5 mũi gai đá 18b)
+        SKILL_DARK_PRISON(6),    // Skill 2: Hắc Ngục Triệu Hồi (giam cầm/làm chậm 2s)
+        SKILL_GIANTS_RAMPAGE(7), // Skill 3: Cuồng Nộ Khổng Lồ (đẩy lùi 8b + cường hóa sóng đất)
+        // Đỡ đòn & Phản công
+        GUARD_MACE_BLOCK(8),     // Đưa chùy gai trước ngực (-70% dmg + phản đấm móc)
+        COUNTER_BACK_STOMP(9),   // Dậm chân sóng đẩy lùi khi bị đánh sau lưng
+        DEATH(10);
 
         public final int id;
         SkillState(int id) { this.id = id; }
@@ -129,28 +161,80 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
             SynchedEntityData.defineId(CyclopsWardenBossEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_ACTION_NONCE =
             SynchedEntityData.defineId(CyclopsWardenBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> DATA_ACTION_ANIM_SPEED =
+            SynchedEntityData.defineId(CyclopsWardenBossEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> DATA_SPRINTING =
+            SynchedEntityData.defineId(CyclopsWardenBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_RAMPAGE_ACTIVE =
+            SynchedEntityData.defineId(CyclopsWardenBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_PRISONER_RELEASED =
             SynchedEntityData.defineId(CyclopsWardenBossEntity.class, EntityDataSerializers.BOOLEAN);
 
-    // --- Khoảng cách nhịp chiến đấu chuẩn Fel (Vật lý 3.0s / Skill phép 8.0s) ---
-    public static final int MELEE_ATTACK_INTERVAL_TICKS = 60;  // 3.0s
-    public static final int MAGIC_SKILL_INTERVAL_TICKS = 160;  // 8.0s
-    private int cycle = 0;
-    private int actionTicksRemaining = 0;
-    private int meleeIntervalTicks = 30;
-    private int magicIntervalTicks = 100;
+    private final EnumMap<SkillState, Integer> skillCooldowns = new EnumMap<>(SkillState.class);
+    private final List<PendingStoneSpike> pendingSpikes = new ArrayList<>();
+    private final List<ActiveGroundWave> activeGroundWaves = new ArrayList<>();
+    private final List<DarkPrisonHold> activePrisons = new ArrayList<>();
+
+    private int globalSkillRestTicks = 16;
+    private int meleeComboCursor = 0; // 0..3 xoay vòng Combo 4 nhịp mượt mà
+    private SkillState lastSkill = SkillState.IDLE;
+    private int rampageTicksLeft = 0;
+    private boolean maceGuardWindowActive = false;
     private boolean prisonerReleased = false;
     private boolean phase2Applied = false;
+    private int walkStrideTicks = 0;
 
-    // Client-only smooth tracking state
+    // Client-only smooth state
     private int lastClientActionNonce = -1;
     private float clientHeadYawDeg = 0.0f;
     private float clientHeadPitchDeg = 0.0f;
     private int clientReleaseTick = -1;
 
+    private static final class PendingStoneSpike {
+        final Vec3 pos;
+        final float damage;
+        int delayTicks;
+
+        PendingStoneSpike(Vec3 pos, float damage, int delayTicks) {
+            this.pos = pos;
+            this.damage = damage;
+            this.delayTicks = delayTicks;
+        }
+    }
+
+    private static final class ActiveGroundWave {
+        Vec3 pos;
+        final Vec3 dir;
+        final float speedPerTick;
+        final float damage;
+        int ticksLeft;
+        final Set<UUID> hitIds = new HashSet<>();
+
+        ActiveGroundWave(Vec3 start, Vec3 dir, float speedPerTick, float damage, int lifetimeTicks) {
+            this.pos = start;
+            this.dir = dir;
+            this.speedPerTick = speedPerTick;
+            this.damage = damage;
+            this.ticksLeft = lifetimeTicks;
+        }
+    }
+
+    private static final class DarkPrisonHold {
+        final UUID victimUuid;
+        final Vec3 anchorPos;
+        int ticksLeft;
+
+        DarkPrisonHold(UUID victimUuid, Vec3 anchorPos, int ticksLeft) {
+            this.victimUuid = victimUuid;
+            this.anchorPos = anchorPos;
+            this.ticksLeft = ticksLeft;
+        }
+    }
+
     @SuppressWarnings("this-escape")
     public CyclopsWardenBossEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level, BossEvent.BossBarColor.YELLOW);
+        this.moveControl = new CyclopsSmoothMoveControl(this);
         this.xpReward = 380;
         initializeBossHealth(BASE_MAX_HEALTH);
         setBossDefense(BASE_DEFENSE);
@@ -161,7 +245,22 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         super.defineSynchedData(builder);
         builder.define(DATA_SKILL_STATE, SkillState.IDLE.id);
         builder.define(DATA_ACTION_NONCE, 0);
+        builder.define(DATA_ACTION_ANIM_SPEED, 1.0f);
+        builder.define(DATA_SPRINTING, false);
+        builder.define(DATA_RAMPAGE_ACTIVE, false);
         builder.define(DATA_PRISONER_RELEASED, false);
+    }
+
+    @Override
+    protected void registerGoals() {
+        this.goalSelector.addGoal(0, new BossLockGoal(this));
+        this.goalSelector.addGoal(0, new FloatGoal(this));
+        CyclopsSkillGoals.registerAll(this, this.goalSelector);
+        this.goalSelector.addGoal(5, new SafeLookAtPlayerGoal(this, 36.0f));
+        this.goalSelector.addGoal(6, new SafeRandomLookGoal(this));
+
+        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
     }
 
     @Override
@@ -176,7 +275,7 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
 
     @Override
     public float getColossalScale(int floor) {
-        return 1.0f; // Giữ đúng cỡ trung bình (~3.8 block) qua RENDER_SCALE, không phóng đại theo floor!
+        return 1.0f;
     }
 
     @Override
@@ -191,8 +290,8 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
                 .add(Attributes.ATTACK_DAMAGE, BASE_ATTACK_DAMAGE)
                 .add(Attributes.ARMOR, BASE_DEFENSE)
                 .add(Attributes.ARMOR_TOUGHNESS, 4.0)
-                .add(Attributes.MOVEMENT_SPEED, 0.30)
-                .add(Attributes.FOLLOW_RANGE, 44.0)
+                .add(Attributes.MOVEMENT_SPEED, 0.32)
+                .add(Attributes.FOLLOW_RANGE, 48.0)
                 .add(Attributes.STEP_HEIGHT, 1.6)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.92);
     }
@@ -200,28 +299,108 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
     @Override
     public void configureForFloor(int floor, BlockPos arenaCenter, boolean dungeonBoss) {
         super.configureForFloor(floor, arenaCenter, dungeonBoss);
-        // Khóa đúng chỉ số yêu cầu: 1,000 HP, Def 10, sát thương ~10 dame, size cỡ trung bình!
         initializeBossHealth(BASE_MAX_HEALTH);
         setBossDefense(BASE_DEFENSE);
         setAttr(Attributes.ATTACK_DAMAGE, BASE_ATTACK_DAMAGE);
         setAttr(Attributes.ARMOR, BASE_DEFENSE);
         setAttr(Attributes.ARMOR_TOUGHNESS, 4.0);
-        setAttr(Attributes.MOVEMENT_SPEED, 0.30);
+        setAttr(Attributes.MOVEMENT_SPEED, 0.32);
+        setAttr(Attributes.FOLLOW_RANGE, 48.0);
         setAttr(Attributes.STEP_HEIGHT, 1.6);
         setAttr(Attributes.SCALE, 1.0);
     }
 
     @Override
     public AABB getBoundingBoxForCulling() {
-        return this.getBoundingBox().inflate(3.5, 2.5, 3.5);
+        return this.getBoundingBox().inflate(4.0, 2.8, 4.0);
     }
 
     public SkillState getSkillState() {
         return SkillState.byId(this.entityData.get(DATA_SKILL_STATE));
     }
 
-    public boolean isPrisonerReleased() {
-        return this.prisonerReleased || this.entityData.get(DATA_PRISONER_RELEASED);
+    public float getSyncedActionAnimSpeed() {
+        float s = this.entityData.get(DATA_ACTION_ANIM_SPEED);
+        return Float.isFinite(s) && s >= 0.5f ? s : 1.0f;
+    }
+
+    public boolean isSprintingState() { return this.entityData.get(DATA_SPRINTING); }
+    public void setSprintingState(boolean sprinting) { this.entityData.set(DATA_SPRINTING, sprinting); }
+    public boolean isRampageActive() { return this.rampageTicksLeft > 0 || this.entityData.get(DATA_RAMPAGE_ACTIVE); }
+    public boolean isPrisonerReleased() { return this.prisonerReleased || this.entityData.get(DATA_PRISONER_RELEASED); }
+    public boolean isMaceGuardWindowActive() { return this.maceGuardWindowActive && getSkillState() == SkillState.GUARD_MACE_BLOCK; }
+    public void setMaceGuardWindowActive(boolean active) { this.maceGuardWindowActive = active; }
+
+    /** Khởi chạy kỹ năng NGUYÊN TỬ trong đúng 1 tick Server -> 0.00-tick lag! */
+    public void startSkill(SkillState state, float speedOverride) {
+        if (state == SkillState.IDLE || state == SkillState.DEATH) {
+            this.maceGuardWindowActive = false;
+            this.entityData.set(DATA_SKILL_STATE, state.id);
+            this.entityData.set(DATA_ACTION_ANIM_SPEED, 1.0f);
+            return;
+        }
+        float speed = speedOverride > 0.0f ? speedOverride : (isRampageActive() ? 1.15f : 1.0f);
+        this.maceGuardWindowActive = false;
+        this.entityData.set(DATA_SPRINTING, false);
+        this.entityData.set(DATA_ACTION_ANIM_SPEED, Mth.clamp(speed, 0.5f, 1.8f));
+        this.entityData.set(DATA_SKILL_STATE, state.id);
+        this.entityData.set(DATA_ACTION_NONCE, this.entityData.get(DATA_ACTION_NONCE) + 1);
+    }
+
+    public void startSkill(SkillState state) {
+        startSkill(state, -1.0f);
+    }
+
+    public void finishSkill(int restTicks) {
+        this.maceGuardWindowActive = false;
+        this.entityData.set(DATA_ACTION_ANIM_SPEED, 1.0f);
+        this.entityData.set(DATA_SKILL_STATE, SkillState.IDLE.id);
+        this.globalSkillRestTicks = Math.max(6, restTicks);
+        snapSyncPrevAngles();
+    }
+
+    public int getGlobalSkillRestTicks() { return this.globalSkillRestTicks; }
+    public int getMeleeComboCursor() { return this.meleeComboCursor; }
+    public void advanceMeleeComboCursor() { this.meleeComboCursor = (this.meleeComboCursor + 1) % 4; }
+    public SkillState getLastSkill() { return this.lastSkill; }
+    public void recordUsedSkill(SkillState st) { this.lastSkill = st; }
+    public int getSkillCooldown(SkillState st) { return this.skillCooldowns.getOrDefault(st, 0); }
+    public boolean isSkillReady(SkillState st) { return getSkillCooldown(st) <= 0; }
+    public void setSkillCooldown(SkillState st, int ticks) { this.skillCooldowns.put(st, Math.max(20, ticks)); }
+
+    public Vec3 horizontalLookDir() {
+        double rad = this.yBodyRot * Mth.DEG_TO_RAD;
+        return new Vec3(-Math.sin(rad), 0.0, Math.cos(rad));
+    }
+
+    public boolean dealComboHit(LivingEntity victim, DamageSource source, float amount) {
+        return this.hurtComboHit(victim, source, amount);
+    }
+
+    public void activateRampage(int durationTicks) {
+        this.rampageTicksLeft = Math.max(this.rampageTicksLeft, durationTicks);
+        this.entityData.set(DATA_RAMPAGE_ACTIVE, true);
+    }
+
+    public void scheduleStoneSpike(Vec3 pos, float damage, int delayTicks) {
+        this.pendingSpikes.add(new PendingStoneSpike(pos, damage, delayTicks));
+    }
+
+    public void addDarkPrisonHold(LivingEntity victim, Vec3 anchorPos, int durationTicks) {
+        this.activePrisons.removeIf(h -> h.victimUuid.equals(victim.getUUID()));
+        this.activePrisons.add(new DarkPrisonHold(victim.getUUID(), anchorPos, durationTicks));
+    }
+
+    /** Khi đang trong trạng thái Cuồng Nộ Khổng Lồ, mọi đòn đánh thường phóng thêm 1 vệt sóng đất tới trước! */
+    public void maybeSpawnRampageGroundWave(ServerLevel level, Vec3 forward) {
+        if (!isRampageActive()) return;
+        Vec3 start = this.position().add(forward.scale(2.2)).add(0.0, 0.25, 0.0);
+        float waveDmg = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.85f;
+        this.activeGroundWaves.add(new ActiveGroundWave(start, forward, 16.0f / 12.0f, waveDmg, 12));
+        ModNetworking.sendCyclopsVfxNearby(level, CyclopsVfxPayload.KIND_GROUND_WAVE,
+                start, forward, 16.0f, 12);
+        level.playSound(null, start.x, start.y, start.z,
+                SoundEvents.RAVAGER_STEP, SoundSource.HOSTILE, 1.3f, 0.72f);
     }
 
     public float getClientCageDoorOpenProgress(float partialTick) {
@@ -237,13 +416,6 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         return 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
     }
 
-    private void beginAction(SkillState state, int durationTicks) {
-        this.entityData.set(DATA_SKILL_STATE, state.id);
-        this.entityData.set(DATA_ACTION_NONCE, this.entityData.get(DATA_ACTION_NONCE) + 1);
-        this.actionTicksRemaining = durationTicks;
-        startCastAnimation(state.id, durationTicks);
-    }
-
     public boolean isHeadLockedByAnimation() {
         if (!this.isAlive() || this.isSpawningIn() || this.isTransitioningPhase() || this.isRotationLocked()) {
             return true;
@@ -253,42 +425,132 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
 
     public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg) {
         this.clientHeadYawDeg = Mth.clamp(Mth.approachDegrees(this.clientHeadYawDeg, targetYawDeg, 4.0f), -34.0f, 34.0f);
-        this.clientHeadPitchDeg = Mth.clamp(Mth.approachDegrees(this.clientHeadPitchDeg, targetPitchDeg, 3.5f), -20.0f, 20.0f);
+        // Kẹp góc headPitch tối đa +15° (không cúi gập đầu xuống đất!)
+        this.clientHeadPitchDeg = Mth.clamp(Mth.approachDegrees(this.clientHeadPitchDeg, targetPitchDeg, 3.5f), -15.0f, 15.0f);
     }
 
-    public float getClientHeadYawDeg() {
-        return this.clientHeadYawDeg;
-    }
-
-    public float getClientHeadPitchDeg() {
-        return this.clientHeadPitchDeg;
-    }
+    public float getClientHeadYawDeg() { return this.clientHeadYawDeg; }
+    public float getClientHeadPitchDeg() { return this.clientHeadPitchDeg; }
 
     @Override
     protected void customServerAiStep() {
-        if (this.actionTicksRemaining > 0) {
-            this.actionTicksRemaining--;
-            if (this.actionTicksRemaining <= 0 && getSkillState() != SkillState.DEATH) {
-                this.entityData.set(DATA_SKILL_STATE, SkillState.IDLE.id);
+        super.customServerAiStep();
+        if (!(this.level() instanceof ServerLevel sl)) return;
+
+        if (getSkillState() == SkillState.IDLE && this.globalSkillRestTicks > 0) {
+            this.globalSkillRestTicks--;
+        }
+        if (!this.skillCooldowns.isEmpty()) {
+            for (Map.Entry<SkillState, Integer> e : this.skillCooldowns.entrySet()) {
+                if (e.getValue() > 0) e.setValue(e.getValue() - 1);
             }
         }
-        if (getSkillState() == SkillState.IDLE) {
-            if (this.meleeIntervalTicks > 0) this.meleeIntervalTicks--;
-            if (this.magicIntervalTicks > 0) this.magicIntervalTicks--;
+        if (this.rampageTicksLeft > 0) {
+            this.rampageTicksLeft--;
+            if (this.rampageTicksLeft <= 0) {
+                this.entityData.set(DATA_RAMPAGE_ACTIVE, false);
+            }
         }
-        super.customServerAiStep();
+
+        tickPendingStoneSpikes(sl);
+        tickActiveGroundWaves(sl);
+        tickActiveDarkPrisons(sl);
+        tickHeavyFootsteps(sl);
     }
 
-    @Override
-    public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
-        if (this.meleeIntervalTicks > 0 || getSkillState() != SkillState.IDLE) {
-            return false;
+    private void tickPendingStoneSpikes(ServerLevel level) {
+        if (this.pendingSpikes.isEmpty()) return;
+        Iterator<PendingStoneSpike> it = this.pendingSpikes.iterator();
+        while (it.hasNext()) {
+            PendingStoneSpike sp = it.next();
+            sp.delayTicks--;
+            if (sp.delayTicks <= 0) {
+                ModNetworking.sendCyclopsVfxNearby(level, CyclopsVfxPayload.KIND_STONE_SPIKE,
+                        sp.pos, Vec3.ZERO, 2.2f, 22);
+                level.playSound(null, sp.pos.x, sp.pos.y, sp.pos.z,
+                        SoundEvents.POINTED_DRIPSTONE_LAND, SoundSource.HOSTILE, 1.5f, 0.58f);
+                ModNetworking.sendShakeNearby(level, sp.pos, 18.0, 0.75f, 6);
+
+                double r = 2.6;
+                AABB box = new AABB(sp.pos.x - r, sp.pos.y - 1.0, sp.pos.z - r,
+                        sp.pos.x + r, sp.pos.y + 4.8, sp.pos.z + r);
+                for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+                    if (Math.hypot(victim.getX() - sp.pos.x, victim.getZ() - sp.pos.z) <= r) {
+                        hurtComboHit(victim, level.damageSources().mobAttack(this), sp.damage);
+                        victim.setDeltaMovement(victim.getDeltaMovement().add(0.0, 0.72, 0.0));
+                        victim.hurtMarked = true;
+                    }
+                }
+                it.remove();
+            }
         }
-        boolean hit = super.doHurtTarget(target);
-        if (hit) {
-            this.meleeIntervalTicks = MELEE_ATTACK_INTERVAL_TICKS; // Đúng 3.0s giữa các đòn vật lý
+    }
+
+    private void tickActiveGroundWaves(ServerLevel level) {
+        if (this.activeGroundWaves.isEmpty()) return;
+        Iterator<ActiveGroundWave> it = this.activeGroundWaves.iterator();
+        while (it.hasNext()) {
+            ActiveGroundWave w = it.next();
+            w.pos = w.pos.add(w.dir.scale(w.speedPerTick));
+            w.ticksLeft--;
+
+            AABB box = new AABB(w.pos.x - 2.0, w.pos.y - 1.0, w.pos.z - 2.0,
+                    w.pos.x + 2.0, w.pos.y + 3.0, w.pos.z + 2.0);
+            for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, this::isValidBossVictim)) {
+                if (w.hitIds.add(victim.getUUID())) {
+                    hurtComboHit(victim, level.damageSources().mobAttack(this), w.damage);
+                    victim.setDeltaMovement(victim.getDeltaMovement().add(w.dir.x * 0.75, 0.36, w.dir.z * 0.75));
+                    victim.hurtMarked = true;
+                }
+            }
+            if (w.ticksLeft <= 0) {
+                it.remove();
+            }
         }
-        return hit;
+    }
+
+    private void tickActiveDarkPrisons(ServerLevel level) {
+        if (this.activePrisons.isEmpty()) return;
+        Iterator<DarkPrisonHold> it = this.activePrisons.iterator();
+        while (it.hasNext()) {
+            DarkPrisonHold h = it.next();
+            h.ticksLeft--;
+            Entity ent = level.getEntity(h.victimUuid);
+            if (!(ent instanceof LivingEntity victim) || !victim.isAlive() || h.ticksLeft <= 0) {
+                it.remove();
+                continue;
+            }
+            // Giam cầm & làm chậm mạnh trong lồng Hắc Ngục suốt 2.0s (40 ticks)!
+            Vec3 diff = victim.position().subtract(h.anchorPos);
+            double horizDist = Math.hypot(diff.x, diff.z);
+            if (horizDist > 2.2) {
+                Vec3 pull = h.anchorPos.subtract(victim.position());
+                Vec3 pullH = new Vec3(pull.x, 0.0, pull.z).normalize().scale(0.45);
+                victim.setDeltaMovement(pullH.x, Math.min(0.0, victim.getDeltaMovement().y), pullH.z);
+                victim.hurtMarked = true;
+            } else {
+                Vec3 v = victim.getDeltaMovement();
+                victim.setDeltaMovement(v.x * 0.25, Math.min(0.02, v.y), v.z * 0.25);
+                victim.hurtMarked = true;
+            }
+        }
+    }
+
+    private void tickHeavyFootsteps(ServerLevel level) {
+        boolean moving = this.isAlive() && this.onGround()
+                && getSkillState() == SkillState.IDLE
+                && this.getDeltaMovement().horizontalDistanceSqr() > 0.0025;
+        if (!moving) {
+            this.walkStrideTicks = 0;
+            return;
+        }
+        this.walkStrideTicks++;
+        int period = isSprintingState() ? 15 : 26;
+        int phase = this.walkStrideTicks % period;
+        if (phase == period / 4 || phase == (period * 3) / 4) {
+            level.playSound(null, this.getX(), this.getY() + 0.5, this.getZ(),
+                    SoundEvents.RAVAGER_STEP, SoundSource.HOSTILE, 0.9f, isSprintingState() ? 0.72f : 0.58f);
+        }
     }
 
     @Override
@@ -300,9 +562,9 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
             this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
             this.entityData.set(DATA_ENRAGED_VISUAL, true);
             applyPermanentMultiplier(Attributes.MOVEMENT_SPEED, PHASE2_SPEED_MOD_ID, 0.16);
-            beginAction(SkillState.ROAR, 30);
-            level.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 2.0f, 0.58f);
-            ShockwaveRingEntity.spawn(level, this.position().add(0, 0.3, 0), 7.5f, COLOR_CRIMSON_EYE, 14);
+            if (getSkillState() == SkillState.IDLE) {
+                startSkill(SkillState.SKILL_GIANTS_RAMPAGE);
+            }
         }
     }
 
@@ -314,130 +576,74 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         if (source.is(DamageTypeTags.IS_FALL)) {
             return false;
         }
-        return super.hurt(source, amount);
+
+        boolean bypassInvuln = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+        LivingEntity attacker = (source.getEntity() instanceof LivingEntity le && le != this) ? le : null;
+
+        // === 1. ĐỠ ĐÒN CHÙY GAI TRƯỚC NGỰC (-70% sát thương + PHẢN ĐÒN ĐẤM MÓC TAY TRÁI!) ===
+        if (!this.level().isClientSide && !bypassInvuln && isMaceGuardWindowActive()
+                && this.level() instanceof ServerLevel sl) {
+            boolean frontal = true;
+            if (attacker != null) {
+                Vec3 toAtk = new Vec3(attacker.getX() - this.getX(), 0.0, attacker.getZ() - this.getZ());
+                if (toAtk.lengthSqr() > 0.01) {
+                    frontal = toAtk.normalize().dot(horizontalLookDir()) >= -0.20;
+                }
+            }
+            if (frontal) {
+                amount *= 0.30f; // Giảm 70% sát thương!
+                Vec3 fwd = horizontalLookDir();
+                Vec3 flashPos = this.position().add(fwd.scale(1.8)).add(0.0, 2.5, 0.0);
+                ModNetworking.sendCyclopsVfxNearby(sl, CyclopsVfxPayload.KIND_GUARD_COUNTER_FLASH,
+                        flashPos, fwd, 3.6f, 10);
+                sl.playSound(null, flashPos.x, flashPos.y, flashPos.z,
+                        SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.0f, 0.68f);
+                sl.playSound(null, flashPos.x, flashPos.y, flashPos.z,
+                        SoundEvents.ANVIL_PLACE, SoundSource.HOSTILE, 1.3f, 1.35f);
+                if (attacker != null && attacker.isAlive() && this.distanceTo(attacker) <= 9.5) {
+                    this.facePositionImmediately(attacker.position());
+                    // Phản đòn tức thì bằng Đấm Móc Tay Trái (Hit 2) tốc độ 1.35x!
+                    this.startSkill(SkillState.MELEE_LEFT_HOOK, 1.35f);
+                }
+            }
+        }
+
+        boolean ok = super.hurt(source, amount);
+
+        // === 2. DẬM CHÂN TẠO SÓNG XUNG KÍCH ĐẨY LÙI KHI BỊ ĐÁNH SAU LƯNG! ===
+        if (ok && !this.level().isClientSide && !bypassInvuln && this.isAlive()
+                && attacker != null && attacker.isAlive()
+                && getSkillState() == SkillState.IDLE
+                && isSkillReady(SkillState.COUNTER_BACK_STOMP)
+                && this.distanceTo(attacker) <= 10.0) {
+            Vec3 toAtk = new Vec3(attacker.getX() - this.getX(), 0.0, attacker.getZ() - this.getZ());
+            if (toAtk.lengthSqr() > 0.01 && toAtk.normalize().dot(horizontalLookDir()) < -0.20) {
+                this.setSkillCooldown(SkillState.COUNTER_BACK_STOMP, 100);
+                this.startSkill(SkillState.COUNTER_BACK_STOMP, 1.0f);
+            }
+        }
+        return ok;
     }
 
     @Override
     protected int executeBossSkill(ServerLevel level, LivingEntity target) {
-        if (getSkillState() != SkillState.IDLE) {
-            return 10;
-        }
-        boolean p2 = this.phase >= 2 || this.hasEnteredPhase2;
-        float baseDmg = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE); // ~10.0
-        double dist = this.distanceTo(target);
-        int move;
-        if (this.magicIntervalTicks <= 0) {
-            move = 3; // Skill phép Roar (8.0s/lần)
-        } else if (this.meleeIntervalTicks <= 0) {
-            move = (dist < 4.5 && cycle % 3 == 2) ? 2 : (cycle % 3);
-            cycle++;
-        } else {
-            return 10;
-        }
-
-        switch (move) {
-            case 0 -> {
-                // SKILL 1: Overhead 6-Flange War-Mace Slam (aim chuẩn vào mục tiêu & đập búa nổ lan diện rộng!)
-                beginAction(SkillState.MACE_SLAM, 26);
-                if (target.isAlive()) facePositionImmediately(target.position());
-                level.playSound(null, this.blockPosition(), SoundEvents.IRON_GOLEM_ATTACK, SoundSource.HOSTILE, 1.8f, 0.62f);
-                scheduleAction(14, null, () -> {
-                    if (!this.isAlive()) return;
-                    if (target.isAlive()) facePositionImmediately(target.position());
-                    Vec3 aim = horizontalAimToward(target, this.getLookAngle());
-                    double slamDist = target.isAlive()
-                            ? Mth.clamp(Math.hypot(target.getX() - this.getX(), target.getZ() - this.getZ()), 1.4, 5.8)
-                            : 3.6;
-                    Vec3 slamPos = new Vec3(this.getX() + aim.x * slamDist, this.getY(), this.getZ() + aim.z * slamDist);
-                    level.playSound(null, BlockPos.containing(slamPos), SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 1.6f, 0.55f);
-                    level.playSound(null, BlockPos.containing(slamPos), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.2f, 0.72f);
-                    ShockwaveRingEntity.spawn(level, slamPos.add(0, 0.25, 0), 6.2f, COLOR_EARTH_SHOCK, 12);
-                    BlockState ground = level.getBlockState(BlockPos.containing(slamPos).below());
-                    if (ground.isAir()) ground = Blocks.COARSE_DIRT.defaultBlockState();
-                    level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground),
-                            slamPos.x, slamPos.y + 0.35, slamPos.z, 34, 1.6, 0.5, 1.6, 0.22);
-                    ModNetworking.sendShakeNearby(level, slamPos, 26.0, 1.35f, 10);
-                    damagePlayersInRadius(level, slamPos, 5.6, baseDmg * (p2 ? 1.25f : 1.15f), 0.95);
-                });
-            }
-            case 1 -> {
-                // SKILL 2: Heavy Horizontal Mace Sweep (aim trực tiếp mục tiêu, quét chùy lan rộng!)
-                beginAction(SkillState.MACE_SWEEP, 24);
-                if (target.isAlive()) facePositionImmediately(target.position());
-                level.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ATTACK, SoundSource.HOSTILE, 1.6f, 0.70f);
-                scheduleAction(13, null, () -> {
-                    if (!this.isAlive()) return;
-                    if (target.isAlive()) facePositionImmediately(target.position());
-                    Vec3 aim = horizontalAimToward(target, this.getLookAngle());
-                    double hitDist = target.isAlive()
-                            ? Mth.clamp(Math.hypot(target.getX() - this.getX(), target.getZ() - this.getZ()), 0.8, 5.0)
-                            : 3.0;
-                    Vec3 hitCenter = new Vec3(this.getX() + aim.x * hitDist, this.getY() + 1.2, this.getZ() + aim.z * hitDist);
-                    level.playSound(null, this.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.9f, 0.58f);
-                    level.sendParticles(ParticleTypes.SWEEP_ATTACK, hitCenter.x, hitCenter.y, hitCenter.z, 3, 1.2, 0.3, 1.2, 0.0);
-                    ShockwaveRingEntity.spawn(level, this.position().add(0, 0.8, 0), 5.8f, COLOR_EARTH_SHOCK, 10);
-                    damagePlayersInRadius(level, hitCenter, 5.8, baseDmg * (p2 ? 1.12f : 1.00f), 1.10);
-                });
-            }
-            case 2 -> {
-                // SKILL 3: Spiked Bracer Shield Bash (húc cẳng tay giáp 6 đinh aim thẳng mục tiêu!)
-                beginAction(SkillState.BRACER_BASH, 21);
-                if (target.isAlive()) facePositionImmediately(target.position());
-                level.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 1.6f, 0.60f);
-                Vec3 dir = horizontalAimToward(target, this.getLookAngle());
-                double dashSpd = Mth.clamp(dist * 0.20, 0.45, 0.90);
-                this.setDeltaMovement(dir.x * dashSpd, 0.16, dir.z * dashSpd);
-                this.hurtMarked = true;
-                scheduleAction(11, null, () -> {
-                    if (!this.isAlive()) return;
-                    if (target.isAlive()) facePositionImmediately(target.position());
-                    Vec3 aim = horizontalAimToward(target, this.getLookAngle());
-                    double bashDist = target.isAlive()
-                            ? Mth.clamp(Math.hypot(target.getX() - this.getX(), target.getZ() - this.getZ()), 0.5, 4.4)
-                            : 2.5;
-                    Vec3 bashPos = new Vec3(this.getX() + aim.x * bashDist, this.getY() + 1.2, this.getZ() + aim.z * bashDist);
-                    level.playSound(null, this.blockPosition(), SoundEvents.ZOMBIE_ATTACK_IRON_DOOR, SoundSource.HOSTILE, 1.7f, 0.65f);
-                    level.sendParticles(ParticleTypes.CRIT, bashPos.x, bashPos.y, bashPos.z, 18, 0.9, 0.6, 0.9, 0.14);
-                    damagePlayersInRadius(level, bashPos, 4.8, baseDmg * 0.98f, 1.25);
-                });
-            }
-            default -> {
-                // SKILL 4: Cyclops War Roar (gầm vang mắt đỏ rực, chấn động vòng tròn xung quanh!)
-                beginAction(SkillState.ROAR, 30);
-                level.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 2.0f, 0.60f);
-                scheduleAction(14, null, () -> {
-                    if (!this.isAlive()) return;
-                    ShockwaveRingEntity.spawn(level, this.position().add(0, 0.4, 0), 7.2f, COLOR_CRIMSON_EYE, 14);
-                    level.sendParticles(CRIMSON_GLARE_DUST, this.getX(), this.getY() + 2.6, this.getZ(), 22, 1.5, 0.8, 1.5, 0.05);
-                    ModNetworking.sendShakeNearby(level, this.position(), 28.0, 1.15f, 10);
-                    com.abyssalrpg.combat.KatanaCombatHandler.runUnparryableMagic(() ->
-                            damagePlayersInRadius(level, this.position(), 6.2, baseDmg * 0.90f, 1.05));
-                });
-            }
-        }
-        if (move == 3) {
-            this.magicIntervalTicks = MAGIC_SKILL_INTERVAL_TICKS; // Đúng 8.0s (160 ticks) cho skill phép
-            this.meleeIntervalTicks = Math.max(this.meleeIntervalTicks, 36);
-            return 36;
-        }
-        this.meleeIntervalTicks = MELEE_ATTACK_INTERVAL_TICKS; // Đúng 3.0s (60 ticks) cho đòn vật lý
-        return MELEE_ATTACK_INTERVAL_TICKS;
+        return 9999; // Toàn bộ chiến đấu do CyclopsSkillGoals điều khiển 0-tick sync
     }
 
     @Override
     protected void spawnAmbientAura(ServerLevel level) {
-        if (this.phase >= 2 || isEnragedVisual()) {
-            Vec3 eyePos = modelPointToWorld(0.0f, 45.6f, -11.0f, RENDER_SCALE);
-            level.sendParticles(CRIMSON_GLARE_DUST, eyePos.x, eyePos.y, eyePos.z, 2, 0.15, 0.12, 0.15, 0.01);
-        }
+        // 0 khói bụi nền
     }
 
     // =========================================================================
-    // CƠ CHẾ ĐẶC BIỆT: KHI BOSS CHẾT, GIẢI THOÁT NGƯỜI BỊ XÍCH TRONG LỒNG SẮT!
+    // GIỮ NGUYÊN CƠ CHẾ GIẢI THOÁT DÂN LÀNG KHỎI LỒNG SẮT KHI CHẾT!
     // =========================================================================
     @Override
     public void die(DamageSource source) {
         this.entityData.set(DATA_SKILL_STATE, SkillState.DEATH.id);
+        this.pendingSpikes.clear();
+        this.activeGroundWaves.clear();
+        this.activePrisons.clear();
         super.die(source);
     }
 
@@ -458,7 +664,6 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
 
     @Override
     public void remove(RemovalReason reason) {
-        // An toàn tuyệt đối: nếu boss bị xóa sớm sau khi chết (vd: unload chunk), vẫn đảm bảo người tù được giải thoát!
         if (!this.level().isClientSide && this.level() instanceof ServerLevel serverLevel
                 && this.isDeadOrDying() && !this.prisonerReleased && reason == RemovalReason.KILLED) {
             releaseCaptiveFromCage(serverLevel);
@@ -466,32 +671,24 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         super.remove(reason);
     }
 
-    /**
-     * Phá tung xiềng xích & cửa lồng sắt sau lưng Cyclops, ẩn model dân làng trong lồng và
-     * triệu hồi thực thể Dân Làng Được Giải Thoát (`EntityType.VILLAGER`) + tặng quà cảm ơn!
-     */
     private void releaseCaptiveFromCage(ServerLevel level) {
         if (this.prisonerReleased) return;
         this.prisonerReleased = true;
         this.entityData.set(DATA_PRISONER_RELEASED, true);
 
-        // Tính tọa độ thực của lồng sắt sau lưng boss và tìm mặt đất an toàn ngay cạnh để thả dân làng!
         Vec3 rawCagePos = modelPointToWorld(+4.4f, 18.0f, +14.5f, RENDER_SCALE);
         Vec3 safePos = findSafeLandingPosition(level, rawCagePos, this.position().add(0.0, 0.5, 0.0), 4);
 
-        // 1. Hiệu ứng âm thanh & hạt phá vỡ xích sắt + mở toang cửa lồng + tiếng dân làng ăn mừng!
         level.playSound(null, BlockPos.containing(safePos), SoundEvents.CHAIN_BREAK, SoundSource.NEUTRAL, 2.2f, 0.85f);
         level.playSound(null, BlockPos.containing(safePos), SoundEvents.IRON_DOOR_OPEN, SoundSource.NEUTRAL, 2.0f, 0.78f);
         level.playSound(null, BlockPos.containing(safePos), SoundEvents.VILLAGER_CELEBRATE, SoundSource.NEUTRAL, 1.8f, 1.05f);
         level.playSound(null, BlockPos.containing(safePos), SoundEvents.PLAYER_LEVELUP, SoundSource.NEUTRAL, 1.4f, 1.15f);
 
         BlockParticleOption ironDebris = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.IRON_BARS.defaultBlockState());
-        level.sendParticles(ironDebris, safePos.x, safePos.y + 0.9, safePos.z, 36, 0.65, 0.75, 0.65, 0.20);
-        level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, safePos.x, safePos.y + 1.1, safePos.z, 28, 0.6, 0.8, 0.6, 0.18);
-        level.sendParticles(ParticleTypes.HAPPY_VILLAGER, safePos.x, safePos.y + 1.3, safePos.z, 18, 0.7, 0.7, 0.7, 0.04);
+        level.sendParticles(ironDebris, safePos.x, safePos.y + 0.9, safePos.z, 24, 0.65, 0.75, 0.65, 0.18);
+        level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, safePos.x, safePos.y + 1.1, safePos.z, 20, 0.6, 0.8, 0.6, 0.16);
         ShockwaveRingEntity.spawn(level, safePos.add(0, 0.25, 0), 5.2f, COLOR_LIBERATION_GOLD, 12);
 
-        // 2. Sinh Dân Làng Plains áo choàng nâu khớp 100% model bị nhốt trong lồng!
         Villager freed = EntityType.VILLAGER.create(level);
         if (freed != null) {
             float faceYaw = wrapAngle(this.yBodyRot + 180.0f);
@@ -503,7 +700,6 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
                     .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
             freed.setCustomNameVisible(true);
             freed.setHealth(freed.getMaxHealth());
-            // Bọc bảo vệ ngắn hạn để không chết oan bởi lửa/hiệu ứng rơi vãi ngay lúc vừa thoát lồng!
             freed.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 200, 3, false, false, true));
             freed.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 300, 2, false, false, true));
             freed.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 600, 1, false, false, true));
@@ -512,7 +708,6 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
             level.addFreshEntity(freed);
         }
 
-        // 3. Quà cảm ơn từ dân làng được cứu (Ngọc Lục Bảo + Táo Vàng!)
         int emeraldCount = 5 + this.random.nextInt(4);
         ItemEntity emeralds = new ItemEntity(level, safePos.x, safePos.y + 0.6, safePos.z,
                 new ItemStack(Items.EMERALD, emeraldCount));
@@ -524,7 +719,6 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         apple.setDeltaMovement((this.random.nextDouble() - 0.5) * 0.2, 0.36, (this.random.nextDouble() - 0.5) * 0.2);
         level.addFreshEntity(apple);
 
-        // 4. Thông báo ăn mừng tới người chơi gần đó
         Component msg = Component.literal("✦ Xiềng xích vỡ tan! Dân làng bị giam trong lồng sắt đã được giải thoát và tặng quà cảm ơn!")
                 .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
         for (ServerPlayer player : level.getEntitiesOfClass(ServerPlayer.class, new AABB(safePos, safePos).inflate(48.0))) {
@@ -538,6 +732,7 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         saveSharedGeoBossData(tag);
         tag.putBoolean("CyclopsPrisonerReleased", this.prisonerReleased);
         tag.putBoolean("CyclopsPhase2Applied", this.phase2Applied);
+        tag.putInt("CyclopsRampageTicks", this.rampageTicksLeft);
     }
 
     @Override
@@ -547,13 +742,14 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         this.prisonerReleased = tag.getBoolean("CyclopsPrisonerReleased");
         this.entityData.set(DATA_PRISONER_RELEASED, this.prisonerReleased);
         this.phase2Applied = tag.getBoolean("CyclopsPhase2Applied");
+        this.rampageTicksLeft = Math.max(0, tag.getInt("CyclopsRampageTicks"));
+        this.entityData.set(DATA_RAMPAGE_ACTIVE, this.rampageTicksLeft > 0);
         this.snapSyncPrevAngles();
     }
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // 1 AnimationController thống nhất duy nhất (0 xung đột bone, chuyển cảnh êm 3 tick!)
-        controllers.add(new AnimationController<>(this, "main", 3, state -> {
+        controllers.add(new AnimationController<>(this, "main", 1, state -> {
             SkillState skill = getSkillState();
             if (!this.isAlive() || skill == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);
@@ -567,26 +763,77 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
                     this.lastClientActionNonce = nonce;
                     state.getController().forceAnimationReset();
                 }
-                RawAnimation anim = rawAnimationForSkill(skill);
-                if (anim != null) {
-                    return state.setAndContinue(anim);
-                }
+                return state.setAndContinue(rawAnimationForSkill(skill));
+            }
+            if (isSprintingState()) {
+                return state.setAndContinue(ANIM_SPRINT);
             }
             if (state.isMoving() || this.getDeltaMovement().horizontalDistanceSqr() > 0.0020) {
                 return state.setAndContinue(ANIM_WALK);
             }
             return state.setAndContinue(ANIM_IDLE);
-        }));
+        }).setAnimationSpeedHandler(animatable ->
+                animatable.getSkillState() != SkillState.IDLE
+                        ? (double) animatable.getSyncedActionAnimSpeed()
+                        : 1.0));
     }
 
-    @Nullable
     private static RawAnimation rawAnimationForSkill(SkillState skill) {
         return switch (skill) {
-            case MACE_SLAM -> ANIM_MACE_SLAM;
-            case MACE_SWEEP -> ANIM_MACE_SWEEP;
-            case BRACER_BASH -> ANIM_BRACER_BASH;
-            case ROAR -> ANIM_ROAR;
-            default -> null;
+            case MELEE_MACE_SWEEP -> ANIM_MACE_SWEEP;
+            case MELEE_LEFT_HOOK -> ANIM_LEFT_HOOK;
+            case MELEE_MACE_SLAM -> ANIM_MACE_SLAM;
+            case MELEE_CAGE_BASH -> ANIM_CAGE_BASH;
+            case SKILL_SEISMIC_MACE -> ANIM_SEISMIC_MACE;
+            case SKILL_DARK_PRISON -> ANIM_DARK_PRISON;
+            case SKILL_GIANTS_RAMPAGE -> ANIM_GIANTS_RAMPAGE;
+            case GUARD_MACE_BLOCK -> ANIM_GUARD_BLOCK;
+            case COUNTER_BACK_STOMP -> ANIM_BACK_STOMP;
+            case DEATH -> ANIM_DEATH;
+            default -> ANIM_IDLE;
         };
+    }
+
+    /** MoveControl mượt chống quay vòng cho thân hình Khổng Lồ Giam Tù. */
+    public static final class CyclopsSmoothMoveControl extends MoveControl {
+        private final CyclopsWardenBossEntity boss;
+
+        public CyclopsSmoothMoveControl(CyclopsWardenBossEntity boss) {
+            super(boss);
+            this.boss = boss;
+        }
+
+        @Override
+        public void tick() {
+            if (boss.isRotationLocked() || boss.getSkillState() != SkillState.IDLE) {
+                boss.setZza(0.0f);
+                boss.setXxa(0.0f);
+                return;
+            }
+            if (this.operation != Operation.MOVE_TO) {
+                boss.setZza(0.0f);
+                boss.setXxa(0.0f);
+                return;
+            }
+            this.operation = Operation.WAIT;
+
+            double dx = this.wantedX - boss.getX();
+            double dz = this.wantedZ - boss.getZ();
+            if (dx * dx + dz * dz < 0.30) {
+                boss.setZza(0.0f);
+                return;
+            }
+
+            Vec3 dir = new Vec3(dx, 0.0, dz).normalize();
+            float targetYaw = (float) (Mth.atan2(dir.z, dir.x) * Mth.RAD_TO_DEG) - 90.0f;
+            float yawDiff = Math.abs(Mth.wrapDegrees(targetYaw - boss.getYRot()));
+
+            boss.smoothRotateToward(dir, 9.0f, 1.15f);
+            float baseSpeed = (float) (this.speedModifier * boss.getAttributeValue(Attributes.MOVEMENT_SPEED));
+            float turnBrake = yawDiff > 50.0f ? Mth.clamp(1.0f - (yawDiff - 50.0f) / 100.0f, 0.25f, 1.0f) : 1.0f;
+            float effSpeed = baseSpeed * turnBrake;
+            boss.setSpeed(effSpeed);
+            boss.setZza(effSpeed);
+        }
     }
 }

@@ -7,20 +7,15 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Bảng định nghĩa timeline thống nhất — Một Nguồn Chân Lý Duy Nhất (Single Source of Truth)
- * giữa `nightmare_knight.animation.json` và logic gây sát thương/VFX trên Server của Nightmare Knight.
+ * Bảng định nghĩa timeline thống nhất (Single Source of Truth) khớp tuyệt đối 1:1 với
+ * `nightmare_knight.animation.json` (tạo từ `tools/generate_nightmare_animations.py`)!
  *
- * Quy ước cứng (20 tick = 1.00 giây ở tốc độ 1.0x):
- * - `totalTicks` PHẢI khớp tuyệt đối `animation_length * 20` trong `nightmare_knight.animation.json`.
- * - Mỗi `HitWindow(startTick, endTick, impactTick)` tương ứng chính xác khung hình lưỡi kiếm quét ngang /
- *   đập chạm đất / đâm đạt tầm cực đại.
- * - Ở Phase 2, cả Server (`animTick += animSpeed`) lẫn Client (`AnimationController.setAnimationSpeedHandler`)
- *   dùng CHUNG đúng 1 hằng số tốc độ `getAnimSpeed(state, isPhase2)` -> độ lệch timing = 0 tick ở cả 2 Phase!
+ * Mọi đòn đều kết thúc bằng 0.35s (7 ticks) hồi thế thẳng đứng về `knight_combat_idle`
+ * và dùng đường cong `easeInCubic`/`easeInQuad` vào đúng `impactTick` -> 0.00-tick lệch!
  */
 public final class NightmareAttackTiming {
     private NightmareAttackTiming() {}
 
-    /** Một cửa sổ khung hình chủ động (active frames) của 1 nhát chém/đập/phóng. */
     public record HitWindow(int startTick, int endTick, int impactTick) {
         public boolean isActive(double prevAnimTick, double currAnimTick) {
             return currAnimTick >= startTick && prevAnimTick <= endTick;
@@ -35,7 +30,6 @@ public final class NightmareAttackTiming {
         }
     }
 
-    /** Cấu trúc timeline hoàn chỉnh cho 1 kỹ năng của Nightmare Knight. */
     public record SkillTimeline(
             SkillState state,
             String animKey,
@@ -52,50 +46,56 @@ public final class NightmareAttackTiming {
     private static final Map<SkillState, SkillTimeline> TABLE = new EnumMap<>(SkillState.class);
 
     static {
-        // --- 8 Kỹ năng Phase 1 (khớp 100% animation_length * 20 và khung hình strike trong nightmare_knight.animation.json) ---
-        reg(new SkillTimeline(SkillState.GREATSWORD_SLASH, "slash", 32, 12, true,
-                new HitWindow(18, 21, 18)));
-        reg(new SkillTimeline(SkillState.OVERHEAD_SMASH, "overhead_smash", 40, 18, true,
-                new HitWindow(24, 27, 24),
-                new HitWindow(27, 29, 27))); // Sóng nứt đất trễ 3 tick sau cú đập
-        reg(new SkillTimeline(SkillState.THRUST, "thrust", 34, 13, true,
-                new HitWindow(19, 22, 19)));
-        reg(new SkillTimeline(SkillState.CLAW_SWIPE, "claw_swipe", 34, 9, true,
-                new HitWindow(14, 16, 14),
-                new HitWindow(24, 26, 24)));
-        reg(new SkillTimeline(SkillState.LEAP_SMASH, "leap", 48, 14, true,
-                new HitWindow(34, 37, 34))); // Nhảy ở tick 16, đáp & đập đất ở tick 34
-        reg(new SkillTimeline(SkillState.BONE_SPIKE_ERUPTION, "spike_eruption", 34, 14, true,
-                new HitWindow(19, 20, 19)));
-        reg(new SkillTimeline(SkillState.SWORD_WAVE, "sword_wave", 32, 14, true,
-                new HitWindow(18, 19, 18)));
-        reg(new SkillTimeline(SkillState.BONE_CAGE, "cage", 36, 16, true,
-                new HitWindow(20, 21, 20)));
+        // --- Di chuyển nhảy không trung ---
+        reg(new SkillTimeline(SkillState.AERIAL_VAULT, "knight_aerial_vault", 18, 4, true,
+                new HitWindow(4, 6, 4)));
 
-        // --- 6 Kỹ năng Phase 2 ---
-        reg(new SkillTimeline(SkillState.NIGHTMARE_COMBO, "combo", 76, 11, true,
-                new HitWindow(16, 18, 16),
-                new HitWindow(30, 32, 30),
-                new HitWindow(44, 46, 44),
-                new HitWindow(60, 63, 60)));
-        reg(new SkillTimeline(SkillState.SPIKE_STORM, "storm", 56, 12, true,
-                new HitWindow(16, 17, 16),
-                new HitWindow(30, 31, 30),
-                new HitWindow(44, 45, 44)));
-        reg(new SkillTimeline(SkillState.NIGHTMARE_REALM, "realm", 38, 14, true,
-                new HitWindow(20, 21, 20)));
-        reg(new SkillTimeline(SkillState.SPIN_SLASH, "spin_slash", 38, 12, true,
-                new HitWindow(16, 19, 16),
-                new HitWindow(24, 27, 24)));
-        reg(new SkillTimeline(SkillState.FLAME_SWORD_WAVE, "sword_wave", 32, 14, true,
-                new HitWindow(18, 19, 18)));
-        reg(new SkillTimeline(SkillState.NIGHTMARE_DESCENT, "ultimate", 84, 40, false,
-                new HitWindow(48, 51, 48),
-                new HitWindow(58, 61, 58),
-                new HitWindow(68, 71, 68)));
+        // --- Combo Đánh Thường 6 Nhịp Đại Kiếm (0.35s cuối hồi Combat Idle) ---
+        reg(new SkillTimeline(SkillState.MELEE_WIDE_SWEEP, "knight_melee_wide_sweep", 18, 7, true,
+                new HitWindow(9, 12, 10)));
+        reg(new SkillTimeline(SkillState.MELEE_RISING_CLEAVE, "knight_melee_rising_cleave", 19, 6, true,
+                new HitWindow(9, 12, 10)));
+        reg(new SkillTimeline(SkillState.MELEE_EXEC_SLAM, "knight_melee_exec_slam", 24, 9, true,
+                new HitWindow(11, 14, 12)));
+        reg(new SkillTimeline(SkillState.MELEE_LUNGE_THRUST, "knight_melee_lunge_thrust", 20, 6, true,
+                new HitWindow(8, 12, 9)));
+        reg(new SkillTimeline(SkillState.MELEE_WING_WHIRLWIND, "knight_melee_wing_whirlwind", 23, 5, true,
+                new HitWindow(7, 11, 8),
+                new HitWindow(12, 15, 13)));
+        reg(new SkillTimeline(SkillState.MELEE_DOOM_CROSS, "knight_melee_doom_cross", 22, 4, true,
+                new HitWindow(4, 7, 5),
+                new HitWindow(11, 14, 12)));
 
-        // Chuyển phase luôn chạy đúng 1.0x trong 120 tick (6.00s)
-        reg(new SkillTimeline(SkillState.PHASE_CHANGE, "phase_change", 120, 0, false));
+        // --- 8 Kỹ Năng Đặc Biệt (Vòng Phép Fairy Tail & Đại Kiếm) ---
+        reg(new SkillTimeline(SkillState.SKILL_CRESCENT_WAVE, "knight_skill_crescent_wave", 26, 12, true,
+                new HitWindow(14, 17, 15)));
+        reg(new SkillTimeline(SkillState.SKILL_CROSS_BARRAGE, "knight_skill_cross_barrage", 32, 8, true,
+                new HitWindow(11, 12, 11),
+                new HitWindow(17, 18, 17),
+                new HitWindow(23, 24, 23)));
+        reg(new SkillTimeline(SkillState.SKILL_SWORD_RAIN, "knight_skill_sword_rain", 36, 10, true,
+                new HitWindow(10, 11, 10)));
+        reg(new SkillTimeline(SkillState.SKILL_METEOR_SLAM, "knight_skill_meteor_slam", 42, 18, true,
+                new HitWindow(26, 30, 27)));
+        reg(new SkillTimeline(SkillState.SKILL_WING_CHARGE, "knight_skill_wing_charge", 28, 7, true,
+                new HitWindow(7, 21, 8)));
+        reg(new SkillTimeline(SkillState.SKILL_SOUL_GRASP, "knight_skill_soul_grasp", 26, 10, true,
+                new HitWindow(10, 15, 11)));
+        reg(new SkillTimeline(SkillState.SKILL_DARK_DOMAIN, "knight_skill_dark_domain", 38, 10, true,
+                new HitWindow(14, 15, 14)));
+        reg(new SkillTimeline(SkillState.SKILL_ECLIPSE, "knight_skill_eclipse", 52, 30, false,
+                new HitWindow(34, 40, 36)));
+
+        // --- 3 Thế Đỡ Đòn & Phản Công ---
+        reg(new SkillTimeline(SkillState.GUARD_WING_AEGIS, "knight_guard_wing_aegis", 32, 6, false,
+                new HitWindow(5, 25, 6)));
+        reg(new SkillTimeline(SkillState.PARRY_DEFLECT, "knight_parry_deflect", 17, 5, false,
+                new HitWindow(4, 6, 5)));
+        reg(new SkillTimeline(SkillState.COUNTER_SHADOW, "knight_counter_shadow", 19, 9, false,
+                new HitWindow(8, 10, 9)));
+
+        // --- Chuyển Phase 2 cố định 1.0x trong 120 tick (6.00s) ---
+        reg(new SkillTimeline(SkillState.PHASE_CHANGE, "knight_phase_change", 120, 0, false));
     }
 
     private static void reg(SkillTimeline tl) {
@@ -106,11 +106,6 @@ public final class NightmareAttackTiming {
         return TABLE.get(state);
     }
 
-    /**
-     * Tốc độ đồng bộ TUYỆT ĐỐI giữa Server và Client cho kỹ năng `state`.
-     * - Phase 1 hoặc chiêu cố định (`PHASE_CHANGE`, `NIGHTMARE_DESCENT`): `1.0f`.
-     * - Phase 2 các chiêu đánh: `cfg.phase2AttackAnimSpeed` (mặc định `1.20f`, đảm bảo mọi windup >= 10 ticks).
-     */
     public static float getAnimSpeed(SkillState state, boolean phase2) {
         SkillTimeline tl = TABLE.get(state);
         if (tl == null || !phase2 || !tl.allowPhase2Speedup()) {
@@ -119,4 +114,3 @@ public final class NightmareAttackTiming {
         return NightmareKnightConfig.get().phase2AttackAnimSpeed;
     }
 }
-

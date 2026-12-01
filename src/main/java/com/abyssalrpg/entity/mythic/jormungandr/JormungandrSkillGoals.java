@@ -909,6 +909,8 @@ public final class JormungandrSkillGoals {
             boss.setSerpentSleeping(false);
             boss.setSprintingCharge(false);
             boss.getNavigation().stop();
+            boss.setActionSpeedMultiplier(1.0f);
+            boss.setHeadAnimationLocked(true);
             boss.setSkillState(SkillState.HOOD_AEGIS);
             boss.playActionAnim("hood_aegis");
             if (boss.level() instanceof ServerLevel sl) {
@@ -933,6 +935,9 @@ public final class JormungandrSkillGoals {
                 ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_HOOD_AEGIS_SHIELD,
                         shieldPos, fwd, 4.8f, 0);
             }
+            if (t >= 30 && boss.getSkillState() == SkillState.HOOD_AEGIS) {
+                boss.finishSkill(10);
+            }
         }
 
         @Override
@@ -947,7 +952,7 @@ public final class JormungandrSkillGoals {
     /** V.2. Lắc Đầu Gạt Kiếm (`serpent_fang_deflect` 0.80s -> nối thẳng `Viper Strike` tốc độ +50%!). */
     private static final class FangDeflectCounterGoal extends Goal {
         private final JormungandrBossEntity boss;
-        private int stage = 0; // 0 = 0.0..0.4s (8t) Parry, 1 = 1.5x Viper Strike (11t)
+        private int stage = 0; // 0 = 0.0..0.4s (8t) Parry, 1 = 1.5x Viper Strike (12t)
         private int t = 0;
         @Nullable private UUID attackerId = null;
 
@@ -978,6 +983,7 @@ public final class JormungandrSkillGoals {
             boss.setSprintingCharge(false);
             boss.getNavigation().stop();
             boss.setActionSpeedMultiplier(1.0f);
+            boss.setHeadAnimationLocked(true);
             boss.setSkillState(SkillState.FANG_DEFLECT);
             boss.playActionAnim("fang_deflect");
         }
@@ -1039,7 +1045,10 @@ public final class JormungandrSkillGoals {
         @Override
         public void stop() {
             boss.setActionSpeedMultiplier(1.0f);
-            boss.finishSkill(10);
+            SkillState st = boss.getSkillState();
+            if (st == SkillState.FANG_DEFLECT || st == SkillState.VIPER_STRIKE) {
+                boss.finishSkill(10);
+            }
         }
     }
 
@@ -1047,6 +1056,7 @@ public final class JormungandrSkillGoals {
     private static final class ShedSkinSlipGoal extends Goal {
         private final JormungandrBossEntity boss;
         private int t = 0;
+        private boolean chainedTailWhip = false;
         @Nullable private UUID attackerId = null;
 
         ShedSkinSlipGoal(JormungandrBossEntity boss) {
@@ -1062,8 +1072,9 @@ public final class JormungandrSkillGoals {
 
         @Override
         public boolean canContinueToUse() {
+            int maxTicks = chainedTailWhip ? 26 : 18;
             return boss.isAlive() && !boss.isRotationLocked() && !boss.isTransitioningPhase()
-                    && boss.getSkillState() == SkillState.SHED_SKIN_SLIP && t < 18;
+                    && boss.getSkillState() == SkillState.SHED_SKIN_SLIP && t < maxTicks;
         }
 
         @Override
@@ -1071,9 +1082,12 @@ public final class JormungandrSkillGoals {
             boss.consumePendingShedSkinSlip();
             this.attackerId = boss.consumeCounterAttackerId();
             this.t = 0;
+            this.chainedTailWhip = false;
             boss.setSerpentSleeping(false);
             boss.setSprintingCharge(false);
             boss.getNavigation().stop();
+            boss.setActionSpeedMultiplier(1.0f);
+            boss.setHeadAnimationLocked(true);
             boss.setSkillState(SkillState.SHED_SKIN_SLIP);
             boss.playActionAnim("shed_skin_slip");
 
@@ -1091,7 +1105,7 @@ public final class JormungandrSkillGoals {
             t++;
             LivingEntity target = resolveTarget(sl);
             if (t == 6 && target != null && target.isAlive()) {
-                // Thuấn di vòng ra sau lưng người chơi 10 blocks!
+                // Thuấn di vòng ra sau lưng người chơi 10 blocks & nối trọn animation `tail_whip` (20t -> xong ở t=26)!
                 Vec3 look = target.getLookAngle().multiply(1.0, 0.0, 1.0);
                 if (look.lengthSqr() < 1e-4) look = new Vec3(0.0, 0.0, 1.0);
                 else look = look.normalize();
@@ -1099,11 +1113,12 @@ public final class JormungandrSkillGoals {
                 Vec3 safe = AbstractGeoMythicBoss.findSafeLandingPosition(sl, behind, boss.position(), 6);
                 boss.teleportTo(safe.x, safe.y, safe.z);
                 boss.facePositionImmediately(target.position());
+                this.chainedTailWhip = true;
                 boss.playActionAnim("tail_whip");
                 boss.playScaledSound(sl, ModSounds.JORMUNGANDR_FLARE, 2.2f, 1.15f);
             }
-            if (t == 13) {
-                // Tung ngay đòn Cự Vĩ Quất Roi (Hit 3) quật ngã người chơi!
+            if (t == 17) {
+                // Tung ngay đòn Cự Vĩ Quất Roi (Hit 3) khớp đúng khung đập 0.55s của `tail_whip`!
                 Vec3 sweepDir = boss.horizontalAimToward(target, boss.getBodyForwardHorizontal());
                 boss.playScaledSound(sl, ModSounds.JORMUNGANDR_SLAM, 2.4f, 0.80f);
                 sl.playSound(null, boss.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 2.8f, 0.58f);
@@ -1132,7 +1147,9 @@ public final class JormungandrSkillGoals {
 
         @Override
         public void stop() {
-            boss.finishSkill(12);
+            if (boss.getSkillState() == SkillState.SHED_SKIN_SLIP) {
+                boss.finishSkill(12);
+            }
         }
     }
 

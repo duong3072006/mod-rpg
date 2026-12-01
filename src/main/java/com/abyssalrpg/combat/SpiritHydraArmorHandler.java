@@ -4,12 +4,14 @@ import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.api.BossHealthHolder;
 import com.abyssalrpg.config.ArmorConfig;
 import com.abyssalrpg.item.SpiritHydraArmorItem;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -20,13 +22,15 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 
 /**
  * Xử lý Full Set Bonus 4/4 của Bộ Giáp Spirit Hydra phía server:
- * 1. Hồi Phục II (`MobEffects.REGENERATION`, amp 1): làm mới mượt mỗi `20 tick`, duration `60 tick`,
- *    `ambient = true`, `visible = false`, `showIcon = true` (0 nhấp nháy HUD, không ghi đè cấp cao hơn).
- * 2. Thở Dưới Nước (`MobEffects.WATER_BREATHING`, amp 0): cùng chu kỳ mượt.
- * 3. +4.0 Máu Tối Đa (+2 tim) qua `AttributeModifier` cố định `abyssalrpg:spirit_hydra_armor_set_health`
+ * 1. **Hồi Máu II** (`MobEffects.REGENERATION`, amp 1; làm mới chuẩn chu kỳ `120t -> <=25t` giữ đúng nhịp hồi 25t/nửa tim!)
+ * 2. **Sức Mạnh I** (`MobEffects.DAMAGE_BOOST`, amp 0)
+ * 3. **Tốc Độ I** (`MobEffects.MOVEMENT_SPEED`, amp 0)
+ * 4. **Hấp Thụ II** (`MobEffects.ABSORPTION`, amp 1 = +4 tim vàng; giữ ổn định khi còn giáp vàng & tự hồi sau ~8s nếu vỡ!)
+ * 5. **Kháng Lửa I** (`MobEffects.FIRE_RESISTANCE`, amp 0)
+ * 6. **+8.0 Máu Tối Đa (+4 tim)** qua `AttributeModifier` cố định `abyssalrpg:spirit_hydra_armor_set_health`
  *    (`ADD_VALUE`), không cộng dồn khi relog/đổi world, gỡ ngay khi tháo 1 món + clamp máu an toàn,
  *    và không tác động lên `BossHealthHolder`.
- * 4. Đòn đánh gây Độc II (`3s`) + Hồn Lửa Xanh (`3s` đốt cháy + tia lửa xanh `SOUL_FIRE_FLAME` gọn) khi đánh trúng mục tiêu.
+ * (Tuyệt đối không ghi đè các hiệu ứng potion cấp cao hơn đang có trên người chơi.)
  */
 public final class SpiritHydraArmorHandler {
     public static final ResourceLocation SET_HEALTH_MODIFIER_ID =
@@ -125,35 +129,60 @@ public final class SpiritHydraArmorHandler {
 
         int duration = Math.max(40, cfg.hydraSetBonusEffectDurationTicks);
 
+        if (cfg.hydraSetBonusFireResistance) {
+            refreshAmbientEffect(entity, MobEffects.FIRE_RESISTANCE, duration, 0);
+        }
+        if (cfg.hydraSetBonusStrength) {
+            refreshAmbientEffect(entity, MobEffects.DAMAGE_BOOST, duration, Math.max(0, cfg.hydraSetBonusStrengthAmplifier));
+        }
+        if (cfg.hydraSetBonusSpeed) {
+            refreshAmbientEffect(entity, MobEffects.MOVEMENT_SPEED, duration, Math.max(0, cfg.hydraSetBonusSpeedAmplifier));
+        }
         if (cfg.hydraSetBonusRegeneration) {
-            int targetAmp = Math.max(0, cfg.hydraSetBonusRegenerationAmplifier);
+            int regenAmp = Math.max(0, cfg.hydraSetBonusRegenerationAmplifier);
             MobEffectInstance existingRegen = entity.getEffect(MobEffects.REGENERATION);
             if (existingRegen == null
-                    || existingRegen.getAmplifier() < targetAmp
-                    || (existingRegen.getAmplifier() == targetAmp && existingRegen.getDuration() < duration)) {
-                entity.addEffect(new MobEffectInstance(MobEffects.REGENERATION, duration, targetAmp, true, false, true));
+                    || existingRegen.getAmplifier() < regenAmp
+                    || (existingRegen.getAmplifier() == regenAmp && existingRegen.getDuration() <= 25)) {
+                entity.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 120, regenAmp, true, false, true));
             }
         }
-
-        if (cfg.hydraSetBonusWaterBreathing) {
-            MobEffectInstance existingWb = entity.getEffect(MobEffects.WATER_BREATHING);
-            if (existingWb == null || (existingWb.getAmplifier() == 0 && existingWb.getDuration() < duration)) {
-                entity.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, duration, 0, true, false, true));
+        if (cfg.hydraSetBonusAbsorption) {
+            int absAmp = Math.max(0, cfg.hydraSetBonusAbsorptionAmplifier);
+            MobEffectInstance existingAbs = entity.getEffect(MobEffects.ABSORPTION);
+            if (existingAbs == null || existingAbs.getAmplifier() < absAmp) {
+                entity.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 160, absAmp, true, false, true));
+            } else if (existingAbs.getAmplifier() == absAmp
+                    && entity.getAbsorptionAmount() > 0.0F
+                    && existingAbs.getDuration() < 120) {
+                entity.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 160, absAmp, true, false, true));
             }
+        }
+        if (cfg.hydraSetBonusWaterBreathing) {
+            refreshAmbientEffect(entity, MobEffects.WATER_BREATHING, duration, 0);
+        }
+    }
+
+    private static void refreshAmbientEffect(LivingEntity entity, Holder<MobEffect> effect, int duration, int targetAmp) {
+        MobEffectInstance existing = entity.getEffect(effect);
+        if (existing == null
+                || existing.getAmplifier() < targetAmp
+                || (existing.getAmplifier() == targetAmp && existing.getDuration() < duration)) {
+            entity.addEffect(new MobEffectInstance(effect, duration, targetAmp, true, false, true));
         }
     }
 
     /**
-     * Khi người mặc đủ 4/4 Spirit Hydra Armor đánh trúng mục tiêu phía server:
-     * - Gây Độc II (`hydraSetBonusPoisonSeconds`, mặc định 3s, không ghi đè độc mạnh/dài hơn).
-     * - Thiêu đốt bằng Hồn Lửa Xanh (`hydraSetBonusSoulFlameSeconds`, mặc định 3s + tia `SOUL_FIRE_FLAME` gọn nhẹ).
+     * Móc tùy chọn khi người mặc 4/4 Spirit Hydra Armor đánh trúng mục tiêu phía server
+     * (mặc định `hydraSetBonusPoisonSeconds = 0` & `hydraSetBonusSoulFlameSeconds = 0` — tắt sau khi thay thế bộ buff).
      */
     public static void onTargetHurtByAttacker(LivingEntity victim, DamageSource source) {
         if (victim == null || victim.level().isClientSide || !victim.isAlive() || source == null) {
             return;
         }
         ArmorConfig cfg = ArmorConfig.get();
-        if (!cfg.hydraEnableSetBonus) {
+        if (!cfg.hydraEnableSetBonus
+                || (cfg.hydraSetBonusPoisonSeconds <= 0 && cfg.hydraSetBonusSoulFlameSeconds <= 0)) {
             return;
         }
         if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == victim) {
@@ -195,4 +224,3 @@ public final class SpiritHydraArmorHandler {
         }
     }
 }
-

@@ -63,12 +63,32 @@ public final class SpiritHydraArmorTooltipHandler {
                             toRoman(cfg.hydraSetBonusRegenerationAmplifier + 1))
                     .withStyle(detailColor));
         }
+        if (cfg.hydraSetBonusStrength) {
+            lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_set.strength",
+                            toRoman(cfg.hydraSetBonusStrengthAmplifier + 1))
+                    .withStyle(detailColor));
+        }
+        if (cfg.hydraSetBonusSpeed) {
+            lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_set.speed",
+                            toRoman(cfg.hydraSetBonusSpeedAmplifier + 1))
+                    .withStyle(detailColor));
+        }
+        if (cfg.hydraSetBonusAbsorption) {
+            lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_set.absorption",
+                            toRoman(cfg.hydraSetBonusAbsorptionAmplifier + 1))
+                    .withStyle(detailColor));
+        }
+        if (cfg.hydraSetBonusFireResistance) {
+            lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_set.fire_resistance")
+                    .withStyle(detailColor));
+        }
         if (cfg.hydraSetBonusWaterBreathing) {
             lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_set.water_breathing")
                     .withStyle(detailColor));
         }
         if (cfg.hydraSetBonusMaxHealth > 0.0) {
             lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_set.max_health",
+                            formatNumber(cfg.hydraSetBonusMaxHealth / 2.0),
                             formatNumber(cfg.hydraSetBonusMaxHealth))
                     .withStyle(detailColor));
         }
@@ -99,4 +119,3 @@ public final class SpiritHydraArmorTooltipHandler {
         return String.format(Locale.ROOT, "%.1f", value);
     }
 }
-

@@ -89,8 +89,8 @@ public final class CyclopsWardenGeoRenderer extends GeoEntityRenderer<CyclopsWar
 
             float timeSec = (animatable.tickCount + partialTick) / 20.0f;
             float wave = 0.5f - 0.5f * Mth.cos(timeSec * (Mth.TWO_PI / 2.8f));
-            boolean p2 = animatable.isEnragedVisual() || animatable.hasEnteredPhase2();
-            float pulse = p2 ? Mth.lerp(wave, 0.88f, 1.00f) : Mth.lerp(wave, 0.76f, 0.96f);
+            boolean p2 = animatable.isEnragedVisual() || animatable.hasEnteredPhase2() || animatable.isRampageActive();
+            float pulse = p2 ? Mth.lerp(wave, 0.90f, 1.00f) : Mth.lerp(wave, 0.76f, 0.96f);
             int alpha = Mth.clamp(Math.round(pulse * 255.0f), 170, 255);
             int packedColor = (alpha << 24) | 0x00FFFFFF;
 

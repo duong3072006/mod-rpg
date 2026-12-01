@@ -74,6 +74,7 @@ public final class CerberusArmorTooltipHandler {
         }
         if (cfg.cerberusSetBonusMaxHealth > 0.0) {
             lines.add(Component.translatable("tooltip.abyssalrpg.cerberus_set.max_health",
+                            formatNumber(cfg.cerberusSetBonusMaxHealth / 2.0),
                             formatNumber(cfg.cerberusSetBonusMaxHealth))
                     .withStyle(detailColor));
         }

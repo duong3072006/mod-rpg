@@ -19,7 +19,8 @@ import java.util.function.Supplier;
  * - An toàn 100% split sourceSet (`src/main` vs `src/client`): dùng `getRenderProvider()` trả `Object`.
  * - Độ bền chuẩn Netherite 37x (`407 / 592 / 555 / 481`), kháng lửa/dung nham (`fireResistant()`),
  *   sửa trên Đe bằng `abyssalrpg:spirit_hydra_scale` & tương thích đầy đủ Enchant giáp vanilla.
- * - Animation 3 cổ/đầu Hồn Xà phụ, vây mang mũ & đuôi 6 đốt được điều khiển tập trung 100% tại
+ * - Animation đôi mang vương miện, cổ áo vây cao, tinh thể linh hồn ngực, áo choàng xẻ đôi 3 đoạn,
+ *   vạt trước chân 2 đốt khớp động & khớp khuỷu tay được điều khiển tập trung 100% tại
  *   `SpiritHydraArmorModel.setCustomAnimations(...)` (single-source-of-truth).
  */
 public final class SpiritHydraArmorItem extends ArmorItem implements GeoItem {

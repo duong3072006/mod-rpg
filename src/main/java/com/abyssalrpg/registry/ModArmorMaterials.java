@@ -15,8 +15,8 @@ import java.util.EnumMap;
 import java.util.List;
 
 /**
- * Đăng ký chuẩn MC 1.21.1 `Holder<ArmorMaterial>` vào `BuiltInRegistries.ARMOR_MATERIAL`.
- * Vật liệu sửa trên Đe (Anvil): `abyssalrpg:nightmare_armor_shard`.
+ * Đăng ký chuẩn MC 1.21.1 `Holder<ArmorMaterial>` vào `BuiltInRegistries.ARMOR_MATERIAL`
+ * (mỗi bộ giáp boss sử dụng nguyên liệu rơi riêng để sửa trên Đe: Nightmare Shard, Cinder Scale, Spirit Hydra Scale, Cerberus Hide).
  */
 public final class ModArmorMaterials {
     public static Holder<ArmorMaterial> NIGHTMARE_KNIGHT;

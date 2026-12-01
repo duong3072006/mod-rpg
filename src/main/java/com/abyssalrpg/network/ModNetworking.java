@@ -27,6 +27,7 @@ public final class ModNetworking {
         PayloadTypeRegistry.playS2C().register(CerberusVfxPayload.TYPE, CerberusVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CinderDragonVfxPayload.TYPE, CinderDragonVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(FenrirVfxPayload.TYPE, FenrirVfxPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(CyclopsVfxPayload.TYPE, CyclopsVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(DualBladeVfxPayload.TYPE, DualBladeVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(DualBladeComboPayload.TYPE, DualBladeComboPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(DualBladeDashVfxPayload.TYPE, DualBladeDashVfxPayload.CODEC);
@@ -83,20 +84,26 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi đúng 1 gói tin VFX gọn nhẹ sang Client trong bán kính hiển thị (0 vòng lặp sendParticles trên server). */
+    /** Gửi 1 gói tin VFX Additive sắc nét cho Boss Nightmare Knight v4 (vòng phép Fairy Tail, vệt kiếm đỏ đen, 0 khói mù). */
     public static void sendNightmareVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
-                                              float radius, boolean enraged) {
-        double syncDist = 68.0;
-        AABB box = new AABB(pos.x - syncDist, pos.y - 32.0, pos.z - syncDist,
-                pos.x + syncDist, pos.y + 42.0, pos.z + syncDist);
+                                              float radius, int aux) {
+        double syncDist = 112.0;
+        AABB box = new AABB(pos.x - syncDist, pos.y - 56.0, pos.z - syncDist,
+                pos.x + syncDist, pos.y + 72.0, pos.z + syncDist);
         NightmareVfxPayload payload = new NightmareVfxPayload(
                 kind, pos.x, pos.y, pos.z,
-                (float) dir.x, (float) dir.z, radius, enraged);
+                (float) dir.x, (float) dir.y, (float) dir.z, radius, aux);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
             if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
                 ServerPlayNetworking.send(p, payload);
             }
         }
+    }
+
+    /** Overload tương thích ngược cho NightmareBoneSpikeEntity cũ. */
+    public static void sendNightmareVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
+                                              float radius, boolean enraged) {
+        sendNightmareVfxNearby(level, kind, pos, dir, radius, enraged ? 1 : 0);
     }
 
     /** Gửi 1 gói tin VFX gọn nhẹ của Spirit Hydra 4 Đầu sang Client (vòng phép Fairy Tail, vệt xanh linh hồn, 0 khói bụi). */
@@ -115,15 +122,15 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi 1 gói tin VFX siêu gọn của Leviathan sang Client (0 vòng lặp sendParticles trên server). */
+    /** Gửi 1 gói tin VFX siêu gọn của Leviathan v3 sang Client (vòng phép Fairy Tail 2D xanh biển - cam vàng, 0 khói mù). */
     public static void sendLeviathanVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
-                                              float radius, boolean enraged) {
-        double syncDist = 88.0;
-        AABB box = new AABB(pos.x - syncDist, pos.y - 44.0, pos.z - syncDist,
-                pos.x + syncDist, pos.y + 54.0, pos.z + syncDist);
+                                              float radius, int aux) {
+        double syncDist = 96.0;
+        AABB box = new AABB(pos.x - syncDist, pos.y - 48.0, pos.z - syncDist,
+                pos.x + syncDist, pos.y + 60.0, pos.z + syncDist);
         LeviathanVfxPayload payload = new LeviathanVfxPayload(
                 kind, pos.x, pos.y, pos.z,
-                (float) dir.x, (float) dir.y, (float) dir.z, radius, enraged);
+                (float) dir.x, (float) dir.y, (float) dir.z, radius, aux);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
             if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
                 ServerPlayNetworking.send(p, payload);
@@ -131,15 +138,15 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi 1 gói tin VFX siêu gọn của Cerberus v4 sang Client (0 vòng lặp sendParticles trên server). */
+    /** Gửi 1 gói tin VFX Additive cam đỏ dung nham siêu gọn của Cerberus v5 sang Client (0 khói mù). */
     public static void sendCerberusVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
-                                             float radius, byte formId) {
-        double syncDist = 78.0;
-        AABB box = new AABB(pos.x - syncDist, pos.y - 36.0, pos.z - syncDist,
-                pos.x + syncDist, pos.y + 48.0, pos.z + syncDist);
+                                             float radius, int aux) {
+        double syncDist = 92.0;
+        AABB box = new AABB(pos.x - syncDist, pos.y - 44.0, pos.z - syncDist,
+                pos.x + syncDist, pos.y + 56.0, pos.z + syncDist);
         CerberusVfxPayload payload = new CerberusVfxPayload(
                 kind, pos.x, pos.y, pos.z,
-                (float) dir.x, (float) dir.y, (float) dir.z, radius, formId);
+                (float) dir.x, (float) dir.y, (float) dir.z, radius, aux);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
             if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
                 ServerPlayNetworking.send(p, payload);
@@ -156,6 +163,22 @@ public final class ModNetworking {
         CinderDragonVfxPayload payload = new CinderDragonVfxPayload(
                 kind, pos.x, pos.y, pos.z,
                 (float) dir.x, (float) dir.y, (float) dir.z, radius, enraged);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Gửi 1 gói tin VFX Additive cam đỏ sắc nét của Mini-Boss Cyclops Warden sang Client (0 khói mù). */
+    public static void sendCyclopsVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
+                                            float radius, int aux) {
+        double syncDist = 76.0;
+        AABB box = new AABB(pos.x - syncDist, pos.y - 32.0, pos.z - syncDist,
+                pos.x + syncDist, pos.y + 42.0, pos.z + syncDist);
+        CyclopsVfxPayload payload = new CyclopsVfxPayload(
+                kind, pos.x, pos.y, pos.z,
+                (float) dir.x, (float) dir.y, (float) dir.z, radius, aux);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
             if (p.position().distanceToSqr(pos) <= syncDist * syncDist) {
                 ServerPlayNetworking.send(p, payload);

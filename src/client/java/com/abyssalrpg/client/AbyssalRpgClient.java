@@ -35,7 +35,9 @@ import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.renderer.vfx.AbyssalOrbRenderer;
+import com.abyssalrpg.client.renderer.vfx.CerberusVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.CinderDragonVfxRenderer;
+import com.abyssalrpg.client.renderer.vfx.CyclopsVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.DualBladeTrailRenderer;
 import com.abyssalrpg.client.renderer.vfx.EnergySlashRenderer;
 import com.abyssalrpg.client.renderer.vfx.EternalFlareStreakRenderer;
@@ -44,22 +46,22 @@ import com.abyssalrpg.client.renderer.vfx.FenrirVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.JormungandrVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.KatanaVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.LaserBeamRenderer;
+import com.abyssalrpg.client.renderer.vfx.LeviathanVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.MagicCircleRenderer;
 import com.abyssalrpg.client.renderer.vfx.MuramasaVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.NightmareBoneSpikeRenderer;
+import com.abyssalrpg.client.renderer.vfx.NightmareVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.SeaWeaponsVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.SeveredHydraHeadRenderer;
 import com.abyssalrpg.client.renderer.vfx.ShockwaveRingRenderer;
 import com.abyssalrpg.client.renderer.vfx.SpiritHydraVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.TogetsuVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.VenomProjectileRenderer;
-import com.abyssalrpg.config.CerberusConfig;
 import com.abyssalrpg.config.CinderDragonConfig;
 import com.abyssalrpg.config.LeviathanConfig;
 import com.abyssalrpg.config.NightmareKnightConfig;
 import com.abyssalrpg.config.SpiritHydraConfig;
 import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
-import com.abyssalrpg.entity.mythic.cerberus.CerberusForm;
 import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.item.CinderDragonArmorItem;
 import com.abyssalrpg.item.DualBladeItem;
@@ -73,6 +75,7 @@ import com.abyssalrpg.item.TogetsuItem;
 import com.abyssalrpg.network.CerberusArmorSyncPayload;
 import com.abyssalrpg.network.CerberusVfxPayload;
 import com.abyssalrpg.network.CinderDragonVfxPayload;
+import com.abyssalrpg.network.CyclopsVfxPayload;
 import com.abyssalrpg.network.DualBladeComboPayload;
 import com.abyssalrpg.network.DualBladeDashVfxPayload;
 import com.abyssalrpg.network.DualBladeVfxPayload;
@@ -329,6 +332,10 @@ public class AbyssalRpgClient implements ClientModInitializer {
             FenrirVfxRenderer.renderWorld(context, KatanaAnimManager.getClientTick());
             SpiritHydraVfxRenderer.renderWorld(context, KatanaAnimManager.getClientTick());
             JormungandrVfxRenderer.renderAll(context, KatanaAnimManager.getClientTick());
+            LeviathanVfxRenderer.renderAll(context, KatanaAnimManager.getClientTick());
+            CerberusVfxRenderer.renderAll(context, KatanaAnimManager.getClientTick());
+            NightmareVfxRenderer.renderAll(context, KatanaAnimManager.getClientTick());
+            CyclopsVfxRenderer.renderAll(context, KatanaAnimManager.getClientTick());
             SeaWeaponsVfxRenderer.renderWorld(context, SeaWeaponsAnimManager.getClientTick());
             MuramasaVfxRenderer.renderWorld(context, MuramasaAnimManager.getClientTick());
         });
@@ -421,7 +428,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(NightmareVfxPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
-                        spawnClientNightmareVfx(context.client().level, payload);
+                        NightmareVfxRenderer.handlePayload(context.client().level, payload, KatanaAnimManager.getClientTick());
                     }
                 }));
 
@@ -435,14 +442,14 @@ public class AbyssalRpgClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(LeviathanVfxPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
-                        spawnClientLeviathanVfx(context.client().level, payload);
+                        LeviathanVfxRenderer.handlePayload(context.client().level, payload, KatanaAnimManager.getClientTick());
                     }
                 }));
 
         ClientPlayNetworking.registerGlobalReceiver(CerberusVfxPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
-                        spawnClientCerberusVfx(context.client().level, payload);
+                        CerberusVfxRenderer.handlePayload(context.client().level, payload, KatanaAnimManager.getClientTick());
                     }
                 }));
 
@@ -457,6 +464,13 @@ public class AbyssalRpgClient implements ClientModInitializer {
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
                         FenrirVfxRenderer.handlePayload(context.client().level, payload, KatanaAnimManager.getClientTick());
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(CyclopsVfxPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        CyclopsVfxRenderer.handlePayload(context.client().level, payload, KatanaAnimManager.getClientTick());
                     }
                 }));
 
@@ -486,531 +500,6 @@ public class AbyssalRpgClient implements ClientModInitializer {
                 ClientRpgState.shakeTicks--;
             }
         });
-    }
-
-    private static final DustParticleOptions NK_WARN_CRIMSON = new DustParticleOptions(
-            new Vector3f(0.88f, 0.10f, 0.16f), 1.35f);
-    private static final DustParticleOptions NK_WARN_ENRAGED = new DustParticleOptions(
-            new Vector3f(1.00f, 0.30f, 0.10f), 1.50f);
-
-    /**
-     * Render VFX siêu nhẹ của Nightmare Knight ngay trên Client theo `vfxQuality` +
-     * `particleMultiplier` (mặc định 0.20):
-     * - Đòn chém chỉ sinh 10-16 hạt tia lửa/vệt chém gọn đúng lúc va chạm (không
-     * khói dày).
-     * - Cảnh báo & kỹ năng diện rộng giảm 75-85% số hạt so với v1/v2.
-     */
-    private static void spawnClientNightmareVfx(ClientLevel level, NightmareVfxPayload p) {
-        float mult = NightmareKnightConfig.get().getEffectiveParticleMultiplier();
-        if (mult <= 0.01f)
-            return;
-
-        RandomSource rng = level.random;
-        DustParticleOptions warn = p.enraged() ? NK_WARN_ENRAGED : NK_WARN_CRIMSON;
-        ParticleOptions spark = p.enraged() ? ParticleTypes.FLAME : ParticleTypes.CRIT;
-        double dx = p.dirX();
-        double dz = p.dirZ();
-        double len = Math.hypot(dx, dz);
-        if (len > 1e-4) {
-            dx /= len;
-            dz /= len;
-        } else {
-            dx = 0.0;
-            dz = 1.0;
-        }
-
-        switch (p.kind()) {
-            case NightmareVfxPayload.KIND_FAN_TELEGRAPH -> {
-                int rays = Math.max(4, Math.round(9 * (0.45f + mult * 0.55f)));
-                double halfRad = Math.toRadians(p.radius() > 16.0f ? 52.0 : 76.0);
-                for (int i = 0; i < rays; i++) {
-                    double frac = (i / (double) Math.max(1, rays - 1)) * 2.0 - 1.0;
-                    double ang = frac * halfRad;
-                    double rx = dx * Math.cos(ang) - dz * Math.sin(ang);
-                    double rz = dx * Math.sin(ang) + dz * Math.cos(ang);
-                    double r = p.radius() * 0.85;
-                    level.addParticle(warn, p.x() + rx * r, p.y() + 0.24, p.z() + rz * r, 0.0, 0.01, 0.0);
-                }
-            }
-            case NightmareVfxPayload.KIND_LINE_TELEGRAPH -> {
-                int steps = Math.max(4, Math.round(10 * (0.40f + mult * 0.60f)));
-                for (int i = 1; i <= steps; i++) {
-                    double d = (p.radius() * i) / steps;
-                    level.addParticle(warn, p.x() + dx * d, p.y() + 0.22, p.z() + dz * d, 0.0, 0.01, 0.0);
-                }
-            }
-            case NightmareVfxPayload.KIND_CAGE_TELEGRAPH -> {
-                int pts = Math.max(5, Math.round(10 * (0.50f + mult * 0.50f)));
-                for (int i = 0; i < pts; i++) {
-                    double ang = (Math.PI * 2.0 * i) / pts;
-                    level.addParticle(warn, p.x() + Math.cos(ang) * p.radius(), p.y() + 0.22,
-                            p.z() + Math.sin(ang) * p.radius(), 0.0, 0.01, 0.0);
-                }
-            }
-            case NightmareVfxPayload.KIND_SLASH_ARC -> {
-                // 10-14 tia lửa + 3 vệt chém gọn dọc cung kiếm đúng khoảnh khắc va chạm
-                int count = Math.max(8, Math.round(14 * (0.72f + mult * 0.45f)));
-                for (int i = 0; i < count; i++) {
-                    double frac = (i / (double) Math.max(1, count - 1)) * 2.0 - 1.0;
-                    double ang = frac * Math.toRadians(76.0);
-                    double rx = dx * Math.cos(ang) - dz * Math.sin(ang);
-                    double rz = dx * Math.sin(ang) + dz * Math.cos(ang);
-                    double px = p.x() + rx * (p.radius() * 0.78);
-                    double pz = p.z() + rz * (p.radius() * 0.78);
-                    level.addParticle(spark, px, p.y() + 2.2 + (rng.nextDouble() - 0.5) * 0.6, pz,
-                            rx * 0.16, 0.04, rz * 0.16);
-                    if (i % 4 == 1) {
-                        level.addParticle(ParticleTypes.SWEEP_ATTACK, px, p.y() + 2.1, pz, 0.0, 0.0, 0.0);
-                    }
-                }
-            }
-            case NightmareVfxPayload.KIND_THRUST_STREAK -> {
-                int count = Math.max(8, Math.round(12 * (0.75f + mult * 0.45f)));
-                for (int i = 1; i <= count; i++) {
-                    double d = 3.0 + (p.radius() - 3.0) * (i / (double) count);
-                    level.addParticle(spark, p.x() + dx * d, p.y() + 2.0 + (rng.nextDouble() - 0.5) * 0.3,
-                            p.z() + dz * d, dx * 0.25, 0.02, dz * 0.25);
-                }
-            }
-            case NightmareVfxPayload.KIND_CLAW_ARC -> {
-                int count = Math.max(6, Math.round(10 * (0.70f + mult * 0.45f)));
-                for (int i = 0; i < count; i++) {
-                    double frac = (i / (double) Math.max(1, count - 1)) * 2.0 - 1.0;
-                    double ang = frac * Math.toRadians(58.0);
-                    double rx = dx * Math.cos(ang) - dz * Math.sin(ang);
-                    double rz = dx * Math.sin(ang) + dz * Math.cos(ang);
-                    level.addParticle(spark, p.x() + rx * 7.2, p.y() + 2.0, p.z() + rz * 7.2,
-                            rx * 0.12, 0.03, rz * 0.12);
-                }
-                level.addParticle(ParticleTypes.SWEEP_ATTACK, p.x() + dx * 7.0, p.y() + 2.1, p.z() + dz * 7.0, 0.0, 0.0,
-                        0.0);
-            }
-            case NightmareVfxPayload.KIND_SLAM_IMPACT -> {
-                int count = Math.max(8, Math.round(16 * (0.65f + mult * 0.50f)));
-                BlockParticleOption debris = new BlockParticleOption(ParticleTypes.BLOCK,
-                        Blocks.BLACKSTONE.defaultBlockState());
-                for (int i = 0; i < count; i++) {
-                    double ang = (Math.PI * 2.0 * i) / count;
-                    double r = Math.min(8.0, p.radius() * 0.42);
-                    double vx = Math.cos(ang) * 0.18;
-                    double vz = Math.sin(ang) * 0.18;
-                    level.addParticle((i % 2 == 0) ? spark : debris,
-                            p.x() + Math.cos(ang) * r, p.y() + 0.45, p.z() + Math.sin(ang) * r,
-                            vx, 0.16 + rng.nextDouble() * 0.12, vz);
-                }
-            }
-            case NightmareVfxPayload.KIND_SPIKE_ERUPT -> {
-                int count = Math.max(2, Math.round(6 * (0.45f + mult * 0.55f)));
-                BlockParticleOption bone = new BlockParticleOption(ParticleTypes.BLOCK,
-                        Blocks.BONE_BLOCK.defaultBlockState());
-                for (int i = 0; i < count; i++) {
-                    level.addParticle(bone, p.x() + (rng.nextDouble() - 0.5) * p.radius(),
-                            p.y() + 0.6 + rng.nextDouble() * 1.4,
-                            p.z() + (rng.nextDouble() - 0.5) * p.radius(),
-                            (rng.nextDouble() - 0.5) * 0.14, 0.16, (rng.nextDouble() - 0.5) * 0.14);
-                }
-            }
-            case NightmareVfxPayload.KIND_PHASE_BURST -> {
-                int count = Math.max(10, Math.round(22 * (0.55f + mult * 0.55f)));
-                BlockParticleOption rock = new BlockParticleOption(ParticleTypes.BLOCK,
-                        Blocks.BLACKSTONE.defaultBlockState());
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = 1.5 + rng.nextDouble() * 3.5;
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.FLAME : rock,
-                            p.x() + Math.cos(ang) * r, p.y() + 4.0 + rng.nextDouble() * 8.0,
-                            p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.22, 0.14, Math.sin(ang) * 0.22);
-                }
-            }
-            case NightmareVfxPayload.KIND_REALM_PULSE -> {
-                int count = Math.max(4, Math.round(8 * (0.45f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = p.radius() * (0.45 + 0.50 * rng.nextDouble());
-                    level.addParticle(warn, p.x() + Math.cos(ang) * r, p.y() + 0.9,
-                            p.z() + Math.sin(ang) * r, 0.0, 0.02, 0.0);
-                }
-            }
-            case NightmareVfxPayload.KIND_FLAME_PATCH -> {
-                int count = Math.max(1, Math.round(3 * (0.35f + mult * 0.65f)));
-                for (int i = 0; i < count; i++) {
-                    level.addParticle(ParticleTypes.FLAME,
-                            p.x() + (rng.nextDouble() - 0.5) * p.radius(),
-                            p.y() + 0.15,
-                            p.z() + (rng.nextDouble() - 0.5) * p.radius(),
-                            0.0, 0.03, 0.0);
-                }
-            }
-            default -> {
-            }
-        }
-    }
-
-    private static final DustParticleOptions LEV_AQUA = new DustParticleOptions(new Vector3f(0.42f, 0.96f, 0.92f),
-            1.40f);
-    private static final DustParticleOptions LEV_FLAME = new DustParticleOptions(new Vector3f(1.00f, 0.45f, 0.12f),
-            1.45f);
-    private static final DustParticleOptions LEV_CRIMSON = new DustParticleOptions(new Vector3f(1.00f, 0.18f, 0.12f),
-            1.55f);
-
-    /**
-     * Render VFX gọn nhẹ phía Client cho Boss Leviathan v2 theo
-     * `LeviathanConfig.vfxQuality` & `particleMultiplier`:
-     * thay thế toàn bộ vòng lặp `ServerLevel.sendParticles`, giữ cảnh báo rõ nét và
-     * tôn glowmask fullbright.
-     */
-    private static void spawnClientLeviathanVfx(ClientLevel level, LeviathanVfxPayload p) {
-        float mult = LeviathanConfig.get().getEffectiveParticleMultiplier();
-        if (mult <= 0.01f)
-            return;
-
-        RandomSource rng = level.random;
-        DustParticleOptions primaryDust = p.enraged() ? LEV_CRIMSON : LEV_AQUA;
-        ParticleOptions ember = p.enraged() ? ParticleTypes.FLAME : ParticleTypes.BUBBLE_POP;
-        double dx = p.dirX(), dy = p.dirY(), dz = p.dirZ();
-        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        double ux = len > 1e-4 ? dx / len : 0.0;
-        double uy = len > 1e-4 ? dy / len : 0.0;
-        double uz = len > 1e-4 ? dz / len : 1.0;
-
-        switch (p.kind()) {
-            case LeviathanVfxPayload.KIND_TAIL_TELEGRAPH -> {
-                int rays = Math.max(5, Math.round(9 * (0.45f + mult * 0.55f)));
-                for (int i = 0; i < rays; i++) {
-                    double frac = (i / (double) Math.max(1, rays - 1)) * 2.0 - 1.0;
-                    double ang = frac * 1.05;
-                    double rx = ux * Math.cos(ang) - uz * Math.sin(ang);
-                    double rz = ux * Math.sin(ang) + uz * Math.cos(ang);
-                    level.addParticle(p.enraged() ? LEV_CRIMSON : LEV_FLAME,
-                            p.x() + rx * p.radius(), p.y(), p.z() + rz * p.radius(), 0.0, 0.02, 0.0);
-                }
-            }
-            case LeviathanVfxPayload.KIND_TAIL_IMPACT, LeviathanVfxPayload.KIND_MELEE_SWEEP -> {
-                int count = Math.max(6, Math.round(12 * (0.55f + mult * 0.50f)));
-                level.addParticle(ParticleTypes.SWEEP_ATTACK, p.x(), p.y() + 0.8, p.z(), 0.0, 0.0, 0.0);
-                for (int i = 0; i < count; i++) {
-                    double ang = (Math.PI * 2.0 * i) / count;
-                    double r = Math.min(8.0, p.radius() * 0.45);
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.FLAME : ParticleTypes.SPLASH,
-                            p.x() + Math.cos(ang) * r, p.y() + 0.5, p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.18, 0.10, Math.sin(ang) * 0.18);
-                }
-            }
-            case LeviathanVfxPayload.KIND_BITE_TELEGRAPH, LeviathanVfxPayload.KIND_BEAM_TELEGRAPH -> {
-                int steps = Math.max(5, Math.round(11 * (0.45f + mult * 0.55f)));
-                for (int i = 1; i <= steps; i++) {
-                    double d = (p.radius() * i) / steps;
-                    level.addParticle(primaryDust,
-                            p.x() + ux * d, p.y() + uy * d, p.z() + uz * d, 0.0, 0.01, 0.0);
-                }
-            }
-            case LeviathanVfxPayload.KIND_BITE_DASH, LeviathanVfxPayload.KIND_TELEPORT_SPLASH -> {
-                int count = Math.max(5, Math.round(10 * (0.50f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = rng.nextDouble() * p.radius();
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.SPLASH : ember,
-                            p.x() + Math.cos(ang) * r, p.y() + rng.nextDouble() * 2.4, p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.14, 0.08, Math.sin(ang) * 0.14);
-                }
-            }
-            case LeviathanVfxPayload.KIND_SUMMON_RING, LeviathanVfxPayload.KIND_WHIRLPOOL_RING,
-                    LeviathanVfxPayload.KIND_ROAR_TELEGRAPH, LeviathanVfxPayload.KIND_ROAR_WAVE,
-                    LeviathanVfxPayload.KIND_TIDAL_TELEGRAPH -> {
-                int pts = Math.max(8, Math.round(18 * (0.45f + mult * 0.55f)));
-                boolean fiery = (p.kind() == LeviathanVfxPayload.KIND_ROAR_TELEGRAPH
-                        || p.kind() == LeviathanVfxPayload.KIND_ROAR_WAVE
-                        || p.kind() == LeviathanVfxPayload.KIND_TIDAL_TELEGRAPH);
-                for (int i = 0; i < pts; i++) {
-                    double ang = (Math.PI * 2.0 * i) / pts;
-                    level.addParticle(fiery ? (i % 2 == 0 ? LEV_FLAME : ParticleTypes.FLAME) : primaryDust,
-                            p.x() + Math.cos(ang) * p.radius(), p.y() + 0.3, p.z() + Math.sin(ang) * p.radius(),
-                            0.0, 0.03, 0.0);
-                }
-            }
-            case LeviathanVfxPayload.KIND_WHIRLPOOL_SPIRAL -> {
-                int pts = Math.max(8, Math.round(16 * (0.45f + mult * 0.55f)));
-                double phase = level.getGameTime() * 0.28;
-                for (int i = 0; i < pts; i++) {
-                    double frac = (i + 1.0) / pts;
-                    double rad = 3.0 + frac * p.radius();
-                    double ang = phase + (i % 4) * (Math.PI * 0.5) + rad * 0.12;
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.SPLASH : LEV_FLAME,
-                            p.x() + Math.cos(ang) * rad, p.y() + 0.5, p.z() + Math.sin(ang) * rad,
-                            0.0, 0.06, 0.0);
-                }
-            }
-            case LeviathanVfxPayload.KIND_STORM_CHARGE -> {
-                int count = Math.max(5, Math.round(10 * (0.50f + mult * 0.50f)));
-                for (int i = 0; i < count; i++) {
-                    level.addParticle(ParticleTypes.ELECTRIC_SPARK,
-                            p.x() + (rng.nextDouble() - 0.5) * p.radius(),
-                            p.y() + (rng.nextDouble() - 0.5) * 3.0,
-                            p.z() + (rng.nextDouble() - 0.5) * p.radius(),
-                            0.0, 0.06, 0.0);
-                }
-            }
-            case LeviathanVfxPayload.KIND_TIDAL_IMPACT, LeviathanVfxPayload.KIND_PHASE_CLIMAX -> {
-                int count = Math.max(12, Math.round(24 * (0.55f + mult * 0.55f)));
-                level.addParticle(ParticleTypes.EXPLOSION_EMITTER, p.x(), p.y() + 2.0, p.z(), 0.0, 0.0, 0.0);
-                for (int i = 0; i < count; i++) {
-                    double ang = (Math.PI * 2.0 * i) / count;
-                    double r = p.radius() * (0.35 + 0.55 * rng.nextDouble());
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.FLAME : ParticleTypes.SPLASH,
-                            p.x() + Math.cos(ang) * r, p.y() + 0.8 + rng.nextDouble() * 2.0,
-                            p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.24, 0.18, Math.sin(ang) * 0.24);
-                }
-            }
-            case LeviathanVfxPayload.KIND_PHASE_PULSE -> {
-                int count = Math.max(6, Math.round(12 * (0.50f + mult * 0.50f)));
-                double baseA = level.getGameTime() * 0.24;
-                for (int i = 0; i < count; i++) {
-                    double a = baseA + (Math.PI * 2.0 * i) / count;
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.FLAME : primaryDust,
-                            p.x() + Math.cos(a) * p.radius(),
-                            p.y() + 1.8 + Math.sin(a * 2.0) * 1.4,
-                            p.z() + Math.sin(a) * p.radius(),
-                            0.0, 0.05, 0.0);
-                }
-            }
-            case LeviathanVfxPayload.KIND_DEATH_BURST -> {
-                int count = Math.max(6, Math.round(14 * (0.50f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = rng.nextDouble() * p.radius();
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.CAMPFIRE_COSY_SMOKE : ember,
-                            p.x() + Math.cos(ang) * r, p.y() + rng.nextDouble() * 3.0, p.z() + Math.sin(ang) * r,
-                            0.0, 0.08, 0.0);
-                }
-            }
-            default -> {
-            }
-        }
-    }
-
-    private static final DustParticleOptions CERB_ORANGE = new DustParticleOptions(new Vector3f(1.00f, 0.44f, 0.10f),
-            1.35f);
-    private static final DustParticleOptions CERB_ALPHA = new DustParticleOptions(new Vector3f(1.00f, 0.14f, 0.18f),
-            1.40f);
-    private static final DustParticleOptions CERB_FIRE = new DustParticleOptions(new Vector3f(1.00f, 0.62f, 0.12f),
-            1.40f);
-    private static final DustParticleOptions CERB_SHADOW = new DustParticleOptions(new Vector3f(0.72f, 0.22f, 1.00f),
-            1.40f);
-
-    /**
-     * Render VFX siêu nhẹ phía Client cho Boss Cerberus v4 (cả Phase 1 & 3 cá thể
-     * Phase 2):
-     * thay thế 100% vòng lặp `ServerLevel.sendParticles`, tôn trọng
-     * `CerberusConfig.vfxQuality` & `particleMultiplier`.
-     */
-    private static void spawnClientCerberusVfx(ClientLevel level, CerberusVfxPayload p) {
-        float mult = CerberusConfig.get().getEffectiveParticleMultiplier();
-        if (mult <= 0.01f)
-            return;
-
-        RandomSource rng = level.random;
-        CerberusForm form = CerberusForm.byId(p.formId());
-        DustParticleOptions roleDust = switch (form) {
-            case ALPHA_HEAD -> CERB_ALPHA;
-            case FIRE_HEAD -> CERB_FIRE;
-            case SHADOW_HEAD -> CERB_SHADOW;
-            default -> CERB_ORANGE;
-        };
-        ParticleOptions roleEmber = switch (form) {
-            case ALPHA_HEAD -> ParticleTypes.CRIMSON_SPORE;
-            case SHADOW_HEAD -> ParticleTypes.WITCH;
-            default -> ParticleTypes.FLAME;
-        };
-
-        double dx = p.dirX(), dy = p.dirY(), dz = p.dirZ();
-        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        double ux = len > 1e-4 ? dx / len : 0.0;
-        double uy = len > 1e-4 ? dy / len : 0.0;
-        double uz = len > 1e-4 ? dz / len : 1.0;
-
-        switch (p.kind()) {
-            case CerberusVfxPayload.KIND_BITE_TELEGRAPH, CerberusVfxPayload.KIND_DASH_TELEGRAPH -> {
-                int steps = Math.max(4, Math.round(9 * (0.45f + mult * 0.55f)));
-                for (int i = 1; i <= steps; i++) {
-                    double d = (p.radius() * i) / steps;
-                    level.addParticle(roleDust, p.x() + ux * d, p.y() + 0.35, p.z() + uz * d, 0.0, 0.01, 0.0);
-                }
-            }
-            case CerberusVfxPayload.KIND_BITE_IMPACT -> {
-                int count = Math.max(6, Math.round(12 * (0.55f + mult * 0.50f)));
-                level.addParticle(ParticleTypes.SWEEP_ATTACK, p.x(), p.y() + 0.4, p.z(), 0.0, 0.0, 0.0);
-                for (int i = 0; i < count; i++) {
-                    double ang = (Math.PI * 2.0 * i) / count;
-                    level.addParticle((i % 2 == 0) ? roleEmber : ParticleTypes.CRIT,
-                            p.x() + Math.cos(ang) * 0.7, p.y() + 0.25, p.z() + Math.sin(ang) * 0.7,
-                            Math.cos(ang) * 0.14, 0.06, Math.sin(ang) * 0.14);
-                }
-            }
-            case CerberusVfxPayload.KIND_BREATH_TELEGRAPH -> {
-                int steps = Math.max(4, Math.round(8 * (0.45f + mult * 0.55f)));
-                for (int side = -1; side <= 1; side += 2) {
-                    double ang = side * Math.toRadians(27.0);
-                    double rx = ux * Math.cos(ang) - uz * Math.sin(ang);
-                    double rz = ux * Math.sin(ang) + uz * Math.cos(ang);
-                    for (int i = 1; i <= steps; i++) {
-                        double d = (p.radius() * i) / steps;
-                        level.addParticle(ParticleTypes.SMOKE, p.x() + rx * d, p.y() - 0.8, p.z() + rz * d, 0.0, 0.02,
-                                0.0);
-                    }
-                }
-            }
-            case CerberusVfxPayload.KIND_BREATH_STREAM -> {
-                int count = Math.max(6, Math.round(14 * (0.50f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    double frac = (i + rng.nextDouble()) / count;
-                    double spread = (rng.nextDouble() - 0.5) * Math.toRadians(48.0);
-                    double rx = ux * Math.cos(spread) - uz * Math.sin(spread);
-                    double rz = ux * Math.sin(spread) + uz * Math.cos(spread);
-                    double d = 1.0 + frac * p.radius();
-                    level.addParticle((i % 3 == 0) ? roleDust : ParticleTypes.FLAME,
-                            p.x() + rx * d, p.y() - frac * Math.max(0.5, dy), p.z() + rz * d,
-                            rx * 0.20, -0.02, rz * 0.20);
-                }
-            }
-            case CerberusVfxPayload.KIND_SLAM_TELEGRAPH -> {
-                int rays = Math.max(5, Math.round(9 * (0.45f + mult * 0.55f)));
-                for (int i = 0; i < rays; i++) {
-                    double frac = (i / (double) Math.max(1, rays - 1)) * 2.0 - 1.0;
-                    double ang = frac * 0.72;
-                    double rx = ux * Math.cos(ang) - uz * Math.sin(ang);
-                    double rz = ux * Math.sin(ang) + uz * Math.cos(ang);
-                    level.addParticle(roleDust, p.x() + rx * p.radius(), p.y() + 0.35, p.z() + rz * p.radius(), 0.0,
-                            0.02, 0.0);
-                }
-            }
-            case CerberusVfxPayload.KIND_SLAM_IMPACT, CerberusVfxPayload.KIND_POUNCE_IMPACT -> {
-                int count = Math.max(10, Math.round(22 * (0.55f + mult * 0.50f)));
-                BlockParticleOption rock = new BlockParticleOption(ParticleTypes.BLOCK,
-                        Blocks.BASALT.defaultBlockState());
-                for (int i = 0; i < count; i++) {
-                    double ang = (Math.PI * 2.0 * i) / count;
-                    double r = p.radius() * (0.30 + 0.55 * rng.nextDouble());
-                    level.addParticle((i % 3 == 0) ? roleEmber : rock,
-                            p.x() + Math.cos(ang) * r, p.y() + 0.4, p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.22, 0.16 + rng.nextDouble() * 0.12, Math.sin(ang) * 0.22);
-                }
-            }
-            case CerberusVfxPayload.KIND_HOWL_CHARGE, CerberusVfxPayload.KIND_NOVA_CHARGE -> {
-                int pts = Math.max(6, Math.round(12 * (0.45f + mult * 0.55f)));
-                for (int i = 0; i < pts; i++) {
-                    double ang = (Math.PI * 2.0 * i) / pts + level.getGameTime() * 0.18;
-                    level.addParticle((i % 2 == 0) ? roleEmber : roleDust,
-                            p.x() + Math.cos(ang) * p.radius(), p.y() + 0.6 + rng.nextDouble() * 1.4,
-                            p.z() + Math.sin(ang) * p.radius(), 0.0, 0.06, 0.0);
-                }
-            }
-            case CerberusVfxPayload.KIND_DASH_TRAIL -> {
-                int count = Math.max(4, Math.round(8 * (0.45f + mult * 0.55f)));
-                for (int i = 0; i < count; i++) {
-                    level.addParticle((i % 2 == 0) ? roleEmber : roleDust,
-                            p.x() + (rng.nextDouble() - 0.5) * p.radius(),
-                            p.y() + 0.5 + rng.nextDouble() * 1.2,
-                            p.z() + (rng.nextDouble() - 0.5) * p.radius(),
-                            -ux * 0.12, 0.03, -uz * 0.12);
-                }
-            }
-            case CerberusVfxPayload.KIND_NOVA_RING -> {
-                int pts = Math.max(12, Math.round(24 * (0.50f + mult * 0.55f)));
-                for (int i = 0; i < pts; i++) {
-                    double ang = (Math.PI * 2.0 * i) / pts;
-                    level.addParticle((i % 3 == 0) ? CERB_FIRE : ParticleTypes.FLAME,
-                            p.x() + Math.cos(ang) * p.radius(), p.y() + 0.35, p.z() + Math.sin(ang) * p.radius(),
-                            0.0, 0.03, 0.0);
-                }
-            }
-            case CerberusVfxPayload.KIND_SHADOW_VANISH, CerberusVfxPayload.KIND_SHADOW_APPEAR -> {
-                int count = Math.max(8, Math.round(16 * (0.55f + mult * 0.50f)));
-                ParticleOptions main = (p.kind() == CerberusVfxPayload.KIND_SHADOW_VANISH)
-                        ? ParticleTypes.SQUID_INK
-                        : ParticleTypes.WITCH;
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = rng.nextDouble() * p.radius();
-                    level.addParticle((i % 2 == 0) ? main : CERB_SHADOW,
-                            p.x() + Math.cos(ang) * r, p.y() + 0.6 + rng.nextDouble() * 1.6, p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.12, 0.06, Math.sin(ang) * 0.12);
-                }
-            }
-            case CerberusVfxPayload.KIND_SHADOW_WARN -> {
-                int pts = Math.max(5, Math.round(10 * (0.45f + mult * 0.55f)));
-                for (int i = 0; i < pts; i++) {
-                    double ang = (Math.PI * 2.0 * i) / pts + level.getGameTime() * 0.25;
-                    level.addParticle(ParticleTypes.WITCH,
-                            p.x() + Math.cos(ang) * p.radius(), p.y() + 0.5, p.z() + Math.sin(ang) * p.radius(),
-                            0.0, 0.05, 0.0);
-                }
-            }
-            case CerberusVfxPayload.KIND_PHASE_SPIRAL -> {
-                int pts = Math.max(6, Math.round(12 * (0.50f + mult * 0.50f)));
-                double baseA = level.getGameTime() * 0.28;
-                for (int i = 0; i < pts; i++) {
-                    double a = baseA + (Math.PI * 2.0 * i) / pts;
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME,
-                            p.x() + Math.cos(a) * p.radius(), p.y() + uy, p.z() + Math.sin(a) * p.radius(),
-                            0.0, 0.06, 0.0);
-                }
-            }
-            case CerberusVfxPayload.KIND_SPLIT_EXPLOSION, CerberusVfxPayload.KIND_DEATH_CLIMAX -> {
-                int count = Math.max(10, Math.round(20 * (0.55f + mult * 0.50f)));
-                level.addParticle(ParticleTypes.EXPLOSION_EMITTER, p.x(), p.y() + 1.5, p.z(), 0.0, 0.0, 0.0);
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = rng.nextDouble() * p.radius();
-                    level.addParticle((i % 2 == 0) ? roleEmber : ParticleTypes.FLAME,
-                            p.x() + Math.cos(ang) * r, p.y() + 1.0 + rng.nextDouble() * 2.0, p.z() + Math.sin(ang) * r,
-                            Math.cos(ang) * 0.22, 0.14, Math.sin(ang) * 0.22);
-                }
-            }
-            case CerberusVfxPayload.KIND_SPLIT_FIREBALL -> {
-                int count = Math.max(5, Math.round(10 * (0.50f + mult * 0.50f)));
-                for (int i = 0; i < count; i++) {
-                    level.addParticle((i % 2 == 0) ? ParticleTypes.FLAME : roleEmber,
-                            p.x() + (rng.nextDouble() - 0.5) * 1.1,
-                            p.y() + 0.8 + (rng.nextDouble() - 0.5) * 1.1,
-                            p.z() + (rng.nextDouble() - 0.5) * 1.1,
-                            0.0, 0.03, 0.0);
-                }
-            }
-            case CerberusVfxPayload.KIND_ROLE_BURST, CerberusVfxPayload.KIND_HELLHOUND_SUMMON -> {
-                int count = Math.max(6, Math.round(14 * (0.50f + mult * 0.50f)));
-                for (int i = 0; i < count; i++) {
-                    double ang = rng.nextDouble() * Math.PI * 2.0;
-                    double r = rng.nextDouble() * p.radius();
-                    level.addParticle((i % 2 == 0) ? roleEmber : roleDust,
-                            p.x() + Math.cos(ang) * r, p.y() + 0.6 + rng.nextDouble() * 1.2, p.z() + Math.sin(ang) * r,
-                            0.0, 0.06, 0.0);
-                }
-            }
-            case CerberusVfxPayload.KIND_FOOTSTEP_DUST -> {
-                int count = Math.max(2, Math.round(5 * (0.45f + mult * 0.55f)));
-                BlockParticleOption rock = new BlockParticleOption(ParticleTypes.BLOCK,
-                        Blocks.BASALT.defaultBlockState());
-                for (int i = 0; i < count; i++) {
-                    level.addParticle((i == 0) ? ParticleTypes.SMOKE : rock,
-                            p.x() + (rng.nextDouble() - 0.5) * 0.8, p.y() + 0.15,
-                            p.z() + (rng.nextDouble() - 0.5) * 0.8,
-                            (rng.nextDouble() - 0.5) * 0.06, 0.05, (rng.nextDouble() - 0.5) * 0.06);
-                }
-            }
-            case CerberusVfxPayload.KIND_FIRE_TRAIL -> {
-                int count = Math.max(1, Math.round(3 * (0.40f + mult * 0.60f)));
-                for (int i = 0; i < count; i++) {
-                    level.addParticle(ParticleTypes.FLAME,
-                            p.x() + (rng.nextDouble() - 0.5) * p.radius(), p.y() + 0.15,
-                            p.z() + (rng.nextDouble() - 0.5) * p.radius(),
-                            0.0, 0.02, 0.0);
-                }
-            }
-            default -> {
-            }
-        }
     }
 
     /**
