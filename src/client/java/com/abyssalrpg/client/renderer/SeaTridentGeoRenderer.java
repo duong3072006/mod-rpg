@@ -45,34 +45,29 @@ public final class SeaTridentGeoRenderer extends GeoItemRenderer<SeaTridentItem>
     private static final ResourceLocation GUI_ICON = AbyssalRpgMod.id("textures/item/sea_trident.png");
     private static int currentRenderEntityId = -1;
 
-    // === Pure Camera-Space Orthonormal Quaternions — Trident (matching Crimson Spear FPP, 0% crosshair block!) ===
-    private static final Quaternionf Q_TR_IDLE       = buildFrame(+0.24F, +0.76F, -0.60F, -0.26F, +0.58F, +0.77F);
-    private static final Quaternionf Q_TR_SPRINT     = buildFrame(+0.18F, +0.44F, -0.88F, -0.22F, +0.86F, +0.46F);
-    private static final Quaternionf Q_TR_CROUCH     = buildFrame(+0.26F, +0.62F, -0.74F, -0.24F, +0.72F, +0.65F);
+    // === Pure Camera-Space Orthonormal Quaternions — Upright Standing Staff FPP (0% crosshair block!) ===
+    private static final Quaternionf Q_TR_IDLE       = buildFrame(+0.08F, +0.96F, -0.26F, -0.22F, +0.26F, +0.94F);
+    private static final Quaternionf Q_TR_SPRINT     = buildFrame(+0.14F, +0.74F, -0.66F, -0.20F, +0.66F, +0.72F);
+    private static final Quaternionf Q_TR_CROUCH     = buildFrame(+0.12F, +0.86F, -0.50F, -0.20F, +0.50F, +0.84F);
 
-    private static final Quaternionf Q_TR_THRUST_W   = buildFrame(+0.14F, +0.26F, -0.955F, -0.08F, +0.96F, +0.26F);
-    private static final Quaternionf Q_TR_THRUST_S   = buildFrame(-0.10F, +0.16F, -0.982F, -0.06F, +0.98F, +0.16F);
+    private static final Quaternionf Q_TR_THRUST_W   = buildFrame(+0.12F, +0.58F, -0.805F, -0.08F, +0.81F, +0.58F);
+    private static final Quaternionf Q_TR_THRUST_S   = buildFrame(-0.08F, +0.06F, -0.995F, -0.06F, +0.996F, +0.06F);
 
     private static final Quaternionf Q_TR_SWEEP_W    = buildFrame(+0.78F, +0.20F, -0.59F, -0.06F, +0.97F, +0.22F);
-    private static final Quaternionf Q_TR_SWEEP_M    = buildFrame(+0.02F, +0.08F, -0.996F, +0.00F, +0.996F, +0.08F);
-    private static final Quaternionf Q_TR_SWEEP_E    = buildFrame(-0.82F, +0.14F, -0.55F, +0.06F, +0.98F, +0.18F);
+    private static final Quaternionf Q_TR_SWEEP_M    = buildFrame(+0.02F, +0.12F, -0.993F, +0.00F, +0.993F, +0.12F);
+    private static final Quaternionf Q_TR_SWEEP_E    = buildFrame(-0.80F, +0.16F, -0.58F, +0.08F, +0.98F, +0.18F);
 
-    private static final Quaternionf Q_TR_HOOK_W     = buildFrame(-0.70F, -0.34F, -0.63F, +0.26F, +0.82F, -0.51F);
-    private static final Quaternionf Q_TR_HOOK_M     = buildFrame(+0.04F, +0.06F, -0.997F, -0.20F, +0.97F, +0.08F);
-    private static final Quaternionf Q_TR_HOOK_E     = buildFrame(+0.62F, +0.56F, -0.55F, -0.32F, +0.74F, +0.59F);
+    private static final Quaternionf Q_TR_HOOK_W     = buildFrame(-0.70F, -0.30F, -0.65F, +0.26F, +0.84F, -0.48F);
+    private static final Quaternionf Q_TR_HOOK_M     = buildFrame(+0.04F, +0.10F, -0.994F, -0.20F, +0.97F, +0.12F);
+    private static final Quaternionf Q_TR_HOOK_E     = buildFrame(+0.56F, +0.66F, -0.50F, -0.30F, +0.68F, +0.67F);
 
-    private static final Quaternionf Q_TR_SLAM_W     = buildFrame(+0.18F, +0.84F, -0.51F, -0.10F, +0.52F, +0.85F);
-    private static final Quaternionf Q_TR_SLAM_M     = buildFrame(-0.04F, +0.14F, -0.989F, +0.00F, +0.989F, +0.14F);
-    private static final Quaternionf Q_TR_SLAM_E     = buildFrame(-0.14F, -0.42F, -0.897F, +0.04F, +0.90F, -0.43F);
+    private static final Quaternionf Q_TR_SLAM_W     = buildFrame(+0.16F, +0.92F, -0.36F, -0.10F, +0.36F, +0.93F);
+    private static final Quaternionf Q_TR_SLAM_M     = buildFrame(-0.04F, +0.16F, -0.986F, +0.00F, +0.986F, +0.16F);
+    private static final Quaternionf Q_TR_SLAM_E     = buildFrame(-0.12F, -0.32F, -0.940F, +0.04F, +0.94F, -0.32F);
 
-    private static final Quaternionf Q_TR_PLUNGE_E   = buildFrame(-0.10F, -0.62F, -0.778F, +0.04F, +0.78F, -0.62F);
-    private static final Quaternionf Q_TR_UPPER_W    = buildFrame(-0.46F, -0.48F, -0.746F, +0.28F, +0.78F, -0.56F);
-    private static final Quaternionf Q_TR_UPPER_E    = buildFrame(+0.38F, +0.74F, -0.555F, -0.24F, +0.62F, +0.75F);
-
-    // === Pure Camera-Space Quaternions — Sea Lantern (Left Hand, 0% crosshair block!) ===
-    private static final Quaternionf Q_LAN_IDLE      = buildFrame(-0.04F, +0.98F, +0.18F, +0.18F, +0.02F, +0.98F);
-    private static final Quaternionf Q_LAN_BACK      = buildFrame(-0.12F, +0.96F, +0.26F, +0.24F, +0.04F, +0.97F);
-    private static final Quaternionf Q_LAN_CONDUIT   = buildFrame(+0.02F, +0.99F, -0.12F, +0.16F, +0.04F, +0.98F);
+    private static final Quaternionf Q_TR_PLUNGE_E   = buildFrame(-0.10F, -0.52F, -0.848F, +0.04F, +0.85F, -0.52F);
+    private static final Quaternionf Q_TR_UPPER_W    = buildFrame(-0.46F, -0.44F, -0.771F, +0.28F, +0.80F, -0.53F);
+    private static final Quaternionf Q_TR_UPPER_E    = buildFrame(+0.36F, +0.78F, -0.512F, -0.24F, +0.58F, +0.78F);
 
     private Variant activeVariant = Variant.TRIDENT;
     private float glowBoost = 0.0F;
@@ -155,7 +150,7 @@ public final class SeaTridentGeoRenderer extends GeoItemRenderer<SeaTridentItem>
         if (isFirstPerson) {
             if (isLeftHand) {
                 renderFirstPersonLantern(stack, transformType, entityId, partialTick,
-                        poseStack, bufferSource, weaponLight, packedOverlay, boost);
+                        poseStack, bufferSource, weaponLight, packedLight, packedOverlay, boost);
             } else {
                 renderFirstPersonTrident(stack, transformType, entityId, partialTick,
                         poseStack, bufferSource, weaponLight, packedLight, packedOverlay, boost);
@@ -184,8 +179,8 @@ public final class SeaTridentGeoRenderer extends GeoItemRenderer<SeaTridentItem>
         float alpha  = (entityId != -1) ? AbyssalMixinBridge.getActionProgress(entityId, partialTick) : 0.0F;
         AbyssalActionType act = (entityId != -1) ? AbyssalMixinBridge.getActionType(entityId) : AbyssalActionType.IDLE;
 
-        // 1. Sleek Crimson-Spear FPP Idle Framing (long banded shaft bottom-right, 0% crosshair obstruction!)
-        float ax = +0.44F, ay = -0.44F, az = -0.88F, sc = 0.42F;
+        // 1. Upright Standing Staff FPP Idle Framing (vertical shaft right, 0% crosshair obstruction!)
+        float ax = +0.46F, ay = -0.44F, az = -0.90F, sc = 0.41F;
         Quaternionf baseQ = new Quaternionf(Q_TR_IDLE);
 
         if (crouch > 0.001F) {
@@ -238,13 +233,15 @@ public final class SeaTridentGeoRenderer extends GeoItemRenderer<SeaTridentItem>
                             Q_TR_THRUST_S, +0.26F, -0.26F, -1.30F,
                             alpha, wEnd, sEnd, hEnd, finalQ, outPos);
                     if (alpha < wEnd) {
-                        axialSpinDeg = -22.0F * AbyssalMotionEvaluator.smoothstep(alpha / Math.max(0.01F, wEnd));
+                        axialSpinDeg = -24.0F * AbyssalMotionEvaluator.smoothstep(alpha / Math.max(0.01F, wEnd));
                     } else if (alpha < sEnd) {
-                        float u = AbyssalMotionEvaluator.easeOutExpo((alpha - wEnd) / Math.max(0.01F, sEnd - wEnd));
-                        axialSpinDeg = Mth.lerp(u, -22.0F, 388.0F);
+                        float u = AbyssalMotionEvaluator.easeOutCubic((alpha - wEnd) / Math.max(0.01F, sEnd - wEnd));
+                        axialSpinDeg = Mth.lerp(u, -24.0F, 390.0F);
+                    } else if (alpha < hEnd) {
+                        axialSpinDeg = 390.0F;
                     } else {
-                        float rec = AbyssalMotionEvaluator.easeInOutSine((alpha - sEnd) / Math.max(0.01F, 1.0F - sEnd));
-                        axialSpinDeg = Mth.lerp(rec, 388.0F, 360.0F);
+                        float rec = AbyssalMotionEvaluator.easeInOutSine((alpha - hEnd) / Math.max(0.01F, 1.0F - hEnd));
+                        axialSpinDeg = Mth.lerp(rec, 390.0F, 360.0F);
                     }
                 }
                 case ATTACK_5 -> evalFppThreePhase(baseQ, ax, ay, az,
@@ -311,60 +308,111 @@ public final class SeaTridentGeoRenderer extends GeoItemRenderer<SeaTridentItem>
         poseStack.popPose();
     }
 
+    /**
+     * Render **Ý tưởng 1 — Cánh tay trái thu ngắn gọn đứng im tại chỗ + Đèn Lồng Biển chỉ lắc nhẹ quanh vòng quai**
+     * trong **CÙNG MỘT KHỐI `PoseStack` CHA** đặt cố định ở góc dưới-trái (`-0.56, -0.14, -0.86`):
+     * - Bàn tay trái skin thật (Classic 4px & Slim Alex 3px) thu gọn ngắn sát góc dưới-trái, **đứng im 100%** dù tấn công, chạy hay tung kỹ năng.
+     * - Đèn Lồng treo rủ thẳng dưới nắm tay (`Yaw +14°, Pitch +6°`), khi đứng yên đứng tĩnh `0%` rung; khi đánh/chạy chỉ **lắc nhẹ (`Roll ±8°`, `Pitch +4°`)** quanh đúng tâm vòng quai `lantern_ring`!
+     */
     private void renderFirstPersonLantern(ItemStack stack, ItemDisplayContext transformType,
                                           int entityId, float partialTick,
                                           PoseStack poseStack, MultiBufferSource bufferSource,
-                                          int weaponLight, int packedOverlay, float boost) {
+                                          int weaponLight, int armLight, int packedOverlay, float boost) {
         float sprint = (entityId != -1) ? AbyssalMixinBridge.getSprintBlend(entityId, partialTick) : 0.0F;
         float alpha  = (entityId != -1) ? AbyssalMixinBridge.getActionProgress(entityId, partialTick) : 0.0F;
         AbyssalActionType act = (entityId != -1) ? AbyssalMixinBridge.getActionType(entityId) : AbyssalActionType.IDLE;
 
-        // Bottom-left Sea Lantern (100% outside center crosshair circle!)
-        float lx = -0.44F, ly = -0.18F, lz = -0.86F, lsc = 0.34F;
-        Quaternionf lanQ = new Quaternionf(Q_LAN_IDLE);
-
-        if (sprint > 0.001F && alpha <= 0.001F) {
-            lx = Mth.lerp(sprint, lx, -0.54F);
-            ly = Mth.lerp(sprint, ly, -0.24F);
-            lz = Mth.lerp(sprint, lz, -0.84F);
-            slerpShortest(lanQ, Q_LAN_BACK, sprint * 0.65F, lanQ);
-        }
+        // Fixed stationary ring anchor in bottom-left corner (left hand NEVER shifts position on any attack/sprint!)
+        final float lx = -0.56F;
+        final float ly = -0.14F;
+        final float lz = -0.86F;
+        final float lsc = 0.44F;
+        final float lanYawDeg = +14.0F;
+        float lanPitchDeg = +6.0F;
+        float swayRollDeg = 0.0F;
 
         if (alpha > 0.001F && act != AbyssalActionType.IDLE) {
-            float wEnd = act.windupEnd;
-            float sEnd = act.strikeEnd;
-            float hEnd = act.hitStopEnd;
-            float[] outPos = {lx, ly, lz};
-
-            if (act.lanternConduit) {
-                // Hit 5 / Crouch Uppercut / WA1 / WA2: raise glowing Lantern forward-left as energy conduit (still clears crosshair!)
-                float peakY = (act == AbyssalActionType.WEAPON_ART_2) ? -0.02F : -0.08F;
-                float peakX = (act == AbyssalActionType.WEAPON_ART_1) ? -0.36F : -0.38F;
-                evalFppTwoPhase(lanQ, lx, ly, lz,
-                        Q_LAN_CONDUIT, peakX, peakY, -0.94F,
-                        Q_LAN_CONDUIT, peakX - 0.02F, peakY - 0.04F, -0.96F,
-                        alpha, wEnd, sEnd, hEnd, lanQ, outPos);
-                lsc = Mth.lerp(Mth.sin(alpha * Mth.PI), 0.34F, 0.37F);
-            } else {
-                // Thrusts & Sweeps: pull Lantern cleanly back-left counterweight out of Trident's path!
-                evalFppTwoPhase(lanQ, lx, ly, lz,
-                        Q_LAN_IDLE, -0.48F, -0.20F, -0.84F,
-                        Q_LAN_BACK, -0.68F, -0.34F, -0.78F,
-                        alpha, wEnd, sEnd, hEnd, lanQ, outPos);
-            }
-            lx = outPos[0];
-            ly = outPos[1];
-            lz = outPos[2];
+            // Smooth damped pendulum sway around the ring pivot (0 at start & end, gentle peak on strike + soft settle-back!)
+            float a = Mth.clamp(alpha, 0.0F, 1.0F);
+            float pendulum = Mth.sin(a * Mth.PI * 1.5F) * Mth.sin(a * Mth.PI);
+            float env = Mth.sin(a * Mth.PI);
+            float peakRoll = switch (act) {
+                case ATTACK_3, CROUCH_UPPERCUT -> -8.0F;
+                case WEAPON_ART_1, WEAPON_ART_2 -> +10.0F;
+                default -> +8.5F;
+            };
+            swayRollDeg = peakRoll * pendulum;
+            lanPitchDeg += 4.0F * env;
+        } else if (sprint > 0.001F) {
+            // Gentle steady trail sway while sprinting (zero idle sine wobble!)
+            swayRollDeg = +6.5F * sprint;
+            lanPitchDeg += 3.5F * sprint;
         }
 
         // Cancel Vanilla Off-Hand ItemInHandRenderer (-0.56, -0.52, -0.72) & ItemRenderer (-0.5) -> Pure Eye Space!
         poseStack.pushPose();
         poseStack.translate(0.5F + 0.56F, 0.5F + 0.52F, 0.5F + 0.72F);
+
+        // === UNIFIED STATIONARY PARENT POSESTACK AT TOP HANDLE RING ===
+        poseStack.pushPose();
         poseStack.translate(lx, ly, lz);
-        poseStack.mulPose(lanQ);
+
+        // Child 1: Short compact player skin left wrist tucked neatly in bottom-left corner (100% stationary!)
+        AbstractClientPlayer acp = resolveClientPlayer(entityId);
+        if (acp != null && !acp.isInvisible()) {
+            renderFirstPersonLanternLeftArm(poseStack, bufferSource, acp, armLight);
+        }
+
+        // Child 2: Abyssal Sea Lantern hanging directly below fist — ONLY sways gently around ring pivot!
+        poseStack.pushPose();
+        if (Math.abs(swayRollDeg) > 0.05F) {
+            poseStack.mulPose(Axis.ZP.rotationDegrees(swayRollDeg));
+        }
+        poseStack.mulPose(Axis.YP.rotationDegrees(lanYawDeg));
+        poseStack.mulPose(Axis.XP.rotationDegrees(lanPitchDeg));
         poseStack.scale(lsc, lsc, lsc);
+        poseStack.translate(0.0F, -1.35F / 16.0F, 0.0F);
         poseStack.translate(-0.5F, -0.5F, -0.5F);
         renderVariant(stack, transformType, poseStack, bufferSource, weaponLight, packedOverlay, Variant.LANTERN, boost);
+        poseStack.popPose();
+
+        poseStack.popPose(); // End unified parent PoseStack
+        poseStack.popPose(); // End Eye Space cancel
+    }
+
+    /**
+     * Vẽ cánh tay trái skin thật thu ngắn gọn (`PlayerRenderer.renderLeftHand`) ôm khít vòng quai đèn sát góc dưới-trái:
+     * - `armScaleXZ = 0.40F`, `armScaleY = 0.56F` (ngắn gọn, thoáng màn hình, hỗ trợ Classic 4px & Slim Alex 3px).
+     */
+    private static void renderFirstPersonLanternLeftArm(PoseStack poseStack, MultiBufferSource bufferSource,
+                                                        AbstractClientPlayer acp, int packedLight) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!(mc.getEntityRenderDispatcher().getRenderer(acp) instanceof PlayerRenderer playerRenderer)) {
+            return;
+        }
+        Vector3f delta = new Vector3f(+0.26F, +0.20F, -0.46F);
+        Vector3f yArm = delta.normalize();
+        Vector3f upHint = new Vector3f(0.0F, 1.0F, 0.0F);
+        Vector3f xArm = new Vector3f(upHint).cross(yArm).normalize();
+        Vector3f zArm = new Vector3f(xArm).cross(yArm).normalize();
+        Quaternionf armQ = new Matrix3f()
+                .setColumn(0, xArm)
+                .setColumn(1, yArm)
+                .setColumn(2, zArm)
+                .getNormalizedRotation(new Quaternionf());
+        armQ.mul(Axis.YP.rotationDegrees(-18.0F));
+
+        boolean slim = (acp.getSkin().model() == PlayerSkin.Model.SLIM);
+        float fistOffX = slim ? (-5.5F / 16.0F) : (-6.0F / 16.0F);
+        float fistOffY = slim ? (-11.6F / 16.0F) : (-11.4F / 16.0F);
+        float armScaleXZ = 0.40F;
+        float armScaleY = 0.56F;
+
+        poseStack.pushPose();
+        poseStack.mulPose(armQ);
+        poseStack.scale(armScaleXZ, armScaleY, armScaleXZ);
+        poseStack.translate(fistOffX, fistOffY, 0.0F);
+        playerRenderer.renderLeftHand(poseStack, bufferSource, packedLight, acp);
         poseStack.popPose();
     }
 
@@ -380,7 +428,7 @@ public final class SeaTridentGeoRenderer extends GeoItemRenderer<SeaTridentItem>
             outPos[1] = Mth.lerp(u, iy, wy);
             outPos[2] = Mth.lerp(u, iz, wz);
         } else if (a < sEnd) {
-            float u = AbyssalMotionEvaluator.easeOutExpo((a - wEnd) / Math.max(0.01F, sEnd - wEnd));
+            float u = AbyssalMotionEvaluator.easeOutCubic((a - wEnd) / Math.max(0.01F, sEnd - wEnd));
             slerpShortest(windQ, strikeQ, u, outQ);
             outPos[0] = Mth.lerp(u, wx, sx);
             outPos[1] = Mth.lerp(u, wy, sy);
@@ -410,7 +458,7 @@ public final class SeaTridentGeoRenderer extends GeoItemRenderer<SeaTridentItem>
             outPos[1] = Mth.lerp(u, iy, wy);
             outPos[2] = Mth.lerp(u, iz, wz);
         } else if (a < sEnd) {
-            float u = AbyssalMotionEvaluator.easeOutExpo((a - wEnd) / Math.max(0.01F, sEnd - wEnd));
+            float u = AbyssalMotionEvaluator.easeOutCubic((a - wEnd) / Math.max(0.01F, sEnd - wEnd));
             if (u < 0.5F) {
                 float k = u * 2.0F;
                 slerpShortest(windQ, midQ, k, outQ);

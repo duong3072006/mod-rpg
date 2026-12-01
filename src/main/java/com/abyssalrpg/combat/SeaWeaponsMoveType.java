@@ -1,32 +1,32 @@
 package com.abyssalrpg.combat;
 
 /**
- * Trọn bộ 10 đòn chiến đấu cho cặp vũ khí biển **Hải Thần Đinh Ba & Đèn Lồng Biển (`abyssalrpg:sea_trident`)**:
- * - **Combo 5 nhịp mặt đất (cửa sổ nối 1.5s = 30 ticks):**
- *   1. `ATTACK_1` (0.30s) — Đâm Xuyên Thủy Triều (*Tidal Piercing Thrust*)
- *   2. `ATTACK_2` (0.32s) — Quét Ngang Sóng Ngầm (*Riptide Horizontal Sweep*)
- *   3. `ATTACK_3` (0.32s) — Móc Ngược Đáy Vực (*Undertow Rising Hook*)
- *   4. `ATTACK_4` (0.34s) — Đâm Xoáy Lốc Xoáy (*Vortex Twin-Prong Drill Lunge*)
- *   5. `ATTACK_5` (0.44s) — Đại Xoáy Giáng Thế (*Abyssal Maelstrom Slam*, Kết liễu + Hit-Stop)
+ * Trọn bộ 10 đòn chiến đấu nhịp nặng & rõ đòn cho cặp vũ khí biển **Hải Thần Đinh Ba (`UPRIGHT_STANDING_STAFF`, 0°) & Đèn Lồng Biển (`abyssalrpg:sea_trident`)**:
+ * - **Combo 5 nhịp mặt đất (cửa sổ nối 2.0s = 40 ticks):**
+ *   1. `ATTACK_1` (0.54s) — Hạ Thương Đâm Thẳng (*Tidal Snap Thrust*)
+ *   2. `ATTACK_2` (0.58s) — Quét Ngang Tầm Xa (*Riptide Long Sweep*)
+ *   3. `ATTACK_3` (0.58s) — Hất Chéo Ngược (*Undertow Rising Hook*)
+ *   4. `ATTACK_4` (0.64s) — Đâm Xoáy Xuyên Phá (*Vortex Drill Lunge*)
+ *   5. `ATTACK_5` (0.80s) — Giáng Kích Đại Xoáy (*Abyssal Maelstrom Slam*, Kết liễu + Hit-Stop 0.12s)
  * - **3 đòn ngữ cảnh:**
- *   - `AIR_SLASH` (0.38s) — *Diving Harpoon Plunge* (`!onGround()`)
- *   - `DASH_THRUST` (0.32s) — *Tidal Surge Lunge* (`isSprinting()`)
- *   - `CROUCH_UPPERCUT` (0.34s) — *Rising Swell Uppercut* (`isCrouching()`)
+ *   - `AIR_SLASH` (0.66s) — *Diving Harpoon Plunge* (`!onGround()`)
+ *   - `DASH_THRUST` (0.56s) — *Tidal Surge Lunge* (`isSprinting()`)
+ *   - `CROUCH_UPPERCUT` (0.60s) — *Rising Swell Uppercut* (`isCrouching()`)
  * - **2 Tuyệt kỹ:**
- *   - `WEAPON_ART_1` (0.54s) — *Abyssal Whirlpool Waltz* (RMB / `[G]`: Quét vòng + Sóng Thần Tsunami)
- *   - `WEAPON_ART_2` (0.60s) — *Leviathan Judgment Impale* (`[R]` / `Shift+RMB` / `Shift+[G]`: Giáng đinh ba + 5 Đinh Ba Phóng Mục Tiêu)
+ *   - `WEAPON_ART_1` (0.90s) — *Abyssal Whirlpool Waltz* (RMB / `[G]`: Quét vòng 360° + Sóng Thần Tsunami + Hit-Stop 0.16s)
+ *   - `WEAPON_ART_2` (0.98s) — *Leviathan Judgment Impale* (`[R]` / `Shift+RMB` / `Shift+[G]`: Giáng đinh ba + 5 Đinh Ba + Hit-Stop 0.16s)
  */
 public enum SeaWeaponsMoveType {
-    ATTACK_1(0, 6.0F, 1.00F, false, false),
-    ATTACK_2(1, 6.4F, 1.10F, false, false),
-    ATTACK_3(2, 6.4F, 1.15F, false, false),
-    ATTACK_4(3, 6.8F, 1.24F, false, false),
-    ATTACK_5(4, 8.8F, 1.45F, false, false),
-    AIR_SLASH(5, 7.6F, 1.22F, true, false),
-    DASH_THRUST(6, 6.4F, 1.20F, true, false),
-    CROUCH_UPPERCUT(7, 6.8F, 1.22F, true, false),
-    WEAPON_ART_1(8, 10.8F, 1.75F, false, true),
-    WEAPON_ART_2(9, 12.0F, 1.90F, false, true);
+    ATTACK_1(0, 10.8F, 1.00F, false, false),
+    ATTACK_2(1, 11.6F, 1.10F, false, false),
+    ATTACK_3(2, 11.6F, 1.15F, false, false),
+    ATTACK_4(3, 12.8F, 1.24F, false, false),
+    ATTACK_5(4, 16.0F, 1.45F, false, false),
+    AIR_SLASH(5, 13.2F, 1.22F, true, false),
+    DASH_THRUST(6, 11.2F, 1.20F, true, false),
+    CROUCH_UPPERCUT(7, 12.0F, 1.22F, true, false),
+    WEAPON_ART_1(8, 18.0F, 1.75F, false, true),
+    WEAPON_ART_2(9, 19.6F, 1.90F, false, true);
 
     public static final int GROUND_COMBO_COUNT = 5;
 

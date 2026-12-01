@@ -58,7 +58,7 @@ public final class SeaWeaponsClientState {
             return;
         }
         long tick = SeaWeaponsAnimManager.getClientTick();
-        if (tick - lastAirSwingTick < 5L) {
+        if (tick - lastAirSwingTick < 8L) {
             return;
         }
         if (tick - lastAirSwingTick > AbyssalComboState.COMBO_WINDOW_TICKS) {

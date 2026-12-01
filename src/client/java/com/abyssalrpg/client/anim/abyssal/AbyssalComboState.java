@@ -7,7 +7,7 @@ import net.minecraft.util.Mth;
  * Trạng thái combo 5 nhịp (cửa sổ 1.5s = 30 ticks), chuyển thế mượt & hit-stop riêng cho từng người chơi cầm Đinh Ba Biển Sâu.
  */
 public final class AbyssalComboState {
-    public static final long COMBO_WINDOW_TICKS = 30L; // 1.5s
+    public static final long COMBO_WINDOW_TICKS = 40L; // 2.0s
 
     public AbyssalLoadout loadout = AbyssalLoadout.NONE;
     public AbyssalStance stanceMode = AbyssalStance.STANDING;

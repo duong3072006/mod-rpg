@@ -117,6 +117,9 @@ public abstract class ItemInHandRendererMixin {
     private boolean abyssalrpg$wasHoldingSeaTrident;
 
     @Unique
+    private boolean abyssalrpg$wasOffhandSeaTrident;
+
+    @Unique
     private boolean abyssalrpg$lockSeaTridentEquip;
 
     @Unique
@@ -131,6 +134,7 @@ public abstract class ItemInHandRendererMixin {
         this.abyssalrpg$wasHoldingMuramasa = this.mainHandItem.is(ModItems.MURAMASA);
         this.abyssalrpg$wasHoldingCrimsonPolearm = this.mainHandItem.is(ModItems.CRIMSON_POLEARM);
         this.abyssalrpg$wasHoldingSeaTrident = this.mainHandItem.is(ModItems.SEA_TRIDENT);
+        this.abyssalrpg$wasOffhandSeaTrident = this.offHandItem.is(ModItems.SEA_TRIDENT);
 
         // Chặn trước mọi xung tụt tay do đổi reference ItemStack ngay đầu tick!
         net.minecraft.client.player.LocalPlayer lp = net.minecraft.client.Minecraft.getInstance().player;
@@ -167,6 +171,11 @@ public abstract class ItemInHandRendererMixin {
             }
             ItemStack offHeld = lp.getOffhandItem();
             if (this.abyssalrpg$wasOffhandExcalibur && offHeld.is(ModItems.EXCALIBUR)) {
+                this.offHandItem = offHeld;
+                this.offHandHeight = 1.0F;
+                this.oOffHandHeight = 1.0F;
+            }
+            if (this.abyssalrpg$wasOffhandSeaTrident && offHeld.is(ModItems.SEA_TRIDENT)) {
                 this.offHandItem = offHeld;
                 this.offHandHeight = 1.0F;
                 this.oOffHandHeight = 1.0F;
@@ -215,6 +224,11 @@ public abstract class ItemInHandRendererMixin {
             this.offHandHeight = 1.0F;
             this.oOffHandHeight = 1.0F;
         }
+        if (this.abyssalrpg$wasOffhandSeaTrident && offHeld.is(ModItems.SEA_TRIDENT)) {
+            this.offHandItem = offHeld;
+            this.offHandHeight = 1.0F;
+            this.oOffHandHeight = 1.0F;
+        }
     }
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "itemUsed", at = @At("HEAD"), cancellable = true)
@@ -229,6 +243,7 @@ public abstract class ItemInHandRendererMixin {
             ci.cancel();
         } else if (hand == InteractionHand.OFF_HAND
                 && (this.offHandItem.is(ModItems.EXCALIBUR)
+                || this.offHandItem.is(ModItems.SEA_TRIDENT)
                 || (this.offHandItem.isEmpty() && this.mainHandItem.is(ModItems.SEA_TRIDENT)))) {
             ci.cancel();
         }
@@ -294,8 +309,9 @@ public abstract class ItemInHandRendererMixin {
         boolean togetsuActive = mainStack.is(ModItems.TOGETSU) && player.getOffhandItem().isEmpty();
         boolean excaliburActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.EXCALIBUR);
         boolean katanaActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.KATANA);
-        boolean seaActive = mainStack.is(ModItems.SEA_TRIDENT)
-                && (hand == InteractionHand.MAIN_HAND || player.getOffhandItem().isEmpty());
+        boolean seaActive = (mainStack.is(ModItems.SEA_TRIDENT)
+                && (hand == InteractionHand.MAIN_HAND || player.getOffhandItem().isEmpty()))
+                || (hand == InteractionHand.OFF_HAND && stack.is(ModItems.SEA_TRIDENT));
         boolean muramasaActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.MURAMASA);
         boolean crimsonPolearmActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.CRIMSON_POLEARM);
 
@@ -334,16 +350,19 @@ public abstract class ItemInHandRendererMixin {
         }
 
         if (seaActive) {
-            // Toàn bộ Góc nhìn thứ nhất (Đinh Ba 52.6px kiểu thương Crimson + Đèn Lồng đồng bộ, 0% che tâm ngắm,
-            // 0% rung vanilla swing/equip) được render thuần Camera-Space trong SeaTridentGeoRenderer!
+            // Toàn bộ Góc nhìn thứ nhất (Đinh Ba 52.6px bên phải giữ nguyên + Cánh tay trái skin thật nắm trực tiếp
+            // vòng quai Đèn Lồng bên trái trong 1 khối PoseStack cha, 0% che tâm ngắm, 0% rung vanilla swing/equip)
+            // được render hợp nhất thuần Camera-Space trong SeaTridentGeoRenderer!
             boolean isOffhand = (hand == InteractionHand.OFF_HAND);
-            ItemStack effectiveStack = isOffhand ? mainStack : stack;
-            float effectiveEquip = isOffhand
+            boolean directOffhand = isOffhand && stack.is(ModItems.SEA_TRIDENT);
+            ItemStack effectiveStack = (isOffhand && !directOffhand) ? mainStack : stack;
+            float effectiveEquip = (isOffhand && !directOffhand)
                     ? (1.0F - Mth.lerp(partialTicks, this.oMainHandHeight, this.mainHandHeight))
                     : equippedProgress;
             float alpha = AbyssalMixinBridge.getActionProgress(player.getId(), partialTicks);
             float effectiveSwing = 0.0F;
-            float finalEquip = (this.abyssalrpg$lockSeaTridentEquip || alpha > 0.001F) ? 0.0F : effectiveEquip;
+            boolean lockEquip = directOffhand ? this.abyssalrpg$wasOffhandSeaTrident : this.abyssalrpg$lockSeaTridentEquip;
+            float finalEquip = (lockEquip || alpha > 0.001F) ? 0.0F : effectiveEquip;
             SeaTridentGeoRenderer.setCurrentRenderEntityId(player.getId());
             try {
                 original.call(instance, player, partialTicks, pitch, hand, effectiveSwing, effectiveStack,
