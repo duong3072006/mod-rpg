@@ -1856,7 +1856,7 @@ public final class AbyssCommands {
 
                         float mobHpBeforeDash = dashMob != null ? dashMob.getHealth() : 0.0F;
                         float bossHpBeforeDash = boss.getHealth();
-                        boolean dashStarted = DualBladeCombatHandler.startMutilation(tester, dashBlade);
+                        boolean dashStarted = DualBladeCombatHandler.startFlashDash(tester, dashBlade);
                         boolean dashCooldownSet = tester.getCooldowns().isOnCooldown(ModItems.DUAL_KNIFE);
                         int dashDurUsed = dashBlade.getDamageValue();
 

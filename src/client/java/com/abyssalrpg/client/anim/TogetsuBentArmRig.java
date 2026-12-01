@@ -11,7 +11,6 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
-import com.abyssalrpg.registry.ModItems;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
@@ -48,18 +47,30 @@ public final class TogetsuBentArmRig {
         renderingFirstPersonHand = active;
     }
 
-    /** Lấy dáng khớp nối đang hoạt động theo đúng vũ khí người chơi đang cầm (Dual Knife / Togetsu / SeaWeapons / Excalibur / Katana). */
+    /** Lấy dáng khớp nối đang hoạt động theo đúng vũ khí người chơi đang cầm (ưu tiên tuyệt đối vũ khí trên tay phải). */
     @Nullable
     public static FullBodyPose getActiveArticulatedPose(Player player) {
         int playerId = player.getId();
-        if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
-            FullBodyPose dualPose = DualBladeAnimManager.getLastComputedPose(playerId);
-            if (dualPose != null && (dualPose.elbowWeight > 0.003F || dualPose.kneeWeight > 0.003F)) {
-                return dualPose;
+        if (MuramasaAnimManager.isHoldingMuramasa(player)) {
+            FullBodyPose pose = MuramasaAnimManager.getLastComputedPose(playerId);
+            if (pose != null && (pose.elbowWeight > 0.003F || pose.kneeWeight > 0.003F)) {
+                return pose;
+            }
+        }
+        if (CrimsonPolearmAnimManager.isHoldingCrimsonPolearm(player)) {
+            FullBodyPose pose = CrimsonPolearmAnimManager.getLastComputedPose(playerId);
+            if (pose != null && (pose.elbowWeight > 0.003F || pose.kneeWeight > 0.003F)) {
+                return pose;
             }
         }
         if (TogetsuAnimManager.isHoldingTogetsuReady(player)) {
             FullBodyPose pose = TogetsuAnimManager.getLastComputedPose(playerId);
+            if (pose != null && (pose.elbowWeight > 0.003F || pose.kneeWeight > 0.003F)) {
+                return pose;
+            }
+        }
+        if (DualBladeAnimManager.isDualWieldReady(player)) {
+            FullBodyPose pose = DualBladeAnimManager.getLastComputedPose(playerId);
             if (pose != null && (pose.elbowWeight > 0.003F || pose.kneeWeight > 0.003F)) {
                 return pose;
             }
@@ -85,16 +96,24 @@ public final class TogetsuBentArmRig {
         return getActiveArticulatedPose(playerId);
     }
 
-    /** Lấy dáng khớp nối đang hoạt động (ưu tiên Dual Knife -> Togetsu -> SeaWeapons -> Excalibur -> Katana) để mọi Mixin & giáp đồng bộ 1 nguồn duy nhất. */
+    /** Lấy dáng khớp nối đang hoạt động để mọi Mixin & giáp đồng bộ 1 nguồn duy nhất. */
     @Nullable
     public static FullBodyPose getActiveArticulatedPose(int playerId) {
-        FullBodyPose dualPose = DualBladeAnimManager.getLastComputedPose(playerId);
-        if (dualPose != null && (dualPose.elbowWeight > 0.003F || dualPose.kneeWeight > 0.003F)) {
-            return dualPose;
+        FullBodyPose muramasaPose = MuramasaAnimManager.getLastComputedPose(playerId);
+        if (muramasaPose != null && (muramasaPose.elbowWeight > 0.003F || muramasaPose.kneeWeight > 0.003F)) {
+            return muramasaPose;
+        }
+        FullBodyPose crimsonPose = CrimsonPolearmAnimManager.getLastComputedPose(playerId);
+        if (crimsonPose != null && (crimsonPose.elbowWeight > 0.003F || crimsonPose.kneeWeight > 0.003F)) {
+            return crimsonPose;
         }
         FullBodyPose pose = TogetsuAnimManager.getLastComputedPose(playerId);
         if (pose != null && (pose.elbowWeight > 0.003F || pose.kneeWeight > 0.003F)) {
             return pose;
+        }
+        FullBodyPose dualPose = DualBladeAnimManager.getLastComputedPose(playerId);
+        if (dualPose != null && (dualPose.elbowWeight > 0.003F || dualPose.kneeWeight > 0.003F)) {
+            return dualPose;
         }
         FullBodyPose seaPose = SeaWeaponsAnimManager.getLastComputedPose(playerId);
         if (seaPose != null && (seaPose.elbowWeight > 0.003F || seaPose.kneeWeight > 0.003F)) {
@@ -108,8 +127,10 @@ public final class TogetsuBentArmRig {
         if (katanaPose != null && (katanaPose.elbowWeight > 0.003F || katanaPose.kneeWeight > 0.003F)) {
             return katanaPose;
         }
-        if (dualPose != null) return dualPose;
+        if (muramasaPose != null) return muramasaPose;
+        if (crimsonPose != null) return crimsonPose;
         if (pose != null) return pose;
+        if (dualPose != null) return dualPose;
         if (seaPose != null) return seaPose;
         return excaliburPose != null ? excaliburPose : katanaPose;
     }

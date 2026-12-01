@@ -11,6 +11,7 @@ import com.abyssalrpg.client.renderer.CerberusGeoRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonArmorRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonGeoRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonHitboxPartRenderer;
+import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
 import com.abyssalrpg.client.renderer.CyclopsWardenGeoRenderer;
 import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
@@ -28,6 +29,7 @@ import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraArmorRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
 import com.abyssalrpg.client.anim.KatanaAnimManager;
@@ -37,6 +39,7 @@ import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.renderer.vfx.AbyssalOrbRenderer;
 import com.abyssalrpg.client.renderer.vfx.CerberusVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.CinderDragonVfxRenderer;
+import com.abyssalrpg.client.renderer.vfx.CrimsonPolearmVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.CyclopsVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.DualBladeTrailRenderer;
 import com.abyssalrpg.client.renderer.vfx.EnergySlashRenderer;
@@ -64,6 +67,7 @@ import com.abyssalrpg.config.SpiritHydraConfig;
 import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
 import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.item.CinderDragonArmorItem;
+import com.abyssalrpg.item.CrimsonPolearmItem;
 import com.abyssalrpg.item.DualBladeItem;
 import com.abyssalrpg.item.ExcaliburItem;
 import com.abyssalrpg.item.KatanaItem;
@@ -75,6 +79,7 @@ import com.abyssalrpg.item.TogetsuItem;
 import com.abyssalrpg.network.CerberusArmorSyncPayload;
 import com.abyssalrpg.network.CerberusVfxPayload;
 import com.abyssalrpg.network.CinderDragonVfxPayload;
+import com.abyssalrpg.network.CrimsonPolearmSyncPayload;
 import com.abyssalrpg.network.CyclopsVfxPayload;
 import com.abyssalrpg.network.DualBladeComboPayload;
 import com.abyssalrpg.network.DualBladeDashVfxPayload;
@@ -111,8 +116,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
-import net.minecraft.client.renderer.item.ItemProperties;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
@@ -179,24 +182,6 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     }
                     dualBladeRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
                 });
-        // Predicate "blocking" cho dual_knife.json -> dual_knife_blocking.json (góc nhìn thứ 1 đan chéo chữ X ngay giữa tâm ngắm)
-        ItemProperties.register(ModItems.DUAL_KNIFE, ResourceLocation.withDefaultNamespace("blocking"),
-                (stack, level, entity, seed) -> {
-                    if (entity == null || !entity.isUsingItem()) {
-                        return 0.0F;
-                    }
-                    ItemStack useStack = entity.getUseItem();
-                    if (!useStack.is(ModItems.DUAL_KNIFE)) {
-                        return 0.0F;
-                    }
-                    if (useStack != stack && !ItemStack.isSameItemSameComponents(useStack, stack)) {
-                        return 0.0F;
-                    }
-                    if (DualBladeAnimManager.getAttackProgress(entity.getId(), 0.0F) > 0.001F) {
-                        return 0.0F;
-                    }
-                    return 1.0F;
-                });
 
         final TogetsuGeoRenderer[] togetsuRendererHolder = new TogetsuGeoRenderer[1];
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.TOGETSU,
@@ -234,6 +219,17 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     muramasaRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
                 });
 
+        final CrimsonPolearmGeoRenderer[] crimsonPolearmRendererHolder = new CrimsonPolearmGeoRenderer[1];
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CRIMSON_POLEARM,
+                (stack, mode, matrices, vertexConsumers, light, overlay) -> {
+                    if (crimsonPolearmRendererHolder[0] == null) {
+                        crimsonPolearmRendererHolder[0] = new CrimsonPolearmGeoRenderer();
+                    }
+                    crimsonPolearmRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
+                });
+        CrimsonPolearmItem.clientTransformKeyName = TogetsuClientState::getFuseKeyDisplayName;
+        CrimsonPolearmItem.clientSkillKeyName = KatanaClientState::getSheathKeyDisplayName;
+
         final KatanaItemRenderer katanaRenderer = new KatanaItemRenderer();
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.KATANA,
                 (stack, mode, matrices, vertexConsumers, light, overlay) ->
@@ -246,7 +242,6 @@ public class AbyssalRpgClient implements ClientModInitializer {
             LocalPlayer p = Minecraft.getInstance().player;
             return p != null && !p.getOffhandItem().isEmpty();
         };
-        DualBladeItem.clientSkillKeyName = TogetsuClientState::getFuseKeyDisplayName;
         SeaTridentItem.clientIsOffhandOccupied = DualBladeItem.clientIsOffhandOccupied;
         SeaTridentItem.clientWhirlpoolKeyName = TogetsuClientState::getFuseKeyDisplayName;
         MuramasaItem.clientIsOffhandOccupied = DualBladeItem.clientIsOffhandOccupied;
@@ -338,6 +333,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
             CyclopsVfxRenderer.renderAll(context, KatanaAnimManager.getClientTick());
             SeaWeaponsVfxRenderer.renderWorld(context, SeaWeaponsAnimManager.getClientTick());
             MuramasaVfxRenderer.renderWorld(context, MuramasaAnimManager.getClientTick());
+            CrimsonPolearmVfxRenderer.renderWorld(context, CrimsonPolearmAnimManager.getClientTick());
         });
 
         ClientPlayNetworking.registerGlobalReceiver(TogetsuSyncPayload.TYPE,
@@ -376,6 +372,13 @@ public class AbyssalRpgClient implements ClientModInitializer {
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
                         MuramasaClientState.handleSyncPayload(context.client().level, payload);
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(CrimsonPolearmSyncPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        CrimsonPolearmClientState.handleSyncPayload(context.client().level, payload);
                     }
                 }));
 
@@ -483,6 +486,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
             KatanaClientState.tickClient(client);
             SeaWeaponsClientState.tickClient(client);
             MuramasaClientState.tickClient(client);
+            CrimsonPolearmClientState.tickClient(client);
             CerberusArmorClientState.tickClient(client);
 
             LocalPlayer player = client.player;

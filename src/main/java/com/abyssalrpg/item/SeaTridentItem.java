@@ -27,7 +27,7 @@ import software.bernie.geckolib.animatable.SingletonGeoAnimatable;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
-import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
@@ -35,13 +35,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
- * **Hải Thần Đinh Ba & Đăng Hải (`abyssalrpg:sea_trident`)** — Cặp vũ khí biển song thủ GeckoLib 4.8.3:
- * - **Tay Phải:** Đinh Ba Hải Thần (dải sóng nước xoắn 360° quanh thân) — Combo 3 nhịp tầm xa (`+1.25` block)
- *   + Kỹ năng **`[R]` / `Shift + Chuột Phải`**: **Triệu Hồi Xoáy Nước Đại Dương** (hút xoáy mục tiêu 4s rồi phun cột nước nổ tung!).
- * - **Tay Trái (khi ô tay phụ trống):** Đèn Lồng Biển Sâu (rêu tảo & lõi lam phát sáng) — Kỹ năng **`Chuột Phải`**:
- *   **Triệu Hồi Sóng Triều** (dựng tường sóng cuộn 18 block cuốn phăng kẻ địch, dập lửa & làm chậm!).
- * - **Cộng Hưởng Bão Biển (Maelstrom Combo):** Khi **Sóng Triều (Đèn)** lao xuyên qua **Xoáy Nước (Đinh Ba)** đang hoạt động,
- *   kích nổ **Siêu Xoáy Đại Dương** tăng `+60%` sát thương nổ tung diện rộng!
+ * **Hải Thần Đinh Ba & Đăng Hải (`abyssalrpg:sea_trident`)** — Bộ vũ khí biển song thủ GeckoLib 4.8.3:
+ * - **Tay Phải:** Đinh Ba Hải Thần kéo dài (`52.6px` chuẩn tỷ lệ thương dài Crimson) — Combo 5 nhịp mặt đất
+ *   + 3 đòn ngữ cảnh (Không chiến / Chạy đâm / Ngồi hất ngược) + Tuyệt kỹ 2 **`[R]` / `Shift+RMB`** (*Leviathan Judgment Impale* + 5 Đinh Ba).
+ * - **Tay Trái (khi ô tay phụ trống):** Đèn Lồng Biển Sâu đồng bộ chuyển động — Tuyệt kỹ 1 **`Chuột Phải`** (*Abyssal Whirlpool Waltz* + Sóng Thần Tsunami).
+ * - Tuân thủ 100% Zero-Jitter Weapon Standard (`PlayState.STOP`, `allowComponentsUpdateAnimation = false`).
  */
 public final class SeaTridentItem extends Item implements GeoItem {
     public static final double ATTACK_DAMAGE = 34.0;
@@ -53,7 +51,6 @@ public final class SeaTridentItem extends Item implements GeoItem {
     public static final String TAG_WHIRLPOOL_CD_UNTIL = "SeaWhirlpoolCdUntil";
 
     private static final ResourceLocation REACH_MOD_ID = AbyssalRpgMod.id("sea_trident_reach");
-    private static final RawAnimation IDLE_ANIM = RawAnimation.begin().thenLoop("animation.sea_weapons.idle");
 
     public static Supplier<String> clientWhirlpoolKeyName = () -> "R";
     public static BooleanSupplier clientIsOffhandOccupied = () -> false;
@@ -132,7 +129,7 @@ public final class SeaTridentItem extends Item implements GeoItem {
 
     @Override
     public boolean allowComponentsUpdateAnimation(Player player, InteractionHand hand, ItemStack originalStack, ItemStack updatedStack) {
-        return false;
+        return !(originalStack.is(this) && updatedStack.is(this));
     }
 
     @Override
@@ -159,7 +156,8 @@ public final class SeaTridentItem extends Item implements GeoItem {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "sea_weapons_idle", 0, state -> state.setAndContinue(IDLE_ANIM)));
+        // Zero-Jitter Weapon Standard (AGENTS.md): static GeckoLib controller -> 0% bone drift!
+        controllers.add(new AnimationController<>(this, "sea_weapons_static", 0, state -> PlayState.STOP));
     }
 
     @Override

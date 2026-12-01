@@ -40,6 +40,9 @@ public final class ModCreativeTab {
                         if (ModItems.MURAMASA != null) {
                             output.accept(ModItems.MURAMASA);
                         }
+                        if (ModItems.CRIMSON_POLEARM != null) {
+                            output.accept(ModItems.CRIMSON_POLEARM);
+                        }
                         if (ModItems.NIGHTMARE_HELMET != null) {
                             output.accept(ModItems.NIGHTMARE_HELMET);
                             output.accept(ModItems.NIGHTMARE_CHESTPLATE);

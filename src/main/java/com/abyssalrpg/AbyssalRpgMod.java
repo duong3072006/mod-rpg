@@ -3,6 +3,7 @@ package com.abyssalrpg;
 import com.abyssalrpg.combat.BossCombatEnhancer;
 import com.abyssalrpg.combat.CerberusArmorHandler;
 import com.abyssalrpg.combat.CinderDragonArmorHandler;
+import com.abyssalrpg.combat.CrimsonPolearmCombatHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
@@ -80,6 +81,7 @@ public class AbyssalRpgMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(KatanaCombatHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(SeaWeaponsCombatHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(MuramasaCombatHandler::tickServer);
+        ServerTickEvents.END_SERVER_TICK.register(CrimsonPolearmCombatHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(NightmareArmorHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(CinderDragonArmorHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(SpiritHydraArmorHandler::tickServer);
@@ -91,6 +93,7 @@ public class AbyssalRpgMod implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ExcaliburCombatHandler.onPlayerDisconnect(handler.getPlayer());
             KatanaCombatHandler.onPlayerDisconnect(handler.getPlayer());
+            CrimsonPolearmCombatHandler.onPlayerDisconnect(handler.getPlayer());
         });
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {

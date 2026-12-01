@@ -1,8 +1,6 @@
 package com.abyssalrpg.client.renderer;
 
 import com.abyssalrpg.AbyssalRpgMod;
-import com.abyssalrpg.client.anim.DualBladeAnimManager;
-import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.model.DualBladeGeoModel;
 import com.abyssalrpg.config.WeaponsConfig;
 import com.abyssalrpg.item.DualBladeItem;
@@ -30,22 +28,16 @@ import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
  * - `GROUND` / `FIXED` (ném ra đất, treo Item Frame) / `HEAD` / `NONE`: vẽ **ĐỦ CẢ 2 THANH** bắt chéo hình chữ X 3D
  *   (tách nhẹ 2 mặt theo trục X để không trùng mặt Z-fighting, 2 mép lưỡi cắt hướng ra ngoài nổi bật cả thanh Đỏ–Đen lẫn Đen–Bạc!).
  * - **Góc nhìn Thứ 3 (F5 / Multiplayer):**
- *   + Giữ góc ghi đè mặc định `Tool_L = 0°` khớp 100% Display Settings của `dual_knife.json` (Tay Trái Reverse Grip dọc ngoài cẳng tay không xuyên thịt; Tay Phải Forward Grip ôm khít lòng bàn tay).
- *   + Mọi góc xoay động (đảo Forward/Reverse 0.08s, Sprint, Combo, Guard) xoay quanh đúng tâm chuôi `(0.5, 0.5, 0.5)` nên chuôi luôn dính chặt lòng bàn tay!
- *   + Tay Trái render thanh Đen–Bạc Móng Vuốt Đồng (`dual_knife_left.geo.json`), Tay Phải render thanh Đỏ–Đen Răng Sóng (`dual_knife.geo.json`).
+ *   + Giữ nguyên 100% ma trận thế thủ vắt chéo 2 tầng (`THIRD_PERSON_LEFT_HAND` giữ nguyên `XP(112°), YP(180°), ZP(-8°)`).
+ *   + Tay Trái tầng trên render thanh Đen–Bạc Móng Vuốt Đồng (`dual_knife_left.geo.json`), Tay Phải tầng dưới render thanh Đỏ–Đen Răng Sóng (`dual_knife.geo.json`).
  * - **Góc nhìn Thứ 1 (First Person):**
  *   + Tách biệt hoàn toàn khỏi F5: cả 2 tay giữ tư thế cầm kiếm cơ bản đối xứng của Vanilla thông qua `dual_knife.json`.
  * - Lớp `DualBladeEmissiveLayer` phát sáng chọn lọc đúng mép cắt & chi tiết của từng thanh.
  */
 public final class DualBladeGeoRenderer extends GeoItemRenderer<DualBladeItem> {
     private static final ResourceLocation GUI_ICON_TEXTURE = AbyssalRpgMod.id("textures/item/dual_knife.png");
-    private static int currentRenderEntityId = -1;
 
     private boolean renderingLeftHand;
-
-    public static void setCurrentRenderEntityId(int entityId) {
-        currentRenderEntityId = entityId;
-    }
 
     public DualBladeGeoRenderer() {
         super(new DualBladeGeoModel());
@@ -85,66 +77,10 @@ public final class DualBladeGeoRenderer extends GeoItemRenderer<DualBladeItem> {
 
         boolean isLeftHand = (transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
                 || transformType == ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
-        boolean isRightThird = (transformType == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
-        boolean reverseLeftThird = (transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
-        float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
 
-        // Khi Sung Jin-Woo tan biến vào khói bóng tối (Mutilation Blitz / Backstab Stealth / Mirage Dodge)
-        // HOẶC đang phóng 2 đoản đao bay xoay tròn (Ruler's Authority Dagger Toss) -> ẩn đoản đao trên tay (scale = 0)!
-        if (currentRenderEntityId != -1
-                && (DualBladeAnimManager.isShadowVanished(currentRenderEntityId)
-                || DualBladeAnimManager.isDaggersThrownOut(currentRenderEntityId, partialTick))) {
-            return;
-        }
-
+        // Sạch 100% transform xoay/dịch cứng ở Renderer — chỉ giữ scale (0.92F) để chuôi Y=0 luôn khóa chính giữa lòng bàn tay!
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
-        if (reverseLeftThird) {
-            // Mặc định `dual_knife.json` thirdperson_lefthand đã là Reverse Grip chuẩn không xuyên tay (`Tool_L = 0°` override!).
-            // Khi vào Hit 3 / Hit 5 / Vital Strike / Air Meteor / Mutilation Drop (leftRev -> 0.0), xoay mượt quanh tâm chuôi về Forward Grip trong 0.08s!
-            float rev = (currentRenderEntityId != -1)
-                    ? DualBladeAnimManager.getLeftReverseGripWeight(currentRenderEntityId, partialTick)
-                    : 1.0F;
-            float toForward = 1.0F - rev;
-            if (toForward > 0.001F) {
-                poseStack.mulPose(Axis.ZP.rotationDegrees(10.0F * toForward));
-                poseStack.mulPose(Axis.XP.rotationDegrees(-170.0F * toForward));
-            }
-            if (currentRenderEntityId != -1) {
-                FullBodyPose pose = DualBladeAnimManager.getLastComputedPose(currentRenderEntityId);
-                if (pose != null) {
-                    if (Math.abs(pose.leftBladePitchDeg) > 0.05F) {
-                        poseStack.mulPose(Axis.XP.rotationDegrees(pose.leftBladePitchDeg));
-                    }
-                    if (Math.abs(pose.leftBladeRollDeg) > 0.05F) {
-                        poseStack.mulPose(Axis.ZP.rotationDegrees(pose.leftBladeRollDeg));
-                    }
-                    if (Math.abs(pose.leftBladeYawDeg) > 0.05F) {
-                        poseStack.mulPose(Axis.YP.rotationDegrees(pose.leftBladeYawDeg));
-                    }
-                }
-            }
-        } else if (isRightThird && currentRenderEntityId != -1) {
-            // Tay phải mặc định Forward Grip khớp 100% lòng bàn tay (`dual_knife.json`).
-            // Tự xoay mượt quanh tâm chuôi sang Reverse Grip khi Shadow Cross Block, Low Guard, Backstab X, Air Wheel & Mirage Kneel!
-            float rightRev = DualBladeAnimManager.getRightReverseGripWeight(currentRenderEntityId, partialTick);
-            if (rightRev > 0.001F) {
-                poseStack.mulPose(Axis.XP.rotationDegrees(170.0F * rightRev));
-                poseStack.mulPose(Axis.ZP.rotationDegrees(10.0F * rightRev));
-            }
-            FullBodyPose pose = DualBladeAnimManager.getLastComputedPose(currentRenderEntityId);
-            if (pose != null) {
-                if (Math.abs(pose.rightBladePitchDeg) > 0.05F) {
-                    poseStack.mulPose(Axis.XP.rotationDegrees(pose.rightBladePitchDeg));
-                }
-                if (Math.abs(pose.rightBladeRollDeg) > 0.05F) {
-                    poseStack.mulPose(Axis.ZP.rotationDegrees(pose.rightBladeRollDeg));
-                }
-                if (Math.abs(pose.rightBladeYawDeg) > 0.05F) {
-                    poseStack.mulPose(Axis.YP.rotationDegrees(pose.rightBladeYawDeg));
-                }
-            }
-        }
         poseStack.scale(knifeScale, knifeScale, knifeScale);
         poseStack.translate(-0.5F, -0.5F, -0.5F);
         renderSingleBlade(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay, isLeftHand);

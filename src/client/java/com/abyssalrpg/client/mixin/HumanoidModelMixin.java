@@ -1,13 +1,14 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
 import com.abyssalrpg.client.anim.KatanaAnimManager;
 import com.abyssalrpg.client.anim.MuramasaAnimManager;
-import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.anim.TogetsuBentArmRig;
+import com.abyssalrpg.client.anim.abyssal.AbyssalMixinBridge;
 import com.abyssalrpg.registry.ModItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -71,17 +72,33 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
     @Shadow
     public boolean crouching;
 
+    @Shadow
+    public HumanoidModel.ArmPose rightArmPose;
+
+    @Shadow
+    public HumanoidModel.ArmPose leftArmPose;
+
     @Unique
     private float abyssalrpg$savedAttackTime;
 
     @Unique
     private boolean abyssalrpg$suppressedVanillaSwing;
 
+    @Unique
+    private boolean abyssalrpg$suppressedVanillaSpearPose;
+
+    @Unique
+    private HumanoidModel.ArmPose abyssalrpg$savedRightArmPose;
+
+    @Unique
+    private HumanoidModel.ArmPose abyssalrpg$savedLeftArmPose;
+
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("HEAD"))
     private void abyssalrpg$prepareDualBladeRigBeforeVanilla(T entity, float limbSwing, float limbSwingAmount,
                                                              float ageInTicks, float netHeadYaw, float headPitch,
                                                              CallbackInfo ci) {
         this.abyssalrpg$suppressedVanillaSwing = false;
+        this.abyssalrpg$suppressedVanillaSpearPose = false;
         if (entity instanceof Player player) {
             this.body.x = 0.0F;
             this.body.z = 0.0F;
@@ -95,17 +112,30 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.rightArm.z = 0.0F;
             this.leftArm.x = 5.0F;
             this.leftArm.z = 0.0F;
+            this.rightLeg.x = -1.9F;
             this.rightLeg.zRot = 0.0F;
+            this.leftLeg.x = 1.9F;
             this.leftLeg.zRot = 0.0F;
 
-            // Tắt hoàn toàn độ vẩy tay mặc định của vanilla (attackTime / setupAttackAnimation) mọi lúc khi cầm Togetsu hoặc Dual Blade
-            // để animation vanilla không bao giờ ghi đè rightArm/leftArm ở khung đầu hoặc khung chuyển tiếp!
+            // Chặn đè hoàn toàn dáng giơ tay ném đinh ba mặc định (`UseAnim.SPEAR` / `ArmPose.THROW_SPEAR`) TRƯỚC vanilla setupAnim!
+            if (AbyssalMixinBridge.shouldSuppressVanillaSpearPose(player)) {
+                this.abyssalrpg$savedRightArmPose = this.rightArmPose;
+                this.abyssalrpg$savedLeftArmPose = this.leftArmPose;
+                this.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+                if (AbyssalMixinBridge.shouldMirrorLanternOffhand(player)) {
+                    this.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+                }
+                this.abyssalrpg$suppressedVanillaSpearPose = true;
+            }
+
+            // Tắt hoàn toàn độ vẩy tay mặc định của vanilla (attackTime / setupAttackAnimation) mọi lúc khi cầm vũ khí custom!
             if (DualBladeAnimManager.isDualBladeAttacking(player)
                     || TogetsuAnimManager.isHoldingTogetsuReady(player)
                     || ExcaliburAnimManager.isHoldingExcalibur(player)
                     || KatanaAnimManager.isHoldingKatana(player)
-                    || SeaWeaponsAnimManager.isHoldingSeaWeapons(player)
-                    || MuramasaAnimManager.isHoldingMuramasa(player)) {
+                    || AbyssalMixinBridge.isHoldingAbyssal(player)
+                    || MuramasaAnimManager.isHoldingMuramasa(player)
+                    || CrimsonPolearmAnimManager.isHoldingCrimsonPolearm(player)) {
                 HumanoidModel<?> self = (HumanoidModel<?>) (Object) this;
                 this.abyssalrpg$savedAttackTime = self.attackTime;
                 self.attackTime = 0.0F;
@@ -118,6 +148,11 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
     private void abyssalrpg$applyFullBodyDualBladeRig(T entity, float limbSwing, float limbSwingAmount,
                                                       float ageInTicks, float netHeadYaw, float headPitch,
                                                       CallbackInfo ci) {
+        if (this.abyssalrpg$suppressedVanillaSpearPose) {
+            this.rightArmPose = this.abyssalrpg$savedRightArmPose;
+            this.leftArmPose = this.abyssalrpg$savedLeftArmPose;
+            this.abyssalrpg$suppressedVanillaSpearPose = false;
+        }
         if (this.abyssalrpg$suppressedVanillaSwing) {
             HumanoidModel<?> self = (HumanoidModel<?>) (Object) this;
             self.attackTime = this.abyssalrpg$savedAttackTime;
@@ -136,8 +171,10 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         FullBodyPose pose = null;
         if (heldMain.is(ModItems.MURAMASA)) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
+        } else if (heldMain.is(ModItems.CRIMSON_POLEARM)) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
         } else if (heldMain.is(ModItems.SEA_TRIDENT)) {
-            pose = SeaWeaponsAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
+            pose = AbyssalMixinBridge.applyPlayerPose(player, partialTick, limbSwingAmount, ageInTicks);
         } else if (heldMain.is(ModItems.EXCALIBUR)) {
             pose = ExcaliburAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
             isExcaliburPose = (pose != null);
@@ -162,13 +199,30 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             pose = KatanaAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
         }
         if (pose == null) {
-            pose = SeaWeaponsAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
+            pose = AbyssalMixinBridge.applyPlayerPose(player, partialTick, limbSwingAmount, ageInTicks);
         }
         if (pose == null) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
         }
         if (pose == null) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
+        }
+        if (pose == null) {
             return;
+        }
+        // Khóa trục khuỷu 1 bậc tự do chuẩn giải phẫu cho Togetsu, Dual Blade, Sea Trident & Lưỡi Hái Xích Nguyệt (`elbowY = 0, elbowZ = 0, elbowX <= 0`)!
+        boolean lockScythe1Dof = heldMain.is(ModItems.CRIMSON_POLEARM) && com.abyssalrpg.item.CrimsonPolearmItem.isScytheForm(heldMain);
+        boolean lockAbyssal1Dof = heldMain.is(ModItems.SEA_TRIDENT);
+        if (lockScythe1Dof || lockAbyssal1Dof || (!heldMain.is(ModItems.EXCALIBUR) && !heldMain.is(ModItems.KATANA)
+                && !heldMain.is(ModItems.MURAMASA) && !heldMain.is(ModItems.CRIMSON_POLEARM))) {
+            pose.rightElbowY = 0.0F;
+            pose.rightElbowZ = 0.0F;
+            pose.leftElbowY = 0.0F;
+            pose.leftElbowZ = 0.0F;
+            if (lockScythe1Dof || lockAbyssal1Dof) {
+                pose.rightElbowX = Math.min(0.0F, pose.rightElbowX);
+                pose.leftElbowX = Math.min(0.0F, pose.leftElbowX);
+            }
         }
 
         // 1. Thân (body): Bảo toàn độ cúi Shift (`crouching`) của vanilla để thân không bị dựng thẳng tách khỏi cặp chân lùi sau (+4px)!
@@ -189,26 +243,49 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.body.zRot += pose.bodyZ;
         }
 
-        // Bù trục xoay thắt lưng (Waist Pivot tại Y = 12px) theo đúng điểm nối hông gốc của vanilla (đứng: [0,12,0]; ngồi Shift: [0, 12cos(0.5), 12sin(0.5)]):
-        // Giữ mép dưới thân luôn dính khít vào đỉnh 2 đùi ở mọi góc nghiêng Pitch/Yaw/Roll kể cả khi đang ngồi Shift!
+        // Bù trục xoay thắt lưng (Waist / Lumbar Pivot tại Y = 12px) cho MỌI vũ khí custom & ngồi Shift:
+        // - Khi đứng/nghiêng/xoay thân: neo quanh cột sống thắt lưng `(0, 12, lumbarZ)` để phần lưng dưới & hông đít
+        //   không bao giờ bị vểnh lùi ra sau hay tách bậc khỏi 2 đùi!
+        // - `body`, `head`, `rightArm`, `leftArm` dịch chuyển cứng đồng bộ `(waistDx, waistDy, waistDz)` -> giữ 100% khớp vai & tay cầm vũ khí!
         float waistDx = 0.0F;
         float waistDy = 0.0F;
         float waistDz = 0.0F;
-        if (isExcaliburPose || this.crouching) {
-            float targetY = 12.0F * Mth.cos(vanillaBodyX);
-            float targetZ = 12.0F * Mth.sin(vanillaBodyX);
-            float bx = this.body.xRot;
-            float by = this.body.yRot;
-            float bz = this.body.zRot;
-            float y1 = 12.0F * Mth.cos(bx);
-            float z1 = 12.0F * Mth.sin(bx);
-            float x2 = z1 * Mth.sin(by);
-            float z2 = z1 * Mth.cos(by);
-            float x3 = x2 * Mth.cos(bz) - y1 * Mth.sin(bz);
-            float y3 = x2 * Mth.sin(bz) + y1 * Mth.cos(bz);
-            waistDx = -x3;
-            waistDy = targetY - y3;
-            waistDz = targetZ - z2;
+        float bx = this.body.xRot;
+        float by = this.body.yRot;
+        float bz = this.body.zRot;
+        boolean hasBodyRot = Math.abs(bx) > 1e-4F || Math.abs(by) > 1e-4F || Math.abs(bz) > 1e-4F;
+        boolean applyWaistPivot = isExcaliburPose || this.crouching || hasBodyRot;
+        if (applyWaistPivot) {
+            if (isExcaliburPose || this.crouching) {
+                float targetY = 12.0F * Mth.cos(vanillaBodyX);
+                float targetZ = 12.0F * Mth.sin(vanillaBodyX);
+                float y1 = 12.0F * Mth.cos(bx);
+                float z1 = 12.0F * Mth.sin(bx);
+                float x2 = z1 * Mth.sin(by);
+                float z2 = z1 * Mth.cos(by);
+                float x3 = x2 * Mth.cos(bz) - y1 * Mth.sin(bz);
+                float y3 = x2 * Mth.sin(bz) + y1 * Mth.cos(bz);
+                waistDx = -x3;
+                waistDy = targetY - y3;
+                waistDz = targetZ - z2;
+            } else {
+                float lumbarZ = bx > 0.0F ? Mth.clamp(Mth.sin(bx) * 4.4F, 0.0F, 1.15F) : 0.0F;
+                float cosX = Mth.cos(bx);
+                float sinX = Mth.sin(bx);
+                float y1 = 12.0F * cosX - lumbarZ * sinX;
+                float z1 = 12.0F * sinX + lumbarZ * cosX;
+                float cosY = Mth.cos(by);
+                float sinY = Mth.sin(by);
+                float x2 = z1 * sinY;
+                float z2 = z1 * cosY;
+                float cosZ = Mth.cos(bz);
+                float sinZ = Mth.sin(bz);
+                float x3 = x2 * cosZ - y1 * sinZ;
+                float y3 = x2 * sinZ + y1 * cosZ;
+                waistDx = -x3;
+                waistDy = 12.0F - y3;
+                waistDz = lumbarZ - z2;
+            }
             this.body.x += waistDx;
             this.body.y += waistDy;
             this.body.z += waistDz;
@@ -223,7 +300,7 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.head.yRot = Mth.clamp(this.head.yRot + pose.headAddY, -1.35F, 1.35F);
         }
         this.head.zRot = pose.headAddZ;
-        if (isExcaliburPose || this.crouching) {
+        if (applyWaistPivot) {
             this.head.x += waistDx;
             this.head.y += waistDy;
             this.head.z += waistDz;
@@ -290,6 +367,69 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         this.rightLeg.z += pose.rightLegPosZ * legPosScale;
         this.leftLeg.y += pose.leftLegPosY * legPosScale;
         this.leftLeg.z += pose.leftLegPosZ * legPosScale;
+
+        // 4b. Khớp nối hông-đùi liền mạch (Hip-Socket Tracking + Flush Tuck):
+        // Khi thân nghiêng/vặn contrapposto, bám đúng 2 ổ hông (±1.9, 12, 0) của `body` và gài nhẹ đỉnh đùi vào mép đáy thân
+        // để xóa 100% khe hở / mặt phẳng cắt ngang thô ở phần đít & hông trên cả skin lẫn giáp!
+        if (!isExcaliburPose && !this.crouching && hasBodyRot
+                && Math.abs(pose.rightLegPosZ) < 1e-4F && Math.abs(pose.leftLegPosZ) < 1e-4F) {
+            float hipSeamW = Mth.clamp((Math.abs(bx) + Math.abs(by) * 0.85F + Math.abs(bz)) * 2.2F, 0.0F, 1.0F);
+            if (hipSeamW > 1e-3F) {
+                // Tâm đáy thân (0, 12, 0) sau bù cột sống thắt lưng (dùng đúng góc `by` thực của thân -> không lệch khi vặn mạnh ±75°!)
+                float cosX = Mth.cos(bx);
+                float sinX = Mth.sin(bx);
+                float cosZ = Mth.cos(bz);
+                float sinZ = Mth.sin(bz);
+                float hipY1 = 12.0F * cosX;
+                float hipZ1 = 12.0F * sinX;
+                float cX2 = hipZ1 * Mth.sin(by);
+                float cZ2 = hipZ1 * Mth.cos(by);
+                float waistCenterX = cX2 * cosZ - hipY1 * sinZ + waistDx;
+                float waistCenterY = cX2 * sinZ + hipY1 * cosZ + waistDy;
+                float waistCenterZ = cZ2 + waistDz;
+
+                // Độ lệch 2 ổ hông (±1.9, 0, 0) quay theo hông kẹp ±31.5° (tránh 2 đùi cắt nhau khi thân vặn 75° lúc chém!)
+                float hipBy = Mth.clamp(by, -0.55F, 0.55F);
+                float cosHipY = Mth.cos(hipBy);
+                float sinHipY = Mth.sin(hipBy);
+                float offX = 1.9F * cosHipY * cosZ;
+                float offY = 1.9F * cosHipY * sinZ;
+                float offZ = -1.9F * sinHipY;
+
+                float rHx3 = waistCenterX - offX;
+                float rHy3 = waistCenterY - offY;
+                float rHz3 = waistCenterZ - offZ;
+
+                float lHx3 = waistCenterX + offX;
+                float lHy3 = waistCenterY + offY;
+                float lHz3 = waistCenterZ + offZ;
+
+                float rLegX = this.rightLeg.xRot;
+                float lLegX = this.leftLeg.xRot;
+                float rLegZ = this.rightLeg.zRot;
+                float lLegZ = this.leftLeg.zRot;
+
+                float rBackDrop = Math.max(0.0F, Mth.sin(-rLegX) * 1.95F);
+                float rFrontDrop = Math.max(0.0F, Mth.sin(rLegX) * 1.95F);
+                float rTuckY = Math.min(1.60F, 0.40F + Math.max(rBackDrop * 0.72F, rFrontDrop * 0.50F)
+                        + Math.abs(Mth.sin(rLegZ)) * 0.88F);
+                float rFlushZ = rLegX < 0.0F ? Mth.sin(-rLegX) * 1.15F : Mth.sin(rLegX) * 0.10F;
+
+                float lBackDrop = Math.max(0.0F, Mth.sin(-lLegX) * 1.95F);
+                float lFrontDrop = Math.max(0.0F, Mth.sin(lLegX) * 1.95F);
+                float lTuckY = Math.min(1.60F, 0.35F + Math.max(lBackDrop * 0.72F, lFrontDrop * 0.50F)
+                        + Math.abs(Mth.sin(lLegZ)) * 0.88F);
+                float lFlushZ = lLegX < 0.0F ? Mth.sin(-lLegX) * 1.15F : Mth.sin(lLegX) * 0.10F;
+
+                this.rightLeg.x += (rHx3 - (-1.9F)) * hipSeamW;
+                this.rightLeg.y += ((rHy3 - 12.0F) - rTuckY) * hipSeamW;
+                this.rightLeg.z += (rHz3 + rFlushZ) * hipSeamW;
+
+                this.leftLeg.x += (lHx3 - 1.9F) * hipSeamW;
+                this.leftLeg.y += ((lHy3 - 12.0F) - lTuckY) * hipSeamW;
+                this.leftLeg.z += (lHz3 + lFlushZ) * hipSeamW;
+            }
+        }
 
         // 5. Đồng bộ tường minh 100% lớp ngoài của PlayerModel -> không bao giờ tách skin hay giáp!
         if ((Object) this instanceof PlayerModel<?> pm) {

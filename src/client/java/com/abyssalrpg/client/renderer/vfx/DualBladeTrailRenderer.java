@@ -2,11 +2,9 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.client.anim.DualBladeAnimState;
-import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
 import com.abyssalrpg.combat.DualBladeMoveType;
 import com.abyssalrpg.config.WeaponsConfig;
 import com.abyssalrpg.network.DualBladeDashVfxPayload;
-import com.abyssalrpg.registry.ModItems;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -15,44 +13,35 @@ import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.PlayerModel;
-import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Hệ thống VFX Bóng Tối **Sung Jin-Woo (Shadow Monarch Assassin)** toàn diện (`NO_CULL`, Fullbright):
- * - Ribbons 5 Hit + 4 Nhánh Combo Mở Rộng (Vital Strike Rush, Shadow Step Backstab, Ruler's Dagger Toss, Aerial Shadow Reaper) + Parry/Counter.
- * - **Shadow Afterimage & Shattering Shadow Decoy** siêu nhẹ (`PlayerModel` đen bán trong suốt + viền tím neon `#8A2BE2`).
- * - **6–8 Vòng Sóng Xuyên Phá Tím Neon** (`Vital Strike Rush`).
- * - **Cặp Đoản Đao 3D Xoay Máy Cưa Bọc Aura Tím** bay 6 blocks rồi hút về tay (`Ruler's Authority Dagger Toss`).
- * - **14 Vệt Chém Tím Neon Viền Đen + Sét Tím `#9400D3` + Sóng Xung Kích Bóng Tối** (`Mutilation` & `Thiên Thạch Đen`).
+ * Vệt Kiếm Thư Pháp Song Sắc Đỏ Huyết – Bạc Lam Lạnh (`DualBladeTrailRenderer` v6 — NO_CULL, Fullbright):
+ * - Đồng bộ 100% với cặp Song Dao `Dual Knife`:
+ *   + Tay Trái (`Offhand` — Lưỡi Đen–Bạc Móng Vuốt Đồng, `DIAMOND_BLUE`): lõi `#FFFFFF` -> **Bạc Lam Lạnh `#9EE8FF` / `#4A98D8`** -> đuôi **Đen Thép `#161B26`**.
+ *   + Tay Phải (`Mainhand` — Lưỡi Đỏ–Đen Răng Sóng, `CRIMSON_BLOOD`): lõi `#FFFFFF` -> **Đỏ Huyết `#FF2236`** -> đuôi **Đen `#2B060B`**.
+ * - Chém 2 tay / Xoay 360° / Chữ X / Đường lướt **15 block** & **10 nhát chém** bùng nổ:
+ *   2 dải Đỏ Huyết – Đen và Bạc Lam – Đen đan xen song song nhau nổi bật (`NO_CULL` + `FULL_BRIGHT`), đồng bộ kích thước mới (`0.92`).
  */
 public final class DualBladeTrailRenderer {
     public static final ResourceLocation SLASH_ARC_TEX =
             AbyssalRpgMod.id("textures/vfx/dual_knife_slash_arc.png");
 
+    /** Hai bảng màu chuẩn Song Dao: Bạc Lam Lạnh – Đen Thép (Tay Trái) & Đỏ Huyết – Đen (Tay Phải). */
     public enum RibbonPalette {
-        SHADOW_VIOLET    (14,  0, 28,  138,  43, 226,  244, 222, 255), // #0E001C -> #8A2BE2 -> #F4DEFF
-        ABYSS_INDIGO     (10,  0, 20,   75,   0, 130,  204, 138, 255), // #0A0014 -> #4B0082 -> #CC8AFF
-        MONARCH_LIGHTNING(18,  0, 34,  148,   0, 211,  250, 238, 255); // #120022 -> #9400D3 -> #FAEEFF
+        DIAMOND_BLUE (22, 27, 38,  118, 206, 245,  255, 255, 255),  // #161B26 -> Bạc Lam Lạnh (#9EE8FF/#4A98D8) -> #FFFFFF
+        CRIMSON_BLOOD(43,  6, 11,  255,  34,  54,  255, 255, 255);  // #2B060B -> #FF2236 -> #FFFFFF
 
         final int tailR, tailG, tailB;
         final int midR, midG, midB;
@@ -73,29 +62,19 @@ public final class DualBladeTrailRenderer {
     }
 
     private static final int MAX_ACTIVE_TRAILS = 32;
+    private static final int MAX_ACTIVE_WORLD_RIBBONS = 16;
     private static final int MAX_ACTIVE_FLURRY_CUTS = 180;
-    private static final int MAX_ACTIVE_LIGHTNING = 64;
-    private static final int MAX_ACTIVE_AFTERIMAGES = 18;
-    private static final int MAX_ACTIVE_SHOCKWAVES = 14;
-    private static final int MAX_ACTIVE_PIERCE_RINGS = 40;
-    private static final int MAX_ACTIVE_TOSSED_PAIRS = 8;
-    private static final int MAX_ACTIVE_SPARKS = 96;
+    private static final int MAX_ACTIVE_SPARKS = 80;
     private static final int CATMULL_SUBDIVS = 4;
 
     private static final List<MoveTrail> TRAILS = new ArrayList<>();
+    private static final List<WorldDashRibbon> DASH_RIBBONS = new ArrayList<>();
     private static final List<TargetSlashCut> FLURRY_CUTS = new ArrayList<>();
-    private static final List<PurpleLightningBolt> LIGHTNING_BOLTS = new ArrayList<>();
-    private static final List<ShadowAfterimage> AFTERIMAGES = new ArrayList<>();
-    private static final List<ShadowShockwave> SHOCKWAVES = new ArrayList<>();
-    private static final List<VitalPierceRing> PIERCE_RINGS = new ArrayList<>();
-    private static final List<ThrownDaggerPair> TOSSED_PAIRS = new ArrayList<>();
     private static final List<ImpactSpark> SPARKS = new ArrayList<>();
-
-    private static PlayerModel<AbstractClientPlayer> cachedAfterimageModel = null;
-    private static ItemStack cachedKnifeStack = null;
 
     private DualBladeTrailRenderer() {}
 
+    /** RenderType chuyên biệt `NO_CULL` + `FULL_BRIGHT` + `COLOR_WRITE` hiển thị rực rõ cả ngày lẫn đêm. */
     private static final class RibbonRenderTypes extends RenderType {
         private static final RenderType RIBBON_BODY = RenderType.create(
                 "abyssalrpg_dual_blade_ribbon_body",
@@ -125,42 +104,6 @@ public final class DualBladeTrailRenderer {
                 RenderType.CompositeState.builder()
                         .setShaderState(RENDERTYPE_EYES_SHADER)
                         .setTextureState(new RenderStateShard.TextureStateShard(SLASH_ARC_TEX, false, false))
-                        .setTransparencyState(ADDITIVE_TRANSPARENCY)
-                        .setCullState(NO_CULL)
-                        .setWriteMaskState(COLOR_WRITE)
-                        .setOverlayState(OVERLAY)
-                        .setLightmapState(LIGHTMAP)
-                        .createCompositeState(false)
-        );
-
-        private static final RenderType LIGHTNING_GLOW = RenderType.create(
-                "abyssalrpg_dual_blade_lightning_glow",
-                DefaultVertexFormat.NEW_ENTITY,
-                VertexFormat.Mode.QUADS,
-                1024,
-                false,
-                true,
-                RenderType.CompositeState.builder()
-                        .setShaderState(RENDERTYPE_EYES_SHADER)
-                        .setTextureState(new RenderStateShard.TextureStateShard(VfxRenderHelper.BEAM_TEX, false, false))
-                        .setTransparencyState(ADDITIVE_TRANSPARENCY)
-                        .setCullState(NO_CULL)
-                        .setWriteMaskState(COLOR_WRITE)
-                        .setOverlayState(OVERLAY)
-                        .setLightmapState(LIGHTMAP)
-                        .createCompositeState(false)
-        );
-
-        private static final RenderType SHOCKWAVE_RING = RenderType.create(
-                "abyssalrpg_dual_blade_shockwave",
-                DefaultVertexFormat.NEW_ENTITY,
-                VertexFormat.Mode.QUADS,
-                768,
-                false,
-                true,
-                RenderType.CompositeState.builder()
-                        .setShaderState(RENDERTYPE_EYES_SHADER)
-                        .setTextureState(new RenderStateShard.TextureStateShard(VfxRenderHelper.SHOCKWAVE_TEX, false, false))
                         .setTransparencyState(ADDITIVE_TRANSPARENCY)
                         .setCullState(NO_CULL)
                         .setWriteMaskState(COLOR_WRITE)
@@ -277,6 +220,26 @@ public final class DualBladeTrailRenderer {
         }
     }
 
+    /** 2 dải ribbon Xanh Kim Cương & Netherite–Lam song song kéo dài trọn hành lang lướt 18 block trong không gian thế giới. */
+    private static final class WorldDashRibbon {
+        final double originX, originY, originZ;
+        final RibbonStrip rightDiamondStrip;
+        final RibbonStrip leftNetheriteStrip;
+        final long startTick;
+        final float durationTicks;
+
+        WorldDashRibbon(Vec3 origin, RibbonStrip rightDiamondStrip, RibbonStrip leftNetheriteStrip, long startTick, float durationTicks) {
+            this.originX = origin.x;
+            this.originY = origin.y;
+            this.originZ = origin.z;
+            this.rightDiamondStrip = rightDiamondStrip;
+            this.leftNetheriteStrip = leftNetheriteStrip;
+            this.startTick = startTick;
+            this.durationTicks = durationTicks;
+        }
+    }
+
+    /** 1 trong 10 vệt chém chéo sắc lẹm Đỏ–Đen / Vàng–Đen cắt ngang thân mục tiêu của chiêu Lướt Chém (mờ dần 8 tick). */
     private static final class TargetSlashCut {
         final double cx, cy, cz;
         final float yawDeg, pitchDeg, rollDeg;
@@ -297,126 +260,6 @@ public final class DualBladeTrailRenderer {
             this.halfWidth = halfWidth;
             this.palette = palette;
             this.startTickF = startTickF;
-            this.durationTicks = durationTicks;
-        }
-    }
-
-    private static final class PurpleLightningBolt {
-        final double[] x, y, z;
-        final float width;
-        final float startTickF;
-        final float durationTicks;
-
-        PurpleLightningBolt(Vec3 from, Vec3 to, int segments, float jitter, float width,
-                            RandomSource rng, float startTickF, float durationTicks) {
-            int count = Math.max(2, segments + 1);
-            this.x = new double[count];
-            this.y = new double[count];
-            this.z = new double[count];
-            this.width = width;
-            this.startTickF = startTickF;
-            this.durationTicks = durationTicks;
-            for (int i = 0; i < count; i++) {
-                float u = i / (float) (count - 1);
-                double px = Mth.lerp(u, from.x, to.x);
-                double py = Mth.lerp(u, from.y, to.y);
-                double pz = Mth.lerp(u, from.z, to.z);
-                if (i > 0 && i < count - 1) {
-                    float env = Mth.sin(u * Mth.PI);
-                    px += (rng.nextDouble() - 0.5) * 2.0 * jitter * env;
-                    py += (rng.nextDouble() - 0.5) * 1.4 * jitter * env;
-                    pz += (rng.nextDouble() - 0.5) * 2.0 * jitter * env;
-                }
-                this.x[i] = px;
-                this.y[i] = py;
-                this.z[i] = pz;
-            }
-        }
-    }
-
-    private static final class ShadowAfterimage {
-        final double x, y, z;
-        final float yawDeg;
-        final int poseVariant; // 0..3 = Mutilation slashes, 4 = Shattering Shadow Decoy (Mirage Dodge!)
-        final ResourceLocation skinTexture;
-        final float startTickF;
-        final float durationTicks;
-
-        ShadowAfterimage(double x, double y, double z, float yawDeg, int poseVariant,
-                         ResourceLocation skinTexture, float startTickF, float durationTicks) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
-            this.yawDeg = yawDeg;
-            this.poseVariant = poseVariant;
-            this.skinTexture = skinTexture;
-            this.startTickF = startTickF;
-            this.durationTicks = durationTicks;
-        }
-    }
-
-    private static final class ShadowShockwave {
-        final double x, y, z;
-        final float maxRadius;
-        final long startTick;
-        final float durationTicks;
-
-        ShadowShockwave(double x, double y, double z, float maxRadius, long startTick, float durationTicks) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
-            this.maxRadius = maxRadius;
-            this.startTick = startTick;
-            this.durationTicks = durationTicks;
-        }
-    }
-
-    /** Vòng sóng xuyên phá nhỏ màu tím neon tại đầu mũi dao cho **Vital Strike Rush** (6–8 vòng liên tiếp!). */
-    private static final class VitalPierceRing {
-        final int ownerId;
-        final double fallbackX, fallbackY, fallbackZ;
-        final float yawDeg, pitchDeg;
-        final float sideOff, yOff, forwardDist;
-        final float startTickF;
-        final float durationTicks;
-
-        VitalPierceRing(int ownerId, Vec3 origin, float yawDeg, float pitchDeg,
-                        float sideOff, float yOff, float forwardDist, float startTickF, float durationTicks) {
-            this.ownerId = ownerId;
-            this.fallbackX = origin.x;
-            this.fallbackY = origin.y;
-            this.fallbackZ = origin.z;
-            this.yawDeg = yawDeg;
-            this.pitchDeg = pitchDeg;
-            this.sideOff = sideOff;
-            this.yOff = yOff;
-            this.forwardDist = forwardDist;
-            this.startTickF = startTickF;
-            this.durationTicks = durationTicks;
-        }
-    }
-
-    /** Cặp đoản đao 3D xoay tròn như máy cưa bọc aura tím bay song song 6 blocks rồi hút ngược về tay (`Ruler's Authority Dagger Toss`)! */
-    private static final class ThrownDaggerPair {
-        final int ownerId;
-        final Vec3 origin;
-        final Vec3 dir;
-        final Vec3 right;
-        final float yawDeg;
-        final float maxDist;
-        final long startTick;
-        final float durationTicks;
-
-        ThrownDaggerPair(int ownerId, Vec3 origin, float yawDeg, float pitchDeg, float maxDist,
-                         long startTick, float durationTicks) {
-            this.ownerId = ownerId;
-            this.origin = origin;
-            this.yawDeg = yawDeg;
-            this.dir = Vec3.directionFromRotation(Mth.clamp(pitchDeg, -35.0F, 35.0F) * 0.45F, yawDeg).normalize();
-            Vec3 r = new Vec3(-this.dir.z, 0.0, this.dir.x);
-            this.right = r.lengthSqr() > 1e-4 ? r.normalize() : new Vec3(1.0, 0.0, 0.0);
-            this.maxDist = maxDist;
-            this.startTick = startTick;
             this.durationTicks = durationTicks;
         }
     }
@@ -448,12 +291,8 @@ public final class DualBladeTrailRenderer {
 
     public static void clear() {
         TRAILS.clear();
+        DASH_RIBBONS.clear();
         FLURRY_CUTS.clear();
-        LIGHTNING_BOLTS.clear();
-        AFTERIMAGES.clear();
-        SHOCKWAVES.clear();
-        PIERCE_RINGS.clear();
-        TOSSED_PAIRS.clear();
         SPARKS.clear();
     }
 
@@ -461,203 +300,125 @@ public final class DualBladeTrailRenderer {
                                       DualBladeMoveType moveType, float animDurationTicks,
                                       int powerTier, long clientTick) {
         WeaponsConfig cfg = WeaponsConfig.get();
-        if (!cfg.enableSlashRibbon || !cfg.enableSlashVfx) return;
+        if (!cfg.enableSlashRibbon || !cfg.enableSlashVfx) {
+            return;
+        }
         for (int i = TRAILS.size() - 1; i >= 0; i--) {
             MoveTrail ex = TRAILS.get(i);
-            if (ex.attackerId == attackerId && ex.moveType == moveType && (clientTick - ex.startTick) <= 2L) return;
+            if (ex.attackerId == attackerId && ex.moveType == moveType && (clientTick - ex.startTick) <= 2L) {
+                return;
+            }
         }
 
-        List<RibbonStrip> strips = buildShadowAssassinStrips(moveType);
-        if (strips.isEmpty()) return;
+        List<RibbonStrip> strips = buildNightfallStrips(moveType);
+        if (strips.isEmpty()) {
+            return;
+        }
         float dur = moveType.isHeavyFinisherOrCyclone()
-                ? Mth.clamp(animDurationTicks * 0.85F, 6.2F, 13.0F)
-                : Mth.clamp(animDurationTicks * 0.92F, 4.8F, 7.2F);
+                ? Mth.clamp(animDurationTicks * 0.66F, 8.6F, 9.2F)
+                : Mth.clamp(animDurationTicks * 0.68F, 7.4F, 8.2F);
 
-        if (TRAILS.size() >= MAX_ACTIVE_TRAILS) TRAILS.remove(0);
+        if (TRAILS.size() >= MAX_ACTIVE_TRAILS) {
+            TRAILS.remove(0);
+        }
         TRAILS.add(new MoveTrail(attackerId, moveType, anchor, yawDeg, pitchDeg, powerTier, clientTick, dur, strips));
     }
 
-    /** Spawn 7 vòng sóng xuyên phá nhỏ màu tím neon liên tiếp tại mũi dao cho **Vital Strike Rush**! */
-    public static void spawnVitalPierceRings(int ownerId, Vec3 origin, float yawDeg, float pitchDeg, long clientTick) {
-        if (!WeaponsConfig.get().enableSlashVfx) return;
-        for (int i = 0; i < 7; i++) {
-            float side = (i % 2 == 0) ? -0.34F : 0.34F;
-            float yOff = ((i % 3) - 1) * 0.14F;
-            float dist = 1.45F + (i % 2) * 0.38F + (i == 6 ? 0.45F : 0.0F);
-            float delay = 2.6F + i * 1.35F;
-            if (PIERCE_RINGS.size() >= MAX_ACTIVE_PIERCE_RINGS) PIERCE_RINGS.remove(0);
-            PIERCE_RINGS.add(new VitalPierceRing(ownerId, origin, yawDeg, pitchDeg,
-                    side, yOff, dist, clientTick + delay, 4.2F));
-        }
-    }
-
-    /** Spawn cặp đoản đao 3D xoay tròn bọc aura tím bay song song 6 blocks rồi hút về tay (`Ruler's Authority Dagger Toss`)! */
-    public static void spawnRulersDaggerTossFlight(int ownerId, Vec3 origin, float yawDeg, float pitchDeg,
-                                                   float maxDist, long clientTick) {
-        if (!WeaponsConfig.get().enableSlashVfx) return;
-        if (TOSSED_PAIRS.size() >= MAX_ACTIVE_TOSSED_PAIRS) TOSSED_PAIRS.remove(0);
-        TOSSED_PAIRS.add(new ThrownDaggerPair(ownerId, origin, yawDeg, pitchDeg, maxDist, clientTick, 10.5F));
-    }
-
-    /** Spawn **Shadow Decoy** bị chém vỡ tan biến tại chỗ cũ khi kích hoạt **Shadow Mirage Dodge**! */
-    public static void spawnMirageDecoyShatter(ClientLevel level, int ownerId, Vec3 oldPos, float oldYaw, long clientTick) {
-        if (!WeaponsConfig.get().enableSlashVfx) return;
-        ResourceLocation skin = DefaultPlayerSkin.getDefaultTexture();
-        Entity ent = level.getEntity(ownerId);
-        if (ent instanceof AbstractClientPlayer acp) {
-            skin = acp.getSkin().texture();
-        }
-        if (AFTERIMAGES.size() >= MAX_ACTIVE_AFTERIMAGES) AFTERIMAGES.remove(0);
-        AFTERIMAGES.add(new ShadowAfterimage(oldPos.x, oldPos.y, oldPos.z, oldYaw, 4, skin, clientTick, 6.0F));
-
-        // 2 đường chém cắt vỡ Tàn Ảnh Bóng Tối!
-        for (int side = -1; side <= 1; side += 2) {
-            if (FLURRY_CUTS.size() >= MAX_ACTIVE_FLURRY_CUTS) FLURRY_CUTS.remove(0);
-            FLURRY_CUTS.add(new TargetSlashCut(
-                    oldPos.x, oldPos.y + 1.05, oldPos.z,
-                    oldYaw, 6.0F, side * 42.0F,
-                    1.65F, 0.24F, RibbonPalette.MONARCH_LIGHTNING, clientTick, 6.0F));
-        }
-        spawnImpactSparks(oldPos.add(0.0, 1.0, 0.0), clientTick);
-    }
-
-    /** Dấu cắt cổ chữ X tím rực sau lưng mục tiêu của **Shadow Step Backstab**! */
-    public static void spawnBackstabCrossX(Vec3 hitPos, float yawDeg, long clientTick) {
-        if (!WeaponsConfig.get().enableSlashVfx) return;
-        for (int side = -1; side <= 1; side += 2) {
-            if (FLURRY_CUTS.size() >= MAX_ACTIVE_FLURRY_CUTS) FLURRY_CUTS.remove(0);
-            FLURRY_CUTS.add(new TargetSlashCut(
-                    hitPos.x, hitPos.y, hitPos.z,
-                    yawDeg, 4.0F, side * 44.0F,
-                    2.15F, 0.32F, RibbonPalette.MONARCH_LIGHTNING, clientTick, 7.2F));
-        }
-        spawnCritBurst(hitPos, clientTick);
-    }
-
-    /** Tia lửa tím gạt văng vũ khí địch + sóng tròn ngắn khi **Dagger Deflect Parry** thành công! */
-    public static void spawnParryDeflectBurst(Vec3 sparkPos, float yawDeg, long clientTick) {
-        if (!WeaponsConfig.get().enableSlashVfx) return;
-        if (SHOCKWAVES.size() >= MAX_ACTIVE_SHOCKWAVES) SHOCKWAVES.remove(0);
-        SHOCKWAVES.add(new ShadowShockwave(sparkPos.x, sparkPos.y - 0.85, sparkPos.z, 2.2F, clientTick, 6.0F));
-        for (int side = -1; side <= 1; side += 2) {
-            if (FLURRY_CUTS.size() >= MAX_ACTIVE_FLURRY_CUTS) FLURRY_CUTS.remove(0);
-            FLURRY_CUTS.add(new TargetSlashCut(
-                    sparkPos.x, sparkPos.y, sparkPos.z,
-                    yawDeg, 0.0F, side * 52.0F,
-                    1.45F, 0.22F, RibbonPalette.MONARCH_LIGHTNING, clientTick, 5.5F));
-        }
-        spawnCritBurst(sparkPos, clientTick);
-    }
-
-    public static void spawnMutilationBlitzFlurry(DualBladeDashVfxPayload p, long clientTick) {
+    /**
+     * Dựng toàn bộ hiệu ứng chiêu Chuột Phải Flash Dash từ 1 gói duy nhất:
+     * 1. 2 dải lụa song song Xanh Kim Cương (tay phải thuận) & Netherite–Lam (tay trái ngược) kéo trọn 18 block `(start -> end)`.
+     * 2. 10 vệt chém chéo sắc lạnh Xanh Kim Cương & Netherite Tối cắt đan xen trên thân từng mục tiêu (mờ dần trong 8 tick).
+     */
+    public static void spawnFlashDashTrailAndFlurry(DualBladeDashVfxPayload p, long clientTick) {
         WeaponsConfig cfg = WeaponsConfig.get();
-        if (!cfg.enableSlashRibbon && !cfg.enableSlashVfx) return;
+        if (!cfg.enableSlashRibbon && !cfg.enableSlashVfx) {
+            return;
+        }
+
+        Vec3 start = new Vec3(p.startX(), p.startY(), p.startZ());
+        Vec3 end = new Vec3(p.endX(), p.endY(), p.endZ());
+        Vec3 delta = end.subtract(start);
+        double dist = delta.length();
+        if (dist > 0.35) {
+            Vec3 fwd = delta.scale(1.0 / dist);
+            Vec3 right = new Vec3(-fwd.z, 0.0, fwd.x);
+            if (right.lengthSqr() < 1e-4) {
+                right = new Vec3(1.0, 0.0, 0.0);
+            } else {
+                right = right.normalize();
+            }
+
+            // 24 control knots (93 đoạn Catmull-Rom mượt) trải đều trọn hành lang 15 block!
+            int knots = Mth.clamp((int) Math.round(dist * 1.60), 16, 26);
+            List<BladeKnot> rightKnots = new ArrayList<>(knots);
+            List<BladeKnot> leftKnots = new ArrayList<>(knots);
+            for (int i = 0; i < knots; i++) {
+                float u = i / (float) (knots - 1);
+                Vec3 pt = delta.scale(u);
+                float swirl = Mth.sin(u * Mth.PI * 3.0F) * 0.20F;
+                // Dải Đỏ Huyết – Đen (dao phải Lưỡi Sóng Đỏ Huyết — đồng bộ kích thước mới 0.92)
+                double rOffX = right.x * 0.58, rOffZ = right.z * 0.58;
+                rightKnots.add(new BladeKnot(
+                        (float) (pt.x + rOffX * 0.34), (float) (pt.y - 0.28 + swirl), (float) (pt.z + rOffZ * 0.34),
+                        (float) (pt.x + rOffX * 1.62), (float) (pt.y + 0.42 + swirl), (float) (pt.z + rOffZ * 1.62)
+                ));
+                // Dải Xanh Kim Cương – Đen (dao trái Nanh Xanh Kim Cương) chạy song song bên trái đối pha
+                double lOffX = -right.x * 0.58, lOffZ = -right.z * 0.58;
+                leftKnots.add(new BladeKnot(
+                        (float) (pt.x + lOffX * 0.34), (float) (pt.y + 0.28 - swirl), (float) (pt.z + lOffZ * 0.34),
+                        (float) (pt.x + lOffX * 1.62), (float) (pt.y - 0.42 - swirl), (float) (pt.z + lOffZ * 1.62)
+                ));
+            }
+
+            if (DASH_RIBBONS.size() >= MAX_ACTIVE_WORLD_RIBBONS) {
+                DASH_RIBBONS.remove(0);
+            }
+            DASH_RIBBONS.add(new WorldDashRibbon(
+                    start,
+                    new RibbonStrip(rightKnots, 0.0F, 0.26F, RibbonPalette.CRIMSON_BLOOD),
+                    new RibbonStrip(leftKnots, 0.0F, 0.26F, RibbonPalette.DIAMOND_BLUE),
+                    clientTick,
+                    11.2F
+            ));
+        }
+
+        // Bùng nổ 10 vệt chém chéo song sắc Đỏ Huyết – Đen & Xanh Kim Cương – Đen đan xen ngay trên thân từng mục tiêu (mờ dần trong 8 tick!)
         Minecraft mc = Minecraft.getInstance();
         RandomSource rng = mc.level != null ? mc.level.random : RandomSource.create();
-        int slashCount = 14;
+        int slashCount = Math.max(1, cfg.dashHitCount);
         for (Vec3 targetPos : p.targetCenters()) {
             for (int i = 0; i < slashCount; i++) {
-                RibbonPalette pal = (i % 3 == 0) ? RibbonPalette.MONARCH_LIGHTNING
-                        : (i % 2 == 0 ? RibbonPalette.SHADOW_VIOLET : RibbonPalette.ABYSS_INDIGO);
-                float yaw = p.yawDeg() + (i * 41.0F) + (rng.nextFloat() - 0.5F) * 32.0F;
-                float pitch = -48.0F + (i % 5) * 24.0F + (rng.nextFloat() - 0.5F) * 16.0F;
-                float roll = ((i % 2 == 0) ? 42.0F : -42.0F) + (rng.nextFloat() - 0.5F) * 26.0F;
-                double ox = (rng.nextDouble() - 0.5) * 0.65;
-                double oy = (rng.nextDouble() - 0.5) * 0.78;
-                double oz = (rng.nextDouble() - 0.5) * 0.65;
-                float delayTicks = i * 1.25F;
-                if (FLURRY_CUTS.size() >= MAX_ACTIVE_FLURRY_CUTS) FLURRY_CUTS.remove(0);
+                RibbonPalette pal = (i % 2 == 0) ? RibbonPalette.CRIMSON_BLOOD : RibbonPalette.DIAMOND_BLUE;
+                float yaw = p.yawDeg() + (i * 37.0F) + (rng.nextFloat() - 0.5F) * 28.0F;
+                float pitch = -42.0F + (i % 5) * 22.0F + (rng.nextFloat() - 0.5F) * 14.0F;
+                float roll = ((i % 2 == 0) ? 38.0F : -38.0F) + (rng.nextFloat() - 0.5F) * 24.0F;
+                double ox = (rng.nextDouble() - 0.5) * 0.55;
+                double oy = (rng.nextDouble() - 0.5) * 0.65;
+                double oz = (rng.nextDouble() - 0.5) * 0.55;
+                float delayTicks = (i * 0.48F); // Trải 10 nhát gọn trong ~4.8 tick cực đã mắt!
+                if (FLURRY_CUTS.size() >= MAX_ACTIVE_FLURRY_CUTS) {
+                    FLURRY_CUTS.remove(0);
+                }
                 FLURRY_CUTS.add(new TargetSlashCut(
                         targetPos.x + ox, targetPos.y + oy, targetPos.z + oz,
                         yaw, pitch, roll,
-                        1.85F + rng.nextFloat() * 0.65F,
-                        0.26F + rng.nextFloat() * 0.10F,
-                        pal, clientTick + delayTicks, 6.8F));
-                if (i % 2 == 0) {
-                    double a0 = rng.nextDouble() * Math.PI * 2.0;
-                    double a1 = a0 + Math.PI * (0.65 + rng.nextDouble() * 0.7);
-                    Vec3 bFrom = targetPos.add(Math.cos(a0) * 1.65, (rng.nextDouble() - 0.3) * 1.6, Math.sin(a0) * 1.65);
-                    Vec3 bTo = targetPos.add(Math.cos(a1) * 1.55, (rng.nextDouble() - 0.5) * 1.4, Math.sin(a1) * 1.55);
-                    addLightningBolt(bFrom, bTo, 5, 0.34F, 0.085F, rng, clientTick + delayTicks, 4.2F);
-                }
+                        1.92F + rng.nextFloat() * 0.58F,
+                        0.28F + rng.nextFloat() * 0.10F,
+                        pal,
+                        clientTick + delayTicks,
+                        8.0F
+                ));
             }
             spawnImpactSparks(targetPos, clientTick);
         }
     }
 
-    public static void spawnShadowAfterimage(ClientLevel level, int attackerId, Vec3 clonePos, float cloneYaw,
-                                             int poseVariant, Vec3 targetCenter, long clientTick) {
-        if (!WeaponsConfig.get().enableSlashVfx) return;
-        ResourceLocation skin = DefaultPlayerSkin.getDefaultTexture();
-        Entity ent = level.getEntity(attackerId);
-        if (ent instanceof AbstractClientPlayer acp) {
-            skin = acp.getSkin().texture();
-        }
-        if (AFTERIMAGES.size() >= MAX_ACTIVE_AFTERIMAGES) AFTERIMAGES.remove(0);
-        AFTERIMAGES.add(new ShadowAfterimage(
-                clonePos.x, clonePos.y, clonePos.z,
-                cloneYaw, Math.floorMod(poseVariant, 4), skin, clientTick, 4.5F));
-
-        RandomSource rng = level.random;
-        addLightningBolt(clonePos.add(0.0, 1.0, 0.0), targetCenter, 5, 0.32F, 0.095F, rng, clientTick, 4.2F);
-        if (FLURRY_CUTS.size() >= MAX_ACTIVE_FLURRY_CUTS) FLURRY_CUTS.remove(0);
-        FLURRY_CUTS.add(new TargetSlashCut(
-                targetCenter.x + (rng.nextDouble() - 0.5) * 0.45,
-                targetCenter.y + (rng.nextDouble() - 0.5) * 0.55,
-                targetCenter.z + (rng.nextDouble() - 0.5) * 0.45,
-                cloneYaw, (rng.nextFloat() - 0.5F) * 55.0F, (poseVariant % 2 == 0) ? 40.0F : -40.0F,
-                2.05F, 0.28F,
-                (poseVariant % 2 == 0) ? RibbonPalette.MONARCH_LIGHTNING : RibbonPalette.SHADOW_VIOLET,
-                clientTick, 5.8F));
-    }
-
-    public static void spawnExecutionShockwave(Vec3 impact, float radius, long clientTick) {
-        if (!WeaponsConfig.get().enableSlashVfx) return;
-        Minecraft mc = Minecraft.getInstance();
-        RandomSource rng = mc.level != null ? mc.level.random : RandomSource.create();
-
-        if (SHOCKWAVES.size() >= MAX_ACTIVE_SHOCKWAVES) SHOCKWAVES.remove(0);
-        SHOCKWAVES.add(new ShadowShockwave(impact.x, impact.y, impact.z, radius, clientTick, 11.0F));
-
-        for (int i = 0; i < 3; i++) {
-            double ox = (rng.nextDouble() - 0.5) * 0.6;
-            double oz = (rng.nextDouble() - 0.5) * 0.6;
-            addLightningBolt(impact.add(ox, 5.5, oz), impact.add(0.0, 0.1, 0.0), 7, 0.48F, 0.16F, rng, clientTick, 7.5F);
-        }
-        for (int side = -1; side <= 1; side += 2) {
-            if (FLURRY_CUTS.size() >= MAX_ACTIVE_FLURRY_CUTS) FLURRY_CUTS.remove(0);
-            FLURRY_CUTS.add(new TargetSlashCut(
-                    impact.x, impact.y + 0.65, impact.z,
-                    rng.nextFloat() * 180.0F, 12.0F, side * 46.0F,
-                    2.85F, 0.42F, RibbonPalette.MONARCH_LIGHTNING, clientTick, 8.5F));
-        }
-        spawnCritBurst(impact.add(0.0, 0.5, 0.0), clientTick);
-    }
-
-    public static void spawnHit5RulerXBurst(Vec3 center, float yawDeg, long clientTick) {
-        if (!WeaponsConfig.get().enableSlashVfx) return;
-        if (SHOCKWAVES.size() >= MAX_ACTIVE_SHOCKWAVES) SHOCKWAVES.remove(0);
-        SHOCKWAVES.add(new ShadowShockwave(center.x, center.y - 0.72, center.z, 3.0F, clientTick, 8.0F));
-
-        for (int side = -1; side <= 1; side += 2) {
-            if (FLURRY_CUTS.size() >= MAX_ACTIVE_FLURRY_CUTS) FLURRY_CUTS.remove(0);
-            FLURRY_CUTS.add(new TargetSlashCut(
-                    center.x, center.y, center.z,
-                    yawDeg, 8.0F, side * 45.0F,
-                    2.55F, 0.38F, RibbonPalette.MONARCH_LIGHTNING, clientTick, 7.5F));
-        }
-        spawnCritBurst(center, clientTick);
-    }
-
-    private static void addLightningBolt(Vec3 from, Vec3 to, int segs, float jitter, float width,
-                                         RandomSource rng, float startTickF, float dur) {
-        if (LIGHTNING_BOLTS.size() >= MAX_ACTIVE_LIGHTNING) LIGHTNING_BOLTS.remove(0);
-        LIGHTNING_BOLTS.add(new PurpleLightningBolt(from, to, segs, jitter, width, rng, startTickF, dur));
-    }
-
+    /** Tia lửa va chạm song sắc Đỏ Huyết `#FF2236` & Xanh Kim Cương `#3EE8FA` tại điểm chạm. */
     public static void spawnImpactSparks(Vec3 hitPos, long clientTick) {
         WeaponsConfig cfg = WeaponsConfig.get();
-        if (!cfg.enableSlashRibbon && !cfg.enableSlashVfx) return;
+        if (!cfg.enableSlashRibbon && !cfg.enableSlashVfx) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         RandomSource rng = mc.level != null ? mc.level.random : RandomSource.create();
         int count = 6 + rng.nextInt(3);
@@ -668,22 +429,27 @@ public final class DualBladeTrailRenderer {
             float vx = (float) (Math.cos(theta) * Math.cos(phi) * speed);
             float vy = (float) (Math.sin(phi) * speed + 0.08);
             float vz = (float) (Math.sin(theta) * Math.cos(phi) * speed);
-            boolean bright = (i % 2 == 0);
-            int r = bright ? 186 : 138;
-            int g = bright ? 96 : 43;
-            int b = bright ? 255 : 226;
-            float size = 0.068F + rng.nextFloat() * 0.045F;
-            if (SPARKS.size() >= MAX_ACTIVE_SPARKS) SPARKS.remove(0);
+            boolean crimson = (i % 2 == 0);
+            int r = crimson ? 255 : 62;
+            int g = crimson ? 56 : 232;
+            int b = crimson ? 72 : 250;
+            float size = 0.065F + rng.nextFloat() * 0.045F;
+            if (SPARKS.size() >= MAX_ACTIVE_SPARKS) {
+                SPARKS.remove(0);
+            }
             SPARKS.add(new ImpactSpark(hitPos.x, hitPos.y, hitPos.z, vx, vy, vz, size, r, g, b, clientTick, 5.2F));
         }
     }
 
+    /** Tia sáng Chí Mạng song sắc Trắng Sáng `#FFFFFF`, Đỏ Huyết `#FF2236` & Xanh Kim Cương `#3EE8FA`. */
     public static void spawnCritBurst(Vec3 hitPos, long clientTick) {
         WeaponsConfig cfg = WeaponsConfig.get();
-        if (!cfg.enableSlashRibbon && !cfg.enableSlashVfx) return;
+        if (!cfg.enableSlashRibbon && !cfg.enableSlashVfx) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         RandomSource rng = mc.level != null ? mc.level.random : RandomSource.create();
-        int count = 11;
+        int count = 10;
         for (int i = 0; i < count; i++) {
             double theta = (Math.PI * 2.0 * i) / count + (rng.nextDouble() - 0.5) * 0.25;
             double phi = (rng.nextDouble() - 0.30) * Math.PI * 0.65;
@@ -692,67 +458,69 @@ public final class DualBladeTrailRenderer {
             float vy = (float) (Math.sin(phi) * speed + 0.12);
             float vz = (float) (Math.sin(theta) * Math.cos(phi) * speed);
             int lane = i % 3;
-            int r = (lane == 0) ? 248 : (lane == 1 ? 148 : 138);
-            int g = (lane == 0) ? 228 : (lane == 1 ? 0 : 43);
-            int b = (lane == 0) ? 255 : (lane == 1 ? 211 : 226);
+            int r = (lane == 0) ? 255 : (lane == 1 ? 255 : 62);
+            int g = (lane == 0) ? 250 : (lane == 1 ? 42 : 232);
+            int b = (lane == 0) ? 252 : (lane == 1 ? 64 : 250);
             float size = 0.095F + rng.nextFloat() * 0.055F;
-            if (SPARKS.size() >= MAX_ACTIVE_SPARKS) SPARKS.remove(0);
+            if (SPARKS.size() >= MAX_ACTIVE_SPARKS) {
+                SPARKS.remove(0);
+            }
             SPARKS.add(new ImpactSpark(hitPos.x, hitPos.y, hitPos.z, vx, vy, vz, size, r, g, b, clientTick, 6.2F));
         }
     }
 
-    private static List<RibbonStrip> buildShadowAssassinStrips(DualBladeMoveType move) {
-        List<RibbonStrip> list = new ArrayList<>(3);
+    /**
+     * Dựng dải lụa Đỏ Huyết – Đen (Tay Phải) & Xanh Kim Cương – Đen (Tay Trái)
+     * đồng bộ chính xác theo kích thước mới của `Dual Knife` (`scale = 0.92`, ~1.02 block) và tự scale theo `WeaponsConfig.knifeRenderScale`!
+     */
+    private static List<RibbonStrip> buildNightfallStrips(DualBladeMoveType move) {
+        List<RibbonStrip> list = new ArrayList<>(2);
         switch (move) {
-            case COMBO_1 -> list.add(sampleArcStrip(20, -112.0F, 118.0F, 0.42F, 1.92F, 0.30F, -0.06F, 0.08F, 0.0F, 0.32F, RibbonPalette.SHADOW_VIOLET));
-            case COMBO_2 -> list.add(sampleReverseLeftArcStrip(20, 74.0F, -118.0F, 0.40F, 1.88F, -0.34F, 0.62F, 0.16F, 0.0F, 0.32F, RibbonPalette.ABYSS_INDIGO));
+            case COMBO_1 -> {
+                // Nhịp 1 (Tay Phải — Lưỡi Sóng Đỏ Huyết): chém chéo rộng bám khít gốc–mũi dao mới!
+                list.add(sampleArcStrip(20, -118.0F, 112.0F, 0.44F, 1.92F, 0.44F, -0.32F, 0.12F, 0.0F, 0.34F, RibbonPalette.CRIMSON_BLOOD));
+            }
+            case COMBO_2 -> {
+                // Nhịp 2 (Tay Trái — Nanh Xanh Kim Cương): quét backhand tầng cao bám khít mũi dao!
+                list.add(sampleReverseLeftArcStrip(20, -68.0F, 142.0F, 0.42F, 1.84F, 0.38F, 0.14F, 0.18F, 0.0F, 0.34F, RibbonPalette.DIAMOND_BLUE));
+            }
             case COMBO_3 -> {
-                list.add(sampleThrustBeamStrip(14, -0.26F, 0.02F, 2.25F, 0.00F, 0.34F, RibbonPalette.SHADOW_VIOLET));
-                list.add(sampleThrustBeamStrip(14,  0.26F, 0.08F, 2.38F, 0.36F, 0.34F, RibbonPalette.MONARCH_LIGHTNING));
+                // Nhịp 3 (2 tầng song sắc ngược chiều): Tay Trái Xanh Kim Cương tầng trên + Tay Phải Đỏ Huyết tầng dưới đan xen!
+                list.add(sampleReverseLeftArcStrip(22, -88.0F, 138.0F, 0.43F, 1.94F, 0.44F, 0.64F, 0.20F, 0.0F, 0.36F, RibbonPalette.DIAMOND_BLUE));
+                list.add(sampleArcStrip(22, 116.0F, -128.0F, 0.44F, 1.94F, 0.10F, -0.42F, -0.15F, 0.04F, 0.36F, RibbonPalette.CRIMSON_BLOOD));
             }
             case COMBO_4 -> {
-                float outerR = (float) Mth.clamp(WeaponsConfig.get().cycloneRadius * 0.68, 2.10, 2.95);
-                list.add(sampleArcStrip(30, -180.0F, 195.0F, outerR * 0.28F, outerR, 0.04F, 0.04F, 0.04F, 0.0F, 0.46F, RibbonPalette.SHADOW_VIOLET));
-                list.add(sampleReverseLeftArcStrip(30, -10.0F, 365.0F, outerR * 0.26F, outerR * 0.94F, 0.22F, 0.18F, -0.04F, 0.02F, 0.46F, RibbonPalette.ABYSS_INDIGO));
+                // Nhịp 4 (360° Cyclone): 2 vòng tròn 360° Đỏ Huyết (dưới) & Xanh Kim Cương (trên) quấn xoáy song song!
+                float outerR = (float) Mth.clamp(WeaponsConfig.get().cycloneRadius * 0.66, 2.00, 2.85);
+                list.add(sampleArcStrip(30, -180.0F, 195.0F, outerR * 0.28F, outerR, -0.14F, -0.14F, 0.05F, 0.0F, 0.48F, RibbonPalette.CRIMSON_BLOOD));
+                list.add(sampleReverseLeftArcStrip(30, -15.0F, 360.0F, outerR * 0.26F, outerR * 0.92F, 0.28F, 0.22F, -0.08F, 0.02F, 0.48F, RibbonPalette.DIAMOND_BLUE));
             }
             case COMBO_5 -> {
-                list.add(sampleDiagonalSlamStrip(20, -1.0F, 2.22F, 0.22F, 0.34F, RibbonPalette.MONARCH_LIGHTNING));
-                list.add(sampleDiagonalSlamStrip(20,  1.0F, 2.22F, 0.24F, 0.34F, RibbonPalette.SHADOW_VIOLET));
+                // Nhịp 5 Finisher (Cross-X Slam): chữ X song sắc Đỏ Huyết + Xanh Kim Cương đan chéo rực sáng!
+                list.add(sampleDiagonalSlamStrip(20, -1.0F, 2.08F, 0.08F, 0.36F, RibbonPalette.CRIMSON_BLOOD));
+                list.add(sampleReverseDiagonalRendStrip(20, 2.02F, 0.12F, 0.36F, RibbonPalette.DIAMOND_BLUE));
             }
-            case VITAL_STRIKE_RUSH -> {
-                // Liên hoàn đâm 6 nhịp + đâm kép đẩy lùi
-                list.add(sampleThrustBeamStrip(14, -0.34F, -0.06F, 2.35F, 0.16F, 0.26F, RibbonPalette.SHADOW_VIOLET));
-                list.add(sampleThrustBeamStrip(14,  0.34F,  0.10F, 2.40F, 0.34F, 0.26F, RibbonPalette.MONARCH_LIGHTNING));
-                list.add(sampleThrustBeamStrip(16,  0.00F,  0.02F, 2.85F, 0.68F, 0.24F, RibbonPalette.MONARCH_LIGHTNING));
+            case SPRINT_THRUST -> {
+                // Sprint Opening Cross-Slash: 2 vòng cung chém chéo lệch pha bám sát tay phải (trước) & tay trái (sau 0.12 pha)!
+                list.add(sampleArcStrip(20, -108.0F, 102.0F, 0.42F, 1.88F, 0.32F, -0.26F, 0.10F, 0.0F, 0.34F, RibbonPalette.CRIMSON_BLOOD));
+                list.add(sampleReverseLeftArcStrip(20, -64.0F, 128.0F, 0.40F, 1.84F, 0.24F, 0.04F, 0.14F, 0.12F, 0.34F, RibbonPalette.DIAMOND_BLUE));
             }
-            case SHADOW_STEP_BACKSTAB -> {
-                list.add(sampleDiagonalSlamStrip(18, -1.0F, 2.05F, 0.40F, 0.32F, RibbonPalette.MONARCH_LIGHTNING));
-                list.add(sampleDiagonalSlamStrip(18,  1.0F, 2.05F, 0.42F, 0.32F, RibbonPalette.SHADOW_VIOLET));
+            case AIR_SLASH -> {
+                list.add(sampleArcStrip(20, -108.0F, 112.0F, 0.44F, 1.90F, -0.30F, 0.50F, 0.18F, 0.0F, 0.36F, RibbonPalette.CRIMSON_BLOOD));
+                list.add(sampleReverseLeftArcStrip(20, 114.0F, -108.0F, 0.42F, 1.84F, -0.16F, 0.58F, -0.14F, 0.05F, 0.36F, RibbonPalette.DIAMOND_BLUE));
             }
-            case RULERS_DAGGER_TOSS -> {
-                list.add(sampleArcStrip(18, -110.0F, 110.0F, 0.42F, 1.98F, 0.22F, -0.18F, 0.10F, 0.72F, 0.24F, RibbonPalette.MONARCH_LIGHTNING));
+            case SKILL_DASH -> {
+                list.add(sampleArcStrip(20, -120.0F, 120.0F, 0.44F, 1.92F, -0.14F, -0.10F, 0.04F, 0.0F, 0.34F, RibbonPalette.CRIMSON_BLOOD));
+                list.add(sampleReverseLeftArcStrip(20, 126.0F, -114.0F, 0.42F, 1.84F, 0.22F, 0.18F, -0.04F, 0.03F, 0.34F, RibbonPalette.DIAMOND_BLUE));
             }
-            case AIR_1_SPIN -> {
-                list.add(sampleArcStrip(18, -108.0F, 114.0F, 0.40F, 1.92F, 0.24F, -0.24F, 0.12F, 0.0F, 0.32F, RibbonPalette.SHADOW_VIOLET));
-                list.add(sampleReverseLeftArcStrip(18, 108.0F, -114.0F, 0.38F, 1.88F, -0.22F, 0.28F, -0.10F, 0.06F, 0.32F, RibbonPalette.ABYSS_INDIGO));
+            case FLASH_DASH_END -> {
+                // Cú hãm xoay chữ X song sắc Đỏ Huyết + Xanh Kim Cương kết thúc cú lướt 15 block!
+                list.add(sampleDiagonalSlamStrip(18, -1.0F, 1.98F, 0.0F, 0.34F, RibbonPalette.CRIMSON_BLOOD));
+                list.add(sampleReverseDiagonalRendStrip(18, 1.92F, 0.04F, 0.34F, RibbonPalette.DIAMOND_BLUE));
             }
-            case AIR_2_WHEEL -> {
-                // Vòng tròn lửa tím thẳng đứng Pitch +360° trên không!
-                list.add(sampleVerticalWheelStrip(26, -0.26F, 0.44F, 1.95F, 0.0F, 0.56F, RibbonPalette.MONARCH_LIGHTNING));
-                list.add(sampleVerticalWheelStrip(26,  0.26F, 0.44F, 1.92F, 0.05F, 0.56F, RibbonPalette.SHADOW_VIOLET));
+            case FLASH_DASH_CHARGE, FLASH_DASH_LAUNCH -> {
+                // Pha 1 & 2 dùng WorldDashRibbon 15 block riêng
             }
-            case AIR_3_METEOR -> {
-                list.add(sampleThrustBeamStrip(14, -0.24F, -0.45F, 1.75F, 0.0F, 0.45F, RibbonPalette.MONARCH_LIGHTNING));
-                list.add(sampleThrustBeamStrip(14,  0.24F, -0.45F, 1.75F, 0.0F, 0.45F, RibbonPalette.ABYSS_INDIGO));
-            }
-            case DAGGER_DEFLECT_PARRY -> {
-                list.add(sampleReverseLeftArcStrip(16, 60.0F, -110.0F, 0.36F, 1.68F, -0.24F, 0.65F, 0.18F, 0.20F, 0.34F, RibbonPalette.MONARCH_LIGHTNING));
-            }
-            case PARRY_LETHAL_COUNTER -> {
-                list.add(sampleThrustBeamStrip(16, -0.16F, 0.08F, 2.90F, 0.0F, 0.32F, RibbonPalette.MONARCH_LIGHTNING));
-                list.add(sampleThrustBeamStrip(16,  0.16F, 0.04F, 2.75F, 0.08F, 0.32F, RibbonPalette.SHADOW_VIOLET));
-            }
-            default -> {}
         }
         return list;
     }
@@ -774,27 +542,19 @@ public final class DualBladeTrailRenderer {
         return new RibbonStrip(list, delayFrac, speedFrac, palette);
     }
 
-    /** Vòng tròn lửa tím dựng đứng theo trục dọc (`Pitch +360°`) cho **Aerial Shadow Reaper Hit 2**! */
-    private static RibbonStrip sampleVerticalWheelStrip(int knots, float xOffset, float baseR, float tipR,
-                                                        float delayFrac, float speedFrac, RibbonPalette palette) {
-        List<BladeKnot> list = new ArrayList<>(knots);
-        for (int i = 0; i < knots; i++) {
-            float u = i / (float) (knots - 1);
-            float ang = (u * 380.0F - 90.0F) * Mth.DEG_TO_RAD;
-            float c = Mth.cos(ang);
-            float s = Mth.sin(ang);
-            list.add(new BladeKnot(xOffset, s * baseR, c * baseR, xOffset * 1.15F, s * tipR, c * tipR));
-        }
-        return new RibbonStrip(list, delayFrac, speedFrac, palette);
-    }
-
+    /**
+     * Tọa độ đầu/đuôi ribbon chuyên biệt cho **Tay Trái Cầm Ngược (Reverse Grip)**:
+     * - Lưỡi kéo ngược theo mặt ngoài cẳng tay trái nên tâm quét dịch về phía vai-khuỷu trái (`+0.26` X, `-0.18` Z),
+     *   gốc ribbon bám sát cổ tay/sống lưỡi ngược (`baseAng` sớm pha `14°` so với mũi lưỡi kéo theo sau) để vệt sáng
+     *   tuôn mượt từ đúng mép lưỡi cầm ngược chứ KHÔNG bị lệch sang đầu chuôi!
+     */
     private static RibbonStrip sampleReverseLeftArcStrip(int knots, float startDeg, float endDeg,
                                                          float baseR, float tipR,
                                                          float startY, float endY, float midArchY,
                                                          float delayFrac, float speedFrac, RibbonPalette palette) {
         List<BladeKnot> list = new ArrayList<>(knots);
         float dirSign = (endDeg >= startDeg) ? 1.0F : -1.0F;
-        float lagRad = -dirSign * 14.0F * Mth.DEG_TO_RAD;
+        float lagRad = -dirSign * 14.0F * Mth.DEG_TO_RAD; // Mũi lưỡi ngược quét trễ pha theo cẳng tay 14° cực tự nhiên!
         for (int i = 0; i < knots; i++) {
             float u = i / (float) (knots - 1);
             float baseAng = Mth.lerp(u, startDeg, endDeg) * Mth.DEG_TO_RAD;
@@ -810,6 +570,25 @@ public final class DualBladeTrailRenderer {
         return new RibbonStrip(list, delayFrac, speedFrac, palette);
     }
 
+    private static RibbonStrip sampleReverseDiagonalRendStrip(int knots, float reach,
+                                                              float delayFrac, float speedFrac, RibbonPalette palette) {
+        List<BladeKnot> list = new ArrayList<>(knots);
+        for (int i = 0; i < knots; i++) {
+            float u = i / (float) (knots - 1);
+            float ang = Mth.lerp(u, -76.0F, 82.0F) * Mth.DEG_TO_RAD;
+            float fwd = Mth.cos(ang);
+            float swing = Mth.sin(ang);
+            float tilt = 36.0F * Mth.DEG_TO_RAD;
+            // Xé chéo ngược từ vai-trái ra ngoài-phải khớp cánh tay trái Reverse Grip!
+            float lx = (-swing * Mth.cos(tilt)) + 0.12F;
+            float ly = (-swing * Mth.sin(tilt)) + 0.26F;
+            float lz = fwd * 0.92F + 0.36F;
+            list.add(new BladeKnot(lx * (reach * 0.22F) + 0.16F, ly * (reach * 0.26F) + 0.06F, lz * (reach * 0.22F) - 0.10F,
+                    lx * reach, ly * reach, lz * reach));
+        }
+        return new RibbonStrip(list, delayFrac, speedFrac, palette);
+    }
+
     private static RibbonStrip sampleDiagonalSlamStrip(int knots, float sideSign, float reach,
                                                        float delayFrac, float speedFrac, RibbonPalette palette) {
         List<BladeKnot> list = new ArrayList<>(knots);
@@ -818,7 +597,7 @@ public final class DualBladeTrailRenderer {
             float ang = Mth.lerp(u, -82.0F, 80.0F) * Mth.DEG_TO_RAD;
             float fwd = Mth.cos(ang);
             float swing = Mth.sin(ang);
-            float tilt = 44.0F * Mth.DEG_TO_RAD;
+            float tilt = 42.0F * Mth.DEG_TO_RAD;
             float lx = sideSign * (-swing * Mth.cos(tilt));
             float ly = -swing * Mth.sin(tilt) + 0.22F;
             float lz = fwd * 0.96F + 0.44F;
@@ -833,26 +612,26 @@ public final class DualBladeTrailRenderer {
         List<BladeKnot> list = new ArrayList<>(knots);
         for (int i = 0; i < knots; i++) {
             float u = i / (float) (knots - 1);
-            float z = 0.28F + u * length;
-            float spread = 0.32F * (1.0F - u * 0.55F);
+            float z = 0.30F + u * length;
+            float spread = 0.36F * (1.0F - u * 0.42F);
             list.add(new BladeKnot(
-                    sideOffsetX * 0.72F, yOffset - spread * 0.46F, z,
-                    sideOffsetX + (sideOffsetX < 0 ? -spread : spread), yOffset + spread * 0.68F, z + 0.16F
+                    sideOffsetX * 0.78F, yOffset - spread * 0.48F, z,
+                    sideOffsetX + (sideOffsetX < 0 ? -spread : spread), yOffset + spread * 0.72F, z + 0.14F
             ));
         }
         return new RibbonStrip(list, delayFrac, speedFrac, palette);
     }
 
     public static void renderWorld(WorldRenderContext context, long clientTick) {
-        if (TRAILS.isEmpty() && FLURRY_CUTS.isEmpty() && LIGHTNING_BOLTS.isEmpty()
-                && AFTERIMAGES.isEmpty() && SHOCKWAVES.isEmpty() && PIERCE_RINGS.isEmpty()
-                && TOSSED_PAIRS.isEmpty() && SPARKS.isEmpty()) {
+        if (TRAILS.isEmpty() && DASH_RIBBONS.isEmpty() && FLURRY_CUTS.isEmpty() && SPARKS.isEmpty()) {
             return;
         }
         PoseStack poseStack = context.matrixStack();
         MultiBufferSource consumers = context.consumers();
         ClientLevel level = context.world();
-        if (poseStack == null || consumers == null || level == null) return;
+        if (poseStack == null || consumers == null || level == null) {
+            return;
+        }
 
         float partialTick = context.tickCounter().getGameTimeDeltaPartialTick(true);
         float nowF = clientTick + partialTick;
@@ -862,63 +641,27 @@ public final class DualBladeTrailRenderer {
         int localPlayerId = mc.player != null ? mc.player.getId() : -1;
         boolean firstPerson = !camera.isDetached();
 
+        // Dọn sạch các hiệu ứng hết hạn trước khi tách pass vẽ (tránh lỗi MultiBufferSource.BufferSource "Not building!" khi giữ đồng thời 2 VertexConsumer không cố định trong Minecraft 1.21.1!)
         TRAILS.removeIf(tr -> Math.max(0.0F, nowF - tr.startTick) >= tr.durationTicks);
+        DASH_RIBBONS.removeIf(dr -> Math.max(0.0F, nowF - dr.startTick) >= dr.durationTicks);
         FLURRY_CUTS.removeIf(cut -> (nowF - cut.startTickF) >= cut.durationTicks);
-        LIGHTNING_BOLTS.removeIf(lb -> (nowF - lb.startTickF) >= lb.durationTicks);
-        AFTERIMAGES.removeIf(ai -> (nowF - ai.startTickF) >= ai.durationTicks);
-        SHOCKWAVES.removeIf(sw -> Math.max(0.0F, nowF - sw.startTick) >= sw.durationTicks);
-        PIERCE_RINGS.removeIf(pr -> (nowF - pr.startTickF) >= pr.durationTicks);
-        TOSSED_PAIRS.removeIf(tp -> Math.max(0.0F, nowF - tp.startTick) >= tp.durationTicks);
         SPARKS.removeIf(sp -> Math.max(0.0F, nowF - sp.startTick) >= sp.durationTicks);
 
-        // Pass 0a: Cặp đoản đao 3D xoay tròn bay 6 blocks rồi hút ngược về tay (`Ruler's Authority Dagger Toss`)!
-        if (!TOSSED_PAIRS.isEmpty()) {
-            renderThrownDaggerModels(poseStack, consumers, level, camPos, nowF, partialTick);
-        }
+        boolean hasRibbons = !TRAILS.isEmpty() || !DASH_RIBBONS.isEmpty() || !FLURRY_CUTS.isEmpty();
 
-        // Pass 0b: Bóng ảnh Shadow Afterimage Clones & Shattering Shadow Decoy!
-        if (!AFTERIMAGES.isEmpty()) {
-            renderShadowAfterimages(poseStack, consumers, camPos, nowF);
-        }
-
-        boolean hasRibbons = !TRAILS.isEmpty() || !FLURRY_CUTS.isEmpty();
-
+        // Pass 1: RIBBON_BODY (toàn bộ phần thân ribbon & 10 vệt chém)
         if (hasRibbons) {
             VertexConsumer bodyVc = consumers.getBuffer(RibbonRenderTypes.RIBBON_BODY);
             renderRibbonPass(poseStack, bodyVc, false, level, camPos, nowF, partialTick, localPlayerId, firstPerson);
         }
+
+        // Pass 2: RIBBON_GLOW (toàn bộ lớp hào quang additive — lấy buffer mới sau khi xong hoàn toàn Pass 1)
         if (hasRibbons) {
             VertexConsumer glowVc = consumers.getBuffer(RibbonRenderTypes.RIBBON_GLOW);
             renderRibbonPass(poseStack, glowVc, true, level, camPos, nowF, partialTick, localPlayerId, firstPerson);
         }
 
-        if (!LIGHTNING_BOLTS.isEmpty()) {
-            VertexConsumer boltVc = consumers.getBuffer(RibbonRenderTypes.LIGHTNING_GLOW);
-            for (PurpleLightningBolt lb : LIGHTNING_BOLTS) {
-                float age = nowF - lb.startTickF;
-                if (age < 0.0F) continue;
-                renderPurpleLightning(poseStack, boltVc, camPos, lb, age / lb.durationTicks);
-            }
-        }
-
-        // Vòng sóng xung kích + vòng xuyên phá Vital Strike Rush + vòng aura máy cưa cặp đoản đao bay!
-        if (!SHOCKWAVES.isEmpty() || !PIERCE_RINGS.isEmpty() || !TOSSED_PAIRS.isEmpty()) {
-            VertexConsumer swVc = consumers.getBuffer(RibbonRenderTypes.SHOCKWAVE_RING);
-            for (ShadowShockwave sw : SHOCKWAVES) {
-                float age = Math.max(0.0F, nowF - sw.startTick);
-                renderShadowShockwave(poseStack, swVc, camPos, sw, age / sw.durationTicks);
-            }
-            for (VitalPierceRing pr : PIERCE_RINGS) {
-                float age = nowF - pr.startTickF;
-                if (age < 0.0F) continue;
-                renderVitalPierceRing(poseStack, swVc, level, camPos, pr, age / pr.durationTicks, partialTick);
-            }
-            for (ThrownDaggerPair tp : TOSSED_PAIRS) {
-                float age = Math.max(0.0F, nowF - tp.startTick);
-                renderThrownDaggerAuraRings(poseStack, swVc, level, camPos, tp, age / tp.durationTicks, partialTick);
-            }
-        }
-
+        // Pass 3: Tia lửa va chạm sắc gọn (SPARK_GLOW)
         if (!SPARKS.isEmpty()) {
             VertexConsumer sparkVc = consumers.getBuffer(RibbonRenderTypes.SPARK_GLOW);
             for (ImpactSpark sp : SPARKS) {
@@ -928,276 +671,39 @@ public final class DualBladeTrailRenderer {
         }
     }
 
-    private static Vec3 computeThrownDaggerCenter(ClientLevel level, ThrownDaggerPair tp, float progress, float partialTick) {
-        Vec3 handAnchor = tp.origin;
-        Entity owner = level.getEntity(tp.ownerId);
-        if (owner != null && owner.isAlive()) {
-            handAnchor = owner.getPosition(partialTick).add(0.0, owner.getBbHeight() * 0.58, 0.0);
-        }
-        Vec3 peak = tp.origin.add(tp.dir.scale(tp.maxDist));
-        if (progress < 0.28F) {
-            float out = DualBladeAnimState.easeOutQuart(progress / 0.28F);
-            return tp.origin.lerp(peak, out);
-        }
-        if (progress < 0.72F) {
-            return peak; // Xoay máy cưa tại chỗ ở khoảng cách 6 blocks!
-        }
-        float back = DualBladeAnimState.easeInOutCubic((progress - 0.72F) / 0.28F);
-        return peak.lerp(handAnchor, back);
-    }
-
-    /** Vẽ 2 thanh đoản đao 3D xoay tròn tốc độ máy cưa bay song song (`Ruler's Authority Dagger Toss`)! */
-    private static void renderThrownDaggerModels(PoseStack poseStack, MultiBufferSource consumers,
-                                                 ClientLevel level, Vec3 camPos, float nowF, float partialTick) {
-        if (cachedKnifeStack == null) {
-            cachedKnifeStack = new ItemStack(ModItems.DUAL_KNIFE);
-        }
-        Minecraft mc = Minecraft.getInstance();
-        DualBladeGeoRenderer.setCurrentRenderEntityId(-1); // Luôn hiện model đoản đao bay 3D!
-        for (ThrownDaggerPair tp : TOSSED_PAIRS) {
-            float age = Math.max(0.0F, nowF - tp.startTick);
-            float progress = Mth.clamp(age / tp.durationTicks, 0.0F, 1.0F);
-            Vec3 center = computeThrownDaggerCenter(level, tp, progress, partialTick);
-            float spinDeg = age * 92.0F; // Xoay ~1840°/giây như cặp máy cưa!
-
-            for (int side = -1; side <= 1; side += 2) {
-                Vec3 pos = center.add(tp.right.scale(side * 0.48));
-                poseStack.pushPose();
-                poseStack.translate(pos.x - camPos.x, pos.y - camPos.y, pos.z - camPos.z);
-                poseStack.mulPose(Axis.YP.rotationDegrees(-tp.yawDeg + spinDeg * side));
-                poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
-                poseStack.scale(1.18F, 1.18F, 1.18F);
-                mc.getItemRenderer().renderStatic(
-                        cachedKnifeStack,
-                        side < 0 ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
-                        LightTexture.FULL_BRIGHT,
-                        OverlayTexture.NO_OVERLAY,
-                        poseStack,
-                        consumers,
-                        level,
-                        0
-                );
-                poseStack.popPose();
-            }
-        }
-    }
-
-    private static void renderThrownDaggerAuraRings(PoseStack poseStack, VertexConsumer vc, ClientLevel level,
-                                                    Vec3 camPos, ThrownDaggerPair tp, float progress, float partialTick) {
-        Vec3 center = computeThrownDaggerCenter(level, tp, progress, partialTick);
-        float fade = progress < 0.12F ? (progress / 0.12F) : (1.0F - Mth.clamp((progress - 0.85F) / 0.15F, 0.0F, 1.0F));
-        int a1 = Mth.clamp(Math.round(fade * 235.0F), 0, 255);
-        int a2 = Mth.clamp(Math.round(fade * 195.0F), 0, 255);
-        float spin = progress * 720.0F;
-
-        for (int side = -1; side <= 1; side += 2) {
-            Vec3 pos = center.add(tp.right.scale(side * 0.48));
-            poseStack.pushPose();
-            poseStack.translate(pos.x - camPos.x, pos.y - camPos.y, pos.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(spin * side));
-            VfxRenderHelper.drawHorizontalQuad(vc, poseStack.last(), 0.0F, 0.92F, 138, 43, 226, a1);
-            VfxRenderHelper.drawHorizontalQuad(vc, poseStack.last(), 0.04F, 0.62F, 148, 0, 211, a2);
-            poseStack.popPose();
-        }
-    }
-
-    private static void renderVitalPierceRing(PoseStack poseStack, VertexConsumer vc, ClientLevel level,
-                                              Vec3 camPos, VitalPierceRing pr, float progress, float partialTick) {
-        float expand = DualBladeAnimState.easeOutExpo(Mth.clamp(progress, 0.0F, 1.0F));
-        float fade = 1.0F - Mth.clamp((progress - 0.25F) / 0.75F, 0.0F, 1.0F);
-        if (fade <= 0.02F) return;
-
-        Vec3 base = new Vec3(pr.fallbackX, pr.fallbackY, pr.fallbackZ);
-        Entity owner = level.getEntity(pr.ownerId);
-        if (owner != null && owner.isAlive()) {
-            base = owner.getPosition(partialTick).add(0.0, owner.getBbHeight() * 0.58, 0.0);
-        }
-        Vec3 fwd = Vec3.directionFromRotation(Mth.clamp(pr.pitchDeg, -35.0F, 35.0F) * 0.45F, pr.yawDeg).normalize();
-        Vec3 right = new Vec3(-fwd.z, 0.0, fwd.x);
-        if (right.lengthSqr() > 1e-4) right = right.normalize();
-        Vec3 pos = base.add(fwd.scale(pr.forwardDist + expand * 0.55F)).add(right.scale(pr.sideOff)).add(0.0, pr.yOff, 0.0);
-
-        float r = 0.22F + expand * 0.52F;
-        int alpha = Mth.clamp(Math.round(fade * 245.0F), 0, 255);
-        poseStack.pushPose();
-        poseStack.translate(pos.x - camPos.x, pos.y - camPos.y, pos.z - camPos.z);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-pr.yawDeg));
-        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
-        VfxRenderHelper.drawHorizontalQuad(vc, poseStack.last(), 0.0F, r, 148, 0, 211, alpha);
-        VfxRenderHelper.drawHorizontalQuad(vc, poseStack.last(), 0.02F, r * 0.62F, 240, 210, 255, alpha);
-        poseStack.popPose();
-    }
-
-    private static void renderShadowAfterimages(PoseStack poseStack, MultiBufferSource consumers,
-                                                Vec3 camPos, float nowF) {
-        if (cachedAfterimageModel == null) {
-            cachedAfterimageModel = new PlayerModel<>(
-                    Minecraft.getInstance().getEntityModels().bakeLayer(ModelLayers.PLAYER), false);
-            cachedAfterimageModel.young = false;
-        }
-        PlayerModel<AbstractClientPlayer> model = cachedAfterimageModel;
-
-        for (ShadowAfterimage ai : AFTERIMAGES) {
-            float age = nowF - ai.startTickF;
-            if (age < 0.0F) continue;
-            float progress = Mth.clamp(age / ai.durationTicks, 0.0F, 1.0F);
-            float fade = (1.0F - progress) * (1.0F - progress * 0.45F);
-            if (fade <= 0.02F) continue;
-
-            applyAfterimageSlashPose(model, ai.poseVariant);
-
-            poseStack.pushPose();
-            poseStack.translate(ai.x - camPos.x, ai.y - camPos.y + (ai.poseVariant == 4 ? progress * 0.24 : 0.0), ai.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - ai.yawDeg));
-            float shatterScale = ai.poseVariant == 4 ? (1.0F + progress * 0.28F) : 1.0F;
-            poseStack.scale(-0.9375F * shatterScale, -0.9375F * shatterScale, 0.9375F * shatterScale);
-            poseStack.translate(0.0F, -1.501F, 0.0F);
-
-            int bodyAlpha = Mth.clamp(Math.round(fade * 175.0F), 0, 255);
-            int shadowCoreColor = FastColor.ARGB32.color(bodyAlpha, 18, 4, 34);
-            VertexConsumer shadowVc = consumers.getBuffer(RenderType.entityTranslucent(ai.skinTexture));
-            model.renderToBuffer(poseStack, shadowVc, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, shadowCoreColor);
-
-            poseStack.pushPose();
-            poseStack.scale(1.06F, 1.04F, 1.06F);
-            int rimAlpha = Mth.clamp(Math.round(fade * 145.0F), 0, 255);
-            int purpleRimColor = FastColor.ARGB32.color(rimAlpha, 152, 46, 245);
-            VertexConsumer rimVc = consumers.getBuffer(RenderType.entityTranslucentEmissive(ai.skinTexture));
-            model.renderToBuffer(poseStack, rimVc, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, purpleRimColor);
-            poseStack.popPose();
-
-            poseStack.popPose();
-        }
-    }
-
-    private static void applyAfterimageSlashPose(PlayerModel<AbstractClientPlayer> m, int variant) {
-        m.setAllVisible(true);
-        m.head.setRotation(0.10F, 0.0F, 0.0F);
-        m.body.setRotation(0.32F, 0.0F, 0.0F);
-        m.rightLeg.setRotation(0.55F, 0.0F, 0.14F);
-        m.leftLeg.setRotation(-0.55F, 0.0F, -0.14F);
-        switch (variant) {
-            case 0 -> {
-                m.body.yRot = -0.40F;
-                m.rightArm.setRotation(-1.35F, -0.95F, 0.45F);
-                m.leftArm.setRotation(0.58F, 0.20F, -0.45F);
-            }
-            case 1 -> {
-                m.body.yRot = 0.42F;
-                m.leftArm.setRotation(-1.90F, 0.90F, -0.25F);
-                m.rightArm.setRotation(0.52F, -0.22F, 0.42F);
-            }
-            case 2 -> {
-                m.body.xRot = 0.42F;
-                m.rightArm.setRotation(-0.92F, -0.85F, 0.32F);
-                m.leftArm.setRotation(-0.92F, 0.85F, -0.32F);
-                m.leftLeg.setRotation(-0.85F, 0.0F, -0.18F);
-                m.rightLeg.setRotation(0.45F, 0.0F, 0.18F);
-            }
-            case 4 -> {
-                // Tàn Ảnh Bóng Tối bị chém vỡ trong tư thế Shadow Cross Block!
-                m.body.xRot = 0.36F;
-                m.rightArm.setRotation(-1.55F, -0.62F, 0.24F);
-                m.leftArm.setRotation(-1.55F, 0.62F, -0.24F);
-            }
-            default -> {
-                m.body.yRot = 0.25F;
-                m.rightArm.setRotation(-1.38F, -0.25F, 1.38F);
-                m.leftArm.setRotation(-1.38F, 0.25F, -1.38F);
-            }
-        }
-        m.hat.copyFrom(m.head);
-        m.jacket.copyFrom(m.body);
-        m.rightSleeve.copyFrom(m.rightArm);
-        m.leftSleeve.copyFrom(m.leftArm);
-        m.rightPants.copyFrom(m.rightLeg);
-        m.leftPants.copyFrom(m.leftLeg);
-    }
-
-    private static void renderPurpleLightning(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
-                                              PurpleLightningBolt lb, float progress) {
-        float fade = progress < 0.15F
-                ? (progress / 0.15F)
-                : (1.0F - Mth.clamp((progress - 0.25F) / 0.75F, 0.0F, 1.0F));
-        if (fade <= 0.02F) return;
-
-        int aOuter = Mth.clamp(Math.round(fade * 235.0F), 0, 255);
-        int aCore = Mth.clamp(Math.round(fade * 255.0F), 0, 255);
-        PoseStack.Pose pose = poseStack.last();
-
-        for (int i = 0; i < lb.x.length - 1; i++) {
-            float x0 = (float) (lb.x[i] - camPos.x);
-            float y0 = (float) (lb.y[i] - camPos.y);
-            float z0 = (float) (lb.z[i] - camPos.z);
-            float x1 = (float) (lb.x[i + 1] - camPos.x);
-            float y1 = (float) (lb.y[i + 1] - camPos.y);
-            float z1 = (float) (lb.z[i + 1] - camPos.z);
-
-            float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-            float len = Mth.sqrt(dx * dx + dy * dy + dz * dz);
-            if (len < 1e-4F) continue;
-            float ux = dx / len, uy = dy / len, uz = dz / len;
-            float px = -uz, py = 0.0F, pz = ux;
-            float plen = Mth.sqrt(px * px + pz * pz);
-            if (plen < 1e-3F) {
-                px = 1.0F; py = 0.0F; pz = 0.0F;
-            } else {
-                px /= plen; pz /= plen;
-            }
-            float qx = uy * pz - uz * py;
-            float qy = uz * px - ux * pz;
-            float qz = ux * py - uy * px;
-
-            float w = lb.width * (1.0F - progress * 0.35F);
-            emitQuad(vc, pose,
-                    x0 - px * w, y0 - py * w, z0 - pz * w, 0.0F, 0.0F, 148, 0, 211, aOuter,
-                    x0 + px * w, y0 + py * w, z0 + pz * w, 1.0F, 0.0F, 148, 0, 211, aOuter,
-                    x1 + px * w, y1 + py * w, z1 + pz * w, 1.0F, 1.0F, 148, 0, 211, aOuter,
-                    x1 - px * w, y1 - py * w, z1 - pz * w, 0.0F, 1.0F, 148, 0, 211, aOuter);
-            emitQuad(vc, pose,
-                    x0 - qx * w, y0 - qy * w, z0 - qz * w, 0.0F, 0.0F, 148, 0, 211, aOuter,
-                    x0 + qx * w, y0 + qy * w, z0 + qz * w, 1.0F, 0.0F, 148, 0, 211, aOuter,
-                    x1 + qx * w, y1 + qy * w, z1 + qz * w, 1.0F, 1.0F, 148, 0, 211, aOuter,
-                    x1 - qx * w, y1 - qy * w, z1 - qz * w, 0.0F, 1.0F, 148, 0, 211, aOuter);
-            float cw = w * 0.42F;
-            emitQuad(vc, pose,
-                    x0 - px * cw, y0 - py * cw, z0 - pz * cw, 0.25F, 0.0F, 245, 224, 255, aCore,
-                    x0 + px * cw, y0 + py * cw, z0 + pz * cw, 0.75F, 0.0F, 245, 224, 255, aCore,
-                    x1 + px * cw, y1 + py * cw, z1 + pz * cw, 0.75F, 1.0F, 245, 224, 255, aCore,
-                    x1 - px * cw, y1 - py * cw, z1 - pz * cw, 0.25F, 1.0F, 245, 224, 255, aCore);
-        }
-    }
-
-    private static void renderShadowShockwave(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
-                                              ShadowShockwave sw, float progress) {
-        float expand = DualBladeAnimState.easeOutExpo(Mth.clamp(progress, 0.0F, 1.0F));
-        float fade = 1.0F - Mth.clamp((progress - 0.18F) / 0.82F, 0.0F, 1.0F);
-        if (fade <= 0.02F) return;
-
-        float r = sw.maxRadius * (0.20F + 0.80F * expand);
-        int a1 = Mth.clamp(Math.round(fade * 235.0F), 0, 255);
-        int a2 = Mth.clamp(Math.round(fade * 190.0F), 0, 255);
-
-        poseStack.pushPose();
-        poseStack.translate(sw.x - camPos.x, sw.y - camPos.y + 0.08, sw.z - camPos.z);
-        VfxRenderHelper.drawHorizontalQuad(vc, poseStack.last(), 0.02F, r, 138, 43, 226, a1);
-        poseStack.mulPose(Axis.YP.rotationDegrees(progress * 110.0F));
-        VfxRenderHelper.drawHorizontalQuad(vc, poseStack.last(), 0.14F, r * 0.74F, 148, 0, 211, a2);
-        poseStack.popPose();
-    }
-
     private static void renderRibbonPass(PoseStack poseStack, VertexConsumer vc, boolean glowPass,
                                          ClientLevel level, Vec3 camPos, float nowF, float partialTick,
                                          int localPlayerId, boolean firstPerson) {
+        // 1. Dải lụa combo 5 nhịp / Sprint / Air
         for (MoveTrail tr : TRAILS) {
             float age = Math.max(0.0F, nowF - tr.startTick);
             float progress = Mth.clamp(age / tr.durationTicks, 0.0F, 1.0F);
             renderMoveTrail(poseStack, vc, glowPass, level, camPos, tr, progress, partialTick, localPlayerId, firstPerson);
         }
 
+        // 2. 2 dải lụa song song của chiêu Flash Dash
+        for (WorldDashRibbon dr : DASH_RIBBONS) {
+            float age = Math.max(0.0F, nowF - dr.startTick);
+            float progress = Mth.clamp(age / dr.durationTicks, 0.0F, 1.0F);
+            float fade = progress < 0.10F
+                    ? (progress / 0.10F)
+                    : (1.0F - Mth.clamp((progress - 0.45F) / 0.55F, 0.0F, 1.0F));
+            fade = fade * fade * (3.0F - 2.0F * fade);
+            if (fade > 0.01F) {
+                poseStack.pushPose();
+                poseStack.translate(dr.originX - camPos.x, dr.originY - camPos.y, dr.originZ - camPos.z);
+                drawCalligraphicStrip(poseStack.last(), vc, glowPass, dr.rightDiamondStrip, progress, fade);
+                drawCalligraphicStrip(poseStack.last(), vc, glowPass, dr.leftNetheriteStrip, progress, fade);
+                poseStack.popPose();
+            }
+        }
+
+        // 3. 10 vệt chém chéo sắc lẹm bùng nổ trên thân mục tiêu
         for (TargetSlashCut cut : FLURRY_CUTS) {
             float age = nowF - cut.startTickF;
-            if (age < 0.0F) continue;
+            if (age < 0.0F) {
+                continue; // Chưa tới nhịp trễ stagger
+            }
             renderTargetSlashCut(poseStack, vc, glowPass, camPos, cut, age / cut.durationTicks);
         }
     }
@@ -1231,7 +737,7 @@ public final class DualBladeTrailRenderer {
 
         float globalFade = progress < 0.10F
                 ? (progress / 0.10F)
-                : (1.0F - Mth.clamp((progress - 0.50F) / 0.50F, 0.0F, 1.0F));
+                : (1.0F - Mth.clamp((progress - 0.52F) / 0.48F, 0.0F, 1.0F));
         globalFade = globalFade * globalFade * (3.0F - 2.0F * globalFade);
 
         if (globalFade > 0.01F) {
@@ -1239,23 +745,25 @@ public final class DualBladeTrailRenderer {
                 drawCalligraphicStrip(poseStack.last(), vc, glowPass, strip, progress, globalFade);
             }
         }
+
         poseStack.popPose();
     }
 
     private static void renderTargetSlashCut(PoseStack poseStack, VertexConsumer vc, boolean glowPass,
                                              Vec3 camPos, TargetSlashCut cut, float progress) {
-        float expand = DualBladeAnimState.easeOutExpo(Mth.clamp(progress / 0.26F, 0.0F, 1.0F));
-        float fade = progress < 0.12F
-                ? (progress / 0.12F)
+        float expand = DualBladeAnimState.easeOutQuart(Mth.clamp(progress / 0.28F, 0.0F, 1.0F));
+        float fade = progress < 0.14F
+                ? (progress / 0.14F)
                 : (1.0F - Mth.clamp((progress - 0.34F) / 0.66F, 0.0F, 1.0F));
-        if (fade <= 0.01F) return;
-
+        if (fade <= 0.01F) {
+            return;
+        }
         float len = cut.halfLength * (0.35F + 0.65F * expand);
         float w = cut.halfWidth * (1.05F - progress * 0.55F);
         RibbonPalette pal = cut.palette;
 
-        int aTail = Mth.clamp(Math.round(fade * 195.0F), 0, 255);
-        int aMid = Mth.clamp(Math.round(fade * 248.0F), 0, 255);
+        int aTail = Mth.clamp(Math.round(fade * 140.0F), 0, 255);
+        int aMid = Mth.clamp(Math.round(fade * 245.0F), 0, 255);
         int aCore = Mth.clamp(Math.round(fade * 255.0F), 0, 255);
 
         poseStack.pushPose();
@@ -1266,6 +774,7 @@ public final class DualBladeTrailRenderer {
 
         PoseStack.Pose pose = poseStack.last();
         if (!glowPass) {
+            // Cánh chém thư pháp sắc nhọn 2 đầu (2 nửa ghép thoi đối xứng theo trục X)
             emitQuad(vc, pose,
                     -len, 0.0F, 0.0F, 0.02F, 0.50F, pal.tailR, pal.tailG, pal.tailB, aTail,
                     0.0F, -w,   0.0F, 0.50F, 0.08F, pal.tailR, pal.tailG, pal.tailB, aTail,
@@ -1277,22 +786,26 @@ public final class DualBladeTrailRenderer {
                      len, 0.0F, 0.0F, 0.98F, 0.50F, pal.midR,  pal.midG,  pal.midB,  aMid,
                     0.0F,  w,   0.0F, 0.50F, 0.92F, pal.midR,  pal.midG,  pal.midB,  aMid);
         } else {
-            float midW = w * 0.50F;
+            // Lõi trắng-băng chói siêu sắc (`RIBBON_GLOW` additive) dọc trung tâm đường chém
+            float midW = w * 0.52F;
             emitQuad(vc, pose,
                     -len, 0.0F,  0.01F, 0.02F, 0.92F, pal.coreR, pal.coreG, pal.coreB, aCore,
                     0.0F, -midW, 0.01F, 0.50F, 0.80F, pal.midR,  pal.midG,  pal.midB,  aMid,
                      len, 0.0F,  0.01F, 0.98F, 0.92F, pal.coreR, pal.coreG, pal.coreB, aCore,
                     0.0F,  midW, 0.01F, 0.50F, 0.98F, pal.coreR, pal.coreG, pal.coreB, aCore);
         }
+
         poseStack.popPose();
     }
 
     private static void drawCalligraphicStrip(PoseStack.Pose pose, VertexConsumer vc, boolean glowPass,
                                               RibbonStrip strip, float progress, float globalFade) {
         float localP = Mth.clamp((progress - strip.startDelayFrac) / Math.max(0.15F, 1.0F - strip.startDelayFrac), 0.0F, 1.0F);
-        float headFrac = DualBladeAnimState.easeOutExpo(Mth.clamp(localP / strip.sweepSpeedFrac, 0.0F, 1.0F));
-        float tailFrac = Mth.clamp((localP - 0.36F) / 0.64F, 0.0F, 0.92F);
-        if (headFrac <= tailFrac + 0.03F) return;
+        float headFrac = DualBladeAnimState.easeOutQuart(Mth.clamp(localP / strip.sweepSpeedFrac, 0.0F, 1.0F));
+        float tailFrac = Mth.clamp((localP - 0.38F) / 0.62F, 0.0F, 0.92F);
+        if (headFrac <= tailFrac + 0.03F) {
+            return;
+        }
 
         int iStart = Mth.clamp((int) Math.floor(tailFrac * (strip.count - 1)), 0, strip.count - 2);
         int iEnd = Mth.clamp((int) Math.ceil(headFrac * (strip.count - 1)), iStart + 1, strip.count - 1);
@@ -1316,8 +829,8 @@ public final class DualBladeTrailRenderer {
             float bz1 = Mth.lerp(1.0F - taper1, strip.bz[i + 1], strip.tz[i + 1]);
             float tx1 = strip.tx[i + 1], ty1 = strip.ty[i + 1], tz1 = strip.tz[i + 1];
 
-            float f0 = globalFade * (0.38F + 0.62F * taper0);
-            float f1 = globalFade * (0.38F + 0.62F * taper1);
+            float f0 = globalFade * (0.36F + 0.64F * taper0);
+            float f1 = globalFade * (0.36F + 0.64F * taper1);
 
             int aMid0 = Mth.clamp(Math.round(f0 * 246.0F), 0, 255);
             int aMid1 = Mth.clamp(Math.round(f1 * 246.0F), 0, 255);
@@ -1327,15 +840,17 @@ public final class DualBladeTrailRenderer {
             if (!glowPass) {
                 float mx0 = Mth.lerp(0.54F, bx0, tx0), my0 = Mth.lerp(0.54F, by0, ty0), mz0 = Mth.lerp(0.54F, bz0, tz0);
                 float mx1 = Mth.lerp(0.54F, bx1, tx1), my1 = Mth.lerp(0.54F, by1, ty1), mz1 = Mth.lerp(0.54F, bz1, tz1);
-                int aTail0 = Mth.clamp(Math.round(f0 * 180.0F), 0, 255);
-                int aTail1 = Mth.clamp(Math.round(f1 * 180.0F), 0, 255);
+                int aTail0 = Mth.clamp(Math.round(f0 * 160.0F), 0, 255);
+                int aTail1 = Mth.clamp(Math.round(f1 * 160.0F), 0, 255);
 
+                // Tầng 1->2 (`RIBBON_BODY` NO_CULL): đuôi tối -> dải giữa
                 emitQuad(vc, pose,
                         bx0, by0, bz0, u0, 0.04F, pal.tailR, pal.tailG, pal.tailB, aTail0,
                         bx1, by1, bz1, u1, 0.04F, pal.tailR, pal.tailG, pal.tailB, aTail1,
                         mx1, my1, mz1, u1, 0.56F, pal.midR,  pal.midG,  pal.midB,  aMid1,
                         mx0, my0, mz0, u0, 0.56F, pal.midR,  pal.midG,  pal.midB,  aMid0);
 
+                // Tầng 2->3 (`RIBBON_BODY` NO_CULL): dải giữa -> lõi cạnh cắt trắng-băng
                 emitQuad(vc, pose,
                         mx0, my0, mz0, u0, 0.56F, pal.midR,  pal.midG,  pal.midB,  aMid0,
                         mx1, my1, mz1, u1, 0.56F, pal.midR,  pal.midG,  pal.midB,  aMid1,
@@ -1345,6 +860,7 @@ public final class DualBladeTrailRenderer {
                 float cx0 = Mth.lerp(0.74F, bx0, tx0), cy0 = Mth.lerp(0.74F, by0, ty0), cz0 = Mth.lerp(0.74F, bz0, tz0);
                 float cx1 = Mth.lerp(0.74F, bx1, tx1), cy1 = Mth.lerp(0.74F, by1, ty1), cz1 = Mth.lerp(0.74F, bz1, tz1);
 
+                // Lớp hào quang additive (`RIBBON_GLOW` NO_CULL) dọc mép cắt sáng chói
                 emitQuad(vc, pose,
                         cx0, cy0 + 0.015F, cz0, u0, 0.74F, pal.midR,  pal.midG,  pal.midB,  aMid0,
                         cx1, cy1 + 0.015F, cz1, u1, 0.74F, pal.midR,  pal.midG,  pal.midB,  aMid1,
@@ -1373,8 +889,9 @@ public final class DualBladeTrailRenderer {
         double pz = sp.oz + sp.vz * ease * 3.0;
         float s = sp.size * (1.0F - t * 0.60F);
         int a = Mth.clamp(Math.round((1.0F - t) * 250.0F), 0, 255);
-        if (s <= 0.005F || a <= 4) return;
-
+        if (s <= 0.005F || a <= 4) {
+            return;
+        }
         poseStack.pushPose();
         poseStack.translate(px - camPos.x, py - camPos.y, pz - camPos.z);
         poseStack.mulPose(camera.rotation());

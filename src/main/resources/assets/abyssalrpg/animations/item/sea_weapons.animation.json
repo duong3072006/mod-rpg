@@ -3,18 +3,8 @@
   "animations": {
     "animation.sea_weapons.idle": {
       "loop": true,
-      "animation_length": 3.2,
-      "bones": {
-        "lantern_body": {
-          "rotation": {
-            "0.0": [2.5, 0, 3.5],
-            "0.8": [-1.5, 0, -2.8],
-            "1.6": [-2.5, 0, -3.5],
-            "2.4": [1.5, 0, 2.8],
-            "3.2": [2.5, 0, 3.5]
-          }
-        }
-      }
+      "animation_length": 1.0,
+      "bones": {}
     }
   }
 }

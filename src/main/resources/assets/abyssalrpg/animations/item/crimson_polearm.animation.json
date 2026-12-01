@@ -1,0 +1,384 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "idle_spear": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.04,
+      "bones": {
+        "scythe_hinge": { "scale": [0.0, 0.0, 0.0] }
+      }
+    },
+    "idle_scythe": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.04,
+      "bones": {
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": { "scale": [1.0, 1.0, 1.0] }
+      }
+    },
+    "scythe_idle": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.04,
+      "bones": {
+        "root": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0]
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": { "scale": [1.0, 1.0, 1.0] }
+      }
+    },
+    "transform_to_scythe": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.32,
+      "bones": {
+        "scythe_hinge": {
+          "scale": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0], "easing": "easeOutBack" },
+            "0.22": { "vector": [1.14, 1.14, 1.14], "easing": "easeOutBack" },
+            "0.32": { "vector": [1.0, 1.0, 1.0], "easing": "easeOutCubic" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [-26.0, 0.0, 0.0], "easing": "easeOutBack" },
+            "0.32": { "vector": [0.0, 0.0, 0.0], "easing": "easeOutCubic" }
+          }
+        }
+      }
+    },
+    "transform_to_spear": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.24,
+      "bones": {
+        "scythe_hinge": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0], "easing": "easeInBack" },
+            "0.24": { "vector": [0.0, 0.0, 0.0], "easing": "easeInCubic" }
+          }
+        }
+      }
+    },
+    "scythe_attack_1": {
+      "loop": false,
+      "animation_length": 0.62,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.15": { "vector": [0.15, 0.12, 0.08], "easing": "easeInOutSine" },
+            "0.40": { "vector": [-0.28, -0.18, -0.22], "easing": "easeOutCubic" },
+            "0.47": { "vector": [-0.28, -0.18, -0.22] },
+            "0.62": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.15": { "vector": [-14.0, 22.0, 18.0], "easing": "easeInOutSine" },
+            "0.40": { "vector": [28.0, -30.0, -34.0], "easing": "easeOutCubic" },
+            "0.47": { "vector": [28.0, -30.0, -34.0] },
+            "0.62": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.15": { "vector": [1.0, 1.01, 1.02], "easing": "easeInOutSine" },
+            "0.40": { "vector": [1.0, 1.06, 1.12], "easing": "easeOutCubic" },
+            "0.47": { "vector": [1.0, 1.06, 1.12] },
+            "0.62": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    },
+    "scythe_attack_2": {
+      "loop": false,
+      "animation_length": 0.62,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.15": { "vector": [-0.20, 0.18, 0.06], "easing": "easeInOutSine" },
+            "0.40": { "vector": [0.28, -0.22, -0.22], "easing": "easeOutCubic" },
+            "0.47": { "vector": [0.28, -0.22, -0.22] },
+            "0.62": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.15": { "vector": [-18.0, -28.0, -22.0], "easing": "easeInOutSine" },
+            "0.40": { "vector": [28.0, 28.0, 34.0], "easing": "easeOutCubic" },
+            "0.47": { "vector": [28.0, 28.0, 34.0] },
+            "0.62": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.15": { "vector": [1.0, 1.01, 1.02], "easing": "easeInOutSine" },
+            "0.40": { "vector": [1.0, 1.06, 1.12], "easing": "easeOutCubic" },
+            "0.47": { "vector": [1.0, 1.06, 1.12] },
+            "0.62": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    },
+    "scythe_attack_3": {
+      "loop": false,
+      "animation_length": 0.72,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.16": { "vector": [-0.24, -0.18, -0.10], "easing": "easeInOutSine" },
+            "0.49": { "vector": [0.32, -0.06, -0.22], "easing": "easeOutCubic" },
+            "0.56": { "vector": [0.32, -0.06, -0.22] },
+            "0.72": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.16": { "vector": [8.0, -32.0, -18.0], "easing": "easeInOutSine" },
+            "0.49": { "vector": [10.0, 34.0, 22.0], "easing": "easeOutCubic" },
+            "0.56": { "vector": [10.0, 34.0, 22.0] },
+            "0.72": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.16": { "vector": [1.0, 1.02, 1.03], "easing": "easeInOutSine" },
+            "0.49": { "vector": [1.0, 1.08, 1.15], "easing": "easeOutCubic" },
+            "0.56": { "vector": [1.0, 1.08, 1.15] },
+            "0.72": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    },
+    "scythe_attack_4": {
+      "loop": false,
+      "animation_length": 0.85,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.22": { "vector": [0.08, 0.60, 0.08], "easing": "easeInOutSine" },
+            "0.48": { "vector": [-0.18, -2.00, -0.34], "easing": "easeOutCubic" },
+            "0.63": { "vector": [-0.18, -2.00, -0.34] },
+            "0.85": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.22": { "vector": [-24.0, 10.0, 12.0], "easing": "easeInOutSine" },
+            "0.48": { "vector": [34.0, -18.0, -24.0], "easing": "easeOutCubic" },
+            "0.63": { "vector": [34.0, -18.0, -24.0] },
+            "0.85": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.22": { "vector": [1.0, 1.03, 1.06], "easing": "easeInOutSine" },
+            "0.48": { "vector": [1.0, 1.10, 1.18], "easing": "easeOutCubic" },
+            "0.63": { "vector": [1.0, 1.10, 1.18] },
+            "0.85": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    },
+    "scythe_air_slash": {
+      "loop": false,
+      "animation_length": 0.68,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.16": { "vector": [0.12, 0.45, 0.14], "easing": "easeInOutSine" },
+            "0.42": { "vector": [-0.22, -0.55, -0.32], "easing": "easeOutCubic" },
+            "0.50": { "vector": [-0.22, -0.55, -0.32] },
+            "0.68": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.16": { "vector": [-28.0, 18.0, 14.0], "easing": "easeInOutSine" },
+            "0.42": { "vector": [36.0, -24.0, -26.0], "easing": "easeOutCubic" },
+            "0.50": { "vector": [36.0, -24.0, -26.0] },
+            "0.68": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.16": { "vector": [1.0, 1.02, 1.04], "easing": "easeInOutSine" },
+            "0.42": { "vector": [1.0, 1.08, 1.14], "easing": "easeOutCubic" },
+            "0.50": { "vector": [1.0, 1.08, 1.14] },
+            "0.68": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    },
+    "scythe_dash_thrust": {
+      "loop": false,
+      "animation_length": 0.60,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.13": { "vector": [0.22, -0.20, 0.12], "easing": "easeInOutSine" },
+            "0.36": { "vector": [-0.26, -0.28, -0.95], "easing": "easeOutCubic" },
+            "0.44": { "vector": [-0.26, -0.28, -0.95] },
+            "0.60": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.13": { "vector": [22.0, 28.0, 16.0], "easing": "easeInOutSine" },
+            "0.36": { "vector": [26.0, -28.0, -24.0], "easing": "easeOutCubic" },
+            "0.44": { "vector": [26.0, -28.0, -24.0] },
+            "0.60": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.13": { "vector": [1.0, 1.02, 1.04], "easing": "easeInOutSine" },
+            "0.36": { "vector": [1.0, 1.08, 1.14], "easing": "easeOutCubic" },
+            "0.44": { "vector": [1.0, 1.08, 1.14] },
+            "0.60": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    },
+    "scythe_crouch_uppercut": {
+      "loop": false,
+      "animation_length": 0.64,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.15": { "vector": [-0.20, -0.80, -0.10], "easing": "easeInOutSine" },
+            "0.40": { "vector": [0.22, 0.55, -0.24], "easing": "easeOutCubic" },
+            "0.47": { "vector": [0.22, 0.55, -0.24] },
+            "0.64": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.15": { "vector": [24.0, -28.0, -32.0], "easing": "easeInOutSine" },
+            "0.40": { "vector": [-26.0, 28.0, 26.0], "easing": "easeOutCubic" },
+            "0.47": { "vector": [-26.0, 28.0, 26.0] },
+            "0.64": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.15": { "vector": [1.0, 1.02, 1.04], "easing": "easeInOutSine" },
+            "0.40": { "vector": [1.0, 1.08, 1.14], "easing": "easeOutCubic" },
+            "0.47": { "vector": [1.0, 1.08, 1.14] },
+            "0.64": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    },
+    "scythe_weapon_art_1": {
+      "loop": false,
+      "animation_length": 0.90,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.16": { "vector": [0.26, -0.18, 0.14], "easing": "easeInOutSine" },
+            "0.38": { "vector": [-0.30, -0.24, -0.32], "easing": "easeOutCubic" },
+            "0.58": { "vector": [0.34, -0.24, -0.44], "easing": "easeOutCubic" },
+            "0.70": { "vector": [0.34, -0.24, -0.44] },
+            "0.90": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.16": { "vector": [12.0, 36.0, 22.0], "easing": "easeInOutSine" },
+            "0.38": { "vector": [16.0, -34.0, -28.0], "easing": "easeOutCubic" },
+            "0.58": { "vector": [18.0, 36.0, 30.0], "easing": "easeOutCubic" },
+            "0.70": { "vector": [18.0, 36.0, 30.0] },
+            "0.90": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.16": { "vector": [1.0, 1.03, 1.06], "easing": "easeInOutSine" },
+            "0.58": { "vector": [1.0, 1.10, 1.18], "easing": "easeOutCubic" },
+            "0.70": { "vector": [1.0, 1.10, 1.18] },
+            "0.90": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    },
+    "scythe_weapon_art_2": {
+      "loop": false,
+      "animation_length": 1.00,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.30": { "vector": [0.10, 1.40, 0.10], "easing": "easeInOutSine" },
+            "0.56": { "vector": [-0.22, -2.40, -0.48], "easing": "easeOutCubic" },
+            "0.74": { "vector": [-0.22, -2.40, -0.48] },
+            "1.00": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          },
+          "rotation": {
+            "0.0":  { "vector": [0.0, 0.0, 0.0] },
+            "0.30": { "vector": [-32.0, 12.0, 14.0], "easing": "easeInOutSine" },
+            "0.56": { "vector": [38.0, -20.0, -28.0], "easing": "easeOutCubic" },
+            "0.74": { "vector": [38.0, -20.0, -28.0] },
+            "1.00": { "vector": [0.0, 0.0, 0.0], "easing": "easeInOutSine" }
+          }
+        },
+        "scythe_hinge": {
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "scythe_blade_glow": {
+          "scale": {
+            "0.0":  { "vector": [1.0, 1.0, 1.0] },
+            "0.30": { "vector": [1.0, 1.06, 1.12], "easing": "easeInOutSine" },
+            "0.56": { "vector": [1.0, 1.14, 1.22], "easing": "easeOutCubic" },
+            "0.74": { "vector": [1.0, 1.14, 1.22] },
+            "1.00": { "vector": [1.0, 1.0, 1.0], "easing": "easeInOutSine" }
+          }
+        }
+      }
+    }
+  }
+}

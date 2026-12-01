@@ -1,13 +1,14 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
 import com.abyssalrpg.client.anim.KatanaAnimManager;
 import com.abyssalrpg.client.anim.MuramasaAnimManager;
-import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.anim.TogetsuBentArmRig;
+import com.abyssalrpg.client.anim.abyssal.AbyssalMixinBridge;
 import com.abyssalrpg.client.renderer.CerberusArmorRenderer;
 import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.registry.ModItems;
@@ -44,8 +45,10 @@ public abstract class PlayerRendererMixin {
         FullBodyPose pose = null;
         if (heldMain.is(ModItems.MURAMASA)) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
+        } else if (heldMain.is(ModItems.CRIMSON_POLEARM)) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         } else if (heldMain.is(ModItems.SEA_TRIDENT)) {
-            pose = SeaWeaponsAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
+            pose = AbyssalMixinBridge.applyPlayerPose(player, partialTick, 0.0F, bob);
         } else if (heldMain.is(ModItems.EXCALIBUR)) {
             pose = ExcaliburAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         } else if (heldMain.is(ModItems.KATANA)) {
@@ -68,10 +71,13 @@ public abstract class PlayerRendererMixin {
             pose = KatanaAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         }
         if (pose == null) {
-            pose = SeaWeaponsAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
+            pose = AbyssalMixinBridge.applyPlayerPose(player, partialTick, 0.0F, bob);
         }
         if (pose == null) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
+        }
+        if (pose == null) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         }
         if (pose == null) {
             return;

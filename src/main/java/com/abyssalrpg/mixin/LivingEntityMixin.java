@@ -5,6 +5,7 @@ import com.abyssalrpg.api.BossHealthHolder;
 import com.abyssalrpg.combat.BossCombatEnhancer;
 import com.abyssalrpg.combat.CerberusArmorHandler;
 import com.abyssalrpg.combat.CinderDragonArmorHandler;
+import com.abyssalrpg.combat.CrimsonPolearmCombatHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
@@ -62,13 +63,14 @@ public abstract class LivingEntityMixin {
                                                         CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (!self.level().isClientSide && (DualBladeCombatHandler.isDashInvulnerable(self, source)
-                || DualBladeCombatHandler.tryGuardOrParryIncomingDamage(self, source, amount)
-                || TogetsuCombatHandler.tryDeflectVortexOrDashDamage(self, source, amount)
+                || TogetsuCombatHandler.isPinInvulnerable(self, source)
                 || MuramasaCombatHandler.isDashInvulnerable(self, source)
                 || KatanaCombatHandler.isIaidoOrAirSlamInvulnerable(self, source)
                 || ExcaliburCombatHandler.isFallingStarFallImmune(self, source)
+                || CrimsonPolearmCombatHandler.isSkillInvulnerable(self, source)
                 || KatanaCombatHandler.tryParryIncomingDamage(self, source, amount)
-                || ExcaliburCombatHandler.tryRoyalParryIncomingDamage(self, source, amount))) {
+                || ExcaliburCombatHandler.tryRoyalParryIncomingDamage(self, source, amount)
+                || CrimsonPolearmCombatHandler.tryParryIncomingDamage(self, source, amount))) {
             cir.setReturnValue(false);
         }
     }

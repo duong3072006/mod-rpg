@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -25,7 +26,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.Tool;
@@ -37,31 +37,37 @@ import software.bernie.geckolib.animatable.SingletonGeoAnimatable;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
-import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
- * **Togetsu (兎月 — Dạng Song Kiếm Sunraku & Dạng Hợp Thể Song Nguyệt · Twin Moon)**:
- * - **Phần I — Dạng Song Kiếm (`32.0` dame, tốc đánh `4.0` = `0.25s/hit`, buff `Speed II`, độ bền `2031`):**
- *   + Dáng chiến đấu Sunraku khom trọng tâm thấp, tay phải cầm thuận — tay trái cầm ngược.
- *   + Chuỗi đánh thường 5 hit siêu tốc: Right Diagonal → Left Reverse Uppercut → 360° Twin Cross → Rapid Double Thrust → Jumping X-Scissor Finisher.
- * - **Chuyển Dạng Tự Do (`[R]` hoặc `[Shift + Chuột Phải]`, tay phụ trống):**
- *   + Animation ghép/tách chuôi kiếm mượt (`0.50s` / `0.40s`), không yêu cầu nạp thanh năng lượng và không giới hạn thời gian.
- * - **Phần II — Dạng Hợp Thể Song Nguyệt (`48.0` dame, tốc đánh `2.86` = `0.35s/hit`, buff `Strength II`, `+1.5` tầm đánh):**
- *   + Chuỗi 4 hit đại đao xoay ly tâm: Front Crescent Sweep → Reverse Tail Whip → 720° Propeller Whirlwind (4 hit) → Flipping Crescent Moon Slam.
- *   + Tuyệt kỹ **`[Chuột Phải]`** hoặc phím Kỹ Năng: **Nguyệt Luân Xoáy Bão (`Crescent Vortex` — `1.60s`, hồi `7s`)** — Lá chắn cánh quạt phản đạn (`0.5s`) → Bứt tốc khoan lốc xoáy (`3.5` block) → Xoay `180°` phóng 2 luồng kiếm khí Trăng Khuyết chữ X!
+ * **Togetsu (兎月 — Trăng Non & Trăng Khuyết / Dạng Hợp Nhất: Song Nguyệt · Sōgengetsu)** — Vũ khí biến hình 2 dạng:
+ * - Độ bền: **2031** (ngang kiếm Netherite), chống cháy.
+ * - **Dạng Song Kiếm tách rời (`32.0` dame, tốc đánh `2.4`):**
+ *   + **Trăng Non (Lưỡi Trắng):** Mỗi đòn Chí Mạng trừ **`1 HP` (nửa tim)** để cộng **`+30%` sát thương** cho đòn kế tiếp.
+ *   + **Trăng Khuyết (Lưỡi Đen):** Mỗi đòn Chí Mạng hồi **`1 HP` (nửa tim)** tạo vòng lặp cân bằng máu.
+ *   + **Thanh đo Hợp Nhất (`fusion_charge`, `0–100`):** Mỗi đòn Chí Mạng cộng **`+15` điểm** (tự giảm dần nếu không đánh sau `5s`);
+ *     đạt `100` điểm tự bật ánh sáng Enchantment Glint (`isFoil`)!
+ *   + **Chuột Phải (có địch trong 12.5 block):** Lao Đè 12 Liên Đâm Vô Địch (xuyên `10%` DEF, `×1.6` sát thương).
+ * - **Dạng Hợp Nhất — Song Nguyệt (`Twin Moon`, phím `R` hoặc Chuột Phải khi đầy `100` điểm, duy trì `15s` = `300` ticks, hồi đổi dạng `6s`):**
+ *   + **Đại Đao Trăng Khuyết (`48.0` dame = `×1.5`)**, tăng tầm đánh `ENTITY_INTERACTION_RANGE` thêm **`+1.5` block** (`3.0 -> 4.5` block) + chém lan diện rộng (`Sweeping Edge`).
+ *   + **Nội tại Kẻ Thách Thức / Nghịch Lý Cấp Độ:** So sánh Max HP & Giáp của mục tiêu -> tăng mạnh tốc đánh, chí mạng & sát thương (Warden `500 HP` đạt `+80%`, tối đa **`+100%`**).
+ *   + **Chiêu Tất Sát (`Shift + Chuột Phải`, hồi `7s`) — Crescent Vorpal:** Phóng lưỡi liềm trắng–đen xuyên **`15` block**,
+ *     gây **sát thương chuẩn xuyên 100% giáp = `200%` sát thương gốc** + **100% Chí Mạng** + đẩy lùi nhẹ, sau đó tách ngay về dạng Song Kiếm & dính `Weakness I` (`3s`).
  */
 public final class TogetsuItem extends Item implements GeoItem {
     public static final double DUAL_DAMAGE = 32.0;
-    public static final double FUSED_DAMAGE = 48.0;
-    public static final double DUAL_ATTACK_SPEED = 4.0;      // 20 / 4.0 = 5 ticks (0.25s/hit — max AGI!)
-    public static final double FUSED_ATTACK_SPEED = 2.8571;  // 20 / 2.8571 = 7 ticks (0.35s/hit)
-    public static final double FUSED_BONUS_REACH = 1.5;      // 3.0 -> 4.5 blocks
+    public static final double FUSED_DAMAGE = 48.0; // 32.0 * 1.5
+    public static final double DUAL_ATTACK_SPEED = 2.4;
+    public static final double FUSED_ATTACK_SPEED = 3.3333; // 20 / 3.3333 = đúng 6 ticks (0.30 giây / nhát chém cắm xuống!)
+    public static final double FUSED_BONUS_REACH = 1.5; // 3.0 -> 4.5 blocks
     public static final int NETHERITE_DURABILITY = 2031;
 
+    /** Hook thuần client (cài đặt trong AbyssalRpgClient) để Tooltip luôn hiển thị đúng phím người chơi đã cài trong Controls! */
     public static Supplier<String> clientSkillKeyName = () -> "Button 4";
     public static Supplier<String> clientFuseKeyName = () -> "R";
     public static Supplier<String> clientColorKeyName = () -> "C";
@@ -70,12 +76,19 @@ public final class TogetsuItem extends Item implements GeoItem {
 
     private static final String TAG_FUSED = "isMerged";
     private static final String TAG_FUSED_LEGACY = "TogetsuFused";
-    private static final String TAG_VORTEX_CD_UNTIL = "TogetsuVortexCdUntil";
+    private static final String TAG_GAUGE = "fusion_charge";
+    private static final String TAG_GAUGE_LEGACY = "TogetsuGauge";
+    private static final String TAG_FUSION_END_TICK = "fusion_end_tick";
+    private static final String TAG_EMPOWERED = "TogetsuWaxingEmpowered";
+    private static final String TAG_EMPOWER_BONUS = "TogetsuWaxingBonus";
+    private static final String TAG_TRANSFORM_CD_UNTIL = "TogetsuTransformCdUntil";
+    private static final String TAG_PIN_CD_UNTIL = "TogetsuPinCdUntil";
+    private static final String TAG_VORPAL_CD_UNTIL = "TogetsuVorpalCdUntil";
+    private static final String TAG_WAVE_CD_UNTIL = "TogetsuWaveCdUntil";
     private static final String TAG_GLOW_STYLE = "TogetsuGlowStyle";
     private static final String TAG_GLOW_PRIMARY = "TogetsuGlowPrimary";
     private static final String TAG_GLOW_SECONDARY = "TogetsuGlowSecondary";
 
-    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("togetsu.idle");
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     @SuppressWarnings("this-escape")
@@ -119,7 +132,7 @@ public final class TogetsuItem extends Item implements GeoItem {
                 2);
     }
 
-    // --- State Helpers trên ItemStack ---
+    // --- State Helpers trên ItemStack (đồng bộ tự động Client/Server qua DataComponents.CUSTOM_DATA!) ---
 
     public static boolean isFused(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
@@ -129,73 +142,164 @@ public final class TogetsuItem extends Item implements GeoItem {
         return tag.contains(TAG_FUSED) ? tag.getBoolean(TAG_FUSED) : tag.getBoolean(TAG_FUSED_LEGACY);
     }
 
-    public static void setFusionState(ItemStack stack, boolean fused) {
+    public static float getFusionGauge(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 0.0F;
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd == null) return 0.0F;
+        CompoundTag tag = cd.copyTag();
+        float val = tag.contains(TAG_GAUGE) ? tag.getFloat(TAG_GAUGE) : tag.getFloat(TAG_GAUGE_LEGACY);
+        return Mth.clamp(val, 0.0F, 100.0F);
+    }
+
+    public static long getFusionEndTick(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 0L;
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        return cd != null ? cd.copyTag().getLong(TAG_FUSION_END_TICK) : 0L;
+    }
+
+    public static int getFusionTicksRemaining(ItemStack stack, long nowGameTime) {
+        if (!isFused(stack)) return 0;
+        long endTick = getFusionEndTick(stack);
+        long diff = endTick - nowGameTime;
+        if (diff <= 0L || diff > TogetsuCombatHandler.FUSION_DURATION_TICKS + 40L) {
+            return 0;
+        }
+        return (int) diff;
+    }
+
+    public static boolean isWaxingEmpowered(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        return cd != null && cd.copyTag().getBoolean(TAG_EMPOWERED);
+    }
+
+    public static float getWaxingEmpowerBonus(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 0.0F;
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        return cd != null ? Mth.clamp(cd.copyTag().getFloat(TAG_EMPOWER_BONUS), 0.0F, 1.0F) : 0.0F;
+    }
+
+    public static void setFusionState(ItemStack stack, boolean fused, float gauge) {
+        setFusionState(stack, fused, gauge, fused ? getFusionEndTick(stack) : 0L);
+    }
+
+    public static void setFusionState(ItemStack stack, boolean fused, float gauge, long fusionEndTick) {
         if (stack == null || stack.isEmpty()) return;
+        float clamped = Mth.clamp(gauge, 0.0F, 100.0F);
+        long endTick = fused ? fusionEndTick : 0L;
         boolean wasFused = isFused(stack);
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
             tag.putBoolean(TAG_FUSED, fused);
-            stripLegacyTags(tag);
+            tag.putFloat(TAG_GAUGE, clamped);
+            tag.putLong(TAG_FUSION_END_TICK, endTick);
+            tag.remove(TAG_FUSED_LEGACY);
+            tag.remove(TAG_GAUGE_LEGACY);
         });
         if (wasFused != fused) {
             stack.set(DataComponents.ATTRIBUTE_MODIFIERS, createAttributeModifiers(fused));
         }
     }
 
-    private static void stripLegacyTags(CompoundTag tag) {
-        tag.remove(TAG_FUSED_LEGACY);
-        tag.remove("fusion_charge");
-        tag.remove("TogetsuGauge");
-        tag.remove("fusion_end_tick");
-        tag.remove("TogetsuWaxingEmpowered");
-        tag.remove("TogetsuWaxingBonus");
-        tag.remove("TogetsuTransformCdUntil");
-    }
-
-    public static void ensureAttributesUpToDate(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return;
-        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        if (cd != null) {
-            CompoundTag raw = cd.copyTag();
-            if (raw.contains("fusion_charge") || raw.contains("TogetsuGauge")
-                    || raw.contains("fusion_end_tick") || raw.contains("TogetsuWaxingEmpowered")
-                    || raw.contains("TogetsuWaxingBonus") || raw.contains("TogetsuTransformCdUntil")) {
-                CustomData.update(DataComponents.CUSTOM_DATA, stack, TogetsuItem::stripLegacyTags);
-            }
-        }
-        boolean fused = isFused(stack);
+    /** Đảm bảo vật phẩm Togetsu đã hợp nhất từ save cũ cũng được cập nhật tốc đánh 1.5 ngay lập tức. */
+    public static void ensureFusedAttributesUpToDate(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !isFused(stack)) return;
         ItemAttributeModifiers mods = stack.get(DataComponents.ATTRIBUTE_MODIFIERS);
-        double expectedSpdMod = (fused ? FUSED_ATTACK_SPEED : DUAL_ATTACK_SPEED) - 4.0;
+        double expectedSpdMod = FUSED_ATTACK_SPEED - 4.0;
         if (mods != null) {
             for (ItemAttributeModifiers.Entry entry : mods.modifiers()) {
                 if (entry.attribute().equals(Attributes.ATTACK_SPEED)
                         && entry.modifier().id().equals(Item.BASE_ATTACK_SPEED_ID)) {
                     if (Math.abs(entry.modifier().amount() - expectedSpdMod) > 1e-4) {
-                        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, createAttributeModifiers(fused));
+                        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, createAttributeModifiers(true));
                     }
                     return;
                 }
             }
         }
-        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, createAttributeModifiers(fused));
+        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, createAttributeModifiers(true));
     }
 
-    public static void setVortexCooldownUntil(ItemStack stack, long untilGameTime) {
+    public static void setWaxingEmpower(ItemStack stack, boolean active, float bonusFraction) {
         if (stack == null || stack.isEmpty()) return;
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_VORTEX_CD_UNTIL, untilGameTime));
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
+            tag.putBoolean(TAG_EMPOWERED, active);
+            tag.putFloat(TAG_EMPOWER_BONUS, active ? Mth.clamp(bonusFraction, 0.0F, 1.0F) : 0.0F);
+        });
     }
 
-    public static int getVortexCooldownRemainingTicks(ItemStack stack, long nowGameTime) {
-        if (stack == null || stack.isEmpty()) return 0;
+    public static void addFusionGauge(ItemStack stack, float delta) {
+        setFusionState(stack, isFused(stack), getFusionGauge(stack) + delta, getFusionEndTick(stack));
+    }
+
+    public static long getTransformCooldownUntil(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 0L;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        if (cd == null) return 0;
-        long diff = cd.copyTag().getLong(TAG_VORTEX_CD_UNTIL) - nowGameTime;
-        if (diff <= 0L || diff > TogetsuCombatHandler.VORTEX_COOLDOWN_TICKS + TogetsuCombatHandler.VORTEX_DURATION_TICKS + 40L) {
+        return cd != null ? cd.copyTag().getLong(TAG_TRANSFORM_CD_UNTIL) : 0L;
+    }
+
+    public static void setTransformCooldownUntil(ItemStack stack, long untilGameTime) {
+        if (stack == null || stack.isEmpty()) return;
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_TRANSFORM_CD_UNTIL, untilGameTime));
+    }
+
+    public static int getTransformCooldownRemainingTicks(ItemStack stack, long nowGameTime) {
+        long until = getTransformCooldownUntil(stack);
+        long diff = until - nowGameTime;
+        if (diff <= 0L || diff > TogetsuCombatHandler.TRANSFORM_COOLDOWN_TICKS + 40L) {
             return 0;
         }
         return (int) diff;
     }
 
-    // --- Màu Điểm Sáng 3D ---
+    public static void setPinCooldownUntil(ItemStack stack, long untilGameTime) {
+        if (stack == null || stack.isEmpty()) return;
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_PIN_CD_UNTIL, untilGameTime));
+    }
+
+    public static int getPinCooldownRemainingTicks(ItemStack stack, long nowGameTime) {
+        if (stack == null || stack.isEmpty()) return 0;
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd == null) return 0;
+        long diff = cd.copyTag().getLong(TAG_PIN_CD_UNTIL) - nowGameTime;
+        if (diff <= 0L || diff > TogetsuCombatHandler.PIN_FLURRY_COOLDOWN_TICKS + 40L) {
+            return 0;
+        }
+        return (int) diff;
+    }
+
+    public static void setVorpalCooldownUntil(ItemStack stack, long untilGameTime) {
+        if (stack == null || stack.isEmpty()) return;
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_VORPAL_CD_UNTIL, untilGameTime));
+    }
+
+    public static int getVorpalCooldownRemainingTicks(ItemStack stack, long nowGameTime) {
+        if (stack == null || stack.isEmpty()) return 0;
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd == null) return 0;
+        long diff = cd.copyTag().getLong(TAG_VORPAL_CD_UNTIL) - nowGameTime;
+        if (diff <= 0L || diff > TogetsuCombatHandler.VORPAL_CHARGE_TICKS + TogetsuCombatHandler.VORPAL_COOLDOWN_TICKS + 40L) {
+            return 0;
+        }
+        return (int) diff;
+    }
+
+    public static void setWaveCooldownUntil(ItemStack stack, long untilGameTime) {
+        if (stack == null || stack.isEmpty()) return;
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_WAVE_CD_UNTIL, untilGameTime));
+    }
+
+    public static int getWaveCooldownRemainingTicks(ItemStack stack, long nowGameTime) {
+        if (stack == null || stack.isEmpty()) return 0;
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd == null) return 0;
+        long diff = cd.copyTag().getLong(TAG_WAVE_CD_UNTIL) - nowGameTime;
+        if (diff <= 0L || diff > TogetsuCombatHandler.WAVE_SLASH_COOLDOWN_TICKS + 40L) {
+            return 0;
+        }
+        return (int) diff;
+    }
+
+    // --- Màu Điểm Sáng Nổi 3D (đồng bộ tự động Client/Server & Multiplayer qua CUSTOM_DATA!) ---
 
     public static TogetsuGlowStyle getGlowStyle(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return TogetsuGlowStyle.YIN_YANG;
@@ -236,6 +340,10 @@ public final class TogetsuItem extends Item implements GeoItem {
         });
     }
 
+    /**
+     * Ngăn vanilla tụt tay (re-equip dip) khi thanh nộ `fusion_charge` tăng/giảm hoặc cập nhật cooldown/buff trên `CUSTOM_DATA`.
+     * Chỉ cho phép hiệu ứng nâng tay khi đổi vật phẩm khác hoặc biến hình giữa Song Đao <-> Song Nguyệt!
+     */
     @Override
     public boolean allowComponentsUpdateAnimation(Player player, InteractionHand hand, ItemStack oldStack, ItemStack newStack) {
         return !oldStack.is(ModItems.TOGETSU)
@@ -243,9 +351,10 @@ public final class TogetsuItem extends Item implements GeoItem {
                 || isFused(oldStack) != isFused(newStack);
     }
 
+    /** Khi `fusion_charge` đạt 100 điểm hoặc đang ở dạng Hợp Nhất Song Nguyệt -> tự bật hiệu ứng Enchantment Glint! */
     @Override
     public boolean isFoil(ItemStack stack) {
-        return super.isFoil(stack);
+        return getFusionGauge(stack) >= 99.5F || isFused(stack) || super.isFoil(stack);
     }
 
     @Override
@@ -257,54 +366,14 @@ public final class TogetsuItem extends Item implements GeoItem {
     }
 
     @Override
-    public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return 72000;
-    }
-
-    @Override
-    public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.NONE;
-    }
-
-    /**
-     * Chuột Phải cho **Togetsu**:
-     * - **`Shift + Chuột Phải`**: Chuyển dạng Song Kiếm ↔ Hợp Thể Song Nguyệt tự do (giống phím `[R]`, chỉ cần trống tay phụ).
-     * - **`Chuột Phải` (ở Dạng Song Kiếm)**: Giữ để vào **5 Thế Đỡ Song Kiếm** (Đỡ Chữ Thập / Đỡ Tonfa Ngược / Gạt Đòn Hai Nhịp / Đỡ Trượt Xoay Người / Đỡ Trên Không)!
-     * - **`Chuột Phải` (ở Dạng Hợp Thể Song Nguyệt)**: Thi triển tuyệt kỹ **Nguyệt Luân Xoáy Bão (`Crescent Vortex`)**!
-     */
-    @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResultHolder.pass(stack);
         }
-        if (player.isShiftKeyDown()) {
-            if (!level.isClientSide && player instanceof ServerPlayer sp) {
-                TogetsuCombatHandler.handleToggleFuse(sp);
-            }
-            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
-        }
-        if (isFused(stack)) {
-            if (!level.isClientSide && player instanceof ServerPlayer sp) {
-                TogetsuCombatHandler.tryCastCrescentVortex(sp, stack);
-            }
-            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
-        }
-        if (!player.getOffhandItem().isEmpty()) {
-            return InteractionResultHolder.pass(stack);
-        }
-        if (!level.isClientSide && player instanceof ServerPlayer sp) {
-            TogetsuCombatHandler.onStartDualGuard(sp);
-        }
-        player.startUsingItem(hand);
-        return InteractionResultHolder.consume(stack);
-    }
-
-    @Override
-    public void releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeCharged) {
-        if (!level.isClientSide && entity instanceof ServerPlayer sp) {
-            TogetsuCombatHandler.onReleaseDualGuard(sp);
-        }
+        // Dạng Song Đao: Chuột Phải = Chém Kiếm Phải (Trăng Khuyết — xử lý mượt qua gói ACTION_RIGHT_SLASH ở Client/Server, 0 dip tay!).
+        // Toàn bộ Kỹ Năng Đặc Biệt (Lao Tới 15 block / Crescent Wave / Crescent Vorpal) đều tách riêng lên phím [V]!
+        return InteractionResultHolder.pass(stack);
     }
 
     @Override
@@ -335,33 +404,43 @@ public final class TogetsuItem extends Item implements GeoItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         boolean fused = isFused(stack);
+        int gaugePct = Math.round(getFusionGauge(stack));
         String skillKey = clientSkillKeyName.get();
         String fuseKey = clientFuseKeyName.get();
         String colorKey = clientColorKeyName.get();
         if (fused) {
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.mode_fused")
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.mode_fused", "15.0")
                     .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.fused_combo")
-                    .withStyle(ChatFormatting.YELLOW));
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.fused_extended")
-                    .withStyle(ChatFormatting.AQUA));
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.underdog")
+                    .withStyle(ChatFormatting.GOLD));
             tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.reach_sweep")
                     .withStyle(ChatFormatting.WHITE));
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.vortex", skillKey)
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.vorpal", skillKey)
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.unfuse_hint", fuseKey)
-                    .withStyle(ChatFormatting.GOLD));
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.wave_skill", skillKey)
+                    .withStyle(ChatFormatting.AQUA));
         } else {
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.mode_dual")
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.mode_dual", gaugePct)
                     .withStyle(ChatFormatting.WHITE));
             tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.dual_controls")
                     .withStyle(ChatFormatting.YELLOW));
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.dual_extended")
-                    .withStyle(ChatFormatting.GREEN));
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.dual_guard")
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.waxing")
+                    .withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.waning")
+                    .withStyle(ChatFormatting.DARK_AQUA));
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.charge_rule")
+                    .withStyle(ChatFormatting.AQUA));
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.pin_flurry", skillKey)
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.wave_skill", skillKey)
                     .withStyle(ChatFormatting.AQUA));
             tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.fuse_hint", fuseKey)
                     .withStyle(ChatFormatting.GOLD));
+        }
+        if (isWaxingEmpowered(stack)) {
+            int bonusPct = Math.round(getWaxingEmpowerBonus(stack) * 100.0F);
+            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.empowered", bonusPct)
+                    .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
         }
         TogetsuGlowStyle glowStyle = getGlowStyle(stack);
         int priRgb = glowStyle.resolvePrimaryRgb(getCustomPrimaryRgb(stack), 0.0F);
@@ -377,7 +456,8 @@ public final class TogetsuItem extends Item implements GeoItem {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "idle_controller", 2, state -> state.setAndContinue(ANIM_IDLE)));
+        // Zero-Jitter Standard (AGENTS.md): giữ PlayState.STOP để GeckoLib không tạo bone drift!
+        controllers.add(new AnimationController<>(this, "idle_controller", 0, state -> PlayState.STOP));
     }
 
     @Override

@@ -11,8 +11,7 @@
     "PlayerRendererMixin",
     "GameRendererMixin",
     "CapeLayerMixin",
-    "MinecraftAttackMixin",
-    "LocalPlayerMixin"
+    "MinecraftAttackMixin"
   ],
   "injectors": {
     "defaultRequire": 1

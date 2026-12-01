@@ -259,21 +259,6 @@ public final class DualBladeAnimState {
     /** Cửa sổ giữ đà chạy ngắn (5 tick) để khi chém trúng quái lúc đang chạy không bị giật thoát khỏi Naruto Run! */
     public long sprintGraceUntilTick = -1000L;
 
-    /** Trọng số cầm ngược tay trái (`1.0` = Reverse Grip 180°, `0.0` = Forward Grip 0° khi đảo dao Hit 3 / Hit 5 / Mutilation Drop). */
-    public float prevLeftReverseGrip = 1.0F;
-    public float leftReverseGrip = 1.0F;
-
-    /** Trọng số cầm ngược tay phải (`0.0` = Forward Grip mặc định, `1.0` = Reverse Grip khi Shadow Cross Block / Low Guard / Backstab / Air Wheel / Mirage Kneel). */
-    public float prevRightReverseGrip = 0.0F;
-    public float rightReverseGrip = 0.0F;
-
-    /** Pha chuyển mượt sang tư thế đỡ chữ X cầm ngược (`Shadow Cross Block`) và đỡ thấp (`Low Reverse Sweep Guard`). */
-    public float prevGuardBlend = 0.0F;
-    public float guardBlend = 0.0F;
-    public float prevLowGuardBlend = 0.0F;
-    public float lowGuardBlend = 0.0F;
-    public float guardRecoil = 0.0F;
-
     public boolean attacking = false;
     public DualBladeMoveType moveType = DualBladeMoveType.COMBO_1;
     public long startTick = -1000L;
@@ -298,14 +283,6 @@ public final class DualBladeAnimState {
 
     public float getSprintBlend(float partialTick) {
         return Mth.clamp(Mth.lerp(partialTick, this.prevSprintBlend, this.sprintBlend), 0.0F, 1.0F);
-    }
-
-    public float getGuardBlend(float partialTick) {
-        return Mth.clamp(Mth.lerp(partialTick, this.prevGuardBlend, this.guardBlend), 0.0F, 1.0F);
-    }
-
-    public float getLowGuardBlend(float partialTick) {
-        return Mth.clamp(Mth.lerp(partialTick, this.prevLowGuardBlend, this.lowGuardBlend), 0.0F, 1.0F);
     }
 
     public float getAttackAlpha(long clientTick, float partialTick) {

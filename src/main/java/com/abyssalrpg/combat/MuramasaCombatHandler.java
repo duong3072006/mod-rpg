@@ -51,7 +51,7 @@ public final class MuramasaCombatHandler {
     public static final int BLOOD_OATH_COOLDOWN_TICKS = 560; // 28.0s
     public static final int IAI_DRAW_FIRE_TICK = 5;         // 0.25s crouch-coil -> explosive draw dash!
     public static final int IAI_TOTAL_TICKS = 16;
-    private static final int COMBO_RESET_TICKS = 42;
+    private static final int COMBO_RESET_TICKS = 32;
 
     private static final DustParticleOptions MURAMASA_YELLOW =
             new DustParticleOptions(new Vector3f(1.00F, 0.94F, 0.18F), 1.35F);
@@ -71,6 +71,7 @@ public final class MuramasaCombatHandler {
     private static final class PlayerComboState {
         int nextStep = 0;
         long lastSwingTick = -1000L;
+        MuramasaMoveType lastMove = MuramasaMoveType.COMBO_1;
     }
 
     private static final class ActiveIaijutsu {
@@ -137,14 +138,15 @@ public final class MuramasaCombatHandler {
             st.nextStep = 0;
         }
         MuramasaMoveType move = MuramasaMoveType.comboByStep(st.nextStep);
-        st.nextStep = (st.nextStep + 1) % 3;
+        st.nextStep = (st.nextStep + 1) % 4;
         st.lastSwingTick = now;
+        st.lastMove = move;
 
         LivingEntity living = (target instanceof LivingEntity le) ? le : null;
         ActiveHitContext ctx = new ActiveHitContext(player, target, living, stack, awakened, move);
         ACTIVE_HIT.set(ctx);
-        if (awakened || move == MuramasaMoveType.COMBO_3) {
-            ACTIVE_PIERCE.set(awakened ? 0.25F : 0.15F);
+        if (awakened || move == MuramasaMoveType.COMBO_4) {
+            ACTIVE_PIERCE.set(awakened ? 0.25F : 0.20F);
         }
         return ctx;
     }
@@ -169,10 +171,11 @@ public final class MuramasaCombatHandler {
                 float heal = (float) (MuramasaItem.AWAKENED_ATTACK_DAMAGE * ctx.move.damageMultiplier * 0.15);
                 sp.heal(Math.min(5.0F, Math.max(1.0F, heal)));
                 ctx.realTarget.addEffect(new MobEffectInstance(MobEffects.WITHER, 40, 0, false, true));
-            } else if (ctx.move == MuramasaMoveType.COMBO_3) {
-                sp.heal(1.5F);
+            } else if (ctx.move == MuramasaMoveType.COMBO_4) {
+                sp.heal(2.0F);
             }
         }
+        applyComboForwardLunge(sp, ctx.move);
         executeSlashEffects(sp, level, ctx.move, ctx.awakened, landed);
     }
 
@@ -195,26 +198,49 @@ public final class MuramasaCombatHandler {
         }
         long now = level.getGameTime();
         PlayerComboState st = COMBO_STATES.computeIfAbsent(player.getUUID(), k -> new PlayerComboState());
-        if (now - st.lastSwingTick < 6L) {
+        int minGap = Math.max(4, st.lastMove.cancelWindowTicks);
+        if (now - st.lastSwingTick < minGap) {
             return;
         }
         if (now - st.lastSwingTick > COMBO_RESET_TICKS) {
             st.nextStep = 0;
         }
         MuramasaMoveType move = MuramasaMoveType.comboByStep(st.nextStep);
-        st.nextStep = (st.nextStep + 1) % 3;
+        st.nextStep = (st.nextStep + 1) % 4;
         st.lastSwingTick = now;
+        st.lastMove = move;
 
         boolean awakened = MuramasaItem.isAwakened(player.getMainHandItem());
         player.swing(InteractionHand.MAIN_HAND, true);
+        applyComboForwardLunge(player, move);
         boolean hitAny = performArcSlash(player, level, move, awakened, null);
         executeSlashEffects(player, level, move, awakened, hitAny);
+    }
+
+    /** Đẩy lướt nhẹ 0.30–0.42 block về phía trước theo từng đòn chém tạo cảm giác lao vào mục tiêu đã tay! */
+    private static void applyComboForwardLunge(ServerPlayer player, MuramasaMoveType move) {
+        if (!player.onGround() || player.isCrouching() || player.isInWater()) {
+            return;
+        }
+        Vec3 flat = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+        double impulse = switch (move) {
+            case COMBO_1 -> 0.32;
+            case COMBO_2 -> 0.28;
+            case COMBO_3 -> 0.30;
+            case COMBO_4 -> 0.40;
+            default -> 0.0;
+        };
+        if (impulse > 0.0) {
+            Vec3 cur = player.getDeltaMovement();
+            player.setDeltaMovement(cur.x * 0.35 + flat.x * impulse, cur.y, cur.z * 0.35 + flat.z * impulse);
+            player.hurtMarked = true;
+        }
     }
 
     private static boolean performArcSlash(ServerPlayer player, ServerLevel level, MuramasaMoveType move,
                                            boolean awakened, @Nullable LivingEntity exclude) {
         Vec3 look = player.getLookAngle().normalize();
-        double reach = awakened ? 4.4 : 3.8;
+        double reach = awakened ? 4.5 : (move == MuramasaMoveType.COMBO_4 ? 4.2 : 3.9);
         Vec3 center = player.getEyePosition().add(look.scale(1.9));
         AABB box = new AABB(center, center).inflate(reach * 0.65);
         List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, box,
@@ -225,27 +251,29 @@ public final class MuramasaCombatHandler {
         float baseDmg = (float) (awakened ? MuramasaItem.AWAKENED_ATTACK_DAMAGE : MuramasaItem.BASE_ATTACK_DAMAGE);
         float dmg = baseDmg * move.damageMultiplier * 0.90F;
         boolean hitAny = false;
-        ACTIVE_PIERCE.set(awakened ? 0.25F : (move == MuramasaMoveType.COMBO_3 ? 0.15F : 0.0F));
+        boolean finisher = (move == MuramasaMoveType.COMBO_4);
+        ACTIVE_PIERCE.set(awakened ? 0.25F : (finisher ? 0.20F : 0.0F));
         try {
             for (LivingEntity foe : targets) {
                 Vec3 toFoe = foe.position().add(0, foe.getBbHeight() * 0.5, 0).subtract(player.getEyePosition());
                 if (toFoe.lengthSqr() > (reach + 0.5) * (reach + 0.5)) {
                     continue;
                 }
-                if (toFoe.normalize().dot(look) < (move == MuramasaMoveType.COMBO_3 ? 0.05 : 0.24)) {
+                double minDot = (move == MuramasaMoveType.COMBO_1) ? 0.05 : (finisher ? 0.16 : 0.22);
+                if (toFoe.normalize().dot(look) < minDot) {
                     continue;
                 }
                 if (foe.hurt(level.damageSources().playerAttack(player), dmg)) {
                     hitAny = true;
-                    double kb = (move == MuramasaMoveType.COMBO_3) ? 0.60 : 0.32;
-                    foe.push(look.x * kb, move == MuramasaMoveType.COMBO_3 ? 0.22 : 0.10, look.z * kb);
-                    level.sendParticles(awakened ? MURAMASA_CRIMSON : MURAMASA_YELLOW,
-                            foe.getX(), foe.getY() + foe.getBbHeight() * 0.55, foe.getZ(), 7, 0.35, 0.35, 0.35, 0.04);
+                    double kb = finisher ? 0.65 : 0.32;
+                    foe.push(look.x * kb, finisher ? 0.26 : 0.10, look.z * kb);
+                    level.sendParticles(awakened || finisher ? MURAMASA_CRIMSON : MURAMASA_YELLOW,
+                            foe.getX(), foe.getY() + foe.getBbHeight() * 0.55, foe.getZ(), finisher ? 11 : 7, 0.35, 0.35, 0.35, 0.05);
                     if (awakened) {
                         player.heal(Math.min(4.0F, dmg * 0.15F));
                         foe.addEffect(new MobEffectInstance(MobEffects.WITHER, 40, 0, false, true));
-                    } else if (move == MuramasaMoveType.COMBO_3) {
-                        player.heal(1.5F);
+                    } else if (finisher) {
+                        player.heal(2.0F);
                     }
                 }
             }
@@ -258,22 +286,28 @@ public final class MuramasaCombatHandler {
     private static void executeSlashEffects(ServerPlayer player, ServerLevel level,
                                             MuramasaMoveType move, boolean awakened, boolean landedHit) {
         float pitch = switch (move) {
-            case COMBO_1 -> awakened ? 1.18F : 1.32F;
-            case COMBO_2 -> awakened ? 1.08F : 1.24F;
-            default -> awakened ? 0.88F : 1.04F;
+            case COMBO_1 -> awakened ? 1.22F : 1.38F;
+            case COMBO_2 -> awakened ? 1.12F : 1.26F;
+            case COMBO_3 -> awakened ? 1.04F : 1.18F;
+            default -> awakened ? 0.78F : 0.92F;
         };
+        boolean finisher = (move == MuramasaMoveType.COMBO_4);
         level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, move == MuramasaMoveType.COMBO_3 ? 1.15F : 0.92F, pitch);
+                ModSounds.DUAL_BLADE_SLASH, SoundSource.PLAYERS, finisher ? 1.22F : 0.95F, pitch);
 
         Vec3 anchor = player.position().add(0.0, player.getBbHeight() * 0.62, 0.0);
-        if (move == MuramasaMoveType.COMBO_3) {
-            performArcSlash(player, level, move, awakened, null);
+        if (finisher) {
+            level.playSound(null, player.getX(), player.getY() + 0.8, player.getZ(),
+                    SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.05F, 0.85F);
+            Vec3 slamPt = player.position().add(Vec3.directionFromRotation(0.0F, player.getYRot()).scale(2.1));
+            level.sendParticles(MURAMASA_CRIMSON, slamPt.x, slamPt.y + 0.25, slamPt.z, 10, 0.45, 0.15, 0.45, 0.06);
+            level.sendParticles(MURAMASA_YELLOW, slamPt.x, slamPt.y + 0.35, slamPt.z, 8, 0.35, 0.20, 0.35, 0.06);
         }
 
         ModNetworking.sendMuramasaSyncNearby(level, player.position(), new MuramasaSyncPayload(
                 MuramasaSyncPayload.EVENT_SLASH, player.getId(), (byte) move.id, awakened,
                 move.baseDisplayTicks, anchor.x, anchor.y, anchor.z,
-                player.getYRot(), player.getXRot(), 2.1F));
+                player.getYRot(), player.getXRot(), finisher ? 2.4F : 2.1F));
     }
 
     /** RMB — Nhất Đao Huyết Nguyện (Iaijutsu Blood-Oath Draw): gồng nhanh 0.25s -> lướt rút kiếm 9 block + sóng 14 block! */
