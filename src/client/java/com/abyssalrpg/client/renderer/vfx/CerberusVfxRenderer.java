@@ -2,11 +2,11 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.network.CerberusVfxPayload;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -288,6 +289,24 @@ public final class CerberusVfxRenderer {
     private static final List<MagmaHexSpike> SPIKES = new ArrayList<>();
     private static final List<FlameVortexFunnel> VORTICES = new ArrayList<>();
     private static final List<EnergyChainBeam> CHAINS = new ArrayList<>();
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final int[] FORM_RGB_ALPHA   = { 255, 34, 48 };
+    private static final int[] FORM_RGB_FIRE    = { 255, 168, 22 };
+    private static final int[] FORM_RGB_SHADOW  = { 184, 52, 255 };
+    private static final int[] FORM_RGB_DEFAULT = { LAVA_R, LAVA_G, LAVA_B };
+
+    public static void clear() {
+        FLAT_CIRCLES.clear();
+        VERT_CIRCLES.clear();
+        RINGS_3D.clear();
+        SLASHES.clear();
+        SWORD_WAVES.clear();
+        BEAMS.clear();
+        METEORS.clear();
+        SPIKES.clear();
+        VORTICES.clear();
+        CHAINS.clear();
+    }
 
     private static void removeTaggedFlat(int tagId) {
         if (tagId != 0) FLAT_CIRCLES.removeIf(c -> c.tagId == tagId);
@@ -523,10 +542,10 @@ public final class CerberusVfxRenderer {
 
     private static int[] formRgb(int formId) {
         return switch (formId) {
-            case 1 -> new int[] { 255, 34, 48 };   // ALPHA_HEAD: Đỏ thẫm cuồng nộ
-            case 2 -> new int[] { 255, 168, 22 };  // FIRE_HEAD: Cam vàng hỏa ngục
-            case 3 -> new int[] { 184, 52, 255 };  // SHADOW_HEAD: Tím bóng tối
-            default -> new int[] { LAVA_R, LAVA_G, LAVA_B };
+            case 1 -> FORM_RGB_ALPHA;   // ALPHA_HEAD: Đỏ thẫm cuồng nộ
+            case 2 -> FORM_RGB_FIRE;    // FIRE_HEAD: Cam vàng hỏa ngục
+            case 3 -> FORM_RGB_SHADOW;  // SHADOW_HEAD: Tím bóng tối
+            default -> FORM_RGB_DEFAULT;
         };
     }
 
@@ -545,8 +564,9 @@ public final class CerberusVfxRenderer {
         if (consumers == null || poseStack == null || camera == null) return;
 
         float pt = context.tickCounter().getGameTimeDeltaPartialTick(true);
-        double now = clientTick + pt;
+        double now = SmoothAnimMath.exactTime(clientTick, pt);
         Vec3 cam = camera.getPosition();
+        Frustum frustum = context.frustum();
 
         FLAT_CIRCLES.removeIf(e -> now - e.startTick >= e.durationTicks);
         VERT_CIRCLES.removeIf(e -> now - e.startTick >= e.durationTicks);
@@ -562,56 +582,133 @@ public final class CerberusVfxRenderer {
         // PASS 1: Vòng phép Fairy Tail Outer
         if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.MAGIC_OUTER);
-            for (FlatMagicCircle c : FLAT_CIRCLES) drawFlatCircleLayer(poseStack, vc, cam, c, now, true);
-            for (VerticalCircle c : VERT_CIRCLES) drawVertCircleLayer(poseStack, vc, cam, c, now, true);
+            for (FlatMagicCircle c : FLAT_CIRCLES) {
+                if (VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, Math.max(c.startR, c.endR) + 1.0, 120.0)) {
+                    drawFlatCircleLayer(poseStack, vc, cam, c, now, true);
+                }
+            }
+            for (VerticalCircle c : VERT_CIRCLES) {
+                if (VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, c.radius + 4.0, 120.0)) {
+                    drawVertCircleLayer(poseStack, vc, cam, c, now, true);
+                }
+            }
         }
 
         // PASS 2: Vòng phép Fairy Tail Inner (xoay ngược chiều)
         if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.MAGIC_INNER);
-            for (FlatMagicCircle c : FLAT_CIRCLES) drawFlatCircleLayer(poseStack, vc, cam, c, now, false);
-            for (VerticalCircle c : VERT_CIRCLES) drawVertCircleLayer(poseStack, vc, cam, c, now, false);
+            for (FlatMagicCircle c : FLAT_CIRCLES) {
+                if (VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, Math.max(c.startR, c.endR) + 1.0, 120.0)) {
+                    drawFlatCircleLayer(poseStack, vc, cam, c, now, false);
+                }
+            }
+            for (VerticalCircle c : VERT_CIRCLES) {
+                if (VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, c.radius + 4.0, 120.0)) {
+                    drawVertCircleLayer(poseStack, vc, cam, c, now, false);
+                }
+            }
         }
 
         // PASS 3: Luồng lửa UV-Scrolling (Tri-Breath, Trinity Beam lớp giữa/ngoài & đuôi thiên thạch X-ribbon)
         if (!BEAMS.isEmpty() || !METEORS.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.FLAME_STREAM);
-            for (NestedFlameBeam b : BEAMS) drawBeamFlameShells(poseStack, vc, cam, b, now);
-            for (MeteorFlareStreak m : METEORS) drawMeteorTrail(poseStack, vc, cam, m, now);
+            for (NestedFlameBeam b : BEAMS) {
+                double mx = b.x + b.dx * (b.length * 0.5);
+                double my = b.y + b.dy * (b.length * 0.5);
+                double mz = b.z + b.dz * (b.length * 0.5);
+                if (VfxRenderHelper.isSphereVisible(frustum, camera, cam, mx, my, mz, b.length * 0.55 + b.tipR + 2.0, 140.0)) {
+                    drawBeamFlameShells(poseStack, vc, cam, b, now);
+                }
+            }
+            for (MeteorFlareStreak m : METEORS) {
+                double mx = m.sx + m.dx * (m.totalLength * 0.5);
+                double my = m.sy + m.dy * (m.totalLength * 0.5);
+                double mz = m.sz + m.dz * (m.totalLength * 0.5);
+                if (VfxRenderHelper.isSphereInRange(camera, cam, mx, my, mz, m.totalLength * 0.6 + 2.0, 130.0)) {
+                    drawMeteorTrail(poseStack, vc, cam, m, now);
+                }
+            }
         }
 
         // PASS 4: Phễu bão lửa xoáy tròn 24 cạnh cuộn UV chéo (Infernal Maelstrom Spin)
         if (!VORTICES.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.VORTEX_SWIRL);
-            for (FlameVortexFunnel v : VORTICES) drawVortexFunnel(poseStack, vc, cam, v, now);
+            for (FlameVortexFunnel v : VORTICES) {
+                if (VfxRenderHelper.isSphereVisible(frustum, camera, cam, v.x, v.y + v.height * 0.5, v.z, Math.max(v.topR, v.height * 0.6) + 2.0, 128.0)) {
+                    drawVortexFunnel(poseStack, vc, cam, v, now);
+                }
+            }
         }
 
         // PASS 5: Vệt cào / chữ X / quét đuôi / hất tung / kiếm khí lửa 12b Pha 2
         if (!SLASHES.isEmpty() || !SWORD_WAVES.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.CLAW_SLASH);
-            for (ClawSlashArc s : SLASHES) drawSlashArc(poseStack, vc, cam, s, now);
-            for (FlameSwordWave w : SWORD_WAVES) drawFlameSwordWave(poseStack, vc, cam, w, now);
+            for (ClawSlashArc s : SLASHES) {
+                if (VfxRenderHelper.isSphereInRange(camera, cam, s.x, s.y, s.z, s.outerR + 1.5, 100.0)) {
+                    drawSlashArc(poseStack, vc, cam, s, now);
+                }
+            }
+            for (FlameSwordWave w : SWORD_WAVES) {
+                drawFlameSwordWave(poseStack, vc, camera, cam, w, now);
+            }
         }
 
         // PASS 6: Xiềng xích năng lượng đỏ cam cuộn UV (Chains of Hades)
         if (!CHAINS.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.CHAIN_LINK);
-            for (EnergyChainBeam ch : CHAINS) drawEnergyChain(poseStack, vc, cam, ch, now);
+            for (EnergyChainBeam ch : CHAINS) {
+                double mx = (ch.sx + ch.ex) * 0.5;
+                double my = (ch.sy + ch.ey) * 0.5;
+                double mz = (ch.sz + ch.ez) * 0.5;
+                double halfLen = 0.5 * Math.sqrt((ch.ex - ch.sx) * (ch.ex - ch.sx) + (ch.ey - ch.sy) * (ch.ey - ch.sy) + (ch.ez - ch.sz) * (ch.ez - ch.sz));
+                if (VfxRenderHelper.isSphereInRange(camera, cam, mx, my, mz, halfLen + 1.5, 112.0)) {
+                    drawEnergyChain(poseStack, vc, cam, ch, now);
+                }
+            }
         }
 
         // PASS 7: Vòng nhẫn sóng 3D 24 cạnh & vòng nhẫn trượt trên tia lửa
         if (!RINGS_3D.isEmpty() || !BEAMS.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.RING_SOFT);
-            for (LavaRing3D r3 : RINGS_3D) drawLavaRing3D(poseStack, vc, cam, r3, now);
-            for (NestedFlameBeam b : BEAMS) drawBeamSlidingRings(poseStack, vc, cam, b, now);
+            for (LavaRing3D r3 : RINGS_3D) {
+                if (VfxRenderHelper.isSphereInRange(camera, cam, r3.x, r3.y, r3.z, Math.max(r3.startR, r3.endR) + 1.5, 116.0)) {
+                    drawLavaRing3D(poseStack, vc, cam, r3, now);
+                }
+            }
+            for (NestedFlameBeam b : BEAMS) {
+                double mx = b.x + b.dx * (b.length * 0.5);
+                double my = b.y + b.dy * (b.length * 0.5);
+                double mz = b.z + b.dz * (b.length * 0.5);
+                if (VfxRenderHelper.isSphereVisible(frustum, camera, cam, mx, my, mz, b.length * 0.55 + b.tipR + 2.0, 140.0)) {
+                    drawBeamSlidingRings(poseStack, vc, cam, b, now);
+                }
+            }
         }
 
         // PASS 8: Hình học 3D mượt (Lõi beam 24 cạnh, đầu nón thiên thạch 20 cạnh, cột gai nham thạch 6 cạnh)
         if (!BEAMS.isEmpty() || !METEORS.isEmpty() || !SPIKES.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.BEAM_SMOOTH);
-            for (NestedFlameBeam b : BEAMS) drawBeamCore(poseStack, vc, cam, b, now);
-            for (MeteorFlareStreak m : METEORS) drawMeteorWarhead(poseStack, vc, cam, m, now);
-            for (MagmaHexSpike sp : SPIKES) drawMagmaHexSpike(poseStack, vc, cam, sp, now);
+            for (NestedFlameBeam b : BEAMS) {
+                double mx = b.x + b.dx * (b.length * 0.5);
+                double my = b.y + b.dy * (b.length * 0.5);
+                double mz = b.z + b.dz * (b.length * 0.5);
+                if (VfxRenderHelper.isSphereVisible(frustum, camera, cam, mx, my, mz, b.length * 0.55 + b.tipR + 2.0, 140.0)) {
+                    drawBeamCore(poseStack, vc, cam, b, now);
+                }
+            }
+            for (MeteorFlareStreak m : METEORS) {
+                double mx = m.sx + m.dx * (m.totalLength * 0.5);
+                double my = m.sy + m.dy * (m.totalLength * 0.5);
+                double mz = m.sz + m.dz * (m.totalLength * 0.5);
+                if (VfxRenderHelper.isSphereInRange(camera, cam, mx, my, mz, m.totalLength * 0.6 + 2.0, 130.0)) {
+                    drawMeteorWarhead(poseStack, vc, cam, m, now);
+                }
+            }
+            for (MagmaHexSpike sp : SPIKES) {
+                if (VfxRenderHelper.isSphereInRange(camera, cam, sp.x, sp.y + sp.height * 0.5, sp.z, sp.height * 0.6 + sp.baseR + 1.0, 108.0)) {
+                    drawMagmaHexSpike(poseStack, vc, cam, sp, now);
+                }
+            }
         }
     }
 
@@ -623,19 +720,18 @@ public final class CerberusVfxRenderer {
         float age = (float) Math.max(0.0, now - c.startTick);
         float prog = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
         float exp = Mth.clamp(age / Math.max(1f, c.expandTicks), 0f, 1f);
-        float ease = 1f - (1f - exp) * (1f - exp) * (1f - exp);
+        float ease = SmoothAnimMath.easeOutCubic(exp);
         float r = Mth.lerp(ease, c.startR, c.endR) * (outer ? 1.0f : 0.78f);
-        float fade = (prog < 0.12f) ? (prog / 0.12f) : (prog > 0.72f ? (1f - prog) / 0.28f : 1f);
-        fade = Mth.clamp(fade, 0f, 1f) * (outer ? 0.96f : 0.92f);
+        float fade = SmoothAnimMath.envelope(prog, 0.12f, 0.28f) * (outer ? 0.96f : 0.92f);
 
         int red = outer ? c.or : c.ir;
         int grn = outer ? c.og : c.ig;
         int blu = outer ? c.ob : c.ib;
-        float spin = (float) (now * c.spinSpeed * (outer ? 1.0 : -1.55));
+        float spinRad = (float) (now * c.spinSpeed * (outer ? 1.0 : -1.55)) * Mth.DEG_TO_RAD;
 
         ps.pushPose();
         ps.translate(c.x - cam.x, c.y + c.yOff + (outer ? 0.0 : 0.03) - cam.y, c.z - cam.z);
-        ps.mulPose(Axis.YP.rotationDegrees(spin));
+        ps.mulPose(SCRATCH_Q.rotationY(spinRad));
         Matrix4f m = ps.last().pose();
         putQuad(vc, m, -r, 0f, -r, -r, 0f, r, r, 0f, r, r, 0f, -r, 0f, 0f, 1f, 1f, red, grn, blu, fade);
         ps.popPose();
@@ -645,8 +741,7 @@ public final class CerberusVfxRenderer {
                                             VerticalCircle c, double now, boolean outer) {
         float age = (float) Math.max(0.0, now - c.startTick);
         float prog = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
-        float fade = (prog < 0.15f) ? (prog / 0.15f) : (prog > 0.65f ? (1f - prog) / 0.35f : 1f);
-        fade = Mth.clamp(fade, 0f, 1f);
+        float fade = SmoothAnimMath.envelope(prog, 0.15f, 0.35f);
 
         int red = outer ? c.or : c.ir;
         int grn = outer ? c.og : c.ig;
@@ -656,14 +751,14 @@ public final class CerberusVfxRenderer {
             float scale = (1.0f - k * 0.24f) * (outer ? 1.0f : 0.76f);
             float rad = c.radius * scale;
             float zOff = k * 1.15f + (outer ? 0.0f : 0.04f);
-            float spin = (float) (now * (outer ? 7.0 : -10.5) * (k % 2 == 0 ? 1.0 : -1.2));
+            float spinRad = (float) (now * (outer ? 7.0 : -10.5) * (k % 2 == 0 ? 1.0 : -1.2)) * Mth.DEG_TO_RAD;
 
             ps.pushPose();
             ps.translate(c.x - cam.x, c.y - cam.y, c.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(c.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(-c.pitchDeg));
+            ps.mulPose(SCRATCH_Q.rotationY(c.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(-c.pitchDeg * Mth.DEG_TO_RAD));
             ps.translate(0f, 0f, zOff);
-            ps.mulPose(Axis.ZP.rotationDegrees(spin));
+            ps.mulPose(SCRATCH_Q.rotationZ(spinRad));
             Matrix4f m = ps.last().pose();
             putQuad(vc, m, -rad, -rad, 0f, -rad, rad, 0f, rad, rad, 0f, rad, -rad, 0f,
                     0f, 0f, 1f, 1f, red, grn, blu, fade * (0.95f - k * 0.10f));
@@ -674,7 +769,7 @@ public final class CerberusVfxRenderer {
     private static void drawLavaRing3D(PoseStack ps, VertexConsumer vc, Vec3 cam, LavaRing3D r3, double now) {
         float age = (float) Math.max(0.0, now - r3.startTick);
         float prog = Mth.clamp(age / Math.max(1f, r3.durationTicks), 0f, 1f);
-        float ease = 1f - (1f - prog) * (1f - prog);
+        float ease = SmoothAnimMath.easeOutQuad(prog);
         float rad = Mth.lerp(ease, r3.startR, r3.endR);
         float fade = (prog < 0.14f) ? (prog / 0.14f) : (float) Math.pow(1f - prog, 1.35);
         fade = Mth.clamp(fade, 0f, 1f);
@@ -682,8 +777,8 @@ public final class CerberusVfxRenderer {
         ps.pushPose();
         ps.translate(r3.x - cam.x, r3.y + r3.yOff - cam.y, r3.z - cam.z);
         if (r3.vertical) {
-            ps.mulPose(Axis.YP.rotationDegrees(r3.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(-r3.pitchDeg + 90f));
+            ps.mulPose(SCRATCH_Q.rotationY(r3.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX((-r3.pitchDeg + 90f) * Mth.DEG_TO_RAD));
         }
         Matrix4f m = ps.last().pose();
 
@@ -718,9 +813,9 @@ public final class CerberusVfxRenderer {
 
         ps.pushPose();
         ps.translate(s.x - cam.x, s.y - cam.y, s.z - cam.z);
-        ps.mulPose(Axis.YP.rotationDegrees(s.yawDeg));
-        ps.mulPose(Axis.XP.rotationDegrees(-s.pitchDeg));
-        ps.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(s.yawDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationX(-s.pitchDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
         Matrix4f m = ps.last().pose();
 
         float curEnd = Mth.lerp(sweepProg, s.startDeg + 18f, s.endDeg);
@@ -748,7 +843,7 @@ public final class CerberusVfxRenderer {
         ps.popPose();
     }
 
-    private static void drawFlameSwordWave(PoseStack ps, VertexConsumer vc, Vec3 cam, FlameSwordWave w, double now) {
+    private static void drawFlameSwordWave(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, FlameSwordWave w, double now) {
         float age = (float) Math.max(0.0, now - w.startTick);
         float prog = Mth.clamp(age / Math.max(1f, w.durationTicks), 0f, 1f);
         float fade = (prog < 0.14f) ? (prog / 0.14f) : (float) Math.pow(1f - prog, 1.35);
@@ -757,12 +852,13 @@ public final class CerberusVfxRenderer {
         double dist = age * w.speed;
         double wx = w.ox + w.dx * dist;
         double wz = w.oz + w.dz * dist;
-        float yawDeg = (float) Math.toDegrees(Math.atan2(w.dx, w.dz));
+        if (!VfxRenderHelper.isSphereInRange(camera, cam, wx, w.oy, wz, w.radius * 1.4 + 1.0, 108.0)) return;
+        float yawRad = (float) Math.atan2(w.dx, w.dz);
 
         ps.pushPose();
         ps.translate(wx - cam.x, w.oy - cam.y, wz - cam.z);
-        ps.mulPose(Axis.YP.rotationDegrees(yawDeg));
-        ps.mulPose(Axis.ZP.rotationDegrees(w.rollDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(yawRad));
+        ps.mulPose(SCRATCH_Q.rotationZ(w.rollDeg * Mth.DEG_TO_RAD));
         Matrix4f m = ps.last().pose();
 
         float rOut = w.radius * (1f + prog * 0.25f);
@@ -905,7 +1001,7 @@ public final class CerberusVfxRenderer {
 
         ps.pushPose();
         ps.translate(sp.x - cam.x, sp.y - cam.y, sp.z - cam.z);
-        ps.mulPose(Axis.YP.rotationDegrees(sp.yawOffset));
+        ps.mulPose(SCRATCH_Q.rotationY(sp.yawOffset * Mth.DEG_TO_RAD));
         Matrix4f m = ps.last().pose();
 
         // Lớp ngoài 6 cạnh đỏ dung nham sắc nhọn
@@ -997,8 +1093,8 @@ public final class CerberusVfxRenderer {
 
     private static void orientAlongDirection(PoseStack ps, double tx, double ty, double tz, float dx, float dy, float dz) {
         ps.translate(tx, ty, tz);
-        Quaternionf q = new Quaternionf().rotationTo(0f, 1f, 0f, dx, dy, dz);
-        ps.mulPose(q);
+        SCRATCH_Q.rotationTo(0f, 1f, 0f, dx, dy, dz);
+        ps.mulPose(SCRATCH_Q);
     }
 
     private static void putQuad(VertexConsumer vc, Matrix4f m,

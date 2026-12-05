@@ -135,7 +135,18 @@ public final class TogetsuHudRenderer {
             g.fill(barX, barY, barX + fillW, barY + 1, 0xCCFFFFFF);
         }
 
-        // Huy hiệu Cường Hóa Trăng Non (Waxing Empowered) nhỏ gọn nằm ngay phía trên bảng thanh nộ
+        // Huy hiệu Cường Hóa Trăng Non (nếu đang có) + Pill chiêu thức Togetsu phía trên
+        int topOffsetY = panelY;
+        String colorKeyName = TogetsuClientState.getColorKeyDisplayName();
+        int skillPillH = 11;
+        int skillPillY = topOffsetY - skillPillH - 2;
+        String skillPillText = fused
+                ? "✦ [" + skillKeyName + "] VORPAL · [" + keyName + "] TÁCH · [" + colorKeyName + "]"
+                : "[" + skillKeyName + "] LAO 10 ĐÂM · [" + keyName + "] HỢP NHẤT · [" + colorKeyName + "]";
+        WeaponHudHelper.drawPill(g, font, panelX, skillPillY, panelW, skillPillH,
+                skillPillText, 0xC40D111C, borderCol, fused ? 0xFFB8ECFF : 0xFFDCE6F4);
+        topOffsetY = skillPillY;
+
         if (empowered) {
             int pct = Math.round(TogetsuItem.getWaxingEmpowerBonus(stack) * 100.0F);
             String buff = "✦ Trăng Non +" + pct + "%";
@@ -144,7 +155,7 @@ public final class TogetsuHudRenderer {
             int pillW = Math.min(panelW, Math.round(rawBw * bScale) + 8);
             int pillH = 10;
             int bx = panelX + (panelW - pillW) / 2;
-            int by = panelY - pillH - 2;
+            int by = topOffsetY - pillH - 2;
             g.fill(bx, by, bx + pillW, by + pillH, 0xCC3B0A16);
             g.renderOutline(bx, by, pillW, pillH, 0xFFFF6680);
             g.pose().pushPose();

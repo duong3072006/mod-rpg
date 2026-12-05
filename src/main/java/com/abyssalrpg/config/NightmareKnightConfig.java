@@ -105,12 +105,12 @@ public final class NightmareKnightConfig {
     public float wingAegisDamageReduction = 0.80f;  // Giảm 80% sát thương phía trước
     public float wingAegisReflectRatio = 0.40f;     // Phản 40% sát thương + đẩy lùi 6 blocks
     public float wingAegisKnockbackBlocks = 6.0f;
-    public float parryChance = 0.40f;               // 40% gạt đòn cận chiến -> nối Hit 4 (+50% tốc độ)
+    public float parryChance = 0.24f;               // 24% gạt đòn cận chiến sau 3 hit liên tiếp -> nối Hit 4 (+50% tốc độ)
     public float parryCounterSpeedMult = 1.50f;
     public float shadowCounterBurstHpRatio = 0.15f; // Mất > 15% máu trong 2.0s -> dịch chuyển sau lưng 8b + Hit 1
     public int shadowCounterWindowTicks = 40;
 
-    // --- Cooldown (ticks; Phase 2 tự chia cho phase2StatMultiplier ngoại trừ Eclipse) ---
+    // --- Cooldown (ticks; Phase 2 tự chia cho phase2StatMultiplier ngoại trừ Eclipse & Guard/Parry) ---
     public int aerialVaultCooldown = 180;
     public int crescentWaveCooldown = 140;
     public int crossBarrageCooldown = 180;
@@ -119,8 +119,8 @@ public final class NightmareKnightConfig {
     public int wingChargeCooldown = 170;
     public int soulGraspCooldown = 200;
     public int darkDomainCooldown = 340;
-    public int wingAegisCooldown = 220;
-    public int parryCooldown = 110;
+    public int wingAegisCooldown = 260;
+    public int parryCooldown = 160;
     public int shadowCounterCooldown = 200;
     public double ultimateHpThreshold = 0.45;       // Tuyệt Kỹ Nhật Thực Ác Quỷ: Pha 2 < 45% HP!
     public int ultimateCooldownTicks = 600;         // 30s hồi chiêu Eclipse

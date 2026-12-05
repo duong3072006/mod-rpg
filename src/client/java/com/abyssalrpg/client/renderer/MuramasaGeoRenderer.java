@@ -46,6 +46,11 @@ import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
  */
 public final class MuramasaGeoRenderer extends GeoItemRenderer<MuramasaItem> {
     private static final ResourceLocation GUI_ICON = AbyssalRpgMod.id("textures/item/muramasa.png");
+    private static final RenderType GUI_ICON_TYPE = RenderType.entityTranslucent(GUI_ICON);
+    private static final RenderType CUTOUT_KATANA_TYPE = RenderType.entityCutoutNoCull(MuramasaGeoModel.TEX_KATANA);
+    private static final RenderType CUTOUT_SCAB_TYPE = RenderType.entityCutoutNoCull(MuramasaGeoModel.TEX_SCABBARD);
+    private static final RenderType EYES_KATANA_TYPE = RenderType.eyes(MuramasaGeoModel.GLOW_KATANA);
+    private static final RenderType EYES_SCAB_TYPE = RenderType.eyes(MuramasaGeoModel.GLOW_SCABBARD);
 
     // --- Exact 1:1 Axis Alignment Constants (Verified vs katana_mesh.json!) ---
     // Sword: Pommel Y=-0.286, Tsuba Y=+0.2185, Tip Y=+1.5966, Yellow Sharp Edge -> +Z, Sori Curve -> -Z
@@ -134,6 +139,8 @@ public final class MuramasaGeoRenderer extends GeoItemRenderer<MuramasaItem> {
     @Override
     public RenderType getRenderType(MuramasaItem animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource, float partialTick) {
+        if (MuramasaGeoModel.TEX_KATANA.equals(texture)) return CUTOUT_KATANA_TYPE;
+        if (MuramasaGeoModel.TEX_SCABBARD.equals(texture)) return CUTOUT_SCAB_TYPE;
         return RenderType.entityCutoutNoCull(texture);
     }
 
@@ -200,7 +207,7 @@ public final class MuramasaGeoRenderer extends GeoItemRenderer<MuramasaItem> {
         }
 
         float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
-        float boost = (entityId != -1) ? MuramasaAnimManager.getGlowBoost(entityId) : 0.0F;
+        float boost = (entityId != -1) ? MuramasaAnimManager.getGlowBoost(entityId, partialTick) : 0.0F;
         float drawBlend = (entityId != -1) ? MuramasaAnimManager.getDrawBlend(entityId, partialTick) : 0.0F;
 
         int blk = Math.max(LightTexture.block(packedLight), (boost > 0.2F || awakened) ? 14 : 11);
@@ -852,8 +859,7 @@ public final class MuramasaGeoRenderer extends GeoItemRenderer<MuramasaItem> {
 
     private static void renderCrispGuiIcon(ItemStack stack, PoseStack poseStack, MultiBufferSource bufferSource) {
         poseStack.pushPose();
-        RenderType type = RenderType.entityTranslucent(GUI_ICON);
-        VertexConsumer vc = ItemRenderer.getFoilBufferDirect(bufferSource, type, true, stack.hasFoil());
+        VertexConsumer vc = ItemRenderer.getFoilBufferDirect(bufferSource, GUI_ICON_TYPE, true, stack.hasFoil());
         PoseStack.Pose pose = poseStack.last();
         float z = 0.5F;
         vc.addVertex(pose, 0.0F, 0.0F, z).setColor(255, 255, 255, 255).setUv(0.0F, 1.0F)
@@ -892,8 +898,7 @@ public final class MuramasaGeoRenderer extends GeoItemRenderer<MuramasaItem> {
             int b = Mth.clamp(Math.round((awakened && var == Variant.KATANA ? 76.0F : 255.0F) * pulse), 0, 255);
             int col = FastColor.ARGB32.color(255, r, g, b);
 
-            ResourceLocation glowTex = MuramasaGeoModel.glowFor(var);
-            RenderType glowType = RenderType.eyes(glowTex);
+            RenderType glowType = (var == Variant.SCABBARD) ? EYES_SCAB_TYPE : EYES_KATANA_TYPE;
             getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
                     bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, col);
         }

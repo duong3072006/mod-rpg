@@ -2,11 +2,11 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.combat.KatanaMoveType;
 import com.abyssalrpg.config.WeaponsConfig;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -201,6 +201,15 @@ public final class KatanaVfxRenderer {
     private static final List<ThrustRing> THRUST_RINGS = new ArrayList<>();
     private static final List<JudgmentCutCluster> JUDGMENT_CUTS = new ArrayList<>();
     private static final List<GroundShockwave> GROUND_WAVES = new ArrayList<>();
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final float[][] JUDGMENT_CUTS_PRESET = {
+            {28.0F * Mth.DEG_TO_RAD,  18.0F * Mth.DEG_TO_RAD,  34.0F * Mth.DEG_TO_RAD, 1.95F},
+            {-42.0F * Mth.DEG_TO_RAD, 72.0F * Mth.DEG_TO_RAD, -52.0F * Mth.DEG_TO_RAD, 2.10F},
+            {64.0F * Mth.DEG_TO_RAD, 128.0F * Mth.DEG_TO_RAD,  18.0F * Mth.DEG_TO_RAD, 1.85F},
+            {-18.0F * Mth.DEG_TO_RAD, -35.0F * Mth.DEG_TO_RAD, 76.0F * Mth.DEG_TO_RAD, 2.05F},
+            {12.0F * Mth.DEG_TO_RAD, 165.0F * Mth.DEG_TO_RAD, -24.0F * Mth.DEG_TO_RAD, 1.75F}
+    };
+    private static final float[] DEFLECT_FLASH_RADS = { 35.0F * Mth.DEG_TO_RAD, -55.0F * Mth.DEG_TO_RAD };
 
     private KatanaVfxRenderer() {}
 
@@ -475,20 +484,20 @@ public final class KatanaVfxRenderer {
         GROUND_WAVES.removeIf(g -> (now - g.startTick) >= g.durationTicks);
 
         if (!SLASH_ARCS.isEmpty()) {
-            renderSlashArcPass(poseStack, consumers, camPos, now, partialTick, false);
-            renderSlashArcPass(poseStack, consumers, camPos, now, partialTick, true);
+            renderSlashArcPass(poseStack, consumers, camera, camPos, now, partialTick, false);
+            renderSlashArcPass(poseStack, consumers, camera, camPos, now, partialTick, true);
         }
         if (!DEFLECT_BURSTS.isEmpty() || !THRUST_RINGS.isEmpty() || !JUDGMENT_CUTS.isEmpty() || !GROUND_WAVES.isEmpty()) {
             VertexConsumer sparkVc = consumers.getBuffer(KatanaRenderTypes.SPARK);
             renderDeflectBursts(poseStack, sparkVc, camPos, camera, now);
-            renderThrustRings(poseStack, sparkVc, camPos, now, partialTick);
-            renderJudgmentCuts(poseStack, sparkVc, camPos, now);
-            renderGroundWaves(poseStack, sparkVc, camPos, now);
+            renderThrustRings(poseStack, sparkVc, camera, camPos, now, partialTick);
+            renderJudgmentCuts(poseStack, sparkVc, camera, camPos, now);
+            renderGroundWaves(poseStack, sparkVc, camera, camPos, now);
         }
     }
 
     private static void renderSlashArcPass(PoseStack poseStack, MultiBufferSource consumers,
-                                           Vec3 camPos, double now, float partialTick, boolean glowPass) {
+                                           Camera camera, Vec3 camPos, double now, float partialTick, boolean glowPass) {
         Minecraft mc = Minecraft.getInstance();
         VertexConsumer vc = consumers.getBuffer(glowPass ? KatanaRenderTypes.GLOW : KatanaRenderTypes.SLASH_BODY);
 
@@ -497,32 +506,34 @@ public final class KatanaVfxRenderer {
                 continue;
             }
             float age = Mth.clamp((float) ((now - arc.startTick) / arc.durationTicks), 0.0F, 1.0F);
-            float fade = (age < 0.14F) ? (age / 0.14F)
-                    : (age < 0.72F ? 1.0F : (1.0F - (age - 0.72F) / 0.28F));
-            fade = Mth.clamp(fade, 0.0F, 1.0F);
+            float fade = SmoothAnimMath.envelope(age, 0.14F, 0.28F);
             if (fade <= 0.01F) {
                 continue;
             }
 
-            Vec3 center = arc.fallbackPos;
+            double cx = arc.fallbackPos.x, cy = arc.fallbackPos.y, cz = arc.fallbackPos.z;
             if (mc.level != null) {
                 Entity e = mc.level.getEntity(arc.playerId);
                 if (e != null) {
-                    center = e.getPosition(partialTick).add(0.0, e.getBbHeight() * arc.heightFrac, 0.0);
+                    cx = SmoothAnimMath.lerp(partialTick, e.xo, e.getX());
+                    cy = SmoothAnimMath.lerp(partialTick, e.yo, e.getY()) + e.getBbHeight() * arc.heightFrac;
+                    cz = SmoothAnimMath.lerp(partialTick, e.zo, e.getZ());
                 }
+            }
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, cx, cy, cz, arc.radius + 1.0, 80.0)) {
+                continue;
             }
 
             boolean fullCircle = Math.abs(arc.endDeg - arc.startDeg) > 280.0F;
-            float sweep = 1.0F - (1.0F - Mth.clamp(age / (fullCircle ? 0.56F : 0.42F), 0.0F, 1.0F))
-                    * (1.0F - Mth.clamp(age / (fullCircle ? 0.56F : 0.42F), 0.0F, 1.0F));
+            float sweep = SmoothAnimMath.easeOutQuad(Mth.clamp(age / (fullCircle ? 0.56F : 0.42F), 0.0F, 1.0F));
             float curEnd = Mth.lerp(sweep, arc.startDeg, arc.endDeg);
             float curStart = Mth.lerp(Mth.clamp((age - (fullCircle ? 0.28F : 0.18F)) / 0.72F, 0.0F, 1.0F), arc.startDeg, arc.endDeg);
 
             poseStack.pushPose();
-            poseStack.translate(center.x - camPos.x, center.y - camPos.y, center.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-arc.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(arc.pitchDeg * 0.45F));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(arc.rollDeg));
+            poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
+            poseStack.mulPose(SCRATCH_Q.rotationY(-arc.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(arc.pitchDeg * (0.45F * Mth.DEG_TO_RAD)));
+            poseStack.mulPose(SCRATCH_Q.rotationZ(arc.rollDeg * Mth.DEG_TO_RAD));
 
             Matrix4f mat = poseStack.last().pose();
             int segs = fullCircle ? 32 : 16;
@@ -570,7 +581,7 @@ public final class KatanaVfxRenderer {
         }
     }
 
-    private static void renderThrustRings(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderThrustRings(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                           double now, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
         for (ThrustRing tr : THRUST_RINGS) {
@@ -578,23 +589,28 @@ public final class KatanaVfxRenderer {
                 continue;
             }
             float age = Mth.clamp((float) ((now - tr.startTick) / tr.durationTicks), 0.0F, 1.0F);
-            float expand = 1.0F - (1.0F - age) * (1.0F - age) * (1.0F - age);
+            float expand = SmoothAnimMath.easeOutCubic(age);
             float fade = 1.0F - age;
             if (fade <= 0.01F) {
                 continue;
             }
-            Vec3 center = tr.fallbackPos;
+            double cx = tr.fallbackPos.x, cy = tr.fallbackPos.y, cz = tr.fallbackPos.z;
             if (mc.level != null) {
                 Entity e = mc.level.getEntity(tr.playerId);
                 if (e != null) {
-                    center = e.getPosition(partialTick).add(0.0, e.getBbHeight() * 0.62, 0.0);
+                    cx = SmoothAnimMath.lerp(partialTick, e.xo, e.getX());
+                    cy = SmoothAnimMath.lerp(partialTick, e.yo, e.getY()) + e.getBbHeight() * 0.62;
+                    cz = SmoothAnimMath.lerp(partialTick, e.zo, e.getZ());
                 }
+            }
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, cx, cy, cz, 4.5, 80.0)) {
+                continue;
             }
 
             poseStack.pushPose();
-            poseStack.translate(center.x - camPos.x, center.y - camPos.y, center.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-tr.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(tr.pitchDeg));
+            poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
+            poseStack.mulPose(SCRATCH_Q.rotationY(-tr.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(tr.pitchDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = poseStack.last().pose();
 
             int c = Math.round(255.0F * fade);
@@ -627,31 +643,26 @@ public final class KatanaVfxRenderer {
     }
 
     /** 4–5 vệt chém Judgment Cut đan xen sắc lẹm lơ lửng trên không tại vị trí cũ của mục tiêu! */
-    private static void renderJudgmentCuts(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double now) {
-        final float[][] cuts = {
-                {28.0F,  18.0F,  34.0F, 1.95F},
-                {-42.0F, 72.0F, -52.0F, 2.10F},
-                {64.0F, 128.0F,  18.0F, 1.85F},
-                {-18.0F, -35.0F, 76.0F, 2.05F},
-                {12.0F, 165.0F, -24.0F, 1.75F}
-        };
+    private static void renderJudgmentCuts(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos, double now) {
         for (JudgmentCutCluster jc : JUDGMENT_CUTS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, jc.pos.x, jc.pos.y, jc.pos.z, 3.5, 84.0)) {
+                continue;
+            }
             float age = Mth.clamp((float) ((now - jc.startTick) / jc.durationTicks), 0.0F, 1.0F);
-            float pop = 1.0F - (1.0F - Mth.clamp(age / 0.18F, 0.0F, 1.0F)) * (1.0F - Mth.clamp(age / 0.18F, 0.0F, 1.0F));
-            float fade = (age < 0.70F) ? 1.0F : (1.0F - (age - 0.70F) / 0.30F);
-            fade = Mth.clamp(fade, 0.0F, 1.0F);
+            float pop = SmoothAnimMath.easeOutQuad(Mth.clamp(age / 0.18F, 0.0F, 1.0F));
+            float fade = (age < 0.70F) ? 1.0F : SmoothAnimMath.smoothstep(1.0F - (age - 0.70F) / 0.30F);
             if (fade <= 0.01F) {
                 continue;
             }
             poseStack.pushPose();
             poseStack.translate(jc.pos.x - camPos.x, jc.pos.y - camPos.y, jc.pos.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-jc.baseYawDeg));
-            for (int i = 0; i < cuts.length; i++) {
-                float[] c = cuts[i];
+            poseStack.mulPose(SCRATCH_Q.rotationY(-jc.baseYawDeg * Mth.DEG_TO_RAD));
+            for (int i = 0; i < JUDGMENT_CUTS_PRESET.length; i++) {
+                float[] c = JUDGMENT_CUTS_PRESET[i];
                 poseStack.pushPose();
-                poseStack.mulPose(Axis.YP.rotationDegrees(c[1]));
-                poseStack.mulPose(Axis.XP.rotationDegrees(c[0]));
-                poseStack.mulPose(Axis.ZP.rotationDegrees(c[2]));
+                poseStack.mulPose(SCRATCH_Q.rotationY(c[1]));
+                poseStack.mulPose(SCRATCH_Q.rotationX(c[0]));
+                poseStack.mulPose(SCRATCH_Q.rotationZ(c[2]));
                 Matrix4f mat = poseStack.last().pose();
                 float halfLen = c[3] * (0.45F + 0.55F * pop) * (jc.detonate ? 1.35F : 1.0F);
                 float halfW = (jc.detonate ? 0.13F : 0.065F) * fade;
@@ -676,10 +687,13 @@ public final class KatanaVfxRenderer {
         }
     }
 
-    private static void renderGroundWaves(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double now) {
+    private static void renderGroundWaves(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos, double now) {
         for (GroundShockwave gw : GROUND_WAVES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, gw.pos.x, gw.pos.y, gw.pos.z, 4.5, 84.0)) {
+                continue;
+            }
             float age = Mth.clamp((float) ((now - gw.startTick) / gw.durationTicks), 0.0F, 1.0F);
-            float expand = 1.0F - (1.0F - age) * (1.0F - age) * (1.0F - age);
+            float expand = SmoothAnimMath.easeOutCubic(age);
             float fade = 1.0F - age;
             if (fade <= 0.01F) {
                 continue;
@@ -713,8 +727,11 @@ public final class KatanaVfxRenderer {
                                             Vec3 camPos, Camera camera, double now) {
         Quaternionf camRot = camera.rotation();
         for (DeflectBurst b : DEFLECT_BURSTS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, b.pos.x, b.pos.y, b.pos.z, 2.5, 76.0)) {
+                continue;
+            }
             float age = Mth.clamp((float) ((now - b.startTick) / b.durationTicks), 0.0F, 1.0F);
-            float expand = 1.0F - (1.0F - age) * (1.0F - age) * (1.0F - age);
+            float expand = SmoothAnimMath.easeOutCubic(age);
             float fade = (1.0F - age) * (1.0F - age);
             if (fade <= 0.01F) {
                 continue;
@@ -722,8 +739,8 @@ public final class KatanaVfxRenderer {
 
             poseStack.pushPose();
             poseStack.translate(b.pos.x - camPos.x, b.pos.y - camPos.y, b.pos.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-b.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(b.pitchDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-b.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(b.pitchDeg * Mth.DEG_TO_RAD));
             Matrix4f ringMat = poseStack.last().pose();
             float rOut = 0.25F + expand * 1.65F;
             float rIn = Math.max(0.05F, rOut - (0.34F * (1.0F - age * 0.55F)));
@@ -753,9 +770,9 @@ public final class KatanaVfxRenderer {
             int fr = Math.round((b.goldCrimson ? 255.0F : 230.0F) * fade);
             int fg = Math.round((b.goldCrimson ? 120.0F : 252.0F) * fade);
             int fb = Math.round((b.goldCrimson ? 45.0F : 255.0F) * fade);
-            for (float deg : new float[]{35.0F, -55.0F}) {
+            for (float rad : DEFLECT_FLASH_RADS) {
                 poseStack.pushPose();
-                poseStack.mulPose(Axis.ZP.rotationDegrees(deg));
+                poseStack.mulPose(SCRATCH_Q.rotationZ(rad));
                 Matrix4f fm = poseStack.last().pose();
                 addQuad(sparkVc, fm,
                         -flashLen, -flashW, 0.0F,

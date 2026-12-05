@@ -43,6 +43,14 @@ import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorItem> {
     private static final ResourceLocation GLOW_TEXTURE =
             AbyssalRpgMod.id("textures/armor/cerberus_armor_glowmask.png");
+    private static final RenderType BASE_RENDER_TYPE = RenderType.entityTranslucent(CerberusArmorModel.TEXTURE);
+    private static final RenderType GLOW_RENDER_TYPE = RenderType.entityTranslucentEmissive(GLOW_TEXTURE);
+    private static final String[] HIDDEN_IN_FIRST_PERSON = {
+            "cerberus_pauldron_r",
+            "cerberus_pauldron_l",
+            "cerberus_wrist_chain_r",
+            "cerberus_wrist_chain_l"
+    };
 
     private final CerberusArmorModel cerberusModel;
     /** 0 = render bình thường (góc nhìn thứ 3 / kho đồ), +1 = tay phải góc nhìn thứ nhất, -1 = tay trái góc nhìn thứ nhất. */
@@ -87,13 +95,7 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
     }
 
     private void setFirstPersonOnlyHiddenBones(boolean hidden) {
-        String[] hiddenInFirstPerson = {
-                "cerberus_pauldron_r",
-                "cerberus_pauldron_l",
-                "cerberus_wrist_chain_r",
-                "cerberus_wrist_chain_l"
-        };
-        for (String boneName : hiddenInFirstPerson) {
+        for (String boneName : HIDDEN_IN_FIRST_PERSON) {
             GeoBone bone = this.cerberusModel.getAnimationProcessor().getBone(boneName);
             if (bone != null) {
                 bone.setHidden(hidden);
@@ -150,7 +152,7 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
     @Override
     public RenderType getRenderType(CerberusArmorItem animatable, ResourceLocation texture,
             @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityTranslucent(texture);
+        return CerberusArmorModel.TEXTURE.equals(texture) ? BASE_RENDER_TYPE : RenderType.entityTranslucent(texture);
     }
 
     @Override
@@ -292,9 +294,8 @@ public final class CerberusArmorRenderer extends GeoArmorRenderer<CerberusArmorI
             int b = Mth.clamp(Math.round(Mth.lerp(pulse, 0xE4, 0xFF)), 0, 255);
             int argb = (a << 24) | (r << 16) | (g << 8) | b;
 
-            RenderType glowType = RenderType.entityTranslucentEmissive(GLOW_TEXTURE);
-            getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
-                    bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, argb);
+            getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, GLOW_RENDER_TYPE,
+                    bufferSource.getBuffer(GLOW_RENDER_TYPE), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, argb);
         }
     }
 }

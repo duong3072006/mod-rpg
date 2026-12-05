@@ -93,12 +93,13 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
                             int packedLight, int packedOverlay, int colour) {
         super.renderFinal(poseStack, animatable, model, bufferSource, buffer, partialTick, packedLight, packedOverlay, colour);
 
-        model.getBone(CinderDragonBossEntity.MOUTH_FLAME_BONE).ifPresent(bone -> {
+        var bone = model.getBone(CinderDragonBossEntity.MOUTH_FLAME_BONE).orElse(null);
+        if (bone != null) {
             Vector3d wp = bone.getWorldPosition();
             if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
                 animatable.updateClientMouthFlamePos(wp.x, wp.y, wp.z);
             }
-        });
+        }
     }
 
     private static final class CinderDragonEmissiveLayer extends AutoGlowingGeoLayer<CinderDragonBossEntity> {
@@ -113,7 +114,7 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
             RenderType glowType = getRenderType(animatable, bufferSource);
             if (glowType == null) return;
 
-            float emissive = animatable.getThroatEmissive();
+            float emissive = animatable.getSmoothedThroatEmissive(animatable.getClientLastAnimDtSec());
             float timeSec = (animatable.tickCount + partialTick) / 20.0f;
             boolean hotForm = animatable.isEnragedVisual() || animatable.isTransitioningPhase();
 

@@ -1075,7 +1075,16 @@ public final class NightmareSkillGoals {
         WingAegisGoal(NightmareKnightBossEntity boss) { super(boss, SkillState.GUARD_WING_AEGIS); }
 
         @Override
-        protected void onSkillStart() { this.shieldSpawned = false; }
+        protected void onSkillStart() {
+            this.shieldSpawned = false;
+            boss.setSkillCooldown(SkillState.GUARD_WING_AEGIS, Math.max(240, NightmareKnightConfig.get().wingAegisCooldown));
+        }
+
+        @Override
+        public void stop() {
+            boss.setSkillCooldown(SkillState.GUARD_WING_AEGIS, Math.max(240, NightmareKnightConfig.get().wingAegisCooldown));
+            super.stop();
+        }
 
         @Override
         protected void onSkillTick(ServerLevel level, LivingEntity target) {
@@ -1098,8 +1107,8 @@ public final class NightmareSkillGoals {
         @Override
         protected void onSkillFinish(ServerLevel level, LivingEntity target) {
             boss.setWingAegisWindowActive(false);
-            boss.setSkillCooldown(SkillState.GUARD_WING_AEGIS, NightmareKnightConfig.get().wingAegisCooldown);
-            completeRest(10, 6, 6, 4);
+            boss.setSkillCooldown(SkillState.GUARD_WING_AEGIS, Math.max(240, NightmareKnightConfig.get().wingAegisCooldown));
+            completeRest(8, 4, 6, 4);
         }
     }
 
@@ -1247,12 +1256,16 @@ public final class NightmareSkillGoals {
                     case 4 -> SkillState.MELEE_WING_WHIRLWIND;
                     default -> SkillState.MELEE_DOOM_CROSS;
                 };
-                addIfReady(pool, nextComboHit, 36);
+                addIfReady(pool, nextComboHit, 38);
                 addIfReady(pool, SkillState.MELEE_WIDE_SWEEP, 18);
                 addIfReady(pool, SkillState.MELEE_EXEC_SLAM, 16);
                 addIfReady(pool, SkillState.MELEE_WING_WHIRLWIND, 18);
                 addIfReady(pool, SkillState.MELEE_DOOM_CROSS, 16);
-                addIfReady(pool, SkillState.GUARD_WING_AEGIS, 14);
+                boolean recentlyHit = boss.hurtTime > 0
+                        || (boss.getLastHurtByMobTimestamp() > 0 && (boss.tickCount - boss.getLastHurtByMobTimestamp()) <= 45);
+                if (recentlyHit) {
+                    addIfReady(pool, SkillState.GUARD_WING_AEGIS, 7);
+                }
                 addIfReady(pool, SkillState.AERIAL_VAULT, 8);
             }
             if (dist >= 4.0 && dist <= 15.5) {

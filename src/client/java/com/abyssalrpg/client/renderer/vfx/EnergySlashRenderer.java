@@ -1,30 +1,34 @@
 package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.entity.vfx.EnergySlashEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
 
 /**
  * Renders a Colossal 3D Curved Glowing Crescent Energy Wave Blade tearing through the air!
  * Double-layered translucent aura + blazing additive white-hot crescent edge!
  */
 public class EnergySlashRenderer extends EntityRenderer<EnergySlashEntity> {
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final float BEVEL_RAD = 15.0f * Mth.DEG_TO_RAD;
+
     public EnergySlashRenderer(EntityRendererProvider.Context ctx) {
         super(ctx);
     }
 
     @Override
     public boolean shouldRender(EnergySlashEntity entity, Frustum frustum, double x, double y, double z) {
-        return true;
+        double pad = Math.max(2.0, entity.getSlashWidth() * 0.75);
+        return frustum.isVisible(entity.getBoundingBoxForCulling().inflate(pad));
     }
 
     @Override
@@ -32,42 +36,44 @@ public class EnergySlashRenderer extends EntityRenderer<EnergySlashEntity> {
                        MultiBufferSource buffers, int packedLight) {
         float age = entity.tickCount + partialTick;
         float lifeFrac = Mth.clamp(age / 26.0f, 0f, 1f);
-        float alpha = lifeFrac < 0.12f ? (lifeFrac / 0.12f) : (1.0f - Math.max(0f, (lifeFrac - 0.65f) / 0.35f));
+        float alpha = SmoothAnimMath.envelope(lifeFrac, 0.12f, 0.35f);
         if (alpha <= 0.01f) return;
 
-        float width = entity.getSlashWidth() * (0.85f + lifeFrac * 0.40f);
+        float width = entity.getSlashWidth() * (0.85f + SmoothAnimMath.easeOutCubic(lifeFrac) * 0.40f);
         float depth = width * 0.55f;
         int rgb = entity.getColor();
         int cr = VfxRenderHelper.r(rgb), cg = VfxRenderHelper.g(rgb), cb = VfxRenderHelper.b(rgb);
+        float smoothYaw = SmoothAnimMath.rotLerp(partialTick, entity.yRotO, entity.getYRot());
 
         poseStack.pushPose();
         // Align local +Z along entity travel yaw + vertical pitch + custom diagonal roll!
-        poseStack.mulPose(Axis.YP.rotationDegrees(-entity.getYRot()));
+        poseStack.mulPose(SCRATCH_Q.rotationY(-smoothYaw * Mth.DEG_TO_RAD));
         Vec3 vel = entity.getDeltaMovement();
         double horiz = Math.hypot(vel.x, vel.z);
         if (horiz > 0.01) {
-            float pitchDeg = (float) Math.toDegrees(Math.atan2(-vel.y, horiz));
-            poseStack.mulPose(Axis.XP.rotationDegrees(pitchDeg));
+            float pitchRad = (float) Math.atan2(-vel.y, horiz);
+            poseStack.mulPose(SCRATCH_Q.rotationX(pitchRad));
         }
-        poseStack.mulPose(Axis.ZP.rotationDegrees(entity.getSlashRoll()));
+        poseStack.mulPose(SCRATCH_Q.rotationZ(entity.getSlashRoll() * Mth.DEG_TO_RAD));
 
         // Build curved 3D swept crescent arc mesh (10 arched segments!)
-        VertexConsumer transVc = buffers.getBuffer(RenderType.entityTranslucentEmissive(VfxRenderHelper.ENERGY_SLASH_TEX));
+        VertexConsumer transVc = buffers.getBuffer(VfxRenderHelper.EMISSIVE_ENERGY_SLASH);
         drawCrescentArc(transVc, poseStack.last(), width, depth, 0.0f, cr, cg, cb, (int) (alpha * 225));
-        // Thick volumetric cross-blade bevel (tilted +/- 14 deg so it reads boldly from ANY camera angle!)
-        VertexConsumer glowVc = buffers.getBuffer(RenderType.eyes(VfxRenderHelper.ENERGY_SLASH_TEX));
+        // Thick volumetric cross-blade bevel (tilted +/- 15 deg so it reads boldly from ANY camera angle!)
+        VertexConsumer glowVc = buffers.getBuffer(VfxRenderHelper.EYES_ENERGY_SLASH);
+        int wr = VfxRenderHelper.mixWhite(cr, 0.62f);
+        int wg = VfxRenderHelper.mixWhite(cg, 0.62f);
+        int wb = VfxRenderHelper.mixWhite(cb, 0.62f);
+        int ga = (int) (alpha * 245);
+
         poseStack.pushPose();
-        poseStack.mulPose(Axis.XP.rotationDegrees(15f));
-        drawCrescentArc(glowVc, poseStack.last(), width * 0.96f, depth * 0.90f, 0.03f,
-                VfxRenderHelper.mixWhite(cr, 0.62f), VfxRenderHelper.mixWhite(cg, 0.62f), VfxRenderHelper.mixWhite(cb, 0.62f),
-                (int) (alpha * 245));
+        poseStack.mulPose(SCRATCH_Q.rotationX(BEVEL_RAD));
+        drawCrescentArc(glowVc, poseStack.last(), width * 0.96f, depth * 0.90f, 0.03f, wr, wg, wb, ga);
         poseStack.popPose();
 
         poseStack.pushPose();
-        poseStack.mulPose(Axis.XP.rotationDegrees(-15f));
-        drawCrescentArc(glowVc, poseStack.last(), width * 0.96f, depth * 0.90f, -0.03f,
-                VfxRenderHelper.mixWhite(cr, 0.62f), VfxRenderHelper.mixWhite(cg, 0.62f), VfxRenderHelper.mixWhite(cb, 0.62f),
-                (int) (alpha * 245));
+        poseStack.mulPose(SCRATCH_Q.rotationX(-BEVEL_RAD));
+        drawCrescentArc(glowVc, poseStack.last(), width * 0.96f, depth * 0.90f, -0.03f, wr, wg, wb, ga);
         poseStack.popPose();
 
         poseStack.popPose();

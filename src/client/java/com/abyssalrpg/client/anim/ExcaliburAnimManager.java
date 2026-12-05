@@ -6,16 +6,14 @@ import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.combat.ExcaliburMoveType;
 import com.abyssalrpg.item.ExcaliburItem;
 import com.abyssalrpg.registry.ModItems;
+import com.abyssalrpg.util.SmoothAnimMath;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
 
 /**
  * Hệ thống Rig Animation Toàn Thân 2 Khớp (Khuỷu tay + Đầu gối) chuẩn **Royal Swordplay + Vòng Phép Fairy Tail**
@@ -295,6 +293,7 @@ public final class ExcaliburAnimManager {
         float guardBlend = 0.0F;
         float prevGuardOverheadBlend = 0.0F;
         float guardOverheadBlend = 0.0F;
+        float prevCrossHitRecoilTicks = 0.0F;
         float crossHitRecoilTicks = 0.0F;
         float prevSprintBlend = 0.0F;
         float sprintBlend = 0.0F;
@@ -309,6 +308,7 @@ public final class ExcaliburAnimManager {
         long startTick = -1000L;
         float durationTicks = 7.0F;
         float hitStopRemaining = 0.0F;
+        float hitStopAccumulated = 0.0F;
         long lastSeenTick = 0L;
         boolean playedHit4Shake = false;
         boolean playedUltStampShake = false;
@@ -325,9 +325,21 @@ public final class ExcaliburAnimManager {
         final FullBodyPose lastPose = new FullBodyPose();
         final FullBodyPose outPose = new FullBodyPose();
         boolean hasBlendFrom = false;
+
+        float getEffectiveElapsed(long tick, float pt) {
+            return SmoothAnimMath.exactElapsedWithHitStop(tick, this.startTick, pt, this.hitStopAccumulated, this.hitStopRemaining);
+        }
+
+        float getAlpha(long tick, float pt) {
+            return SmoothAnimMath.progress(getEffectiveElapsed(tick, pt), Math.max(1.0F, this.durationTicks));
+        }
+
+        float getCrossHitRecoil(float pt) {
+            return Mth.clamp(Mth.lerp(pt, this.prevCrossHitRecoilTicks, this.crossHitRecoilTicks) / 3.0F, 0.0F, 1.0F);
+        }
     }
 
-    private static final Map<Integer, ExcaliburAnimState> STATES = new HashMap<>();
+    private static final Int2ObjectOpenHashMap<ExcaliburAnimState> STATES = new Int2ObjectOpenHashMap<>();
     private static long clientTickCounter = 0L;
 
     private ExcaliburAnimManager() {}
@@ -523,8 +535,12 @@ public final class ExcaliburAnimManager {
     public static void triggerFallingStarLanded(int playerId) {
         ExcaliburAnimState st = STATES.get(playerId);
         if (st != null && st.active && st.move == ExcaliburMoveType.AIR_3_FALLING_STAR) {
+            st.blendFrom.copyFrom(st.lastPose);
+            st.hasBlendFrom = true;
             st.fallingStarLanded = true;
             st.startTick = clientTickCounter;
+            st.hitStopRemaining = 0.0F;
+            st.hitStopAccumulated = 0.0F;
             st.durationTicks = 6.0F; // 0.30s giữ kiếm cắm trên vòng phép 2D!
         }
     }
@@ -540,9 +556,7 @@ public final class ExcaliburAnimManager {
         if (st == null || !st.active) {
             return 0.0F;
         }
-        float elapsed = (clientTickCounter - st.startTick) + partialTick;
-        float alpha = elapsed / Math.max(1.0F, st.durationTicks);
-        return (alpha >= 0.0F && alpha < 1.0F) ? alpha : 0.0F;
+        return st.getAlpha(clientTickCounter, partialTick);
     }
 
     public static ExcaliburMoveType getMoveType(int playerId) {
@@ -567,12 +581,17 @@ public final class ExcaliburAnimManager {
     }
 
     public static float getCrossHitRecoil(int playerId) {
+        return getCrossHitRecoil(playerId, 0.0F);
+    }
+
+    public static float getCrossHitRecoil(int playerId, float partialTick) {
         ExcaliburAnimState st = STATES.get(playerId);
-        return st != null ? Mth.clamp(st.crossHitRecoilTicks / 3.0F, 0.0F, 1.0F) : 0.0F;
+        return st != null ? st.getCrossHitRecoil(partialTick) : 0.0F;
     }
 
     public static void triggerCrossGuardHit(int playerId) {
         ExcaliburAnimState st = STATES.computeIfAbsent(playerId, k -> new ExcaliburAnimState());
+        st.prevCrossHitRecoilTicks = st.crossHitRecoilTicks;
         st.crossHitRecoilTicks = 3.0F;
     }
 
@@ -590,28 +609,32 @@ public final class ExcaliburAnimManager {
     }
 
     public static float getGlowBoost(int playerId) {
+        return getGlowBoost(playerId, 0.0F);
+    }
+
+    public static float getGlowBoost(int playerId, float partialTick) {
         ExcaliburAnimState st = STATES.get(playerId);
         if (st == null) {
             return 0.0F;
         }
         if (st.active) {
-            float alpha = Mth.clamp((clientTickCounter - st.startTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
             if (st.move.isUltimate()) {
-                if (alpha < 0.346F) return Mth.lerp(alpha / 0.346F, 0.45F, 0.92F);
+                if (alpha < 0.346F) return Mth.lerp(SmoothAnimMath.smoothstep(alpha / 0.346F), 0.45F, 0.92F);
                 if (alpha < 0.885F) return 1.0F;
-                return 1.0F - Mth.clamp((alpha - 0.885F) / 0.115F, 0.0F, 1.0F);
+                return SmoothAnimMath.smoothstep(1.0F - (alpha - 0.885F) / 0.115F);
             }
             if (st.move == ExcaliburMoveType.AIR_3_FALLING_STAR || st.move == ExcaliburMoveType.GOLDEN_CRESCENT
                     || st.move == ExcaliburMoveType.ROYAL_PARRY_COUNTER
                     || st.move == ExcaliburMoveType.AVALON_PARRY_COUNTER) {
-                return 0.85F;
+                return 0.85F * SmoothAnimMath.envelope(alpha, 0.10F, 0.82F);
             }
             if (st.move == ExcaliburMoveType.HIT_3_THRUST || st.move == ExcaliburMoveType.HIT_4_SLAM
                     || st.move == ExcaliburMoveType.STRIKE_AIR) {
                 return Mth.sin(alpha * Mth.PI) * 0.55F;
             }
         }
-        return st.guardBlend * 0.35F;
+        return Mth.lerp(partialTick, st.prevGuardBlend, st.guardBlend) * 0.35F;
     }
 
     public static void triggerMove(int playerId, ExcaliburMoveType move, float durationTicks) {
@@ -623,6 +646,7 @@ public final class ExcaliburAnimManager {
         st.startTick = clientTickCounter;
         st.durationTicks = Math.max(4.0F, durationTicks);
         st.hitStopRemaining = 0.0F;
+        st.hitStopAccumulated = 0.0F;
         st.lastSeenTick = clientTickCounter;
         st.playedHit4Shake = false;
         st.playedUltStampShake = false;
@@ -663,12 +687,14 @@ public final class ExcaliburAnimManager {
             st.prevSprintBlend = st.sprintBlend;
             st.prevSheathedRunBlend = st.sheathedRunBlend;
             st.prevCrouchBlend = st.crouchBlend;
+            st.prevCrossHitRecoilTicks = st.crossHitRecoilTicks;
             if (st.crossHitRecoilTicks > 0.0F) {
                 st.crossHitRecoilTicks = Math.max(0.0F, st.crossHitRecoilTicks - 1.0F);
             }
 
             ItemStack main = player.getMainHandItem();
-            if (!holding && (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU) || main.is(ModItems.KATANA))) {
+            if (!holding && (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU) || main.is(ModItems.KATANA)
+                    || main.is(ModItems.SEA_TRIDENT) || main.is(ModItems.MURAMASA) || main.is(ModItems.CRIMSON_POLEARM))) {
                 st.stanceBlend = 0.0F;
                 st.prevStanceBlend = 0.0F;
                 st.guardBlend = 0.0F;
@@ -742,19 +768,24 @@ public final class ExcaliburAnimManager {
                     ? Math.min(1.0F, st.crouchBlend + 0.34F)
                     : Math.max(0.0F, st.crouchBlend - 0.30F);
 
-            if (st.hitStopRemaining > 0.0F) {
-                st.hitStopRemaining = Math.max(0.0F, st.hitStopRemaining - 1.0F);
-                st.startTick++;
+            if (st.active && st.hitStopRemaining > 0.0F) {
+                float step = Math.min(1.0F, st.hitStopRemaining);
+                st.hitStopAccumulated += step;
+                st.hitStopRemaining = Math.max(0.0F, st.hitStopRemaining - step);
             }
 
             if (st.active) {
-                float elapsed = clientTickCounter - st.startTick;
+                float elapsed = st.getEffectiveElapsed(clientTickCounter, 0.0F);
                 float alpha = Mth.clamp(elapsed / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
 
                 if (st.move == ExcaliburMoveType.AIR_3_FALLING_STAR && !st.fallingStarLanded
                         && player.onGround() && elapsed >= 1.0F) {
+                    st.blendFrom.copyFrom(st.lastPose);
+                    st.hasBlendFrom = true;
                     st.fallingStarLanded = true;
                     st.startTick = clientTickCounter;
+                    st.hitStopRemaining = 0.0F;
+                    st.hitStopAccumulated = 0.0F;
                     st.durationTicks = 6.0F;
                     if (player == mc.player) {
                         ClientRpgState.triggerShake(0.65F, 5);
@@ -793,14 +824,11 @@ public final class ExcaliburAnimManager {
             }
         }
 
-        Iterator<Map.Entry<Integer, ExcaliburAnimState>> it = STATES.entrySet().iterator();
-        while (it.hasNext()) {
-            ExcaliburAnimState st = it.next().getValue();
-            if ((clientTickCounter - st.lastSeenTick) > 60L
-                    || (st.stanceBlend <= 0.001F && st.prevStanceBlend <= 0.001F && !st.active)) {
-                it.remove();
-            }
-        }
+        STATES.int2ObjectEntrySet().removeIf(entry -> {
+            ExcaliburAnimState st = entry.getValue();
+            return (clientTickCounter - st.lastSeenTick) > 60L
+                    || (st.stanceBlend <= 0.001F && st.prevStanceBlend <= 0.001F && !st.active);
+        });
     }
 
     @Nullable
@@ -846,11 +874,12 @@ public final class ExcaliburAnimManager {
             }
         }
         if (guard > 0.001F) {
+            float recoilFrac = st.getCrossHitRecoil(partialTick);
             if (!st.unsheathed) {
                 // Avalon Parry Guard (`is_unsheathed == false`): Đưa vỏ Avalon lên gạt chéo 45° trước ngực + tay phải nắm chặt chuôi Excalibur nạp lực!
                 applyKeyPose(st.guardPose, KP_AVALON_PARRY_GUARD, 1.0F, 1.0F, 1.0F);
-                if (st.crossHitRecoilTicks > 0.01F) {
-                    float rec = Mth.sin(Mth.clamp(st.crossHitRecoilTicks / 3.0F, 0.0F, 1.0F) * Mth.PI);
+                if (recoilFrac > 0.005F) {
+                    float rec = Mth.sin(recoilFrac * Mth.PI);
                     st.guardPose.rootTranslateY -= rec * 0.024F;
                     st.guardPose.bodyX -= rec * 0.05F;
                     st.guardPose.leftArmX += rec * 0.08F;
@@ -858,8 +887,8 @@ public final class ExcaliburAnimManager {
             } else {
                 // A. Đỡ Trực Diện (45° trước ngực, lộ mặt 100%)
                 applyKeyPose(st.guardPose, KP_FRONT_GUARD, 1.0F, 1.0F, 1.0F);
-                if (st.crossHitRecoilTicks > 0.01F) {
-                    float rec = Mth.sin(Mth.clamp(st.crossHitRecoilTicks / 3.0F, 0.0F, 1.0F) * Mth.PI);
+                if (recoilFrac > 0.005F) {
+                    float rec = Mth.sin(recoilFrac * Mth.PI);
                     st.guardPose.rootTranslateY -= rec * 0.025F;
                     st.guardPose.bodyX += rec * 0.05F;
                     st.guardPose.rightBladePitchDeg -= rec * 4.5F;
@@ -876,22 +905,17 @@ public final class ExcaliburAnimManager {
 
         FullBodyPose out = st.outPose;
         if (st.active) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
             fillActionPose(st.actionPose, st.move, alpha, ageInTicks, st.fallingStarLanded);
             out.copyFrom(st.actionPose);
 
-            if (alpha < 0.12F && st.hasBlendFrom
+            float enterSpan = Math.min(2.2F / Math.max(4.0F, st.durationTicks), 0.24F);
+            if (alpha < enterSpan && st.hasBlendFrom
                     && st.move != ExcaliburMoveType.ROYAL_PARRY_COUNTER
                     && st.move != ExcaliburMoveType.AVALON_PARRY_COUNTER) {
-                out.blendFrom(st.blendFrom, smootherstep(alpha / 0.12F));
+                out.blendFrom(st.blendFrom, smootherstep(alpha / enterSpan));
             } else if (!st.move.isUltimate()
                     && !st.move.isSheathing()
-                    && st.move != ExcaliburMoveType.HIT_4_SLAM
-                    && st.move != ExcaliburMoveType.AIR_3_FALLING_STAR
-                    && st.move != ExcaliburMoveType.GOLDEN_CRESCENT
-                    && st.move != ExcaliburMoveType.STRIKE_AIR
-                    && st.move != ExcaliburMoveType.ROYAL_PARRY_COUNTER
-                    && st.move != ExcaliburMoveType.AVALON_PARRY_COUNTER
                     && alpha > 0.86F) {
                 out.blendFrom(st.idlePose, 1.0F - smootherstep((alpha - 0.86F) / 0.14F));
             }
@@ -902,10 +926,11 @@ public final class ExcaliburAnimManager {
             out.isAttacking = false;
             float sw = smootherstep(stance);
             float standFactor = 1.0F - Mth.clamp(walkSpeed * 2.5F, 0.0F, 1.0F);
+            float locoStand = standFactor * (1.0F - Math.max(sprint, sheathedRun));
             out.armWeight = sw;
             out.elbowWeight = sw * (1.0F - sprint);
             out.rootRollDeg *= sw;
-            float rootWeight = (guard > 0.25F) ? 1.0F : standFactor * (1.0F - Math.max(sprint, sheathedRun));
+            float rootWeight = Mth.lerp(guard, locoStand, 1.0F);
             out.rootTranslateY *= sw * rootWeight;
             out.bodyX *= sw;
             out.bodyY *= sw;
@@ -919,7 +944,7 @@ public final class ExcaliburAnimManager {
             out.leftArmPosX *= sw;
             out.leftArmPosY *= sw;
             out.leftArmPosZ *= sw;
-            float baseLeg = (guard > 0.25F) ? Math.max(0.85F, standFactor) : standFactor * (1.0F - Math.max(sprint, sheathedRun));
+            float baseLeg = Mth.lerp(guard, locoStand, Math.max(0.85F, standFactor));
             out.legWeight = sw * baseLeg;
             out.kneeWeight = out.legWeight * (st.unsheathed ? 1.0F : (1.0F - crouch));
             // Tắt rung tay/chân vanilla khi Đỡ hoặc Đứng Chờ yên vị; khi chạy tra vỏ hoặc ngồi Shift giữ nhịp chân vanilla tự nhiên y hệt Katana!

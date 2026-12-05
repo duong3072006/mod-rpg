@@ -886,12 +886,20 @@ public final class JormungandrSkillGoals {
             LivingEntity target = boss.getTarget();
             if (target == null || !target.isAlive() || !(boss.level() instanceof ServerLevel sl)) return false;
 
-            // Kích hoạt khi có đạn bay tới từ phía trước hoặc người chơi đang tụ lực/bắn cung!
-            AABB scan = boss.getBoundingBox().inflate(22.0);
+            // Ưu tiên tung đòn tấn công nếu đã sẵn sàng trong tầm thay vì dựng khiên đứng yên!
+            double dist = boss.distanceTo(target);
+            if ((boss.isMeleeIntervalReady() && dist <= 16.0) || (boss.isMagicIntervalReady() && dist <= 34.0)) {
+                return false;
+            }
+
+            // Kích hoạt khi có đạn bay tới từ phía trước (có hồi chiêu thực sự 12s!)
+            AABB scan = boss.getBoundingBox().inflate(20.0);
             for (Projectile proj : sl.getEntitiesOfClass(Projectile.class, scan,
                     p -> p.isAlive() && p.getOwner() != boss && p.getDeltaMovement().lengthSqr() > 0.04)) {
                 Vec3 toBoss = boss.position().add(0, 3.0, 0).subtract(proj.position()).normalize();
-                if (proj.getDeltaMovement().normalize().dot(toBoss) > 0.30) return true;
+                if (proj.getDeltaMovement().normalize().dot(toBoss) > 0.35) {
+                    return boss.getRandom().nextFloat() < 0.35f;
+                }
             }
             return boss.hasPendingHoodAegis();
         }
@@ -899,12 +907,13 @@ public final class JormungandrSkillGoals {
         @Override
         public boolean canContinueToUse() {
             return boss.isAlive() && !boss.isRotationLocked() && !boss.isTransitioningPhase()
-                    && boss.getSkillState() == SkillState.HOOD_AEGIS && t < 30;
+                    && boss.getSkillState() == SkillState.HOOD_AEGIS && t < 28;
         }
 
         @Override
         public void start() {
             boss.consumePendingHoodAegis();
+            boss.setHoodAegisCooldown(240);
             this.t = 0;
             boss.setSerpentSleeping(false);
             boss.setSprintingCharge(false);
@@ -929,22 +938,23 @@ public final class JormungandrSkillGoals {
             if (target != null && target.isAlive()) {
                 boss.smoothRotateToward(target.position().subtract(boss.position()), 14.0f, 1.25f);
             }
-            if (t == 15 && boss.level() instanceof ServerLevel sl) {
+            if (t == 14 && boss.level() instanceof ServerLevel sl) {
                 Vec3 fwd = boss.getBodyForwardHorizontal();
                 Vec3 shieldPos = boss.serpentModelPointToWorld(0.0f, 48.0f, -26.0f);
                 ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_HOOD_AEGIS_SHIELD,
                         shieldPos, fwd, 4.8f, 0);
             }
-            if (t >= 30 && boss.getSkillState() == SkillState.HOOD_AEGIS) {
-                boss.finishSkill(10);
+            if (t >= 28 && boss.getSkillState() == SkillState.HOOD_AEGIS) {
+                boss.finishSkill(8);
             }
         }
 
         @Override
         public void stop() {
-            boss.setSkillCooldown(SkillState.HOOD_AEGIS, 180);
+            boss.setHoodAegisCooldown(240);
+            boss.setSkillCooldown(SkillState.HOOD_AEGIS, 240);
             if (boss.getSkillState() == SkillState.HOOD_AEGIS) {
-                boss.finishSkill(10);
+                boss.finishSkill(8);
             }
         }
     }
@@ -1161,6 +1171,7 @@ public final class JormungandrSkillGoals {
 
         SerpentSkillSelectorGoal(JormungandrBossEntity boss) {
             this.boss = boss;
+            this.setFlags(EnumSet.noneOf(Flag.class));
         }
 
         @Override
@@ -1170,6 +1181,12 @@ public final class JormungandrSkillGoals {
             if (!boss.isMagicIntervalReady() && !boss.isMeleeIntervalReady()) return false;
             LivingEntity t = boss.getTarget();
             return t != null && t.isAlive() && boss.distanceTo(t) <= JormungandrConfig.get().detectionRadius;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            // BẮT BUỘC trả false để GoalSelector đánh giá lại ở tick kế tiếp khi mục tiêu bước vào tầm đánh!
+            return false;
         }
 
         @Override

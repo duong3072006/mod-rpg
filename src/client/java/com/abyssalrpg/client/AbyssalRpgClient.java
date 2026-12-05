@@ -1,8 +1,12 @@
 package com.abyssalrpg.client;
 
 import com.abyssalrpg.client.hud.BossBarHudRenderer;
+import com.abyssalrpg.client.hud.CrimsonPolearmHudRenderer;
+import com.abyssalrpg.client.hud.DualBladeHudRenderer;
 import com.abyssalrpg.client.hud.ExcaliburHudRenderer;
+import com.abyssalrpg.client.hud.KatanaHudRenderer;
 import com.abyssalrpg.client.hud.MuramasaFlashHudRenderer;
+import com.abyssalrpg.client.hud.MuramasaHudRenderer;
 import com.abyssalrpg.client.hud.SeaWeaponsHudRenderer;
 import com.abyssalrpg.client.hud.TogetsuHudRenderer;
 import com.abyssalrpg.client.renderer.AltarEyeRenderer;
@@ -54,7 +58,9 @@ import com.abyssalrpg.client.renderer.vfx.MagicCircleRenderer;
 import com.abyssalrpg.client.renderer.vfx.MuramasaVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.NightmareBoneSpikeRenderer;
 import com.abyssalrpg.client.renderer.vfx.NightmareVfxRenderer;
+import com.abyssalrpg.client.renderer.vfx.PhantomTridentRenderer;
 import com.abyssalrpg.client.renderer.vfx.SeaWeaponsVfxRenderer;
+import com.abyssalrpg.entity.vfx.PhantomTridentEntity;
 import com.abyssalrpg.client.renderer.vfx.SeveredHydraHeadRenderer;
 import com.abyssalrpg.client.renderer.vfx.ShockwaveRingRenderer;
 import com.abyssalrpg.client.renderer.vfx.SpiritHydraVfxRenderer;
@@ -82,7 +88,6 @@ import com.abyssalrpg.network.CinderDragonVfxPayload;
 import com.abyssalrpg.network.CrimsonPolearmSyncPayload;
 import com.abyssalrpg.network.CyclopsVfxPayload;
 import com.abyssalrpg.network.DualBladeComboPayload;
-import com.abyssalrpg.network.DualBladeDashVfxPayload;
 import com.abyssalrpg.network.DualBladeVfxPayload;
 import com.abyssalrpg.network.ExcaliburPassiveSyncPayload;
 import com.abyssalrpg.network.ExcaliburSyncPayload;
@@ -116,10 +121,12 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -132,6 +139,27 @@ import org.joml.Vector3f;
 import software.bernie.geckolib.animatable.client.GeoRenderProvider;
 
 public class AbyssalRpgClient implements ClientModInitializer {
+    @Nullable
+    private static ClientLevel lastClientLevel;
+
+    private static void clearAllClientVfx() {
+        DualBladeTrailRenderer.clear();
+        TogetsuVfxRenderer.clear();
+        ExcaliburVfxRenderer.clear();
+        KatanaVfxRenderer.clearAll();
+        CinderDragonVfxRenderer.clear();
+        FenrirVfxRenderer.clear();
+        SpiritHydraVfxRenderer.clear();
+        JormungandrVfxRenderer.clearAll();
+        LeviathanVfxRenderer.clearAll();
+        CerberusVfxRenderer.clear();
+        NightmareVfxRenderer.clearAll();
+        CyclopsVfxRenderer.clear();
+        SeaWeaponsVfxRenderer.clear();
+        MuramasaVfxRenderer.clear();
+        CrimsonPolearmVfxRenderer.clear();
+    }
+
     @Override
     public void onInitializeClient() {
         // Register Core & Mythological Boss Renderers (100% GeckoLib 4.8.3)
@@ -161,6 +189,8 @@ public class AbyssalRpgClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModEntities.SEVERED_HYDRA_HEAD, SeveredHydraHeadRenderer::new);
         EntityRendererRegistry.register(ModEntities.NIGHTMARE_BONE_SPIKE, NightmareBoneSpikeRenderer::new);
         EntityRendererRegistry.register(ModEntities.ETERNAL_FLARE_STREAK, EternalFlareStreakRenderer::new);
+        EntityRendererRegistry.register(ModEntities.PHANTOM_TRIDENT, PhantomTridentRenderer::new);
+        PhantomTridentEntity.clientTrailHook = SeaWeaponsVfxRenderer::recordPhantomTrailPoint;
 
         BlockEntityRenderers.register(ModBlockEntities.ALTAR_EYE, AltarEyeRenderer::new);
         BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.MYTHIC_SUMMON_ALTAR, RenderType.cutout());
@@ -168,20 +198,24 @@ public class AbyssalRpgClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register(TogetsuHudRenderer::render);
         HudRenderCallback.EVENT.register(ExcaliburHudRenderer::render);
         HudRenderCallback.EVENT.register(SeaWeaponsHudRenderer::render);
+        HudRenderCallback.EVENT.register(DualBladeHudRenderer::render);
+        HudRenderCallback.EVENT.register(KatanaHudRenderer::render);
+        HudRenderCallback.EVENT.register(MuramasaHudRenderer::render);
+        HudRenderCallback.EVENT.register(CrimsonPolearmHudRenderer::render);
         HudRenderCallback.EVENT.register(MuramasaFlashHudRenderer::render);
         TogetsuClientState.initKeybinds();
         KatanaClientState.initKeybinds();
 
         // Đăng ký GeoItemRenderer 3D fullbright qua Fabric BuiltinItemRendererRegistry
         // (thuần client, 0 leak sang main)
-        final DualBladeGeoRenderer[] dualBladeRendererHolder = new DualBladeGeoRenderer[1];
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.DUAL_KNIFE,
-                (stack, mode, matrices, vertexConsumers, light, overlay) -> {
-                    if (dualBladeRendererHolder[0] == null) {
-                        dualBladeRendererHolder[0] = new DualBladeGeoRenderer();
-                    }
-                    dualBladeRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
-                });
+                (stack, mode, matrices, vertexConsumers, light, overlay) ->
+                        DualBladeGeoRenderer.getOrCreateInstance().renderByItem(
+                                stack, mode, matrices, vertexConsumers, light, overlay));
+        // Tắt hoán đổi đột ngột sang model X-Cross đối xứng của `dual_knife_blocking.json`;
+        // First-Person Deflect Stance được nội suy mượt qua `guardProgress` trong `ItemInHandRendererMixin`.
+        ItemProperties.register(ModItems.DUAL_KNIFE, ResourceLocation.withDefaultNamespace("blocking"),
+                (stack, level, entity, seed) -> 0.0F);
 
         final TogetsuGeoRenderer[] togetsuRendererHolder = new TogetsuGeoRenderer[1];
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.TOGETSU,
@@ -242,7 +276,9 @@ public class AbyssalRpgClient implements ClientModInitializer {
             LocalPlayer p = Minecraft.getInstance().player;
             return p != null && !p.getOffhandItem().isEmpty();
         };
+        DualBladeItem.clientSkillKeyName = TogetsuClientState::getFuseKeyDisplayName;
         SeaTridentItem.clientIsOffhandOccupied = DualBladeItem.clientIsOffhandOccupied;
+        SeaTridentItem.clientSkillKeyName = TogetsuClientState::getFuseKeyDisplayName;
         SeaTridentItem.clientWhirlpoolKeyName = TogetsuClientState::getFuseKeyDisplayName;
         MuramasaItem.clientIsOffhandOccupied = DualBladeItem.clientIsOffhandOccupied;
         MuramasaItem.clientAwakenKeyName = TogetsuClientState::getFuseKeyDisplayName;
@@ -402,13 +438,6 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     }
                 }));
 
-        ClientPlayNetworking.registerGlobalReceiver(DualBladeDashVfxPayload.TYPE,
-                (payload, context) -> context.client().execute(() -> {
-                    if (context.client().level != null) {
-                        DualBladeClientState.handleDashVfxPayload(context.client().level, payload);
-                    }
-                }));
-
         ClientPlayNetworking.registerGlobalReceiver(ScreenShakePayload.TYPE, (payload, context) -> context.client()
                 .execute(() -> ClientRpgState.triggerShake(payload.intensity(), payload.durationTicks())));
 
@@ -480,6 +509,12 @@ public class AbyssalRpgClient implements ClientModInitializer {
         // Smooth Damped Boss-Impact Camera Screen Shake + Dual Blade Hold-to-Slash &
         // Bleeding Droplets
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.level != lastClientLevel) {
+                if (lastClientLevel != null) {
+                    clearAllClientVfx();
+                }
+                lastClientLevel = client.level;
+            }
             DualBladeClientState.tickClient(client);
             TogetsuClientState.tickClient(client);
             ExcaliburClientState.tickClient(client);

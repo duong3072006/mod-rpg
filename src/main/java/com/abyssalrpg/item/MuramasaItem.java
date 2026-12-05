@@ -109,8 +109,13 @@ public final class MuramasaItem extends Item implements GeoItem {
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
+    @SuppressWarnings("deprecation")
     public static boolean isAwakened(ItemStack stack) {
-        return !stack.isEmpty() && readTag(stack).getBoolean(TAG_AWAKENED);
+        if (stack.isEmpty()) {
+            return false;
+        }
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        return cd != null && cd.getUnsafe().getBoolean(TAG_AWAKENED);
     }
 
     public static void setAwakenedState(ItemStack stack, boolean awakened, long endTick, long cdUntilTick) {

@@ -2,11 +2,11 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.network.CyclopsVfxPayload;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -176,8 +177,20 @@ public final class CyclopsVfxRenderer {
     private static final List<StoneSpike> SPIKES = new ArrayList<>();
     private static final List<PrisonCage> CAGES = new ArrayList<>();
     private static final List<GroundWave> WAVES = new ArrayList<>();
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final float HALF_PI_RAD = 90.0F * Mth.DEG_TO_RAD;
 
     private CyclopsVfxRenderer() {}
+
+    public static void clear() {
+        FLAT_CIRCLES.clear();
+        VERT_CIRCLES.clear();
+        RINGS.clear();
+        ARCS.clear();
+        SPIKES.clear();
+        CAGES.clear();
+        WAVES.clear();
+    }
 
     public static void handlePayload(ClientLevel level, CyclopsVfxPayload p, long clientTick) {
         Vec3 hDir = new Vec3(p.dirX(), 0.0, p.dirZ());
@@ -260,109 +273,109 @@ public final class CyclopsVfxRenderer {
         if (consumers == null || ps == null || camera == null) return;
 
         float pt = context.tickCounter().getGameTimeDeltaPartialTick(true);
-        double now = clientTick + pt;
+        double now = SmoothAnimMath.exactTime(clientTick, pt);
         Vec3 cam = camera.getPosition();
 
-        ps.pushPose();
-        ps.translate(-cam.x, -cam.y, -cam.z);
-
-        renderFlatCircles(ps, consumers, now);
-        renderVerticalCircles(ps, consumers, now);
-        renderRings(ps, consumers, now);
-        renderArcs(ps, consumers, now);
-        renderStoneSpikes(ps, consumers, now);
-        renderPrisonCages(ps, consumers, now);
-        renderGroundWaves(ps, consumers, now);
-
-        ps.popPose();
+        renderFlatCircles(ps, consumers, camera, cam, now);
+        renderVerticalCircles(ps, consumers, camera, cam, now);
+        renderRings(ps, consumers, camera, cam, now);
+        renderArcs(ps, consumers, camera, cam, now);
+        renderStoneSpikes(ps, consumers, camera, cam, now);
+        renderPrisonCages(ps, consumers, camera, cam, now);
+        renderGroundWaves(ps, consumers, camera, cam, now);
     }
 
     // 1 VertexConsumer mỗi pass -> tuyệt đối 0 lỗi "Not building!"
-    private static void renderFlatCircles(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderFlatCircles(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (FLAT_CIRCLES.isEmpty()) return;
         FLAT_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         if (FLAT_CIRCLES.isEmpty()) return;
 
         VertexConsumer outerVc = buf.getBuffer(CycRenderTypes.MAGIC_OUTER);
         for (FlatCircle c : FLAT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, Math.max(c.startR, c.endR) + 1.0, 112.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
             float eT = Mth.clamp(age / Math.max(1f, c.expandTicks), 0f, 1f);
-            float rad = Mth.lerp(1f - (1f - eT) * (1f - eT), c.startR, c.endR);
-            float fade = t < 0.12f ? (t / 0.12f) : (t > 0.78f ? (1f - t) / 0.22f : 1f);
+            float rad = Mth.lerp(SmoothAnimMath.easeOutQuad(eT), c.startR, c.endR);
+            float fade = SmoothAnimMath.envelope(t, 0.12f, 0.22f);
             ps.pushPose();
-            ps.translate(c.x, c.y, c.z);
-            ps.mulPose(Axis.YP.rotationDegrees(age * c.spinSpeed));
+            ps.translate(c.x - cam.x, c.y - cam.y, c.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(age * c.spinSpeed * Mth.DEG_TO_RAD));
             emitHorizontalQuad(outerVc, ps.last().pose(), rad, ORANGERED_R, ORANGERED_G, ORANGERED_B, fade * 0.92f);
             ps.popPose();
         }
 
         VertexConsumer innerVc = buf.getBuffer(CycRenderTypes.MAGIC_INNER);
         for (FlatCircle c : FLAT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, Math.max(c.startR, c.endR) + 1.0, 112.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
             float eT = Mth.clamp(age / Math.max(1f, c.expandTicks), 0f, 1f);
-            float rad = Mth.lerp(1f - (1f - eT) * (1f - eT), c.startR, c.endR);
-            float fade = t < 0.12f ? (t / 0.12f) : (t > 0.78f ? (1f - t) / 0.22f : 1f);
+            float rad = Mth.lerp(SmoothAnimMath.easeOutQuad(eT), c.startR, c.endR);
+            float fade = SmoothAnimMath.envelope(t, 0.12f, 0.22f);
             ps.pushPose();
-            ps.translate(c.x, c.y + 0.03, c.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-age * c.spinSpeed * 1.45f));
+            ps.translate(c.x - cam.x, c.y + 0.03 - cam.y, c.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(-age * c.spinSpeed * 1.45f * Mth.DEG_TO_RAD));
             emitHorizontalQuad(innerVc, ps.last().pose(), rad * 0.76f, AMBER_R, AMBER_G, AMBER_B, fade * 0.96f);
             ps.popPose();
         }
     }
 
-    private static void renderVerticalCircles(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderVerticalCircles(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (VERT_CIRCLES.isEmpty()) return;
         VERT_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         if (VERT_CIRCLES.isEmpty()) return;
 
         VertexConsumer outerVc = buf.getBuffer(CycRenderTypes.MAGIC_OUTER);
         for (VerticalCircle c : VERT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, c.radius + 1.0, 108.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
-            float fade = t < 0.15f ? (t / 0.15f) : (t > 0.75f ? (1f - t) / 0.25f : 1f);
+            float fade = SmoothAnimMath.envelope(t, 0.15f, 0.25f);
             ps.pushPose();
-            ps.translate(c.x, c.y, c.z);
-            ps.mulPose(Axis.YP.rotationDegrees(c.yawDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(age * 6.0f));
+            ps.translate(c.x - cam.x, c.y - cam.y, c.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(c.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(age * (6.0f * Mth.DEG_TO_RAD)));
             emitVerticalQuad(outerVc, ps.last().pose(), c.radius, ORANGERED_R, ORANGERED_G, ORANGERED_B, fade * 0.92f);
             ps.popPose();
         }
 
         VertexConsumer innerVc = buf.getBuffer(CycRenderTypes.MAGIC_INNER);
         for (VerticalCircle c : VERT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, c.radius + 1.0, 108.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
-            float fade = t < 0.15f ? (t / 0.15f) : (t > 0.75f ? (1f - t) / 0.25f : 1f);
+            float fade = SmoothAnimMath.envelope(t, 0.15f, 0.25f);
             ps.pushPose();
-            ps.translate(c.x, c.y, c.z);
-            ps.mulPose(Axis.YP.rotationDegrees(c.yawDeg));
+            ps.translate(c.x - cam.x, c.y - cam.y, c.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(c.yawDeg * Mth.DEG_TO_RAD));
             ps.translate(0.0, 0.0, 0.04);
-            ps.mulPose(Axis.ZP.rotationDegrees(-age * 9.0f));
+            ps.mulPose(SCRATCH_Q.rotationZ(-age * (9.0f * Mth.DEG_TO_RAD)));
             emitVerticalQuad(innerVc, ps.last().pose(), c.radius * 0.74f, CORE_R, CORE_G, CORE_B, fade * 0.95f);
             ps.popPose();
         }
     }
 
-    private static void renderRings(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderRings(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (RINGS.isEmpty()) return;
         RINGS.removeIf(r -> (now - r.startTick) >= r.durationTicks);
         if (RINGS.isEmpty()) return;
 
         VertexConsumer vc = buf.getBuffer(CycRenderTypes.RING_SOFT);
         for (ShockRing r : RINGS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, r.x, r.y, r.z, Math.max(r.startR, r.endR) + 1.2, 108.0)) continue;
             float age = (float) (now - r.startTick);
             float t = Mth.clamp(age / Math.max(1f, r.durationTicks), 0f, 1f);
-            float outerR = Mth.lerp(1f - (1f - t) * (1f - t), r.startR, r.endR);
+            float outerR = Mth.lerp(SmoothAnimMath.easeOutQuad(t), r.startR, r.endR);
             float innerR = Math.max(0.15f, outerR - r.bandWidth);
             float fade = (1f - t) * (1f - t * 0.35f);
 
             ps.pushPose();
-            ps.translate(r.x, r.y, r.z);
+            ps.translate(r.x - cam.x, r.y - cam.y, r.z - cam.z);
             if (r.vertical) {
-                ps.mulPose(Axis.YP.rotationDegrees(r.yawDeg));
-                ps.mulPose(Axis.XP.rotationDegrees(90f));
+                ps.mulPose(SCRATCH_Q.rotationY(r.yawDeg * Mth.DEG_TO_RAD));
+                ps.mulPose(SCRATCH_Q.rotationX(HALF_PI_RAD));
             }
             Matrix4f mat = ps.last().pose();
             int or = Math.round(ORANGERED_R * fade), og = Math.round(ORANGERED_G * fade), ob = Math.round(ORANGERED_B * fade);
@@ -384,22 +397,23 @@ public final class CyclopsVfxRenderer {
         }
     }
 
-    private static void renderArcs(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderArcs(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (ARCS.isEmpty()) return;
         ARCS.removeIf(a -> (now - a.startTick) >= a.durationTicks);
         if (ARCS.isEmpty()) return;
 
         VertexConsumer vc = buf.getBuffer(CycRenderTypes.SLASH_RIBBON);
         for (SwingArc s : ARCS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, s.x, s.y, s.z, s.outerR + 1.5, 96.0)) continue;
             float age = (float) (now - s.startTick);
             float t = Mth.clamp(age / Math.max(1f, s.durationTicks), 0f, 1f);
             float fade = t < 0.15f ? (t / 0.15f) : (1f - (t - 0.15f) / 0.85f);
             float grow = 0.88f + 0.14f * t;
 
             ps.pushPose();
-            ps.translate(s.x, s.y, s.z);
-            ps.mulPose(Axis.YP.rotationDegrees(s.yawDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+            ps.translate(s.x - cam.x, s.y - cam.y, s.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(s.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int br = Math.round(ORANGERED_R * fade), bg = Math.round(ORANGERED_G * fade), bb = Math.round(ORANGERED_B * fade);
@@ -423,22 +437,23 @@ public final class CyclopsVfxRenderer {
     }
 
     /** 5 mũi gai đá nhọn 6 cạnh thuôn nhọn cho Địa Chấn Thiết Chùy. */
-    private static void renderStoneSpikes(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderStoneSpikes(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (SPIKES.isEmpty()) return;
         SPIKES.removeIf(s -> (now - s.startTick) >= s.durationTicks);
         if (SPIKES.isEmpty()) return;
 
         VertexConsumer vc = buf.getBuffer(CycRenderTypes.BEAM_SMOOTH);
         for (StoneSpike sp : SPIKES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, sp.x, sp.y + sp.maxHeight * 0.5, sp.z, sp.maxHeight * 0.6 + sp.baseRadius + 1.0, 108.0)) continue;
             float age = (float) (now - sp.startTick);
             float t = Mth.clamp(age / Math.max(1f, sp.durationTicks), 0f, 1f);
-            float rise = age < 3.5f ? (1f - (1f - age / 3.5f) * (1f - age / 3.5f)) : (t > 0.72f ? (1f - t) / 0.28f : 1f);
+            float rise = age < 3.5f ? SmoothAnimMath.easeOutQuad(age / 3.5f) : (t > 0.72f ? SmoothAnimMath.smoothstep((1f - t) / 0.28f) : 1f);
             float h = sp.maxHeight * Mth.clamp(rise, 0.05f, 1f);
-            float fade = t > 0.72f ? Mth.clamp((1f - t) / 0.28f, 0f, 1f) : 1f;
+            float fade = t > 0.72f ? SmoothAnimMath.smoothstep(Mth.clamp((1f - t) / 0.28f, 0f, 1f)) : 1f;
 
             ps.pushPose();
-            ps.translate(sp.x, sp.y, sp.z);
-            ps.mulPose(Axis.YP.rotationDegrees(sp.yawDeg));
+            ps.translate(sp.x - cam.x, sp.y - cam.y, sp.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(sp.yawDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int br = Math.round(STONE_R * fade), bg = Math.round(STONE_G * fade), bb = Math.round(STONE_B * fade);
@@ -461,21 +476,22 @@ public final class CyclopsVfxRenderer {
     }
 
     /** Lồng song sắt năng lượng cam đỏ bao quanh mục tiêu trong 2.0s (Hắc Ngục Triệu Hồi). */
-    private static void renderPrisonCages(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderPrisonCages(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (CAGES.isEmpty()) return;
         CAGES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         if (CAGES.isEmpty()) return;
 
         VertexConsumer vc = buf.getBuffer(CycRenderTypes.PRISON_BARS);
         for (PrisonCage c : CAGES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y + c.height * 0.5, c.z, Math.max(c.radius, c.height * 0.6) + 1.0, 108.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
             float snap = Mth.clamp(age / 3.0f, 0f, 1f);
-            float curH = c.height * (1f - (1f - snap) * (1f - snap));
-            float fade = t > 0.80f ? Mth.clamp((1f - t) / 0.20f, 0f, 1f) : 1f;
+            float curH = c.height * SmoothAnimMath.easeOutQuad(snap);
+            float fade = t > 0.80f ? SmoothAnimMath.smoothstep(Mth.clamp((1f - t) / 0.20f, 0f, 1f)) : 1f;
 
             ps.pushPose();
-            ps.translate(c.x, c.y, c.z);
+            ps.translate(c.x - cam.x, c.y - cam.y, c.z - cam.z);
             Matrix4f mat = ps.last().pose();
             int r = Math.round(ORANGERED_R * fade), g = Math.round(ORANGERED_G * fade), b = Math.round(ORANGERED_B * fade);
             int tr = Math.round(AMBER_R * fade), tg = Math.round(AMBER_G * fade), tb = Math.round(AMBER_B * fade);
@@ -497,7 +513,7 @@ public final class CyclopsVfxRenderer {
     }
 
     /** Vệt sóng đất cam đỏ phóng tới trước từ đòn đánh thường cường hóa trong Cuồng Nộ Khổng Lồ! */
-    private static void renderGroundWaves(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderGroundWaves(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (WAVES.isEmpty()) return;
         WAVES.removeIf(w -> (now - w.startTick) >= w.durationTicks);
         if (WAVES.isEmpty()) return;
@@ -509,12 +525,13 @@ public final class CyclopsVfxRenderer {
             float dist = w.totalDist * t;
             double wx = w.startX + w.dirX * dist;
             double wz = w.startZ + w.dirZ * dist;
-            float fade = t < 0.12f ? (t / 0.12f) : (t > 0.72f ? (1f - t) / 0.28f : 1f);
-            float yawDeg = (float) Math.toDegrees(Math.atan2(w.dirX, w.dirZ));
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, wx, w.startY + 1.0, wz, w.halfWidth + 2.0, 108.0)) continue;
+            float fade = SmoothAnimMath.envelope(t, 0.12f, 0.28f);
+            float yawRad = (float) Math.atan2(w.dirX, w.dirZ);
 
             ps.pushPose();
-            ps.translate(wx, w.startY, wz);
-            ps.mulPose(Axis.YP.rotationDegrees(yawDeg));
+            ps.translate(wx - cam.x, w.startY - cam.y, wz - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(yawRad));
             Matrix4f mat = ps.last().pose();
 
             int br = Math.round(ORANGERED_R * fade), bg = Math.round(ORANGERED_G * fade), bb = Math.round(ORANGERED_B * fade);

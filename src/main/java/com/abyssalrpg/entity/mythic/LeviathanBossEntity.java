@@ -8,6 +8,7 @@ import com.abyssalrpg.entity.mythic.leviathan.LeviathanSkillGoals;
 import com.abyssalrpg.network.LeviathanVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -354,11 +355,8 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // Dùng DUY NHẤT 1 AnimationController ("main", transition = 1 tick) để:
-        // - Triệt tiêu 100% lỗi 2 controller giằng co ghi đè bone (idle vs skill).
-        // - Map trực tiếp 1:1 từ `getSkillState()` -> đúng animation của chiêu thức, KHÔNG bao giờ trễ hay lạc chiêu!
-        // - KHÔNG bao giờ trả về PlayState.STOP -> không bao giờ bị sập về bind pose 0°!
-        controllers.add(new AnimationController<>(this, "main", 1, state -> {
+        // Dùng DUY NHẤT 1 AnimationController ("main", transition = 3 ticks) chuyển pha mượt 60+ FPS!
+        controllers.add(new AnimationController<>(this, "main", 3, state -> {
             if (!this.isAlive() || this.deathTime > 0 || getSkillState() == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);
             }
@@ -427,10 +425,44 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
         return BASE_RENDER_SCALE * getEffectiveScale();
     }
 
-    public void updateClientCapturedBones(@Nullable Vec3 mouthPos, @Nullable Vec3 tailPos) {
-        if (mouthPos != null) this.clientMouthWorldPos = mouthPos;
-        if (tailPos != null) this.clientTailTipWorldPos = tailPos;
+    private double clientMouthX, clientMouthY, clientMouthZ;
+    private boolean clientMouthValid = false, clientMouthDirty = false;
+    private double clientTailX, clientTailY, clientTailZ;
+    private boolean clientTailValid = false, clientTailDirty = false;
+    private float clientTrackedYawDeg = 0.0f;
+    private float clientTrackedPitchDeg = 0.0f;
+
+    public void updateClientMouthWorldPos(double x, double y, double z) {
+        this.clientMouthX = x;
+        this.clientMouthY = y;
+        this.clientMouthZ = z;
+        this.clientMouthValid = true;
+        this.clientMouthDirty = true;
     }
+
+    public void updateClientTailWorldPos(double x, double y, double z) {
+        this.clientTailX = x;
+        this.clientTailY = y;
+        this.clientTailZ = z;
+        this.clientTailValid = true;
+        this.clientTailDirty = true;
+    }
+
+    public void updateClientCapturedBones(@Nullable Vec3 mouthPos, @Nullable Vec3 tailPos) {
+        if (mouthPos != null) updateClientMouthWorldPos(mouthPos.x, mouthPos.y, mouthPos.z);
+        if (tailPos != null) updateClientTailWorldPos(tailPos.x, tailPos.y, tailPos.z);
+    }
+
+    public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg, boolean locked, float dtSec) {
+        stepClientHeadTrackWeight(locked, dtSec);
+        float goalYaw = locked ? 0.0f : targetYawDeg;
+        float goalPitch = locked ? 0.0f : targetPitchDeg;
+        this.clientTrackedYawDeg = SmoothAnimMath.expDampAngle(this.clientTrackedYawDeg, goalYaw, 10.0f, dtSec);
+        this.clientTrackedPitchDeg = SmoothAnimMath.expDamp(this.clientTrackedPitchDeg, goalPitch, 10.0f, dtSec);
+    }
+
+    public float getClientTrackedYawDeg() { return this.clientTrackedYawDeg; }
+    public float getClientTrackedPitchDeg() { return this.clientTrackedPitchDeg; }
 
     public Vec3 getBodyForwardHorizontal() {
         double rad = this.yBodyRot * Mth.DEG_TO_RAD;
@@ -438,7 +470,11 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
     }
 
     public Vec3 getMouthWorldPosition() {
-        if (this.level().isClientSide && this.clientMouthWorldPos != null) {
+        if (this.level().isClientSide && this.clientMouthValid) {
+            if (this.clientMouthDirty || this.clientMouthWorldPos == null) {
+                this.clientMouthWorldPos = new Vec3(this.clientMouthX, this.clientMouthY, this.clientMouthZ);
+                this.clientMouthDirty = false;
+            }
             return this.clientMouthWorldPos;
         }
         float total = getTotalRenderScale();
@@ -452,7 +488,11 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
     }
 
     public Vec3 getTailTipWorldPosition() {
-        if (this.level().isClientSide && this.clientTailTipWorldPos != null) {
+        if (this.level().isClientSide && this.clientTailValid) {
+            if (this.clientTailDirty || this.clientTailTipWorldPos == null) {
+                this.clientTailTipWorldPos = new Vec3(this.clientTailX, this.clientTailY, this.clientTailZ);
+                this.clientTailDirty = false;
+            }
             return this.clientTailTipWorldPos;
         }
         float total = getTotalRenderScale();
@@ -663,17 +703,17 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
         float rawIncoming = amount;
 
         // --- GUARD 1: GIÁP VẢY ÁP SUẤT (Abyssal Scale Aegis) ---
-        // Giảm 80% sát thương nhận vào; mỗi đòn đánh kích hoạt vòng phép lóe sáng bắn ngược 3 gai nước sôi phản 40% ST + đẩy 5b!
+        // Giảm 80% sát thương nhận vào; phản gai nước sôi có debounce 14t chống phản liên hoàn!
         if (getSkillState() == SkillState.ABYSSAL_SCALE_AEGIS && this.level() instanceof ServerLevel sl) {
             amount = rawIncoming * (1.0f - cfg.scaleAegisDamageReduction);
             if (attacker != null && attacker.isAlive() && this.scaleAegisReflectDebounce <= 0) {
-                this.scaleAegisReflectDebounce = 5;
+                this.scaleAegisReflectDebounce = 14;
                 triggerScaleAegisCounterSpikes(sl, attacker, rawIncoming);
             }
         }
 
         // --- GUARD 2: VÂY ĐAO GẠT KIẾM (Hydro-Fin Parry) ---
-        // Tỷ lệ 35% khi bị đánh liên tục ở tầm gần (<= 12b) -> gạt chệch kiếm (0 ST + "Klang!" + tia lửa cam) -> nối Hit 1 nhanh +50%!
+        // Khi bị đánh liên tục >= 3 hit ở tầm gần (<= 12.5b) -> gạt chệch kiếm -> nối Hit 1 nhanh +50%!
         if (attacker != null && attacker.isAlive() && !source.is(DamageTypeTags.IS_PROJECTILE)
                 && getSkillState() == SkillState.IDLE && this.level() instanceof ServerLevel sl) {
             double dist = this.distanceTo(attacker);
@@ -686,10 +726,12 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                 }
                 this.lastCloseHitTick = now;
 
-                if (this.consecutiveCloseHits >= 2 && this.hydroFinParryCooldownTicks <= 0
-                        && this.random.nextFloat() < cfg.hydroFinParryChance) {
+                boolean readyToAttackSoon = this.meleeCooldownTicks <= 12 || this.magicCooldownTicks <= 12;
+                float effectiveParryChance = Math.min(0.24f, cfg.hydroFinParryChance);
+                if (!readyToAttackSoon && this.consecutiveCloseHits >= 3 && this.hydroFinParryCooldownTicks <= 0
+                        && this.random.nextFloat() < effectiveParryChance) {
                     this.consecutiveCloseHits = 0;
-                    this.hydroFinParryCooldownTicks = cfg.hydroFinParryCooldown;
+                    this.hydroFinParryCooldownTicks = Math.max(160, cfg.hydroFinParryCooldown);
                     this.pendingHydroFinParry = true;
                     this.counterAttackerId = attacker.getUUID();
 
@@ -761,10 +803,13 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
                 }
             }
 
-            // Nếu bị tấn công liên tiếp khi đang rảnh và Aegis sẵn sàng -> có cơ hội bật Giáp Vảy Áp Suất
-            if (attacker != null && getSkillState() == SkillState.IDLE && this.scaleAegisCooldownTicks <= 0
-                    && !this.pendingHydroFinParry && !this.pendingRiptideSlip
-                    && this.consecutiveCloseHits >= 3 && this.random.nextFloat() < 0.35f) {
+            // Nếu bị tấn công dồn dập >= 4 hit khi đang rảnh và Aegis sẵn sàng -> có cơ hội bật Giáp Vảy Áp Suất
+            boolean readyToAttackSoon = this.meleeCooldownTicks <= 12 || this.magicCooldownTicks <= 12;
+            if (!readyToAttackSoon && attacker != null && getSkillState() == SkillState.IDLE && this.scaleAegisCooldownTicks <= 0
+                    && !this.pendingHydroFinParry && !this.pendingRiptideSlip && !this.pendingScaleAegis
+                    && this.consecutiveCloseHits >= 4 && this.random.nextFloat() < 0.24f) {
+                this.consecutiveCloseHits = 0;
+                this.scaleAegisCooldownTicks = Math.max(240, cfg.scaleAegisCooldown);
                 this.pendingScaleAegis = true;
                 this.counterAttackerId = attacker.getUUID();
             }
@@ -774,7 +819,7 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
 
     private void triggerScaleAegisCounterSpikes(ServerLevel level, LivingEntity attacker, float rawDamage) {
         LeviathanConfig cfg = LeviathanConfig.get();
-        float reflectTotal = Math.max(4.0f, rawDamage * cfg.scaleAegisReflectRatio);
+        float reflectTotal = Mth.clamp(rawDamage * cfg.scaleAegisReflectRatio, 4.0f, 24.0f);
         Vec3 flankOrigin = this.position().add(0.0, 2.5, 0.0);
         Vec3 toAttacker = attacker.position().add(0.0, attacker.getBbHeight() * 0.55, 0.0).subtract(flankOrigin);
         Vec3 norm = toAttacker.lengthSqr() > 1e-4 ? toAttacker.normalize() : getBodyForwardHorizontal();
@@ -800,9 +845,9 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
         KatanaCombatHandler.runUnparryableMagic(() ->
                 attacker.hurt(this.damageSources().mobAttack(this), reflectTotal));
 
-        // Đẩy lùi đúng 5 blocks!
+        // Đẩy lùi vừa phải
         Vec3 pushH = horizontalAimToward(attacker, norm);
-        attacker.setDeltaMovement(pushH.x * 1.48, 0.42, pushH.z * 1.48);
+        attacker.setDeltaMovement(pushH.x * 0.95, 0.30, pushH.z * 0.95);
         attacker.hurtMarked = true;
     }
 
@@ -816,6 +861,10 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
         }
 
         clearSyncedActionState();
+        this.pendingHydroFinParry = false;
+        this.pendingRiptideSlip = false;
+        this.pendingScaleAegis = false;
+        this.consecutiveCloseHits = 0;
         setSkillState(SkillState.DEATH);
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.playSound(null, this.blockPosition(), ModSounds.LEVIATHAN_DEATH, SoundSource.HOSTILE, 3.0f, 0.72f);
@@ -829,6 +878,10 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
 
         LeviathanConfig cfg = LeviathanConfig.get();
         this.hasEnteredPhase2 = true;
+        this.pendingHydroFinParry = false;
+        this.pendingRiptideSlip = false;
+        this.pendingScaleAegis = false;
+        this.consecutiveCloseHits = 0;
         this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
 
         float locked = wrapAngle(this.getYRot());
@@ -976,9 +1029,13 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
         if (riptideSlipCooldownTicks > 0) riptideSlipCooldownTicks--;
 
         SkillState st = getSkillState();
+        if (!this.isTransitioningPhase() && st != SkillState.DEATH) {
+            if (!isMeleeSkill(st) && meleeCooldownTicks > 0) meleeCooldownTicks--;
+            if ((st == SkillState.IDLE || isMeleeSkill(st) || isGuardOrCounter(st)) && magicCooldownTicks > 0) {
+                magicCooldownTicks--;
+            }
+        }
         if (st == SkillState.IDLE && !this.isTransitioningPhase()) {
-            if (meleeCooldownTicks > 0) meleeCooldownTicks--;
-            if (magicCooldownTicks > 0) magicCooldownTicks--;
             if (globalSkillRestTicks > 0) globalSkillRestTicks--;
             activeSkillWatchdogTicks = 0;
         } else if (st != SkillState.PHASE_CHANGE && st != SkillState.DEATH) {
@@ -1247,7 +1304,7 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
     public boolean hasPendingRiptideSlip() { return this.pendingRiptideSlip; }
     public boolean hasPendingScaleAegis() { return this.pendingScaleAegis; }
     public boolean isScaleAegisReady() { return this.scaleAegisCooldownTicks <= 0; }
-    public void setScaleAegisCooldown(int ticks) { this.scaleAegisCooldownTicks = Math.max(40, ticks); }
+    public void setScaleAegisCooldown(int ticks) { this.scaleAegisCooldownTicks = Math.max(this.scaleAegisCooldownTicks, Math.max(200, ticks)); }
     public void consumePendingHydroFinParry() { this.pendingHydroFinParry = false; }
     public void consumePendingRiptideSlip() { this.pendingRiptideSlip = false; }
     public void consumePendingScaleAegis() { this.pendingScaleAegis = false; }
@@ -1450,6 +1507,9 @@ public class LeviathanBossEntity extends AbstractGeoMythicBoss {
             if (savedHp > 0.0f) {
                 this.setHealth(savedHp);
             }
+        }
+        if (!this.isTransitioningPhase() && this.isAlive()) {
+            clearSyncedActionState();
         }
         snapSyncPrevAngles();
     }

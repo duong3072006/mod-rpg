@@ -4,9 +4,9 @@ import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.block.MythicSummonAltarBlock;
 import com.abyssalrpg.block.entity.AltarEyeBlockEntity;
 import com.abyssalrpg.client.renderer.vfx.VfxRenderHelper;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -20,6 +20,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Quaternionf;
 
 /**
  * Renders a live 3D Floating Mythological Eye hovering above every Mythic Summon Altar
@@ -36,6 +37,20 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
             AbyssalRpgMod.id("textures/vfx/altar_eye_jormungandr.png"),
             AbyssalRpgMod.id("textures/vfx/altar_eye_leviathan.png")
     };
+    private static final RenderType[] GOD_EYE_CUTOUT_TYPES = {
+            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[0]),
+            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[1]),
+            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[2]),
+            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[3])
+    };
+    private static final RenderType[] GOD_EYE_GLOW_TYPES = {
+            RenderType.eyes(GOD_EYE_TEXTURES[0]),
+            RenderType.eyes(GOD_EYE_TEXTURES[1]),
+            RenderType.eyes(GOD_EYE_TEXTURES[2]),
+            RenderType.eyes(GOD_EYE_TEXTURES[3])
+    };
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final Quaternionf Q_SHARD_TILT = new Quaternionf().rotationZ(22.0f * Mth.DEG_TO_RAD);
 
     private static final int[] GOD_PRIMARY_COLORS = {
             0x5AE6FF, // 0 Fenrir (Glacial Cyan)
@@ -65,7 +80,7 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
         BlockState state = be.getBlockState();
         BlockPos pos = be.getBlockPos();
 
-        float time = (level != null ? (level.getGameTime() % 24000L) : 0L) + partialTick;
+        float time = (level != null ? (level.getGameTime() % 230000L) : 0L) + partialTick;
         // Phase offset by block position so multiple altars don't move identically in lockstep
         float seedPhase = ((pos.getX() * 31 + pos.getZ() * 17) & 63) * 0.1f;
         float t = time + seedPhase;
@@ -73,7 +88,6 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
         int god = state.getBlock() instanceof MythicSummonAltarBlock
                 ? Math.floorMod(state.getValue(MythicSummonAltarBlock.BOSS_TYPE), MythicSummonAltarBlock.GOD_COUNT)
                 : 0;
-        ResourceLocation eyeTex = GOD_EYE_TEXTURES[god];
         int primaryRgb = GOD_PRIMARY_COLORS[god];
         int accentRgb = GOD_ACCENT_COLORS[god];
         float speedMult = 1.0f;
@@ -86,12 +100,12 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
         float eyeY = 1.54f + bob;
         float pulse = 0.85f + 0.15f * Mth.sin(mt * 0.11f);
 
-        // Compute base facing toward nearest player (or South) + continuous smooth 180-degree (+/- 90 deg) scan sweep!
+        // Compute base facing toward nearest player (sub-tick interpolated!) + smooth 180-degree scan sweep!
         float baseYawDeg = 0.0f;
         Player player = Minecraft.getInstance().player;
         if (player != null) {
-            double dx = player.getX() - (pos.getX() + 0.5);
-            double dz = player.getZ() - (pos.getZ() + 0.5);
+            double dx = SmoothAnimMath.lerp(partialTick, player.xo, player.getX()) - (pos.getX() + 0.5);
+            double dz = SmoothAnimMath.lerp(partialTick, player.zo, player.getZ()) - (pos.getZ() + 0.5);
             if (dx * dx + dz * dz < 48.0 * 48.0) {
                 baseYawDeg = (float) Math.toDegrees(Math.atan2(dx, dz));
             }
@@ -101,7 +115,7 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
         float eyeYawDeg = baseYawDeg + scan180Deg;
         float eyePitchDeg = Mth.sin(mt * 0.068f) * 14.0f;
 
-        // Subtle periodic blink (briefly compresses vertical eye scale every ~110 ticks)
+        // Subtle periodic blink (briefly compresses vertical eye scale every ~115 ticks)
         float blinkCycle = (t % 115.0f);
         float blinkScaleY = 1.0f;
         if (blinkCycle < 6.0f) {
@@ -112,75 +126,60 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
         poseStack.pushPose();
         poseStack.translate(0.5, 0.0, 0.5);
 
-        // ---------------------------------------------------------------------
         // 1. SOFT RISING ARCANE LIGHT PILLAR FROM ALTAR TOP TO FLOATING EYE
-        // ---------------------------------------------------------------------
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotationDegrees(t * 2.4f));
-        VertexConsumer beamVc = buffers.getBuffer(RenderType.entityTranslucentEmissive(VfxRenderHelper.BEAM_TEX));
+        poseStack.mulPose(SCRATCH_Q.rotationY(t * 2.4f * Mth.DEG_TO_RAD));
+        VertexConsumer beamVc = buffers.getBuffer(VfxRenderHelper.EMISSIVE_BEAM);
         float scrollV = -t * 0.045f;
         VfxRenderHelper.drawCylinder(beamVc, poseStack.last(), 10,
                 0.81f, 0.24f, eyeY + 0.15f, 0.11f,
                 scrollV, scrollV + 1.4f, pr, pg, pb, (int) (95 * pulse));
         poseStack.popPose();
 
-        // ---------------------------------------------------------------------
         // 2. FLOATING 3D SPHERICAL MYTHOLOGICAL EYE (180-DEGREE SCANNING!)
-        // ---------------------------------------------------------------------
         poseStack.pushPose();
         poseStack.translate(0.0, eyeY, 0.0);
-        poseStack.mulPose(Axis.YP.rotationDegrees(eyeYawDeg));
-        poseStack.mulPose(Axis.XP.rotationDegrees(eyePitchDeg));
+        poseStack.mulPose(SCRATCH_Q.rotationY(eyeYawDeg * Mth.DEG_TO_RAD));
+        poseStack.mulPose(SCRATCH_Q.rotationX(eyePitchDeg * Mth.DEG_TO_RAD));
         poseStack.scale(1.0f, blinkScaleY, 1.0f);
 
-        // Solid crisp 3D textured Eyeball Sphere (front = glowing God Eye, back = armored runic shell)
-        VertexConsumer eyeCutout = buffers.getBuffer(RenderType.entityCutoutNoCull(eyeTex));
+        VertexConsumer eyeCutout = buffers.getBuffer(GOD_EYE_CUTOUT_TYPES[god]);
         drawTexturedEyeSphere(eyeCutout, poseStack.last(), 0.295f, 255, 255, 255, 255);
 
-        // Additive self-illuminated Eye Sheen so iris glows brightly even at midnight!
-        VertexConsumer eyeGlow = buffers.getBuffer(RenderType.eyes(eyeTex));
+        VertexConsumer eyeGlow = buffers.getBuffer(GOD_EYE_GLOW_TYPES[god]);
         drawTexturedEyeSphere(eyeGlow, poseStack.last(), 0.303f,
                 VfxRenderHelper.mixWhite(pr, 0.55f),
                 VfxRenderHelper.mixWhite(pg, 0.55f),
                 VfxRenderHelper.mixWhite(pb, 0.55f), 170);
         poseStack.popPose();
 
-        // ---------------------------------------------------------------------
-        // 3. OUTER EFFECTS AROUND THE EYE:
-        //    (A) Two Counter-Rotating Tilted 3D Arcane Halo Rings (Gyroscope!)
-        //    (B) Outer Translucent Energy Swirl Ring
-        //    (C) Four Smoothly Orbiting 3D Glowing Crystal Shards!
-        // ---------------------------------------------------------------------
-        // Outer Gyroscope Arcane Ring #1 (translucent pass first)
+        // 3. OUTER EFFECTS AROUND THE EYE (zero-allocation cached RenderTypes + scratch Quaternionf!)
         poseStack.pushPose();
         poseStack.translate(0.0, eyeY, 0.0);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(28.0f + Mth.sin(t * 0.03f) * 8.0f));
-        poseStack.mulPose(Axis.YP.rotationDegrees(t * 3.1f));
-        VertexConsumer ringTrans = buffers.getBuffer(RenderType.entityTranslucentEmissive(VfxRenderHelper.MAGIC_CIRCLE_TEX));
+        poseStack.mulPose(SCRATCH_Q.rotationZ((28.0f + Mth.sin(t * 0.03f) * 8.0f) * Mth.DEG_TO_RAD));
+        poseStack.mulPose(SCRATCH_Q.rotationY(t * 3.1f * Mth.DEG_TO_RAD));
+        VertexConsumer ringTrans = buffers.getBuffer(VfxRenderHelper.EMISSIVE_MAGIC_CIRCLE);
         VfxRenderHelper.drawHorizontalQuad(ringTrans, poseStack.last(), 0.0f, 0.72f * pulse, pr, pg, pb, 165);
-        VertexConsumer ringGlow = buffers.getBuffer(RenderType.eyes(VfxRenderHelper.MAGIC_CIRCLE_TEX));
+        VertexConsumer ringGlow = buffers.getBuffer(VfxRenderHelper.EYES_MAGIC_CIRCLE);
         VfxRenderHelper.drawHorizontalQuad(ringGlow, poseStack.last(), 0.005f, 0.70f * pulse,
                 VfxRenderHelper.mixWhite(pr, 0.45f), VfxRenderHelper.mixWhite(pg, 0.45f), VfxRenderHelper.mixWhite(pb, 0.45f), 195);
         poseStack.popPose();
 
-        // Inner Gyroscope Arcane Ring #2 (tilted -34 deg, counter-rotating faster in accent color — same ringGlow buffer!)
         poseStack.pushPose();
         poseStack.translate(0.0, eyeY, 0.0);
-        poseStack.mulPose(Axis.XP.rotationDegrees(-34.0f + Mth.cos(t * 0.035f) * 10.0f));
-        poseStack.mulPose(Axis.YP.rotationDegrees(-t * 4.5f));
+        poseStack.mulPose(SCRATCH_Q.rotationX((-34.0f + Mth.cos(t * 0.035f) * 10.0f) * Mth.DEG_TO_RAD));
+        poseStack.mulPose(SCRATCH_Q.rotationY(-t * 4.5f * Mth.DEG_TO_RAD));
         VfxRenderHelper.drawHorizontalQuad(ringGlow, poseStack.last(), 0.0f, 0.56f, ar, ag, ab, 185);
         poseStack.popPose();
 
-        // Horizontal Outer Energy Swirl Halo underneath the Eye
         poseStack.pushPose();
         poseStack.translate(0.0, 1.02f + bob * 0.35f, 0.0);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-t * 2.2f));
-        VertexConsumer auraSwirl = buffers.getBuffer(RenderType.entityTranslucentEmissive(VfxRenderHelper.AURA_SWIRL_TEX));
+        poseStack.mulPose(SCRATCH_Q.rotationY(-t * 2.2f * Mth.DEG_TO_RAD));
+        VertexConsumer auraSwirl = buffers.getBuffer(VfxRenderHelper.EMISSIVE_AURA_SWIRL);
         VfxRenderHelper.drawHorizontalQuad(auraSwirl, poseStack.last(), 0.0f, 0.64f, pr, pg, pb, 130);
         poseStack.popPose();
 
-        // 4 Smoothly Orbiting 3D Glowing Crystal Shards revolving outside the Eye!
-        VertexConsumer shardVc = buffers.getBuffer(RenderType.eyes(VfxRenderHelper.BEAM_TEX));
+        VertexConsumer shardVc = buffers.getBuffer(VfxRenderHelper.EYES_BEAM);
         for (int i = 0; i < 4; i++) {
             float orbitAngle = t * 0.055f + i * (Mth.PI * 0.5f);
             float orbitRad = 0.68f + Mth.sin(t * 0.08f + i * 1.5f) * 0.06f;
@@ -190,8 +189,8 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
 
             poseStack.pushPose();
             poseStack.translate(sx, sy, sz);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-t * 5.0f + i * 90.0f));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(22.0f));
+            poseStack.mulPose(SCRATCH_Q.rotationY((-t * 5.0f + i * 90.0f) * Mth.DEG_TO_RAD));
+            poseStack.mulPose(Q_SHARD_TILT);
             boolean useAccent = (i % 2 == 1);
             VfxRenderHelper.drawOctahedron(shardVc, poseStack.last(), 0.075f,
                     useAccent ? ar : pr, useAccent ? ag : pg, useAccent ? ab : pb, 235);

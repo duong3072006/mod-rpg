@@ -38,9 +38,14 @@ public final class NightmareArmorModel extends GeoModel<NightmareArmorItem> {
     private static final class EntityAnimState {
         double lastTimeSec = Double.NaN;
         double wingPhase = 0.0;
+        double capePhase = 0.0;
+        double heartPhase = 0.0;
         float smoothMove = 0.0F;
+        float smoothSprint = 0.0F;
+        float smoothFall = 0.0F;
         float smoothAir = 0.0F;
         float smoothCrouch = 0.0F;
+        float smoothLateralSway = 0.0F;
     }
 
     @Override
@@ -108,22 +113,17 @@ public final class NightmareArmorModel extends GeoModel<NightmareArmorItem> {
         float air = 0.0F;
         float crouch = 0.0F;
         float wingPhase = 0.0F;
+        float capePhase = 0.0F;
+        float heartCycle = 0.0F;
 
         if (entity instanceof LivingEntity living) {
             timeSec = (living.tickCount + partialTick) / 20.0F;
             walkSpeed = Mth.clamp(living.walkAnimation.speed(partialTick), 0.0F, 1.0F);
-            if (living.isSprinting()) {
-                sprintBoost = 0.28F;
-            }
+            float targetSprint = living.isSprinting() ? 0.28F : 0.0F;
             double vy = living.getDeltaMovement().y;
-            if (!living.onGround() && vy < -0.05) {
-                fallLift = (float) Mth.clamp(-vy * 0.42, 0.0, 0.42);
-            }
-            if (living.isCrouching()) {
-                crouchClearance = 0.24F;
-            }
+            float targetFall = (!living.onGround() && vy < -0.05) ? (float) Mth.clamp(-vy * 0.42, 0.0, 0.42) : 0.0F;
             float bodyYawDelta = Mth.wrapDegrees(living.yBodyRot - living.yBodyRotO);
-            lateralSway = Mth.clamp(bodyYawDelta * 0.012F, -0.22F, 0.22F);
+            float targetSway = Mth.clamp(bodyYawDelta * 0.012F, -0.22F, 0.22F);
 
             EntityAnimState st = this.entityStates.computeIfAbsent(living, e -> new EntityAnimState());
             double nowSec = timeSec;
@@ -151,17 +151,33 @@ public final class NightmareArmorModel extends GeoModel<NightmareArmorItem> {
                 float alphaMove = 1.0F - (float) Math.exp(-dt / 0.22);
                 float alphaAir = 1.0F - (float) Math.exp(-dt / 0.14);
                 st.smoothMove = Mth.lerp(alphaMove, st.smoothMove, targetMove);
+                st.smoothSprint = Mth.lerp(alphaMove, st.smoothSprint, targetSprint);
+                st.smoothFall = Mth.lerp(alphaAir, st.smoothFall, targetFall);
                 st.smoothAir = Mth.lerp(alphaAir, st.smoothAir, targetAir);
                 st.smoothCrouch = Mth.lerp(alphaMove, st.smoothCrouch, targetCrouch);
+                st.smoothLateralSway = Mth.lerp(alphaAir, st.smoothLateralSway, targetSway);
 
                 float wingGroundOmega = Mth.lerp(st.smoothMove, TWO_PI / 3.4F, TWO_PI / 1.9F);
                 float wingOmega = Mth.lerp(st.smoothAir, wingGroundOmega, TWO_PI / 1.2F);
                 st.wingPhase = (st.wingPhase + dt * wingOmega) % (TWO_PI * 1024.0);
+
+                // Tích phân pha đơn điệu cho áo choàng & nhịp tim: 0 nhảy pha khi đổi tốc độ!
+                float windFreq = 2.8F + st.smoothMove * 3.8F;
+                st.capePhase = (st.capePhase + dt * windFreq) % (TWO_PI * 1024.0);
+
+                float beatPeriod = Mth.lerp(st.smoothMove, 1.35F, 0.95F);
+                st.heartPhase = (st.heartPhase + dt / beatPeriod) % 1.0;
             }
             move = st.smoothMove;
+            sprintBoost = st.smoothSprint;
+            fallLift = st.smoothFall;
             air = st.smoothAir;
             crouch = st.smoothCrouch;
+            crouchClearance = crouch * 0.24F;
+            lateralSway = st.smoothLateralSway;
             wingPhase = (float) st.wingPhase;
+            capePhase = (float) st.capePhase;
+            heartCycle = (float) st.heartPhase;
         }
 
         // 1. ĐÔI CÁNH DƠI ÁC QUỶ 3 KHỚP ĐỐI XỨNG GƯƠNG 100%
@@ -194,11 +210,10 @@ public final class NightmareArmorModel extends GeoModel<NightmareArmorItem> {
         applyMirroredWing(wingLMid,   wingRMid,   midFoldRad,   midArchRad,   0.0F);
         applyMirroredWing(wingLTip,   wingRTip,   tipFoldRad,   tipArchRad,   0.0F);
 
-        // 2. ÁO CHOÀNG ĐỎ HOÀNG GIA TOÀN LƯNG 3 ĐOẠN
-        float windFreq = 2.8F + walkSpeed * 3.8F;
-        float wave1 = Mth.sin(timeSec * windFreq) * (0.028F + walkSpeed * 0.045F);
-        float wave2 = Mth.sin(timeSec * windFreq - 0.85F) * (0.042F + walkSpeed * 0.072F);
-        float wave3 = Mth.sin(timeSec * windFreq - 1.70F) * (0.060F + walkSpeed * 0.100F);
+        // 2. ÁO CHOÀNG ĐỎ HOÀNG GIA TOÀN LƯNG 3 ĐOẠN (pha tích phân đơn điệu — 0 nhảy pha!)
+        float wave1 = Mth.sin(capePhase) * (0.028F + walkSpeed * 0.045F);
+        float wave2 = Mth.sin(capePhase - 0.85F) * (0.042F + walkSpeed * 0.072F);
+        float wave3 = Mth.sin(capePhase - 1.70F) * (0.060F + walkSpeed * 0.100F);
 
         float baseLift = 0.05F + walkSpeed * 0.34F + sprintBoost + fallLift + crouchClearance;
         if (capeUpper != null) {
@@ -217,15 +232,14 @@ public final class NightmareArmorModel extends GeoModel<NightmareArmorItem> {
         // 3. KHỐ ĐỎ MẶT TRƯỚC (đưa nhẹ về phía trước khi chạy/cúi để không xuyên vào đùi!)
         if (tabardFront != null) {
             float frontLift = 0.04F + walkSpeed * 0.26F + sprintBoost * 0.45F + crouchClearance * 0.55F
-                    + Mth.sin(timeSec * windFreq * 1.1F) * (0.02F + walkSpeed * 0.06F);
+                    + Mth.sin(capePhase * 1.1F) * (0.02F + walkSpeed * 0.06F);
             tabardFront.setRotX(frontLift);
             tabardFront.setRotZ(-lateralSway * 0.35F);
         }
 
-        // 4. TRÁI TIM NIGHTMARE CORE TRONG LỒNG NGỰC MỞ — NHỊP ĐẬP "LUB-DUB" SỐNG ĐỘNG!
+        // 4. TRÁI TIM NIGHTMARE CORE TRONG LỒNG NGỰC MỞ — NHỊP ĐẬP "LUB-DUB" SỐNG ĐỘNG (0 nhảy pha)!
         if (chestCoreHeart != null) {
-            float beatPeriod = Mth.lerp(move, 1.35F, 0.95F);
-            float cycle = (timeSec % beatPeriod) / beatPeriod;
+            float cycle = heartCycle;
             float lub = (float) Math.exp(-Math.pow((cycle - 0.14F) / 0.055F, 2.0));
             float dub = (float) Math.exp(-Math.pow((cycle - 0.32F) / 0.065F, 2.0));
             float heartScale = 1.00F + lub * 0.11F + dub * 0.065F;

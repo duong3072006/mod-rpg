@@ -4,11 +4,11 @@ import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.client.model.FenrirGeoModel;
 import com.abyssalrpg.client.renderer.vfx.VfxRenderHelper;
 import com.abyssalrpg.entity.mythic.FenrirBossEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -23,6 +23,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
@@ -37,8 +38,21 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
  * - Kết Giới Thần Thú (`isAegisBarrierActive()`): render lớp kết giới hình cầu trong suốt + 3 vòng phép 2D Fairy Tail xanh bạc xoay quanh Fel!
  */
 public final class FenrirGeoRenderer extends GeoEntityRenderer<FenrirBossEntity> {
+    private static final ResourceLocation TEX_BASE =
+            AbyssalRpgMod.id("textures/entity/fenrir_boss.png");
+    private static final ResourceLocation TEX_NORMAL_GLOW =
+            AbyssalRpgMod.id("textures/entity/fenrir_boss_glowmask.png");
     private static final ResourceLocation TEX_ENRAGED_GLOW =
             AbyssalRpgMod.id("textures/entity/fenrir_boss_enraged_glowmask.png");
+    private static final RenderType BASE_RENDER_TYPE = RenderType.entityCutoutNoCull(TEX_BASE);
+    private static final RenderType NORMAL_GLOW_TYPE = RenderType.entityTranslucentEmissive(TEX_NORMAL_GLOW);
+    private static final RenderType ENRAGED_GLOW_TYPE = RenderType.entityTranslucentEmissive(TEX_ENRAGED_GLOW);
+    private static final float[][] BARRIER_TILTS = {
+            {24.0f, 0.0f, 3.85f},
+            {-26.0f, 60.0f, 3.65f},
+            {16.0f, 120.0f, 3.55f}
+    };
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
 
     private static final class BarrierTypes extends RenderType {
         private static final RenderType CIRCLE_OUTER = createBarrierType("abyssalrpg_fel_barrier_outer", VfxRenderHelper.MAGIC_CIRCLE_OUTER_TEX);
@@ -74,7 +88,7 @@ public final class FenrirGeoRenderer extends GeoEntityRenderer<FenrirBossEntity>
     @Override
     public RenderType getRenderType(FenrirBossEntity animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityCutoutNoCull(texture);
+        return TEX_BASE.equals(texture) ? BASE_RENDER_TYPE : RenderType.entityCutoutNoCull(texture);
     }
 
     @Override
@@ -102,7 +116,7 @@ public final class FenrirGeoRenderer extends GeoEntityRenderer<FenrirBossEntity>
             float emergeT = Mth.clamp(p / 0.72f, 0.0f, 1.0f);
             float ease = emergeT * emergeT * (3.0f - 2.0f * emergeT);
             poseStack.translate(0.0, -(1.0f - ease) * 3.8f, 0.0);
-            poseStack.mulPose(Axis.XP.rotationDegrees((1.0f - ease) * -14.0f));
+            poseStack.mulPose(SCRATCH_Q.rotationX((1.0f - ease) * -14.0f * Mth.DEG_TO_RAD));
         }
         poseStack.scale(scale, scale, scale);
         float safeYaw = Mth.wrapDegrees(entityYaw);
@@ -117,9 +131,10 @@ public final class FenrirGeoRenderer extends GeoEntityRenderer<FenrirBossEntity>
 
     private void renderAegisBarrier(FenrirBossEntity entity, float partialTick,
                                     PoseStack poseStack, MultiBufferSource bufferSource) {
-        float age = entity.tickCount + partialTick;
-        int ticksLeft = Math.max(1, entity.getAegisTicksRemaining());
-        float fade = Mth.clamp(ticksLeft / 6.0f, 0.0f, 1.0f);
+        float age = (float) SmoothAnimMath.exactTime(entity.tickCount, partialTick);
+        float rem = SmoothAnimMath.remaining(entity.getAegisTicksRemaining(), partialTick);
+        float fade = SmoothAnimMath.smoothstep(rem / 6.0f);
+        if (fade <= 0.01f) return;
 
         poseStack.pushPose();
         poseStack.translate(0.0, 2.35, 0.0);
@@ -151,31 +166,30 @@ public final class FenrirGeoRenderer extends GeoEntityRenderer<FenrirBossEntity>
             }
         }
 
-        // 2. 3 lớp vòng phép 2D Fairy Tail xanh bạc xoay nghiêng đa trục bảo vệ quanh thân!
-        // Minecraft 1.21.1: tách 2 pass tuần tự để vẽ xong hoàn toàn CIRCLE_OUTER trước khi lấy buffer CIRCLE_INNER
-        // (nếu gọi 2 getBuffer liền nhau sẽ đóng BufferBuilder cũ gây IllegalStateException: Not building!).
-        float[][] tilts = {{24.0f, 0.0f, 3.85f}, {-26.0f, 60.0f, 3.65f}, {16.0f, 120.0f, 3.55f}};
+        // 2. 3 lớp vòng phép 2D Fairy Tail xanh bạc xoay nghiêng đa trục bảo vệ quanh thân (0 cấp phát!)
         int ca = Math.round(225 * fade);
 
         VertexConsumer outerVc = bufferSource.getBuffer(BarrierTypes.CIRCLE_OUTER);
-        for (int i = 0; i < tilts.length; i++) {
+        for (int i = 0; i < BARRIER_TILTS.length; i++) {
             float dir = (i % 2 == 0) ? 1.0f : -1.0f;
+            float[] t = BARRIER_TILTS[i];
             poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotationDegrees(tilts[i][1] + age * 4.5f * dir));
-            poseStack.mulPose(Axis.XP.rotationDegrees(tilts[i][0]));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(age * 7.0f * dir));
-            drawBarrierQuad(outerVc, poseStack.last().pose(), tilts[i][2], 145, 235, 255, ca);
+            poseStack.mulPose(SCRATCH_Q.rotationY((t[1] + age * 4.5f * dir) * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(t[0] * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationZ((age * 7.0f * dir) * Mth.DEG_TO_RAD));
+            drawBarrierQuad(outerVc, poseStack.last().pose(), t[2], 145, 235, 255, ca);
             poseStack.popPose();
         }
 
         VertexConsumer innerVc = bufferSource.getBuffer(BarrierTypes.CIRCLE_INNER);
-        for (int i = 0; i < tilts.length; i++) {
+        for (int i = 0; i < BARRIER_TILTS.length; i++) {
             float dir = (i % 2 == 0) ? 1.0f : -1.0f;
+            float[] t = BARRIER_TILTS[i];
             poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotationDegrees(tilts[i][1] + age * 4.5f * dir));
-            poseStack.mulPose(Axis.XP.rotationDegrees(tilts[i][0]));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(-age * 4.5f * dir));
-            drawBarrierQuad(innerVc, poseStack.last().pose(), tilts[i][2] * 0.92f, 224, 250, 255, ca);
+            poseStack.mulPose(SCRATCH_Q.rotationY((t[1] + age * 4.5f * dir) * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(t[0] * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationZ((-age * 4.5f * dir) * Mth.DEG_TO_RAD));
+            drawBarrierQuad(innerVc, poseStack.last().pose(), t[2] * 0.92f, 224, 250, 255, ca);
             poseStack.popPose();
         }
         poseStack.popPose();
@@ -194,12 +208,13 @@ public final class FenrirGeoRenderer extends GeoEntityRenderer<FenrirBossEntity>
                             int packedLight, int packedOverlay, int colour) {
         super.renderFinal(poseStack, animatable, model, bufferSource, buffer, partialTick, packedLight, packedOverlay, colour);
 
-        model.getBone(FenrirBossEntity.HEAD_BONE).ifPresent(bone -> {
+        var bone = model.getBone(FenrirBossEntity.HEAD_BONE).orElse(null);
+        if (bone != null) {
             Vector3d wp = bone.getWorldPosition();
             if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
                 animatable.updateClientHeadWorldPos(wp.x, wp.y, wp.z);
             }
-        });
+        }
 
         // Hạt gió trắng/tuyết siêu nhẹ khi người chơi ở gần <= 36 block (không tạo khói bụi!)
         if (animatable.isAlive() && !animatable.isResting() && animatable.consumeClientAmbientTick()) {
@@ -239,17 +254,13 @@ public final class FenrirGeoRenderer extends GeoEntityRenderer<FenrirBossEntity>
                     || st == FenrirBossEntity.SkillState.SOVEREIGN_ROAR
                     || animatable.isAegisBarrierActive();
 
-            // Khi thi triển kỹ năng nguyên tố lớn (nhất là Lôi Đình Thiên Phạt -> 3 dải bờm phát sáng xanh tím!)
-            // dùng glowmask full-mane (`fenrir_boss_enraged_glowmask.png`) nhuộm màu theo đúng nguyên tố!
-            ResourceLocation glowTex = elementalGlow
-                    ? TEX_ENRAGED_GLOW
-                    : baseTex.withPath(p -> p.endsWith(".png")
-                            ? p.substring(0, p.length() - 4) + "_glowmask.png" : p + "_glowmask.png");
-            RenderType glowType = RenderType.entityTranslucentEmissive(glowTex);
+            // Dùng RenderType tĩnh đã cache (0 cấp phát String/ResourceLocation/RenderType mỗi frame!)
+            RenderType glowType = elementalGlow ? ENRAGED_GLOW_TYPE : NORMAL_GLOW_TYPE;
 
             float timeSec = (animatable.tickCount + partialTick) / 20.0f;
             float wave = 0.5f - 0.5f * Mth.cos(timeSec * (Mth.TWO_PI / 2.8f));
-            float pulse = elementalGlow ? Mth.lerp(wave, 0.85f, 1.00f) : Mth.lerp(wave, 0.78f, 1.00f);
+            float targetPulse = elementalGlow ? Mth.lerp(wave, 0.85f, 1.00f) : Mth.lerp(wave, 0.78f, 1.00f);
+            float pulse = animatable.stepClientEmissiveIntensity(targetPulse, animatable.getClientLastAnimDtSec());
 
             int rgb = switch (st) {
                 case THUNDERBOLT_JUDGMENT -> 0xB478FF; // 3 dải bờm phát sáng Xanh Tím!

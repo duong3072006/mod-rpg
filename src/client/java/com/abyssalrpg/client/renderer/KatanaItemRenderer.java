@@ -48,6 +48,10 @@ public final class KatanaItemRenderer {
     public static final ResourceLocation GLOW_KATANA = AbyssalRpgMod.id("textures/item/katana_glowmask.png");
     public static final ResourceLocation GUI_ICON_SHEATHED = AbyssalRpgMod.id("textures/item/katana.png");
     public static final ResourceLocation GUI_ICON_DRAWN = AbyssalRpgMod.id("textures/item/katana_drawn.png");
+    private static final RenderType CUTOUT_KATANA_TYPE = RenderType.entityCutoutNoCull(TEX_KATANA);
+    private static final RenderType EYES_KATANA_TYPE = RenderType.eyes(GLOW_KATANA);
+    private static final RenderType GUI_SHEATHED_TYPE = RenderType.entityTranslucent(GUI_ICON_SHEATHED);
+    private static final RenderType GUI_DRAWN_TYPE = RenderType.entityTranslucent(GUI_ICON_DRAWN);
 
     // --- Exact Camera-Space Quaternions (100% Cyan=+Z sharp edge leading, verified!) ---
     private static final Quaternionf Q_SHEATH_IDLE = new Quaternionf(+0.94754F, -0.28275F, -0.11662F, +0.09286F);
@@ -823,7 +827,7 @@ public final class KatanaItemRenderer {
         float sayaGuard = (entityId != -1) ? Math.max(
                 KatanaAnimManager.getSayaGuardBlend(entityId, partialTick),
                 KatanaAnimManager.getIaidoChargeBlend(entityId, partialTick)) : 0.0F;
-        float ukeDip = (entityId != -1) ? Mth.sin(KatanaAnimManager.getUkeSlideDip(entityId) * Mth.PI) : 0.0F;
+        float ukeDip = (entityId != -1) ? Mth.sin(KatanaAnimManager.getUkeSlideDip(entityId, partialTick) * Mth.PI) : 0.0F;
 
         float hx = Mth.lerp(drawBlend, -0.52F, 0.56F);
         float hy = Mth.lerp(drawBlend, -0.28F, -0.66F);
@@ -1022,7 +1026,7 @@ public final class KatanaItemRenderer {
         PoseStack.Pose pose = poseStack.last();
         boolean clip = (maxY < 2.0F);
 
-        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(TEX_KATANA));
+        VertexConsumer vc = bufferSource.getBuffer(CUTOUT_KATANA_TYPE);
         if (clip) {
             emitMeshClippedY(vc, pose, data, 255, 255, 255, 255, packedLight, packedOverlay, maxY);
         } else {
@@ -1031,7 +1035,7 @@ public final class KatanaItemRenderer {
 
         int ch = Mth.clamp(Math.round(255.0F * glowIntensity), 0, 255);
         if (ch > 4) {
-            VertexConsumer gvc = bufferSource.getBuffer(RenderType.eyes(GLOW_KATANA));
+            VertexConsumer gvc = bufferSource.getBuffer(EYES_KATANA_TYPE);
             if (clip) {
                 emitMeshClippedY(gvc, pose, data, ch, ch, ch, 255, LightTexture.FULL_BRIGHT, packedOverlay, maxY);
             } else {
@@ -1134,8 +1138,7 @@ public final class KatanaItemRenderer {
 
     private static void renderCrispGuiIcon(ItemStack stack, PoseStack poseStack, MultiBufferSource bufferSource) {
         poseStack.pushPose();
-        ResourceLocation iconTex = isGuiStackDrawn(stack) ? GUI_ICON_DRAWN : GUI_ICON_SHEATHED;
-        RenderType type = RenderType.entityTranslucent(iconTex);
+        RenderType type = isGuiStackDrawn(stack) ? GUI_DRAWN_TYPE : GUI_SHEATHED_TYPE;
         VertexConsumer vc = ItemRenderer.getFoilBufferDirect(bufferSource, type, true, stack.hasFoil());
         PoseStack.Pose pose = poseStack.last();
         float z = 0.5F;

@@ -48,6 +48,10 @@ import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
     private static final ResourceLocation GUI_ICON_DUAL = AbyssalRpgMod.id("textures/item/togetsu.png");
     private static final ResourceLocation GUI_ICON_FUSED = AbyssalRpgMod.id("textures/item/togetsu_fused.png");
+    private static final RenderType GUI_ICON_DUAL_TYPE = RenderType.entityTranslucent(GUI_ICON_DUAL);
+    private static final RenderType GUI_ICON_FUSED_TYPE = RenderType.entityTranslucent(GUI_ICON_FUSED);
+    private static final java.util.Map<ResourceLocation, RenderType> CUTOUT_CACHE = new java.util.IdentityHashMap<>();
+    private static final java.util.Map<ResourceLocation, RenderType> EYES_CACHE = new java.util.IdentityHashMap<>();
 
     private static int currentRenderEntityId = -1;
 
@@ -90,7 +94,7 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
     @Override
     public RenderType getRenderType(TogetsuItem animatable, ResourceLocation texture,
             @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityCutoutNoCull(texture);
+        return CUTOUT_CACHE.computeIfAbsent(texture, RenderType::entityCutoutNoCull);
     }
 
     @Override
@@ -296,7 +300,7 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
     private static void renderCrispGuiIcon(ItemStack stack, ResourceLocation tex, PoseStack poseStack,
             MultiBufferSource bufferSource) {
         poseStack.pushPose();
-        RenderType type = RenderType.entityTranslucent(tex);
+        RenderType type = GUI_ICON_FUSED.equals(tex) ? GUI_ICON_FUSED_TYPE : GUI_ICON_DUAL_TYPE;
         VertexConsumer vc = ItemRenderer.getFoilBufferDirect(bufferSource, type, true, stack.hasFoil());
         PoseStack.Pose pose = poseStack.last();
         float z = 0.5F;
@@ -375,7 +379,7 @@ public final class TogetsuGeoRenderer extends GeoItemRenderer<TogetsuItem> {
                 MultiBufferSource bufferSource, TogetsuItem animatable,
                 ResourceLocation glowTex, float partialTick,
                 int packedOverlay, int packedColor) {
-            RenderType glowType = RenderType.eyes(glowTex);
+            RenderType glowType = EYES_CACHE.computeIfAbsent(glowTex, RenderType::eyes);
             getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
                     bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay,
                     packedColor);

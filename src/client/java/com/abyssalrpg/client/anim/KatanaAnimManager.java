@@ -9,6 +9,8 @@ import com.abyssalrpg.combat.KatanaMoveType;
 import com.abyssalrpg.item.KatanaItem;
 import com.abyssalrpg.registry.ModItems;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -17,10 +19,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
 
 /**
  * Hệ thống Rig Animation Toàn Thân 2 Khớp (Khuỷu tay + Đầu gối) + IK 2 tay bám `Kashira` / `Koiguchi`
@@ -342,6 +340,7 @@ public final class KatanaAnimManager {
         float guardKasaBlend = 0.0F;
         float prevSayaGuardBlend = 0.0F;
         float sayaGuardBlend = 0.0F;
+        float prevUkeSlideDipTicks = 0.0F;
         float ukeSlideDipTicks = 0.0F;
         float prevIaidoChargeBlend = 0.0F;
         float iaidoChargeBlend = 0.0F;
@@ -356,6 +355,7 @@ public final class KatanaAnimManager {
         long startTick = -1000L;
         float durationTicks = 8.0F;
         float hitStopRemaining = 0.0F;
+        float hitStopAccumulated = 0.0F;
         long lastSeenTick = 0L;
         boolean playedChiburiCue = false;
         boolean playedNotoClick = false;
@@ -375,9 +375,21 @@ public final class KatanaAnimManager {
         final FullBodyPose lastPose = new FullBodyPose();
         final FullBodyPose outPose = new FullBodyPose();
         boolean hasBlendFrom = false;
+
+        float getEffectiveElapsed(long tick, float pt) {
+            return SmoothAnimMath.exactElapsedWithHitStop(tick, this.startTick, pt, this.hitStopAccumulated, this.hitStopRemaining);
+        }
+
+        float getAlpha(long tick, float pt) {
+            return SmoothAnimMath.progress(getEffectiveElapsed(tick, pt), Math.max(1.0F, this.durationTicks));
+        }
+
+        float getUkeSlideDip(float pt) {
+            return Mth.clamp(Mth.lerp(pt, this.prevUkeSlideDipTicks, this.ukeSlideDipTicks) / 4.0F, 0.0F, 1.0F);
+        }
     }
 
-    private static final Map<Integer, KatanaAnimState> STATES = new HashMap<>();
+    private static final Int2ObjectOpenHashMap<KatanaAnimState> STATES = new Int2ObjectOpenHashMap<>();
     private static long clientTickCounter = 0L;
 
     private KatanaAnimManager() {}
@@ -422,9 +434,13 @@ public final class KatanaAnimManager {
     public static void triggerAirSlamLanded(int playerId) {
         KatanaAnimState st = STATES.get(playerId);
         if (st != null && st.active && st.move == KatanaMoveType.AIR_3_SLAM) {
+            st.blendFrom.copyFrom(st.lastPose);
+            st.hasBlendFrom = true;
             st.airSlamLanded = true;
             st.airSlamLandTick = clientTickCounter;
             st.startTick = clientTickCounter;
+            st.hitStopRemaining = 0.0F;
+            st.hitStopAccumulated = 0.0F;
             st.durationTicks = 6.0F; // 0.30s giữ khung cắm kiếm phập xuống mặt đất + rút gọn!
         }
     }
@@ -452,7 +468,7 @@ public final class KatanaAnimManager {
             if (!st.hit1FromSheathed) {
                 return 1.0F;
             }
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
             if (alpha < 0.30F) {
                 return smootherstep(alpha / 0.30F) * 0.09F;
             }
@@ -462,7 +478,7 @@ public final class KatanaAnimManager {
             return 1.0F;
         }
         if (st.active && st.move == KatanaMoveType.IAIDO_BLINK) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
             if (alpha < 0.50F) {
                 return 1.0F;
             }
@@ -472,7 +488,7 @@ public final class KatanaAnimManager {
             return Mth.lerp(smootherstep((alpha - 0.90F) / 0.10F), 0.085F, 0.0F);
         }
         if (st.active && st.move == KatanaMoveType.CHIBURI_NOTO) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
             if (alpha < 0.611F) {
                 return 1.0F;
             }
@@ -510,7 +526,7 @@ public final class KatanaAnimManager {
             float charge = getIaidoChargeBlend(playerId, partialTick);
             return charge > 0.02F ? (0.095F * charge) : 1.0F;
         }
-        float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+        float alpha = st.getAlpha(clientTickCounter, partialTick);
         if (st.move == KatanaMoveType.HIT_1_DRAW && st.hit1FromSheathed) {
             if (alpha < 0.30F) {
                 return smootherstep(alpha / 0.30F) * 0.09F;
@@ -575,7 +591,7 @@ public final class KatanaAnimManager {
         if (st == null || !st.active) {
             return 0.0F;
         }
-        float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+        float alpha = st.getAlpha(clientTickCounter, partialTick);
         if (st.move == KatanaMoveType.HIT_1_DRAW && st.hit1FromSheathed) {
             if (alpha < 0.72F) {
                 return +0.12F;
@@ -583,7 +599,13 @@ public final class KatanaAnimManager {
             return Mth.lerp(smootherstep((alpha - 0.72F) / 0.28F), +0.12F, 0.0F);
         }
         if (st.move == KatanaMoveType.IAIDO_BLINK) {
-            return alpha < 0.28F ? +0.14F : -0.08F;
+            if (alpha < 0.28F) {
+                return +0.14F;
+            }
+            if (alpha < 0.46F) {
+                return Mth.lerp(smootherstep((alpha - 0.28F) / 0.18F), +0.14F, -0.08F);
+            }
+            return -0.08F;
         }
         if (st.move == KatanaMoveType.CHIBURI_NOTO) {
             if (alpha >= 0.278F && alpha < 0.611F) {
@@ -618,12 +640,17 @@ public final class KatanaAnimManager {
     }
 
     public static float getUkeSlideDip(int playerId) {
+        return getUkeSlideDip(playerId, 0.0F);
+    }
+
+    public static float getUkeSlideDip(int playerId, float partialTick) {
         KatanaAnimState st = STATES.get(playerId);
-        return st != null ? Mth.clamp(st.ukeSlideDipTicks / 4.0F, 0.0F, 1.0F) : 0.0F;
+        return st != null ? st.getUkeSlideDip(partialTick) : 0.0F;
     }
 
     public static void triggerUkeNagashiHit(int playerId) {
         KatanaAnimState st = STATES.computeIfAbsent(playerId, k -> new KatanaAnimState());
+        st.prevUkeSlideDipTicks = st.ukeSlideDipTicks;
         st.ukeSlideDipTicks = 4.0F; // Block Impact — 0.20s (4 ticks)!
     }
 
@@ -640,9 +667,7 @@ public final class KatanaAnimManager {
         if (st == null || !st.active) {
             return 0.0F;
         }
-        float elapsed = (clientTickCounter - st.startTick) + partialTick;
-        float alpha = elapsed / Math.max(1.0F, st.durationTicks);
-        return (alpha >= 0.0F && alpha < 1.0F) ? alpha : 0.0F;
+        return st.getAlpha(clientTickCounter, partialTick);
     }
 
     public static KatanaMoveType getMoveType(int playerId) {
@@ -659,11 +684,11 @@ public final class KatanaAnimManager {
             return KatanaItem.isDrawn(player.getMainHandItem());
         }
         if (st.active && st.move == KatanaMoveType.CHIBURI_NOTO) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
             return alpha < 0.611F;
         }
         if (st.active && st.move == KatanaMoveType.IAIDO_BLINK) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
             return alpha < 0.50F;
         }
         if (getBladeRevealFraction(player.getId(), partialTick) < 0.995F) {
@@ -681,10 +706,11 @@ public final class KatanaAnimManager {
                 || st.move == KatanaMoveType.IAIDO_BLINK || st.move == KatanaMoveType.THRUST
                 || st.move == KatanaMoveType.HIT_1_DRAW || st.move == KatanaMoveType.HIT_4_FINISHER
                 || st.move == KatanaMoveType.AIR_3_SLAM)) {
-            return 1.0F;
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
+            return SmoothAnimMath.envelope(alpha, 0.08F, 0.80F);
         }
         float charge = getIaidoChargeBlend(playerId, partialTick);
-        float guard = Mth.clamp(Mth.lerp(partialTick, st.prevGuardBlend, st.guardBlend), 0.0F, 1.0F);
+        float guard = smootherstep(Mth.clamp(Mth.lerp(partialTick, st.prevGuardBlend, st.guardBlend), 0.0F, 1.0F));
         return Math.max(charge * 0.95F, guard * 0.65F);
     }
 
@@ -702,6 +728,7 @@ public final class KatanaAnimManager {
         st.startTick = clientTickCounter;
         st.durationTicks = Math.max(4.0F, durationTicks);
         st.hitStopRemaining = 0.0F;
+        st.hitStopAccumulated = 0.0F;
         st.lastSeenTick = clientTickCounter;
         st.playedChiburiCue = false;
         st.playedNotoClick = false;
@@ -767,12 +794,14 @@ public final class KatanaAnimManager {
             st.prevSayaGuardBlend = st.sayaGuardBlend;
             st.prevIaidoChargeBlend = st.iaidoChargeBlend;
             st.prevSprintBlend = st.sprintBlend;
+            st.prevUkeSlideDipTicks = st.ukeSlideDipTicks;
             if (st.ukeSlideDipTicks > 0.0F) {
                 st.ukeSlideDipTicks = Math.max(0.0F, st.ukeSlideDipTicks - 1.0F);
             }
 
             ItemStack main = player.getMainHandItem();
-            if (!holding && (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU) || main.is(ModItems.EXCALIBUR))) {
+            if (!holding && (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU) || main.is(ModItems.EXCALIBUR)
+                    || main.is(ModItems.SEA_TRIDENT) || main.is(ModItems.MURAMASA) || main.is(ModItems.CRIMSON_POLEARM))) {
                 st.stanceBlend = 0.0F;
                 st.prevStanceBlend = 0.0F;
                 st.guardBlend = 0.0F;
@@ -848,20 +877,25 @@ public final class KatanaAnimManager {
                     ? Math.min(1.0F, st.sprintBlend + 0.18F)
                     : Math.max(0.0F, st.sprintBlend - 0.16F);
 
-            if (st.hitStopRemaining > 0.0F) {
-                st.hitStopRemaining = Math.max(0.0F, st.hitStopRemaining - 1.0F);
-                st.startTick++;
+            if (st.active && st.hitStopRemaining > 0.0F) {
+                float step = Math.min(1.0F, st.hitStopRemaining);
+                st.hitStopAccumulated += step;
+                st.hitStopRemaining = Math.max(0.0F, st.hitStopRemaining - step);
             }
 
             if (st.active) {
-                float elapsed = clientTickCounter - st.startTick;
+                float elapsed = st.getEffectiveElapsed(clientTickCounter, 0.0F);
                 float alpha = Mth.clamp(elapsed / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
 
-                // Local landing detection fallback for AIR_3_SLAM (instant snap without waiting for packet!)
+                // Local landing detection fallback for AIR_3_SLAM (capture blendFrom for smooth landing!)
                 if (st.move == KatanaMoveType.AIR_3_SLAM && !st.airSlamLanded && player.onGround() && elapsed >= 1.0F) {
+                    st.blendFrom.copyFrom(st.lastPose);
+                    st.hasBlendFrom = true;
                     st.airSlamLanded = true;
                     st.airSlamLandTick = clientTickCounter;
                     st.startTick = clientTickCounter;
+                    st.hitStopRemaining = 0.0F;
+                    st.hitStopAccumulated = 0.0F;
                     st.durationTicks = 6.0F;
                     if (player == mc.player) {
                         ClientRpgState.triggerShake(0.75F, 5);
@@ -905,14 +939,11 @@ public final class KatanaAnimManager {
             }
         }
 
-        Iterator<Map.Entry<Integer, KatanaAnimState>> it = STATES.entrySet().iterator();
-        while (it.hasNext()) {
-            KatanaAnimState st = it.next().getValue();
-            if ((clientTickCounter - st.lastSeenTick) > 60L
-                    || (st.stanceBlend <= 0.001F && st.prevStanceBlend <= 0.001F && !st.active)) {
-                it.remove();
-            }
-        }
+        STATES.int2ObjectEntrySet().removeIf(entry -> {
+            KatanaAnimState st = entry.getValue();
+            return (clientTickCounter - st.lastSeenTick) > 60L
+                    || (st.stanceBlend <= 0.001F && st.prevStanceBlend <= 0.001F && !st.active);
+        });
     }
 
     private static void spawnChiburiDroplets(Player player, long tick) {
@@ -991,9 +1022,10 @@ public final class KatanaAnimManager {
             st.basePose.blendFrom(st.iaidoChargePose, 1.0F - sheathedBlock);
         }
 
-        if (sprint > 0.001F && draw > 0.5F) {
+        float sprintDrawW = sprint * SmoothAnimMath.smoothstep((draw - 0.35F) / 0.35F);
+        if (sprintDrawW > 0.001F) {
             fillUprightSprintPose(st.sprintPose);
-            st.basePose.blendFrom(st.sprintPose, 1.0F - (sprint * draw));
+            st.basePose.blendFrom(st.sprintPose, 1.0F - sprintDrawW);
         }
 
         // Thế 1 (Uke-nagashi chữ V mở rộng, Tsuba ngang cổ/vai phải, tay trái ôm Kashira, mặt lộ 100%) <-> Thế 2 (Kasa-uke khi ngước nhìn Pitch < -30°)
@@ -1012,10 +1044,10 @@ public final class KatanaAnimManager {
             st.guardPose.bodyX += 0.014F * guardBreath;
             st.guardPose.rightArmPosY += 0.12F * guardBreath;
             st.guardPose.leftArmPosY += 0.12F * guardBreath;
-            // Chuyển động "Nhún đỡ" (Block Impact — 0.20s / 4 ticks):
-            // 2 frames đầu giật lùi Body Z +1.0u & ép 2 tay + kiếm sát vào người thêm 5°, sau đó bật nảy trở lại!
-            if (st.ukeSlideDipTicks > 0.01F) {
-                float u = 1.0F - Mth.clamp(st.ukeSlideDipTicks / 4.0F, 0.0F, 1.0F);
+            // Chuyển động "Nhún đỡ" (Block Impact — nội suy mượt sub-tick theo partialTick!)
+            float dipFrac = st.getUkeSlideDip(partialTick);
+            if (dipFrac > 0.005F) {
+                float u = 1.0F - dipFrac;
                 float impact = (u < 0.50F)
                         ? easeOutQuart(u / 0.50F)
                         : (1.0F - smootherstep((u - 0.50F) / 0.50F));
@@ -1038,21 +1070,26 @@ public final class KatanaAnimManager {
 
         FullBodyPose out = st.outPose;
         if (st.active) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = st.getAlpha(clientTickCounter, partialTick);
             fillActionPose(st.actionPose, st.move, alpha, st.hit1FromSheathed, st.airSlamLanded, ageInTicks);
             out.copyFrom(st.actionPose);
 
+            float enterSpan = Math.min(2.0F / Math.max(4.0F, st.durationTicks), 0.24F);
             if (st.move == KatanaMoveType.CHIBURI_NOTO || st.move == KatanaMoveType.IAIDO_BLINK) {
-                if (alpha < 0.06F && st.hasBlendFrom) {
-                    out.blendFrom(st.blendFrom, smootherstep(alpha / 0.06F));
-                } else if (alpha > 0.94F) {
-                    out.blendFrom(st.sheathedPose, 1.0F - smootherstep((alpha - 0.94F) / 0.06F));
+                if (alpha < enterSpan && st.hasBlendFrom) {
+                    out.blendFrom(st.blendFrom, smootherstep(alpha / enterSpan));
+                } else if (alpha > 0.92F) {
+                    out.blendFrom(st.sheathedPose, 1.0F - smootherstep((alpha - 0.92F) / 0.08F));
                 }
             } else {
-                if (alpha < 0.08F && st.hasBlendFrom) {
-                    out.blendFrom(st.blendFrom, smootherstep(alpha / 0.08F));
-                } else if (st.move.isGuardReaction() && alpha > 0.84F) {
-                    out.blendFrom(st.basePose, 1.0F - smootherstep((alpha - 0.84F) / 0.16F));
+                if (alpha < enterSpan && st.hasBlendFrom) {
+                    out.blendFrom(st.blendFrom, smootherstep(alpha / enterSpan));
+                } else if ((st.move.isGuardReaction()
+                        || st.move == KatanaMoveType.AIR_1_LAUNCH
+                        || st.move == KatanaMoveType.AIR_2_MID_SWEEP) && alpha > 0.80F) {
+                    out.blendFrom(st.basePose, 1.0F - smootherstep((alpha - 0.80F) / 0.20F));
+                } else if (alpha > 0.86F) {
+                    out.blendFrom(st.basePose, 1.0F - smootherstep((alpha - 0.86F) / 0.14F));
                 }
             }
             out.isAttacking = true;
@@ -1060,9 +1097,11 @@ public final class KatanaAnimManager {
         } else {
             out.copyFrom(st.basePose);
             out.isAttacking = false;
-            boolean guardOverride = (guard > 0.05F || sheathedBlock > 0.05F);
+            float guardAny = Math.max(guard, sheathedBlock);
+            boolean guardOverride = guardAny > 0.05F;
             out.overrideVanilla = guardOverride;
-            out.armWeight = guardOverride ? 1.0F : smootherstep(stance);
+            float stanceW = smootherstep(stance);
+            out.armWeight = Mth.lerp(guardAny, stanceW, 1.0F);
             out.bodyX *= out.armWeight;
             out.bodyY *= out.armWeight;
             out.bodyZ *= out.armWeight;
@@ -1075,14 +1114,9 @@ public final class KatanaAnimManager {
             out.leftArmPosX *= out.armWeight;
             out.leftArmPosY *= out.armWeight;
             out.leftArmPosZ *= out.armWeight;
-            if (guardOverride) {
-                // Ưu tiên OVERRIDE cao nhất khi giữ Chuột Phải: tắt hoàn toàn Vanilla Arm/Leg Bobbing lúc đứng yên!
-                float standFactor = (walkSpeed < 0.06F) ? 1.0F : (1.0F - Mth.clamp((walkSpeed - 0.06F) * 2.2F, 0.0F, 1.0F));
-                out.legWeight = Math.max(0.65F, standFactor);
-            } else {
-                float standFactor = 1.0F - Mth.clamp(walkSpeed * 2.5F, 0.0F, 1.0F);
-                out.legWeight = smootherstep(stance) * standFactor * (1.0F - sprint);
-            }
+            float guardStand = (walkSpeed < 0.06F) ? 1.0F : (1.0F - Mth.clamp((walkSpeed - 0.06F) * 2.2F, 0.0F, 1.0F));
+            float normalLeg = stanceW * (1.0F - Mth.clamp(walkSpeed * 2.5F, 0.0F, 1.0F)) * (1.0F - sprint);
+            out.legWeight = Mth.lerp(guardAny, normalLeg, Math.max(0.65F, guardStand));
             out.kneeWeight *= out.legWeight;
             out.rootTranslateY *= out.legWeight;
             out.rootTranslateZ *= out.armWeight;

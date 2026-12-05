@@ -9,6 +9,7 @@ import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.anim.abyssal.AbyssalMixinBridge;
 import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
+import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
 import com.abyssalrpg.client.renderer.KatanaItemRenderer;
 import com.abyssalrpg.client.renderer.MuramasaGeoRenderer;
@@ -48,7 +49,9 @@ public abstract class ItemInHandLayerMixin {
                                                      float partialTicks, float ageInTicks, float netHeadYaw,
                                                      float headPitch, CallbackInfo ci) {
         if (entity instanceof Player player) {
-            if (player.getMainHandItem().is(ModItems.TOGETSU)) {
+            if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
+                DualBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            } else if (player.getMainHandItem().is(ModItems.TOGETSU)) {
                 TogetsuGeoRenderer.setCurrentRenderEntityId(player.getId());
             } else if (player.getMainHandItem().is(ModItems.EXCALIBUR)) {
                 ExcaliburGeoRenderer.setCurrentRenderEntityId(player.getId());
@@ -100,6 +103,7 @@ public abstract class ItemInHandLayerMixin {
                         swordInAvalon ? player.getMainHandItem() : ItemStack.EMPTY, player.getId(), partialTicks);
                 poseStack.popPose();
             }
+            DualBladeGeoRenderer.setCurrentRenderEntityId(-1);
             TogetsuGeoRenderer.setCurrentRenderEntityId(-1);
             ExcaliburGeoRenderer.setCurrentRenderEntityId(-1);
             KatanaItemRenderer.setCurrentRenderEntityId(-1);
@@ -118,6 +122,15 @@ public abstract class ItemInHandLayerMixin {
     )
     private ItemStack abyssalrpg$mirrorDualBladeToEmptyOffhand(LivingEntity entity, Operation<ItemStack> original) {
         ItemStack realOffhand = original.call(entity);
+        if (entity instanceof Player player && entity.getMainHandItem().is(ModItems.SEA_TRIDENT)
+                && AbyssalMixinBridge.shouldHideOffhandItem(player)) {
+            return ItemStack.EMPTY;
+        }
+        // Tạm ẩn vật phẩm tay phụ khi đang cầm Thương Xích Nguyệt 2 tay để tránh xuyên vào cán thương (không ảnh hưởng dạng Scythe!)
+        if (entity instanceof Player player && entity.getMainHandItem().is(ModItems.CRIMSON_POLEARM)
+                && !com.abyssalrpg.item.CrimsonPolearmItem.isScytheForm(entity.getMainHandItem())) {
+            return ItemStack.EMPTY;
+        }
         if (realOffhand.isEmpty()) {
             ItemStack main = entity.getMainHandItem();
             if (main.is(ModItems.DUAL_KNIFE)) {
@@ -168,7 +181,12 @@ public abstract class ItemInHandLayerMixin {
         if ((isExcalibur || isKatana || isMuramasa || isCrimsonPolearm) && arm != HumanoidArm.RIGHT) {
             return;
         }
-        if (isTogetsu) {
+        if (isDualKnife) {
+            // Giữ góc ghi đè Tool_L/Tool_R tại lớp Layer = 0° để khớp 100% Display Settings của Blockbench (`dual_knife.json`);
+            // mọi góc xoay động (đảo cầm ngược 0.08s, Sprint, Combo) đều xoay quanh đúng tâm chuôi trong `DualBladeGeoRenderer`!
+            DualBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            return;
+        } else if (isTogetsu) {
             TogetsuGeoRenderer.setCurrentRenderEntityId(player.getId());
         } else if (isExcalibur) {
             ExcaliburGeoRenderer.setCurrentRenderEntityId(player.getId());
@@ -183,10 +201,11 @@ public abstract class ItemInHandLayerMixin {
         }
         float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
         FullBodyPose pose;
-        if (isDualKnife) {
-            pose = DualBladeAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
-        } else if (isTogetsu) {
-            pose = TogetsuAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+        if (isTogetsu) {
+            pose = TogetsuAnimManager.getLastComputedPose(player.getId());
+            if (pose == null) {
+                pose = TogetsuAnimManager.evaluatePose(player, partialTick, 0.0F, player.tickCount + partialTick);
+            }
         } else if (isExcalibur) {
             pose = ExcaliburAnimManager.getLastComputedPose(player.getId());
             if (pose == null) {

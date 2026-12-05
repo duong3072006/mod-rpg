@@ -1,11 +1,11 @@
 package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.network.FenrirVfxPayload;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -229,20 +230,37 @@ public final class FenrirVfxRenderer {
     }
 
     private static final class HolyBeam3D {
-        double x, y, z;
-        float yawDeg, pitchDeg, length;
+        double prevX, prevY, prevZ, targetX, targetY, targetZ;
+        float prevYaw, targetYaw, prevPitch, targetPitch, prevLength, targetLength;
         final long spawnTick;
-        double expireTick;
+        double updateTick, expireTick;
 
         HolyBeam3D(double x, double y, double z, float yawDeg, float pitchDeg, float length, long tick) {
-            this.x = x; this.y = y; this.z = z;
-            this.yawDeg = yawDeg; this.pitchDeg = pitchDeg; this.length = length;
-            this.spawnTick = tick; this.expireTick = tick + 6.5;
+            this.prevX = this.targetX = x;
+            this.prevY = this.targetY = y;
+            this.prevZ = this.targetZ = z;
+            this.prevYaw = this.targetYaw = yawDeg;
+            this.prevPitch = this.targetPitch = pitchDeg;
+            this.prevLength = this.targetLength = length;
+            this.spawnTick = tick;
+            this.updateTick = tick;
+            this.expireTick = tick + 6.5;
         }
 
         void refresh(double x, double y, double z, float yawDeg, float pitchDeg, float length, long tick) {
-            this.x = x; this.y = y; this.z = z;
-            this.yawDeg = yawDeg; this.pitchDeg = pitchDeg; this.length = length;
+            float t = Mth.clamp((float) ((tick - this.updateTick) / 2.2), 0.0f, 1.0f);
+            this.prevX = SmoothAnimMath.lerp(t, this.prevX, this.targetX);
+            this.prevY = SmoothAnimMath.lerp(t, this.prevY, this.targetY);
+            this.prevZ = SmoothAnimMath.lerp(t, this.prevZ, this.targetZ);
+            float cy = Mth.lerp(t, this.prevYaw, this.targetYaw);
+            this.prevYaw = cy;
+            this.targetYaw = cy + Mth.wrapDegrees(yawDeg - cy);
+            this.prevPitch = Mth.lerp(t, this.prevPitch, this.targetPitch);
+            this.targetPitch = pitchDeg;
+            this.prevLength = Mth.lerp(t, this.prevLength, this.targetLength);
+            this.targetLength = length;
+            this.targetX = x; this.targetY = y; this.targetZ = z;
+            this.updateTick = tick;
             this.expireTick = tick + 6.5;
         }
     }
@@ -286,6 +304,10 @@ public final class FenrirVfxRenderer {
     private static final List<HolyBeam3D> HOLY_BEAMS = new ArrayList<>();
     private static final List<ShadowStreak> SHADOW_STREAKS = new ArrayList<>();
     private static final List<SharpSpark> SPARKS = new ArrayList<>();
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final float[] SCRATCH_BOLT_PX = new float[10];
+    private static final float[] SCRATCH_BOLT_PY = new float[10];
+    private static final float[] SCRATCH_BOLT_PZ = new float[10];
 
     private FenrirVfxRenderer() {}
 
@@ -467,7 +489,7 @@ public final class FenrirVfxRenderer {
 
     private static void upsertHolyBeam(double x, double y, double z, float yaw, float pitch, float len, long tick) {
         for (HolyBeam3D hb : HOLY_BEAMS) {
-            double dx = hb.x - x, dy = hb.y - y, dz = hb.z - z;
+            double dx = hb.targetX - x, dy = hb.targetY - y, dz = hb.targetZ - z;
             if (dx * dx + dy * dy + dz * dz <= 16.0 * 16.0) {
                 hb.refresh(x, y, z, yaw, pitch, len, tick);
                 return;
@@ -508,8 +530,9 @@ public final class FenrirVfxRenderer {
 
         Camera camera = context.camera();
         Vec3 camPos = camera.getPosition();
+        Frustum frustum = context.frustum();
         float partialTick = context.tickCounter().getGameTimeDeltaPartialTick(true);
-        double now = clientTick + partialTick;
+        double now = SmoothAnimMath.exactTime(clientTick, partialTick);
 
         FLAT_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         VERT_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
@@ -526,59 +549,60 @@ public final class FenrirVfxRenderer {
         // PASS 1: VÒNG MA PHÁP TRẬN 2D FAIRY TAIL (Outer + Inner xoay ngược chiều theo màu từng nguyên tố!)
         if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
             VertexConsumer outerVc = consumers.getBuffer(FelRenderTypes.MAGIC_OUTER);
-            renderFlatCircles(poseStack, outerVc, camPos, now, true);
-            renderVerticalCircles(poseStack, outerVc, camPos, now, true);
+            renderFlatCircles(poseStack, outerVc, camera, camPos, now, true);
+            renderVerticalCircles(poseStack, outerVc, camera, camPos, now, true);
 
             VertexConsumer innerVc = consumers.getBuffer(FelRenderTypes.MAGIC_INNER);
-            renderFlatCircles(poseStack, innerVc, camPos, now, false);
-            renderVerticalCircles(poseStack, innerVc, camPos, now, false);
+            renderFlatCircles(poseStack, innerVc, camera, camPos, now, false);
+            renderVerticalCircles(poseStack, innerVc, camera, camPos, now, false);
         }
 
         // PASS 2: LUỒNG LỬA HỎA NGỤC UV-SCROLLING (lửa đỏ/xanh cuộn UV thực tế!)
         if (!HELLFIRE_STREAMS.isEmpty()) {
-            renderHellfireStreams(poseStack, consumers.getBuffer(FelRenderTypes.FLAME_STREAM), camPos, now, false);
-            renderHellfireStreams(poseStack, consumers.getBuffer(FelRenderTypes.FLAME_CORE), camPos, now, true);
+            renderHellfireStreams(poseStack, consumers.getBuffer(FelRenderTypes.FLAME_STREAM), frustum, camera, camPos, now, false);
+            renderHellfireStreams(poseStack, consumers.getBuffer(FelRenderTypes.FLAME_CORE), frustum, camera, camPos, now, true);
         }
 
         // PASS 3: CỘT BĂNG 3D, MŨI ĐÁ 3D, LỐC NƯỚC 3D, THÁNH QUANG & TIA SÉT
         if (!SPIRES.isEmpty() || !VORTICES.isEmpty() || !HOLY_BEAMS.isEmpty() || !BOLTS.isEmpty() || !SHADOW_STREAKS.isEmpty()) {
             VertexConsumer bodyVc = consumers.getBuffer(FelRenderTypes.BEAM_BODY);
-            renderSpires(poseStack, bodyVc, camPos, now, false);
-            renderAquaVortices(poseStack, bodyVc, camPos, now, false);
-            renderHolyBeams(poseStack, bodyVc, camPos, now, false);
-            renderShadowStreaks(poseStack, bodyVc, camPos, now, false);
+            renderSpires(poseStack, bodyVc, camera, camPos, now, false);
+            renderAquaVortices(poseStack, bodyVc, frustum, camera, camPos, now, false);
+            renderHolyBeams(poseStack, bodyVc, camera, camPos, now, false);
+            renderShadowStreaks(poseStack, bodyVc, camera, camPos, now, false);
 
             VertexConsumer glowVc = consumers.getBuffer(FelRenderTypes.BEAM_GLOW);
-            renderSpires(poseStack, glowVc, camPos, now, true);
-            renderAquaVortices(poseStack, glowVc, camPos, now, true);
-            renderHolyBeams(poseStack, glowVc, camPos, now, true);
-            renderLightningBolts(poseStack, glowVc, camPos, now);
-            renderShadowStreaks(poseStack, glowVc, camPos, now, true);
+            renderSpires(poseStack, glowVc, camera, camPos, now, true);
+            renderAquaVortices(poseStack, glowVc, frustum, camera, camPos, now, true);
+            renderHolyBeams(poseStack, glowVc, camera, camPos, now, true);
+            renderLightningBolts(poseStack, glowVc, camera, camPos, now);
+            renderShadowStreaks(poseStack, glowVc, camera, camPos, now, true);
         }
 
         // PASS 4: VỆT CHÉM MẢNH 6 ĐÒN ĐÁNH THƯỜNG, 3 LƯỠI LIỀM GIÓ & TIA LỬA PARRY
         if (!SLASHES.isEmpty() || !WIND_BLADES.isEmpty() || !SPARKS.isEmpty()) {
             VertexConsumer slashBody = consumers.getBuffer(FelRenderTypes.SLASH_BODY);
-            renderSlashes(poseStack, slashBody, camPos, now, false);
-            renderWindBlades(poseStack, slashBody, camPos, now, false);
+            renderSlashes(poseStack, slashBody, camera, camPos, now, false);
+            renderWindBlades(poseStack, slashBody, camera, camPos, now, false);
 
             VertexConsumer slashGlow = consumers.getBuffer(FelRenderTypes.SLASH_GLOW);
-            renderSlashes(poseStack, slashGlow, camPos, now, true);
-            renderWindBlades(poseStack, slashGlow, camPos, now, true);
-            renderSparks(poseStack, slashGlow, camPos, camera.rotation(), now);
+            renderSlashes(poseStack, slashGlow, camera, camPos, now, true);
+            renderWindBlades(poseStack, slashGlow, camera, camPos, now, true);
+            renderSparks(poseStack, slashGlow, camera, camPos, camera.rotation(), now);
         }
     }
 
-    private static void renderFlatCircles(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean outer) {
+    private static void renderFlatCircles(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean outer) {
         for (FlatMagicCircle c : FLAT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, Math.max(c.startR, c.endR) + 1.5, 128.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
-            float exp = Mth.clamp(age / Math.max(1.0f, c.expandTicks), 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
+            float exp = SmoothAnimMath.easeOutCubic(Mth.clamp(age / Math.max(1.0f, c.expandTicks), 0.0f, 1.0f));
+            float fade = SmoothAnimMath.smoothstep(1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f));
             if (fade <= 0.01f) continue;
 
             float curR = Mth.lerp(exp, c.startR, c.endR);
-            float rot = outer ? (age * 4.5f) : (-age * 6.2f);
+            float rotRad = (outer ? (age * 4.5f) : (-age * 6.2f)) * Mth.DEG_TO_RAD;
             int r = outer ? c.r : VfxRenderHelper.mixWhite(c.r, 0.32f);
             int g = outer ? c.g : VfxRenderHelper.mixWhite(c.g, 0.32f);
             int b = outer ? c.b : VfxRenderHelper.mixWhite(c.b, 0.32f);
@@ -586,27 +610,28 @@ public final class FenrirVfxRenderer {
 
             ps.pushPose();
             ps.translate(c.x - cam.x, c.y + c.yOff + (outer ? 0.0f : 0.008f) - cam.y, c.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(rot));
+            ps.mulPose(SCRATCH_Q.rotationY(rotRad));
             addQuadXZ(vc, ps.last().pose(), curR, r, g, b, a);
             ps.popPose();
         }
     }
 
-    private static void renderVerticalCircles(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean outer) {
+    private static void renderVerticalCircles(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean outer) {
         for (VerticalCircle c : VERT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, c.radius + 3.0, 128.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
+            float fade = SmoothAnimMath.smoothstep(1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f));
             if (fade <= 0.01f) continue;
 
             ps.pushPose();
             ps.translate(c.x - cam.x, c.y - cam.y, c.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-c.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(c.pitchDeg));
+            ps.mulPose(SCRATCH_Q.rotationY(-c.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(c.pitchDeg * Mth.DEG_TO_RAD));
 
             int rings = Math.max(1, Math.min(2, c.ringCount));
             for (int i = 0; i < rings; i++) {
-                float open = Mth.clamp((age - i * 1.5f) / 3.0f, 0.0f, 1.0f);
+                float open = SmoothAnimMath.easeOutCubic(Mth.clamp((age - i * 1.5f) / 3.0f, 0.0f, 1.0f));
                 if (open <= 0.01f) continue;
                 float r = c.radius * (i == 0 ? 1.0f : 0.68f) * Mth.lerp(open, 0.25f, 1.0f);
                 float zOff = i * 1.35f + (outer ? 0.0f : 0.02f);
@@ -617,7 +642,7 @@ public final class FenrirVfxRenderer {
 
                 ps.pushPose();
                 ps.translate(0.0f, 0.0f, zOff);
-                ps.mulPose(Axis.ZP.rotationDegrees(age * 11.5f * dir));
+                ps.mulPose(SCRATCH_Q.rotationZ(age * 11.5f * dir * Mth.DEG_TO_RAD));
                 addQuadXY(vc, ps.last().pose(), r, cr, cg, cb, Math.round(245 * open * fade));
                 ps.popPose();
             }
@@ -625,11 +650,12 @@ public final class FenrirVfxRenderer {
         }
     }
 
-    private static void renderSlashes(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderSlashes(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean glow) {
         for (SlashArc s : SLASHES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, s.x, s.y, s.z, s.outerR + 1.5, 108.0)) continue;
             float t = Mth.clamp((float) ((now - s.startTick) / s.durationTicks), 0.0f, 1.0f);
             float headP = Mth.clamp(t / 0.35f, 0.0f, 1.0f);
-            float sweepHead = 1.0f - (1.0f - headP) * (1.0f - headP) * (1.0f - headP);
+            float sweepHead = SmoothAnimMath.easeOutCubic(headP);
             float sweepTail = Mth.clamp((t - 0.22f) / 0.78f, 0.0f, 0.94f);
             if (sweepHead <= sweepTail + 0.02f) continue;
             float fade = (t < 0.12f) ? (t / 0.12f) : (1.0f - Mth.clamp((t - 0.38f) / 0.62f, 0.0f, 1.0f));
@@ -637,9 +663,9 @@ public final class FenrirVfxRenderer {
 
             ps.pushPose();
             ps.translate(s.x - cam.x, s.y - cam.y, s.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-s.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(s.pitchDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+            ps.mulPose(SCRATCH_Q.rotationY(-s.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(s.pitchDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int r = glow ? s.gr : s.br;
@@ -673,22 +699,23 @@ public final class FenrirVfxRenderer {
     }
 
     /** 3 lưỡi liềm gió xanh bạc sắc lẹm bay vút 25 blocks (Skill 1: Phong Nhận Trảm). */
-    private static void renderWindBlades(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderWindBlades(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean glow) {
         for (TravelingCrescent w : WIND_BLADES) {
             float t = Mth.clamp((float) ((now - w.startTick) / w.durationTicks), 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.72f) / 0.28f, 0.0f, 1.0f);
+            float fade = SmoothAnimMath.smoothstep(1.0f - Mth.clamp((t - 0.72f) / 0.28f, 0.0f, 1.0f));
             if (fade <= 0.01f) continue;
 
             double dist = t * w.maxDist;
             double cx = w.sx + w.dx * dist;
             double cy = w.sy + w.dy * dist;
             double cz = w.sz + w.dz * dist;
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, cx, cy, cz, 3.6, 112.0)) continue;
 
             ps.pushPose();
             ps.translate(cx - cam.x, cy - cam.y, cz - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-w.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(w.pitchDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(w.rollDeg));
+            ps.mulPose(SCRATCH_Q.rotationY(-w.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(w.pitchDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(w.rollDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int r = glow ? 235 : 88;
@@ -720,26 +747,34 @@ public final class FenrirVfxRenderer {
     }
 
     /** Luồng lửa Hỏa Ngục UV-Scrolling (vỏ đỏ cam rực + lõi hỏa lam xanh rực cháy dài 22 blocks!). */
-    private static void renderHellfireStreams(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean core) {
+    private static void renderHellfireStreams(PoseStack ps, VertexConsumer vc, Frustum frustum, Camera camera, Vec3 cam, double now, boolean core) {
         final int slices = 8;
         for (HellfireStream fs : HELLFIRE_STREAMS) {
             float it = Mth.clamp((float) ((now - fs.updateTick) / 2.2), 0.0f, 1.0f);
-            double cx = Mth.lerp(it, fs.prevX, fs.targetX);
-            double cy = Mth.lerp(it, fs.prevY, fs.targetY);
-            double cz = Mth.lerp(it, fs.prevZ, fs.targetZ);
+            double cx = SmoothAnimMath.lerp(it, fs.prevX, fs.targetX);
+            double cy = SmoothAnimMath.lerp(it, fs.prevY, fs.targetY);
+            double cz = SmoothAnimMath.lerp(it, fs.prevZ, fs.targetZ);
             float cyaw = Mth.lerp(it, fs.prevYaw, fs.targetYaw);
             float cpitch = Mth.lerp(it, fs.prevPitch, fs.targetPitch);
 
             float openFrac = Mth.clamp((float) ((now - fs.spawnTick) / 3.0), 0.0f, 1.0f);
-            float fadeOut = Mth.clamp((float) ((fs.expireTick - now) / 4.5), 0.0f, 1.0f);
+            float fadeOut = SmoothAnimMath.smoothstep(Mth.clamp((float) ((fs.expireTick - now) / 4.5), 0.0f, 1.0f));
             float env = Math.min(openFrac, fadeOut);
             if (env <= 0.01f) continue;
 
-            float curLen = Math.max(2.0f, fs.length * (0.20f + 0.80f * openFrac));
+            float curLen = Math.max(2.0f, fs.length * (0.20f + 0.80f * SmoothAnimMath.easeOutCubic(openFrac)));
+            float yawRad = cyaw * Mth.DEG_TO_RAD;
+            float pitchRad = cpitch * Mth.DEG_TO_RAD;
+            float cosP = Mth.cos(pitchRad);
+            double midX = cx - Mth.sin(yawRad) * cosP * (curLen * 0.5);
+            double midY = cy - Mth.sin(pitchRad) * (curLen * 0.5);
+            double midZ = cz + Mth.cos(yawRad) * cosP * (curLen * 0.5);
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, midX, midY, midZ, curLen * 0.55 + 3.0, 136.0)) continue;
+
             ps.pushPose();
             ps.translate(cx - cam.x, cy - cam.y, cz - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-cyaw));
-            ps.mulPose(Axis.XP.rotationDegrees(cpitch));
+            ps.mulPose(SCRATCH_Q.rotationY(-yawRad));
+            ps.mulPose(SCRATCH_Q.rotationX(pitchRad));
             Matrix4f mat = ps.last().pose();
 
             int cr = core ? 130 : 255;
@@ -774,14 +809,14 @@ public final class FenrirVfxRenderer {
     }
 
     /** Cột băng nhọn 3D (Băng Ngục Trận) & Mũi nhọn đá 3D (Địa Chấn Thạch Thương). */
-    private static void renderSpires(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderSpires(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean glow) {
         for (Spire3D sp : SPIRES) {
             if (glow && !sp.iceCrystal) continue;
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, sp.x, sp.y + sp.height * 0.5, sp.z, sp.height * 0.6 + sp.baseRad + 1.0, 112.0)) continue;
             float age = (float) (now - sp.startTick);
             float t = Mth.clamp(age / sp.durationTicks, 0.0f, 1.0f);
-            float rise = Mth.clamp(age / 3.2f, 0.0f, 1.0f);
-            float riseEase = 1.0f - (1.0f - rise) * (1.0f - rise) * (1.0f - rise);
-            float fade = 1.0f - Mth.clamp((t - 0.72f) / 0.28f, 0.0f, 1.0f);
+            float riseEase = SmoothAnimMath.easeOutCubic(Mth.clamp(age / 3.2f, 0.0f, 1.0f));
+            float fade = SmoothAnimMath.smoothstep(1.0f - Mth.clamp((t - 0.72f) / 0.28f, 0.0f, 1.0f));
             if (fade <= 0.01f) continue;
 
             float h = sp.height * riseEase;
@@ -793,9 +828,9 @@ public final class FenrirVfxRenderer {
 
             ps.pushPose();
             ps.translate(sp.x - cam.x, sp.y - cam.y, sp.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(sp.rotY));
-            ps.mulPose(Axis.XP.rotationDegrees(sp.tiltX));
-            ps.mulPose(Axis.ZP.rotationDegrees(sp.tiltZ));
+            ps.mulPose(SCRATCH_Q.rotationY(sp.rotY * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(sp.tiltX * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(sp.tiltZ * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int sides = 4;
@@ -816,8 +851,9 @@ public final class FenrirVfxRenderer {
     }
 
     /** 5 tia sét anime 3D sắc nét gãy khúc giáng từ 5 vòng phép vàng tím trên trời xuống đất! */
-    private static void renderLightningBolts(PoseStack ps, VertexConsumer vc, Vec3 cam, double now) {
+    private static void renderLightningBolts(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now) {
         for (LightningBolt3D bolt : BOLTS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, bolt.gx, bolt.gy + bolt.topHeight * 0.5, bolt.gz, bolt.topHeight * 0.55 + 2.0, 128.0)) continue;
             float t = Mth.clamp((float) ((now - bolt.startTick) / bolt.durationTicks), 0.0f, 1.0f);
             float fade = 1.0f - t * t;
             if (fade <= 0.01f) continue;
@@ -827,9 +863,9 @@ public final class FenrirVfxRenderer {
             Matrix4f mat = ps.last().pose();
 
             int segs = 9;
-            float[] px = new float[segs + 1];
-            float[] py = new float[segs + 1];
-            float[] pz = new float[segs + 1];
+            float[] px = SCRATCH_BOLT_PX;
+            float[] py = SCRATCH_BOLT_PY;
+            float[] pz = SCRATCH_BOLT_PZ;
             int flicker = (int) Math.floor(now * 0.8) + bolt.seed * 17;
             for (int i = 0; i <= segs; i++) {
                 float frac = i / (float) segs;
@@ -874,12 +910,13 @@ public final class FenrirVfxRenderer {
     }
 
     /** Cột lốc xoáy nước trong suốt 3D xoay tít (Skill 6: Thủy Toàn Oa). */
-    private static void renderAquaVortices(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderAquaVortices(PoseStack ps, VertexConsumer vc, Frustum frustum, Camera camera, Vec3 cam, double now, boolean glow) {
         for (AquaVortex3D v : VORTICES) {
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, v.x, v.y + 5.75, v.z, Math.max(v.maxRadius, 7.0) + 1.5, 128.0)) continue;
             float age = (float) (now - v.startTick);
             float t = Mth.clamp(age / v.durationTicks, 0.0f, 1.0f);
-            float open = Mth.clamp(age / 5.0f, 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.78f) / 0.22f, 0.0f, 1.0f);
+            float open = SmoothAnimMath.easeOutCubic(Mth.clamp(age / 5.0f, 0.0f, 1.0f));
+            float fade = SmoothAnimMath.smoothstep(1.0f - Mth.clamp((t - 0.78f) / 0.22f, 0.0f, 1.0f));
             float env = open * fade;
             if (env <= 0.01f) continue;
 
@@ -927,21 +964,30 @@ public final class FenrirVfxRenderer {
     }
 
     /** Chùm tia sáng Thần Thánh vàng trắng xuyên thẳng mục tiêu (Skill 7: Thần Thánh Tịnh Hóa). */
-    private static void renderHolyBeams(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderHolyBeams(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean glow) {
         for (HolyBeam3D hb : HOLY_BEAMS) {
-            float open = Mth.clamp((float) ((now - hb.spawnTick) / 2.5), 0.0f, 1.0f);
-            float fade = Mth.clamp((float) ((hb.expireTick - now) / 4.0), 0.0f, 1.0f);
+            float it = Mth.clamp((float) ((now - hb.updateTick) / 2.2), 0.0f, 1.0f);
+            double hx = SmoothAnimMath.lerp(it, hb.prevX, hb.targetX);
+            double hy = SmoothAnimMath.lerp(it, hb.prevY, hb.targetY);
+            double hz = SmoothAnimMath.lerp(it, hb.prevZ, hb.targetZ);
+            float hyaw = Mth.lerp(it, hb.prevYaw, hb.targetYaw);
+            float hpitch = Mth.lerp(it, hb.prevPitch, hb.targetPitch);
+            float hlen = Mth.lerp(it, hb.prevLength, hb.targetLength);
+
+            float open = SmoothAnimMath.easeOutCubic(Mth.clamp((float) ((now - hb.spawnTick) / 2.5), 0.0f, 1.0f));
+            float fade = SmoothAnimMath.smoothstep(Mth.clamp((float) ((hb.expireTick - now) / 4.0), 0.0f, 1.0f));
             float env = open * fade;
             if (env <= 0.01f) continue;
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, hx, hy, hz, hlen + 3.0, 140.0)) continue;
 
             ps.pushPose();
-            ps.translate(hb.x - cam.x, hb.y - cam.y, hb.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-hb.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(hb.pitchDeg));
+            ps.translate(hx - cam.x, hy - cam.y, hz - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(-hyaw * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(hpitch * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             float r = glow ? 0.72f : 1.55f;
-            float len = hb.length * open;
+            float len = hlen * open;
             int cr = 255;
             int cg = glow ? 252 : 226;
             int cb = glow ? 230 : 108;
@@ -963,7 +1009,7 @@ public final class FenrirVfxRenderer {
     }
 
     /** Vệt gió tàn ảnh trắng bạc nối điểm biến mất -> vị trí sau lưng mục tiêu (Thuấn Di Tàn Ảnh). */
-    private static void renderShadowStreaks(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderShadowStreaks(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean glow) {
         for (ShadowStreak ss : SHADOW_STREAKS) {
             float t = Mth.clamp((float) ((now - ss.startTick) / ss.durationTicks), 0.0f, 1.0f);
             float fade = 1.0f - t;
@@ -971,14 +1017,15 @@ public final class FenrirVfxRenderer {
 
             float len = (float) Math.sqrt(ss.dx * ss.dx + ss.dy * ss.dy + ss.dz * ss.dz);
             if (len < 0.2f) continue;
-            float yaw = computeYawDeg((float) ss.dx, (float) ss.dz);
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, ss.sx + ss.dx * 0.5, ss.sy + ss.dy * 0.5, ss.sz + ss.dz * 0.5, len * 0.6 + 1.5, 112.0)) continue;
+            float yawRad = computeYawDeg((float) ss.dx, (float) ss.dz) * Mth.DEG_TO_RAD;
             float horiz = (float) Math.hypot(ss.dx, ss.dz);
-            float pitch = horiz > 1e-4f ? (float) (-Mth.atan2(ss.dy, horiz) * Mth.RAD_TO_DEG) : 0.0f;
+            float pitchRad = horiz > 1e-4f ? (float) (-Mth.atan2(ss.dy, horiz)) : 0.0f;
 
             ps.pushPose();
             ps.translate(ss.sx - cam.x, ss.sy - cam.y, ss.sz - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-yaw));
-            ps.mulPose(Axis.XP.rotationDegrees(pitch));
+            ps.mulPose(SCRATCH_Q.rotationY(-yawRad));
+            ps.mulPose(SCRATCH_Q.rotationX(pitchRad));
             Matrix4f mat = ps.last().pose();
 
             float hw = (glow ? 0.45f : 0.95f) * fade;
@@ -997,7 +1044,7 @@ public final class FenrirVfxRenderer {
         }
     }
 
-    private static void renderSparks(PoseStack ps, VertexConsumer vc, Vec3 cam, Quaternionf camRot, double now) {
+    private static void renderSparks(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, Quaternionf camRot, double now) {
         for (SharpSpark sp : SPARKS) {
             float age = (float) (now - sp.startTick);
             float t = Mth.clamp(age / sp.durationTicks, 0.0f, 1.0f);
@@ -1006,6 +1053,7 @@ public final class FenrirVfxRenderer {
             double x = sp.ox + sp.vx * age;
             double y = sp.oy + sp.vy * age - 0.014 * age * age;
             double z = sp.oz + sp.vz * age;
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, x, y, z, sp.size + 0.5, 84.0)) continue;
 
             ps.pushPose();
             ps.translate(x - cam.x, y - cam.y, z - cam.z);

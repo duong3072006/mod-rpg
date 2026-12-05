@@ -90,21 +90,21 @@ public final class JormungandrGeoRenderer extends GeoEntityRenderer<JormungandrB
                                   @Nullable RenderType renderType, MultiBufferSource bufferSource,
                                   @Nullable VertexConsumer buffer, float partialTick,
                                   int packedLight, int packedOverlay) {
-        // CHỤP TỌA ĐỘ THẾ GIỚI `mouth_venom` & `tail_tip_fx` NGAY SAU PASS CHÍNH (trước khi emissive reRender ghi đè!)
-        final Vec3[] captured = new Vec3[2];
-        model.getBone(JormungandrBossEntity.LOC_MOUTH_VENOM).ifPresent(bone -> {
-            Vector3d wp = bone.getWorldPosition();
+        // CHỤP TỌA ĐỘ THẾ GIỚI `mouth_venom` & `tail_tip_fx` NGAY SAU PASS CHÍNH (0 cấp phát mảng/lambda/Vec3!)
+        var mouthBone = model.getBone(JormungandrBossEntity.LOC_MOUTH_VENOM).orElse(null);
+        if (mouthBone != null) {
+            Vector3d wp = mouthBone.getWorldPosition();
             if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
-                captured[0] = new Vec3(wp.x, wp.y, wp.z);
+                animatable.updateClientMouthWorldPos(wp.x, wp.y, wp.z);
             }
-        });
-        model.getBone(JormungandrBossEntity.LOC_TAIL_TIP_FX).ifPresent(bone -> {
-            Vector3d wp = bone.getWorldPosition();
+        }
+        var tailBone = model.getBone(JormungandrBossEntity.LOC_TAIL_TIP_FX).orElse(null);
+        if (tailBone != null) {
+            Vector3d wp = tailBone.getWorldPosition();
             if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
-                captured[1] = new Vec3(wp.x, wp.y, wp.z);
+                animatable.updateClientTailWorldPos(wp.x, wp.y, wp.z);
             }
-        });
-        animatable.updateClientCapturedBones(captured[0], captured[1]);
+        }
 
         super.applyRenderLayers(poseStack, animatable, model, renderType, bufferSource, buffer, partialTick, packedLight, packedOverlay);
     }
@@ -124,19 +124,19 @@ public final class JormungandrGeoRenderer extends GeoEntityRenderer<JormungandrB
             }
 
             int packedColor;
-            if (animatable.isSerpentSleeping()) {
-                // Dáng Nghỉ Ngơi / Ngủ: hạ cường độ phát sáng đôi mắt đỏ & gân bạnh cổ xuống đúng 20%!
-                int dim = Math.round(0.20f * 255.0f); // 51
-                packedColor = (dim << 24) | (dim << 16) | (dim << 8) | dim;
-            } else if (animatable.isGorgonGlareActive()) {
+            if (animatable.isGorgonGlareActive()) {
+                animatable.stepClientEmissiveIntensity(1.0f, animatable.getClientLastAnimDtSec());
                 // Áp Lực Thần Xà (Gorgon Glare): đôi mắt đỏ thẫm bùng sáng chói lòa!
                 packedColor = (255 << 24) | (255 << 16) | (105 << 8) | 118;
             } else {
                 float sec = (animatable.tickCount + partialTick) / 20.0f;
                 float breath = 0.5f - 0.5f * Mth.cos(sec * (Mth.TWO_PI / 2.6f));
                 boolean hot = animatable.isEnragedVisual() || animatable.isTransitioningPhase();
-                float pulse = hot ? Mth.lerp(breath, 0.96f, 1.00f) : Mth.lerp(breath, 0.90f, 1.00f);
-                int ch = Mth.clamp(Math.round(pulse * 255.0f), 220, 255);
+                float targetPulse = animatable.isSerpentSleeping()
+                        ? 0.20f
+                        : (hot ? Mth.lerp(breath, 0.96f, 1.00f) : Mth.lerp(breath, 0.90f, 1.00f));
+                float pulse = animatable.stepClientEmissiveIntensity(targetPulse, animatable.getClientLastAnimDtSec());
+                int ch = Mth.clamp(Math.round(pulse * 255.0f), 51, 255);
                 packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;
             }
 

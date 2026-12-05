@@ -106,12 +106,13 @@ public final class CrimsonPolearmItem extends Item implements GeoItem {
                 2);
     }
 
+    @SuppressWarnings("deprecation")
     public static boolean isScytheForm(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return false;
         }
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null && cd.copyTag().getBoolean(TAG_SCYTHE_FORM);
+        return cd != null && cd.getUnsafe().getBoolean(TAG_SCYTHE_FORM);
     }
 
     public static void setScytheForm(ItemStack stack, boolean scythe) {

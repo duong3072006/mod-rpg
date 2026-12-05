@@ -98,12 +98,13 @@ public final class KatanaItem extends Item {
     }
 
     /** Mặc định `false` (tra trong vỏ — tư thế Iaido chuẩn bị rút kiếm). */
+    @SuppressWarnings("deprecation")
     public static boolean isDrawn(ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
         }
-        CompoundTag tag = readTag(stack);
-        return tag.getBoolean(TAG_DRAWN);
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        return cd != null && cd.getUnsafe().getBoolean(TAG_DRAWN);
     }
 
     public static void setDrawn(ItemStack stack, boolean drawn) {

@@ -1,11 +1,11 @@
 package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.network.JormungandrVfxPayload;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
@@ -209,6 +210,7 @@ public final class JormungandrVfxRenderer {
     private static final class PhantomSerpentLunge {
         final double sx, sy, sz;
         final double tx, ty, tz;
+        final float dx, dy, dz;
         final float scale;
         final boolean stationaryHusk;
         final long startTick;
@@ -218,10 +220,23 @@ public final class JormungandrVfxRenderer {
                             float scale, boolean stationaryHusk, long startTick, float durationTicks) {
             this.sx = sx; this.sy = sy; this.sz = sz;
             this.tx = tx; this.ty = ty; this.tz = tz;
+            double vx = tx - sx, vy = ty - sy, vz = tz - sz;
+            double lenSq = vx * vx + vy * vy + vz * vz;
+            if (lenSq < 1.0E-4) {
+                this.dx = 0.0f; this.dy = 0.0f; this.dz = 1.0f;
+            } else {
+                double invLen = 1.0 / Math.sqrt(lenSq);
+                this.dx = (float) (vx * invLen);
+                this.dy = (float) (vy * invLen);
+                this.dz = (float) (vz * invLen);
+            }
             this.scale = scale; this.stationaryHusk = stationaryHusk;
             this.startTick = startTick; this.durationTicks = durationTicks;
         }
     }
+
+    private static final double MAX_RENDER_DIST = 128.0;
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
 
     private static final List<FlatMagicCircle> FLAT_CIRCLES = new ArrayList<>();
     private static final List<VerticalCircle> VERTICAL_CIRCLES = new ArrayList<>();
@@ -296,7 +311,7 @@ public final class JormungandrVfxRenderer {
                         p.radius(), 1.25f, 2.35f, true,
                         136, 24, 198, 248, 66, 132, clientTick, 5.5f));
                 // Hạt độc/lửa xanh tím mảnh dọc đường bắn (gọn, không mù tầm nhìn)
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < 3; i++) {
                     double d = 2.0 + level.random.nextDouble() * Math.min(34.0, p.radius());
                     level.addParticle(i % 2 == 0 ? ParticleTypes.DRAGON_BREATH : ParticleTypes.SOUL_FIRE_FLAME,
                             p.x() + nDir.x * d, p.y() + nDir.y * d + 0.25, p.z() + nDir.z * d,
@@ -306,7 +321,7 @@ public final class JormungandrVfxRenderer {
             case JormungandrVfxPayload.KIND_VENOM_FIRE_PATCH -> {
                 FLAT_CIRCLES.add(new FlatMagicCircle(p.x(), p.y(), p.z(), p.radius() * 0.65f, p.radius(), 0.08f,
                         138, 44, 218, clientTick, 5.0f, Math.max(40.0f, p.aux())));
-                for (int i = 0; i < 5; i++) {
+                for (int i = 0; i < 2; i++) {
                     double a = level.random.nextDouble() * Math.PI * 2.0;
                     double r = level.random.nextDouble() * p.radius() * 0.75;
                     level.addParticle(i % 2 == 0 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.DRAGON_BREATH,
@@ -397,7 +412,7 @@ public final class JormungandrVfxRenderer {
                 SLASH_ARCS.add(new SlashArc(p.x(), p.y(), p.z(), yawDeg, 0.0f, -38.0f,
                         0.8f, p.radius(), -68.0f, 68.0f, 0.0f,
                         255, 62, 72, 255, 225, 140, clientTick, 8.0f));
-                for (int i = 0; i < 10; i++) {
+                for (int i = 0; i < 5; i++) {
                     level.addParticle(ParticleTypes.CRIT, p.x(), p.y(), p.z(),
                             (level.random.nextDouble() - 0.5) * 0.45,
                             0.12 + level.random.nextDouble() * 0.25,
@@ -425,9 +440,10 @@ public final class JormungandrVfxRenderer {
         Camera cam = ctx.camera();
         if (ps == null || consumers == null || cam == null) return;
 
-        float pt = ctx.tickCounter().getGameTimeDeltaPartialTick(false);
-        double now = clientTick + pt;
+        float pt = ctx.tickCounter().getGameTimeDeltaPartialTick(true);
+        double now = SmoothAnimMath.exactTime(clientTick, pt);
         Vec3 camPos = cam.getPosition();
+        Frustum frustum = ctx.frustum();
 
         FLAT_CIRCLES.removeIf(e -> now - e.startTick >= e.durationTicks);
         VERTICAL_CIRCLES.removeIf(e -> now - e.startTick >= e.durationTicks);
@@ -441,29 +457,29 @@ public final class JormungandrVfxRenderer {
         // PASS 1: Vòng phép ngoài Fairy Tail (phẳng & đứng)
         if (!FLAT_CIRCLES.isEmpty() || !VERTICAL_CIRCLES.isEmpty()) {
             VertexConsumer outerVc = consumers.getBuffer(JormRenderTypes.MAGIC_OUTER);
-            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(outerVc, ps, camPos, fc, now, false);
-            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(outerVc, ps, camPos, vc, now, false);
+            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(outerVc, ps, cam, camPos, frustum, fc, now, false);
+            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(outerVc, ps, cam, camPos, frustum, vc, now, false);
 
             VertexConsumer innerVc = consumers.getBuffer(JormRenderTypes.MAGIC_INNER);
-            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(innerVc, ps, camPos, fc, now, true);
-            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(innerVc, ps, camPos, vc, now, true);
+            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(innerVc, ps, cam, camPos, frustum, fc, now, true);
+            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(innerVc, ps, cam, camPos, frustum, vc, now, true);
         }
 
         // PASS 2: Đường nứt sáng tím đen trên cỏ
         if (!GROUND_CRACKS.isEmpty()) {
             VertexConsumer vc = consumers.getBuffer(JormRenderTypes.STRAIGHT_CRACK);
-            for (GroundCrack gc : GROUND_CRACKS) renderGroundCrack(vc, ps, camPos, gc, now);
+            for (GroundCrack gc : GROUND_CRACKS) renderGroundCrack(vc, ps, cam, camPos, gc, now);
         }
 
         // PASS 3: Vệt chém/cắn mảnh & Kiếm khí chữ X bay 30b (body rồi additive glow — không xen kẽ!)
         if (!SLASH_ARCS.isEmpty() || !FLYING_CRESCENTS.isEmpty()) {
             VertexConsumer bodyVc = consumers.getBuffer(JormRenderTypes.SLASH_BODY);
-            for (SlashArc s : SLASH_ARCS) renderSlashArc(bodyVc, ps, camPos, s, now, false);
-            for (FlyingCrescent c : FLYING_CRESCENTS) renderFlyingCrescent(bodyVc, ps, camPos, c, now, false);
+            for (SlashArc s : SLASH_ARCS) renderSlashArc(bodyVc, ps, cam, camPos, s, now, false);
+            for (FlyingCrescent c : FLYING_CRESCENTS) renderFlyingCrescent(bodyVc, ps, cam, camPos, c, now, false);
 
             VertexConsumer glowVc = consumers.getBuffer(JormRenderTypes.SLASH_GLOW);
-            for (SlashArc s : SLASH_ARCS) renderSlashArc(glowVc, ps, camPos, s, now, true);
-            for (FlyingCrescent c : FLYING_CRESCENTS) renderFlyingCrescent(glowVc, ps, camPos, c, now, true);
+            for (SlashArc s : SLASH_ARCS) renderSlashArc(glowVc, ps, cam, camPos, s, now, true);
+            for (FlyingCrescent c : FLYING_CRESCENTS) renderFlyingCrescent(glowVc, ps, cam, camPos, c, now, true);
         }
 
         // PASS 4: Luồng lửa độc UV-Scrolling 35b & Tận Thế Xà Thần
@@ -475,43 +491,46 @@ public final class JormungandrVfxRenderer {
         }
         if (hasUvFlame) {
             VertexConsumer streamVc = consumers.getBuffer(JormRenderTypes.FLAME_STREAM);
-            for (EnergyBeam b : ENERGY_BEAMS) if (b.uvFlame) renderBeam(streamVc, ps, camPos, b, now, false);
+            for (EnergyBeam b : ENERGY_BEAMS) if (b.uvFlame) renderBeam(streamVc, ps, cam, camPos, frustum, b, now, false);
             VertexConsumer coreVc = consumers.getBuffer(JormRenderTypes.FLAME_CORE);
-            for (EnergyBeam b : ENERGY_BEAMS) if (b.uvFlame) renderBeam(coreVc, ps, camPos, b, now, true);
+            for (EnergyBeam b : ENERGY_BEAMS) if (b.uvFlame) renderBeam(coreVc, ps, cam, camPos, frustum, b, now, true);
         }
 
         // PASS 5: Tia nanh, Ánh nhìn Gorgon 22b, Gai vảy đen, Bóng ma rắn & Vỏ xác Lột Xác!
         if (hasRegularBeam || !SCALE_SPIKES.isEmpty() || !PHANTOM_LUNGES.isEmpty()) {
             VertexConsumer beamBody = consumers.getBuffer(JormRenderTypes.BEAM_BODY);
-            for (EnergyBeam b : ENERGY_BEAMS) if (!b.uvFlame) renderBeam(beamBody, ps, camPos, b, now, false);
-            for (DarkScaleSpike sp : SCALE_SPIKES) renderScaleSpike(beamBody, ps, camPos, sp, now, false);
-            for (PhantomSerpentLunge ph : PHANTOM_LUNGES) renderPhantomSerpent(beamBody, ps, camPos, ph, now, false);
+            for (EnergyBeam b : ENERGY_BEAMS) if (!b.uvFlame) renderBeam(beamBody, ps, cam, camPos, frustum, b, now, false);
+            for (DarkScaleSpike sp : SCALE_SPIKES) renderScaleSpike(beamBody, ps, cam, camPos, sp, now, false);
+            for (PhantomSerpentLunge ph : PHANTOM_LUNGES) renderPhantomSerpent(beamBody, ps, cam, camPos, ph, now, false);
 
             VertexConsumer beamGlow = consumers.getBuffer(JormRenderTypes.BEAM_GLOW);
-            for (EnergyBeam b : ENERGY_BEAMS) if (!b.uvFlame) renderBeam(beamGlow, ps, camPos, b, now, true);
-            for (DarkScaleSpike sp : SCALE_SPIKES) renderScaleSpike(beamGlow, ps, camPos, sp, now, true);
-            for (PhantomSerpentLunge ph : PHANTOM_LUNGES) renderPhantomSerpent(beamGlow, ps, camPos, ph, now, true);
+            for (EnergyBeam b : ENERGY_BEAMS) if (!b.uvFlame) renderBeam(beamGlow, ps, cam, camPos, frustum, b, now, true);
+            for (DarkScaleSpike sp : SCALE_SPIKES) renderScaleSpike(beamGlow, ps, cam, camPos, sp, now, true);
+            for (PhantomSerpentLunge ph : PHANTOM_LUNGES) renderPhantomSerpent(beamGlow, ps, cam, camPos, ph, now, true);
         }
     }
 
-    private static void renderFlatCircle(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderFlatCircle(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                          FlatMagicCircle fc, double now, boolean inner) {
         float age = (float) (now - fc.startTick);
         float p = Mth.clamp(age / fc.durationTicks, 0.0f, 1.0f);
         float exp = Mth.clamp(age / Math.max(1.0f, fc.expandTicks), 0.0f, 1.0f);
-        float rad = Mth.lerp(1.0f - (1.0f - exp) * (1.0f - exp), fc.startR, fc.endR) * (inner ? 0.84f : 1.0f);
-        float alpha = (p < 0.14f ? p / 0.14f : (p > 0.78f ? (1.0f - p) / 0.22f : 1.0f)) * (inner ? 0.90f : 0.96f);
+        float rad = Mth.lerp(SmoothAnimMath.easeOutQuad(exp), fc.startR, fc.endR) * (inner ? 0.84f : 1.0f);
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos, fc.x, fc.y + fc.yOff, fc.z, rad + 1.0, MAX_RENDER_DIST)) {
+            return;
+        }
+        float alpha = SmoothAnimMath.envelope(p, 0.14f, 0.78f) * (inner ? 0.90f : 0.96f);
         int a = Mth.clamp(Math.round(alpha * 255.0f), 0, 255);
         if (a <= 2) return;
 
         ps.pushPose();
         ps.translate(fc.x - camPos.x, fc.y + fc.yOff - camPos.y, fc.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(age * (inner ? -6.5f : 4.2f)));
+        ps.mulPose(SCRATCH_Q.rotationY((age * (inner ? -6.5f : 4.2f)) * Mth.DEG_TO_RAD));
         Matrix4f m = ps.last().pose();
         int r = inner ? Math.min(255, fc.r + 40) : fc.r;
         int g = inner ? Math.min(255, fc.g + 30) : fc.g;
         int b = inner ? Math.min(255, fc.b + 40) : fc.b;
-        emitDoubleQuad(vc, m,
+        emitSingleQuad(vc, m,
                 -rad, 0.0f, -rad, 0.0f, 0.0f,
                 -rad, 0.0f,  rad, 0.0f, 1.0f,
                  rad, 0.0f,  rad, 1.0f, 1.0f,
@@ -520,18 +539,21 @@ public final class JormungandrVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderVerticalCircle(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderVerticalCircle(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                              VerticalCircle c, double now, boolean inner) {
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos, c.x, c.y, c.z, c.radius + c.ringCount * 1.7 + 1.0, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - c.startTick);
         float p = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
-        float alpha = (p < 0.15f ? p / 0.15f : (p > 0.78f ? (1.0f - p) / 0.22f : 1.0f)) * (inner ? 0.92f : 0.96f);
+        float alpha = SmoothAnimMath.envelope(p, 0.15f, 0.78f) * (inner ? 0.92f : 0.96f);
         int a = Mth.clamp(Math.round(alpha * 255.0f), 0, 255);
         if (a <= 2) return;
 
         ps.pushPose();
         ps.translate(c.x - camPos.x, c.y - camPos.y, c.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(c.yawDeg));
-        ps.mulPose(Axis.XP.rotationDegrees(c.pitchDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(c.yawDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationX(c.pitchDeg * Mth.DEG_TO_RAD));
         for (int k = 0; k < c.ringCount; k++) {
             float zOff = k * 1.65f;
             float scale = (1.0f - k * 0.20f) * (inner ? 0.84f : 1.0f);
@@ -539,12 +561,12 @@ public final class JormungandrVfxRenderer {
             ps.pushPose();
             ps.translate(0.0f, 0.0f, zOff);
             float spin = age * (inner ? -8.0f : 5.5f) * ((k % 2 == 0) ? 1.0f : -1.0f);
-            ps.mulPose(Axis.ZP.rotationDegrees(spin));
+            ps.mulPose(SCRATCH_Q.rotationZ(spin * Mth.DEG_TO_RAD));
             Matrix4f m = ps.last().pose();
             int r = inner ? Math.min(255, c.r + 36) : c.r;
             int g = inner ? Math.min(255, c.g + 28) : c.g;
             int b = inner ? Math.min(255, c.b + 36) : c.b;
-            emitDoubleQuad(vc, m,
+            emitSingleQuad(vc, m,
                     -rad, -rad, 0.0f, 0.0f, 0.0f,
                     -rad,  rad, 0.0f, 0.0f, 1.0f,
                      rad,  rad, 0.0f, 1.0f, 1.0f,
@@ -555,20 +577,23 @@ public final class JormungandrVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderGroundCrack(VertexConsumer vc, PoseStack ps, Vec3 camPos, GroundCrack gc, double now) {
+    private static void renderGroundCrack(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, GroundCrack gc, double now) {
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, gc.x, gc.y, gc.z, gc.length * 0.6 + 2.0, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - gc.startTick);
         float p = Mth.clamp(age / gc.durationTicks, 0.0f, 1.0f);
-        float alpha = (p < 0.12f ? p / 0.12f : (p > 0.65f ? (1.0f - p) / 0.35f : 1.0f));
+        float alpha = SmoothAnimMath.envelope(p, 0.12f, 0.65f);
         int a = Mth.clamp(Math.round(alpha * 255.0f), 0, 255);
         if (a <= 2) return;
 
         ps.pushPose();
         ps.translate(gc.x - camPos.x, gc.y + 0.09 - camPos.y, gc.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(gc.yawDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(gc.yawDeg * Mth.DEG_TO_RAD));
         float halfW = 1.85f;
         float halfL = gc.length * 0.55f;
         Matrix4f m = ps.last().pose();
-        emitDoubleQuad(vc, m,
+        emitSingleQuad(vc, m,
                 -halfW, 0.0f, -halfL, 0.0f, 0.0f,
                 -halfW, 0.0f,  halfL, 0.0f, 1.0f,
                  halfW, 0.0f,  halfL, 1.0f, 1.0f,
@@ -577,8 +602,11 @@ public final class JormungandrVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderSlashArc(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderSlashArc(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                        SlashArc s, double now, boolean glow) {
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, s.x, s.y + s.yOff, s.z, s.outerR * 1.15 + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - s.startTick);
         float p = Mth.clamp(age / s.durationTicks, 0.0f, 1.0f);
         float alpha = (1.0f - p * p) * (glow ? 0.85f : 0.96f);
@@ -587,13 +615,13 @@ public final class JormungandrVfxRenderer {
 
         ps.pushPose();
         ps.translate(s.x - camPos.x, s.y + s.yOff - camPos.y, s.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(s.yawDeg));
-        ps.mulPose(Axis.XP.rotationDegrees(s.pitchDeg));
-        ps.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(s.yawDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationX(s.pitchDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
 
         Matrix4f m = ps.last().pose();
         int segs = 20;
-        float grow = Mth.lerp(Math.min(1.0f, p * 2.2f), 0.72f, 1.08f);
+        float grow = Mth.lerp(SmoothAnimMath.easeOutCubic(Math.min(1.0f, p * 2.2f)), 0.72f, 1.08f);
         float inR = s.innerR * grow;
         float outR = s.outerR * grow * (glow ? 1.06f : 1.0f);
         int r = glow ? s.gr : s.br;
@@ -603,11 +631,11 @@ public final class JormungandrVfxRenderer {
         for (int i = 0; i < segs; i++) {
             float u0 = i / (float) segs;
             float u1 = (i + 1) / (float) segs;
-            float a0 = (float) Math.toRadians(Mth.lerp(u0, s.startDeg, s.endDeg));
-            float a1 = (float) Math.toRadians(Mth.lerp(u1, s.startDeg, s.endDeg));
+            float a0 = Mth.lerp(u0, s.startDeg, s.endDeg) * Mth.DEG_TO_RAD;
+            float a1 = Mth.lerp(u1, s.startDeg, s.endDeg) * Mth.DEG_TO_RAD;
             float s0 = Mth.sin(a0), c0 = Mth.cos(a0);
             float s1 = Mth.sin(a1), c1 = Mth.cos(a1);
-            emitDoubleQuad(vc, m,
+            emitSingleQuad(vc, m,
                     s0 * inR,  0.0f, c0 * inR,  u0, 0.0f,
                     s0 * outR, 0.0f, c0 * outR, u0, 1.0f,
                     s1 * outR, 0.0f, c1 * outR, u1, 1.0f,
@@ -617,24 +645,27 @@ public final class JormungandrVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderFlyingCrescent(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderFlyingCrescent(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                              FlyingCrescent c, double now, boolean glow) {
         float age = (float) (now - c.startTick);
         float p = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
-        float alpha = (p > 0.72f ? (1.0f - p) / 0.28f : 1.0f) * (glow ? 0.88f : 0.96f);
-        int a = Mth.clamp(Math.round(alpha * 255.0f), 0, 255);
-        if (a <= 2) return;
-
         double dist = age * c.speed;
         double cx = c.ox + c.dx * dist;
         double cy = c.oy + c.dy * dist;
         double cz = c.oz + c.dz * dist;
-        float yawDeg = (float) Math.toDegrees(Math.atan2(c.dx, c.dz));
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, cx, cy, cz, c.size * 1.2 + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
+        float alpha = SmoothAnimMath.envelope(p, 0.06f, 0.72f) * (glow ? 0.88f : 0.96f);
+        int a = Mth.clamp(Math.round(alpha * 255.0f), 0, 255);
+        if (a <= 2) return;
+
+        float yawRad = (float) Math.atan2(c.dx, c.dz);
 
         ps.pushPose();
         ps.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(yawDeg));
-        ps.mulPose(Axis.ZP.rotationDegrees(c.rollDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(yawRad));
+        ps.mulPose(SCRATCH_Q.rotationZ(c.rollDeg * Mth.DEG_TO_RAD));
 
         Matrix4f m = ps.last().pose();
         int segs = 12;
@@ -646,11 +677,11 @@ public final class JormungandrVfxRenderer {
         for (int i = 0; i < segs; i++) {
             float u0 = i / (float) segs;
             float u1 = (i + 1) / (float) segs;
-            float a0 = (float) Math.toRadians(Mth.lerp(u0, -68.0f, 68.0f));
-            float a1 = (float) Math.toRadians(Mth.lerp(u1, -68.0f, 68.0f));
+            float a0 = Mth.lerp(u0, -68.0f, 68.0f) * Mth.DEG_TO_RAD;
+            float a1 = Mth.lerp(u1, -68.0f, 68.0f) * Mth.DEG_TO_RAD;
             float s0 = Mth.sin(a0), c0 = Mth.cos(a0);
             float s1 = Mth.sin(a1), c1 = Mth.cos(a1);
-            emitDoubleQuad(vc, m,
+            emitSingleQuad(vc, m,
                     s0 * inR,  0.0f, c0 * inR,  u0, 0.0f,
                     s0 * outR, 0.0f, c0 * outR, u0, 1.0f,
                     s1 * outR, 0.0f, c1 * outR, u1, 1.0f,
@@ -660,18 +691,23 @@ public final class JormungandrVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderBeam(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderBeam(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                    EnergyBeam b, double now, boolean core) {
+        double halfLen = b.length * 0.5;
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos,
+                b.x + b.dx * halfLen, b.y + b.dy * halfLen, b.z + b.dz * halfLen,
+                halfLen + Math.max(b.radius0, b.radius1) + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - b.startTick);
         float p = Mth.clamp(age / b.durationTicks, 0.0f, 1.0f);
-        float alpha = (p < 0.14f ? p / 0.14f : (1.0f - p) / 0.86f) * (core ? 0.90f : 0.85f);
+        float alpha = SmoothAnimMath.envelope(p, 0.14f, 0.14f) * (core ? 0.90f : 0.85f);
         int a = Mth.clamp(Math.round(alpha * 255.0f), 0, 255);
         if (a <= 2) return;
 
         ps.pushPose();
         ps.translate(b.x - camPos.x, b.y - camPos.y, b.z - camPos.z);
-        Quaternionf q = new Quaternionf().rotateTo(0.0f, 1.0f, 0.0f, b.dx, b.dy, b.dz);
-        ps.mulPose(q);
+        ps.mulPose(SCRATCH_Q.rotationTo(0.0f, 1.0f, 0.0f, b.dx, b.dy, b.dz));
         Matrix4f m = ps.last().pose();
 
         float r0 = b.radius0 * (core ? 0.56f : 1.0f);
@@ -690,7 +726,7 @@ public final class JormungandrVfxRenderer {
             float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
             float u0 = i / (float) segs;
             float u1 = (i + 1) / (float) segs;
-            emitDoubleQuad(vc, m,
+            emitSingleQuad(vc, m,
                     c0 * r0, 0.0f,     s0 * r0, u0, vScroll,
                     c1 * r0, 0.0f,     s1 * r0, u1, vScroll,
                     c1 * r1, b.length, s1 * r1, u1, vEnd,
@@ -700,12 +736,16 @@ public final class JormungandrVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderScaleSpike(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderScaleSpike(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                          DarkScaleSpike sp, double now, boolean glow) {
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, sp.x, sp.y + sp.height * 0.5, sp.z,
+                Math.max(sp.height, sp.baseR) + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - sp.startTick);
         float p = Mth.clamp(age / sp.durationTicks, 0.0f, 1.0f);
-        float rise = Math.min(1.0f, p * 4.5f);
-        float fade = p > 0.70f ? (1.0f - p) / 0.30f : 1.0f;
+        float rise = SmoothAnimMath.easeOutCubic(Math.min(1.0f, p * 4.5f));
+        float fade = SmoothAnimMath.envelope(p, 0.0f, 0.70f);
         int a = Mth.clamp(Math.round(fade * (glow ? 185.0f : 235.0f)), 0, 255);
         if (a <= 2) return;
 
@@ -721,7 +761,7 @@ public final class JormungandrVfxRenderer {
         for (int i = 0; i < 4; i++) {
             float a0 = (float) (i * Math.PI * 0.5);
             float a1 = (float) ((i + 1) * Math.PI * 0.5);
-            emitDoubleQuad(vc, m,
+            emitSingleQuad(vc, m,
                     Mth.cos(a0) * r0, 0.0f, Mth.sin(a0) * r0, 0.0f, 0.0f,
                     Mth.cos(a1) * r0, 0.0f, Mth.sin(a1) * r0, 1.0f, 0.0f,
                     0.0f, h, 0.0f, 0.5f, 1.0f,
@@ -731,28 +771,27 @@ public final class JormungandrVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderPhantomSerpent(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderPhantomSerpent(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                              PhantomSerpentLunge ph, double now, boolean glow) {
         float age = (float) (now - ph.startTick);
         float p = Mth.clamp(age / ph.durationTicks, 0.0f, 1.0f);
         float fade = ph.stationaryHusk
-                ? (1.0f - p) * (glow ? 0.55f : 0.72f)
-                : (p < 0.25f ? p / 0.25f : (1.0f - p) / 0.75f) * (glow ? 0.75f : 0.88f);
+                ? SmoothAnimMath.smoothstep(1.0f - p) * (glow ? 0.55f : 0.72f)
+                : SmoothAnimMath.envelope(p, 0.25f, 0.25f) * (glow ? 0.75f : 0.88f);
         int a = Mth.clamp(Math.round(fade * 255.0f), 0, 255);
         if (a <= 2) return;
 
-        float travel = ph.stationaryHusk ? 0.0f : Mth.clamp(p * 1.35f, 0.0f, 1.0f);
+        float travel = ph.stationaryHusk ? 0.0f : SmoothAnimMath.easeOutQuad(Mth.clamp(p * 1.35f, 0.0f, 1.0f));
         double curX = Mth.lerp(travel, ph.sx, ph.tx);
         double curY = Mth.lerp(travel, ph.sy, ph.ty);
         double curZ = Mth.lerp(travel, ph.sz, ph.tz);
-        Vec3 dir = new Vec3(ph.tx - ph.sx, ph.ty - ph.sy, ph.tz - ph.sz);
-        if (dir.lengthSqr() < 1e-4) dir = new Vec3(0.0, 0.0, 1.0);
-        else dir = dir.normalize();
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, curX, curY + 1.4, curZ, 4.5 * ph.scale + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
 
         ps.pushPose();
         ps.translate(curX - camPos.x, curY + 1.4 - camPos.y, curZ - camPos.z);
-        Quaternionf q = new Quaternionf().rotateTo(0.0f, 1.0f, 0.0f, (float) dir.x, (float) dir.y, (float) dir.z);
-        ps.mulPose(q);
+        ps.mulPose(SCRATCH_Q.rotationTo(0.0f, 1.0f, 0.0f, ph.dx, ph.dy, ph.dz));
         Matrix4f m = ps.last().pose();
 
         float bodyR = (0.95f * ph.scale) * (glow ? 1.15f : 1.0f);
@@ -766,7 +805,7 @@ public final class JormungandrVfxRenderer {
             float a1 = (float) ((i + 1) * Math.PI * 2.0 / segs);
             float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
             float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
-            emitDoubleQuad(vc, m,
+            emitSingleQuad(vc, m,
                     c0 * bodyR * 0.45f, -bodyLen * 0.55f, s0 * bodyR * 0.45f, 0.0f, 0.0f,
                     c1 * bodyR * 0.45f, -bodyLen * 0.55f, s1 * bodyR * 0.45f, 1.0f, 0.0f,
                     c1 * bodyR,          bodyLen * 0.45f, s1 * bodyR,          1.0f, 1.0f,
@@ -776,7 +815,8 @@ public final class JormungandrVfxRenderer {
         ps.popPose();
     }
 
-    private static void emitDoubleQuad(VertexConsumer vc, Matrix4f m,
+    /** Single-sided quad (4 vertices) for NO_CULL JormRenderTypes — cuts vertex & fill cost in half! */
+    private static void emitSingleQuad(VertexConsumer vc, Matrix4f m,
                                        float x0, float y0, float z0, float u0, float v0,
                                        float x1, float y1, float z1, float u1, float v1,
                                        float x2, float y2, float z2, float u2, float v2,
@@ -786,10 +826,5 @@ public final class JormungandrVfxRenderer {
         vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
         vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(u2, v2).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
         vc.addVertex(m, x3, y3, z3).setColor(r, g, b, a).setUv(u3, v3).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
-
-        vc.addVertex(m, x3, y3, z3).setColor(r, g, b, a).setUv(u3, v3).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(u2, v2).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
     }
 }

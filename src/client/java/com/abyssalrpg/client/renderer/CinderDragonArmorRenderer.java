@@ -19,6 +19,8 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
  *   -> tương thích xoay liền khối 100% với `Dual Knife` thế 2 tầng, lướt 15 block & xoay 360°.
  */
 public final class CinderDragonArmorRenderer extends GeoArmorRenderer<CinderDragonArmorItem> {
+    private static final RenderType BASE_RENDER_TYPE = RenderType.entityCutoutNoCull(CinderDragonArmorModel.TEXTURE);
+
     public CinderDragonArmorRenderer() {
         super(new CinderDragonArmorModel());
         this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
@@ -27,7 +29,7 @@ public final class CinderDragonArmorRenderer extends GeoArmorRenderer<CinderDrag
     @Override
     public RenderType getRenderType(CinderDragonArmorItem animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityCutoutNoCull(texture);
+        return CinderDragonArmorModel.TEXTURE.equals(texture) ? BASE_RENDER_TYPE : RenderType.entityCutoutNoCull(texture);
     }
 }
 

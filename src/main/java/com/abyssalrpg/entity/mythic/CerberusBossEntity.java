@@ -11,6 +11,7 @@ import com.abyssalrpg.network.CerberusVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModEntities;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -145,7 +146,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     private static final RawAnimation ANIM_CHTHONIC_SHOCKWAVE = RawAnimation.begin().thenPlayAndHold("cerberus_chthonic_shockwave");
     private static final RawAnimation ANIM_OVERDRIVE = RawAnimation.begin().thenPlayAndHold("cerberus_overdrive");
 
-    private static final RawAnimation ANIM_MOLTEN_PHALANX = RawAnimation.begin().thenPlayAndHold("cerberus_molten_phalanx");
+    private static final RawAnimation ANIM_MOLTEN_PHALANX = RawAnimation.begin().thenPlay("cerberus_molten_phalanx");
     private static final RawAnimation ANIM_HORN_PARRY = RawAnimation.begin().thenPlayAndHold("cerberus_triple_horn_parry");
     private static final RawAnimation ANIM_BACKSTEP = RawAnimation.begin().thenPlayAndHold("cerberus_hellhound_backstep");
     private static final RawAnimation ANIM_LAND_SPAWN = RawAnimation.begin().thenPlayAndHold("cerberus_land_spawn");
@@ -286,10 +287,16 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     }
     private final List<ActiveOverdriveWave> activeOverdriveWaves = new ArrayList<>();
 
-    // --- Client Cache ---
+    // --- Client Cache (zero-allocation bone pos storage) ---
     private final Vec3[] clientHeadWorldPositions = new Vec3[HEAD_COUNT];
+    private final double[] clientHeadPosX = new double[HEAD_COUNT];
+    private final double[] clientHeadPosY = new double[HEAD_COUNT];
+    private final double[] clientHeadPosZ = new double[HEAD_COUNT];
+    private final boolean[] clientHeadPosValid = new boolean[HEAD_COUNT];
+    private final boolean[] clientHeadPosDirty = new boolean[HEAD_COUNT];
     private final float[] clientTrackedHeadYawDeg = new float[HEAD_COUNT];
     private final float[] clientTrackedHeadPitchDeg = new float[HEAD_COUNT];
+    private final float[] clientHeadTrackWeights = new float[]{1.0f, 1.0f, 1.0f};
     private int lastClientActionNonce = -1;
     private volatile boolean pendingClientHeadReset = false;
 
@@ -344,7 +351,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 1, state -> {
+        controllers.add(new AnimationController<>(this, "main", 3, state -> {
             if (!this.isAlive() || this.deathTime > 0 || getSkillState() == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);
             }
@@ -628,7 +635,11 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         int idx = getCerberusForm().isSplitSingle()
                 ? SINGLE_ACTIVE_HEAD_INDEX
                 : Mth.clamp(headIdx, 0, HEAD_COUNT - 1);
-        if (this.level().isClientSide && clientHeadWorldPositions[idx] != null) {
+        if (this.level().isClientSide && clientHeadPosValid[idx]) {
+            if (clientHeadPosDirty[idx] || clientHeadWorldPositions[idx] == null) {
+                clientHeadWorldPositions[idx] = new Vec3(clientHeadPosX[idx], clientHeadPosY[idx], clientHeadPosZ[idx]);
+                clientHeadPosDirty[idx] = false;
+            }
             return clientHeadWorldPositions[idx];
         }
         float[] pivot = HEAD_MODEL_MOUTH_PIVOTS[idx];
@@ -654,24 +665,38 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
 
     public void updateClientHeadWorldPosition(int headIdx, double wx, double wy, double wz) {
         if (headIdx >= 0 && headIdx < HEAD_COUNT) {
-            this.clientHeadWorldPositions[headIdx] = new Vec3(wx, wy, wz);
+            this.clientHeadPosX[headIdx] = wx;
+            this.clientHeadPosY[headIdx] = wy;
+            this.clientHeadPosZ[headIdx] = wz;
+            this.clientHeadPosValid[headIdx] = true;
+            this.clientHeadPosDirty[headIdx] = true;
         }
     }
 
     public void stepClientHeadTracking(int headIdx, float targetYawDeg, float targetPitchDeg,
-                                       float maxYawDeg, float maxPitchDeg) {
+                                       float maxYawDeg, float maxPitchDeg, boolean locked, float dtSec) {
         if (headIdx < 0 || headIdx >= HEAD_COUNT) return;
-        float maxStep = 3.2f;
+        clientHeadTrackWeights[headIdx] = SmoothAnimMath.expDamp(
+                clientHeadTrackWeights[headIdx], locked ? 0.0f : 1.0f, 13.0f, dtSec);
+        float goalYaw = locked ? 0.0f : targetYawDeg;
+        float goalPitch = locked ? 0.0f : targetPitchDeg;
         clientTrackedHeadYawDeg[headIdx] = Mth.clamp(
-                Mth.approachDegrees(clientTrackedHeadYawDeg[headIdx], targetYawDeg, maxStep), -maxYawDeg, maxYawDeg);
+                SmoothAnimMath.expDampAngle(clientTrackedHeadYawDeg[headIdx], goalYaw, 10.0f, dtSec),
+                -maxYawDeg, maxYawDeg);
         clientTrackedHeadPitchDeg[headIdx] = Mth.clamp(
-                Mth.approachDegrees(clientTrackedHeadPitchDeg[headIdx], targetPitchDeg, maxStep), 0.0f, maxPitchDeg);
+                SmoothAnimMath.expDamp(clientTrackedHeadPitchDeg[headIdx], goalPitch, 10.0f, dtSec),
+                0.0f, maxPitchDeg);
+    }
+
+    public float getClientHeadTrackWeight(int headIdx) {
+        return (headIdx >= 0 && headIdx < HEAD_COUNT) ? clientHeadTrackWeights[headIdx] : 0.0f;
     }
 
     public void resetClientHeadTracking(int headIdx) {
         if (headIdx < 0 || headIdx >= HEAD_COUNT) return;
         clientTrackedHeadYawDeg[headIdx] = 0.0f;
         clientTrackedHeadPitchDeg[headIdx] = 0.0f;
+        clientHeadTrackWeights[headIdx] = 0.0f;
     }
 
     public float getClientTrackedHeadYawDeg(int headIdx) {
@@ -870,13 +895,13 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
             if (fromFront) {
                 amount = rawIncoming * (1.0f - cfg.moltenPhalanxDamageReduction);
                 if (attacker != null && attacker.isAlive() && this.phalanxReflectDebounce <= 0) {
-                    this.phalanxReflectDebounce = 5;
+                    this.phalanxReflectDebounce = 12;
                     triggerMoltenPhalanxReflect(sl, attacker, rawIncoming);
                 }
             }
         }
 
-        // --- GUARD 2: TAM GIÁC GẠT KIẾM (Triple-Horn Parry — 35%) ---
+        // --- GUARD 2: TAM GIÁC GẠT KIẾM (Triple-Horn Parry) ---
         if (attacker != null && attacker.isAlive() && !source.is(DamageTypeTags.IS_PROJECTILE)
                 && getSkillState() == SkillState.IDLE && this.level() instanceof ServerLevel sl) {
             double dist = this.distanceTo(attacker);
@@ -886,10 +911,12 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
                 else this.consecutiveCloseHits = 1;
                 this.lastCloseHitTick = now;
 
-                if (this.consecutiveCloseHits >= 2 && this.parryCooldownTicks <= 0
-                        && this.random.nextFloat() < cfg.tripleHornParryChance) {
+                boolean readyToAttackSoon = this.meleeCooldownTicks <= 12 || this.magicCooldownTicks <= 12;
+                float parryChance = Math.min(0.24f, cfg.tripleHornParryChance);
+                if (!readyToAttackSoon && this.consecutiveCloseHits >= 3 && this.parryCooldownTicks <= 0
+                        && this.random.nextFloat() < parryChance) {
                     this.consecutiveCloseHits = 0;
-                    this.parryCooldownTicks = cfg.tripleHornParryCooldown;
+                    this.parryCooldownTicks = Math.max(160, cfg.tripleHornParryCooldown);
                     this.pendingTripleHornParry = true;
                     this.counterAttackerId = attacker.getUUID();
 
@@ -899,7 +926,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
                     sl.playSound(null, this.blockPosition(), SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 2.5f, 1.48f);
                     sl.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.6f, 1.15f);
 
-                    attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 16, 3, false, true, true));
+                    attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 12, 1, false, true, true));
                     attacker.setDeltaMovement(dir.x * 0.45, 0.16, dir.z * 0.45);
                     attacker.hurtMarked = true;
                     return false;
@@ -968,9 +995,12 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
                 }
             }
 
-            if (attacker != null && getSkillState() == SkillState.IDLE && this.phalanxCooldownTicks <= 0
-                    && !this.pendingTripleHornParry && !this.pendingHellhoundBackstep
-                    && this.consecutiveCloseHits >= 3 && this.random.nextFloat() < 0.35f) {
+            boolean readyToAttackSoon = this.meleeCooldownTicks <= 12 || this.magicCooldownTicks <= 12;
+            if (!readyToAttackSoon && attacker != null && getSkillState() == SkillState.IDLE && this.phalanxCooldownTicks <= 0
+                    && !this.pendingTripleHornParry && !this.pendingHellhoundBackstep && !this.pendingMoltenPhalanx
+                    && this.consecutiveCloseHits >= 4 && this.random.nextFloat() < 0.25f) {
+                this.consecutiveCloseHits = 0;
+                this.phalanxCooldownTicks = Math.max(200, cfg.moltenPhalanxCooldown);
                 this.pendingMoltenPhalanx = true;
                 this.counterAttackerId = attacker.getUUID();
             }
@@ -980,7 +1010,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
 
     private void triggerMoltenPhalanxReflect(ServerLevel level, LivingEntity attacker, float rawDamage) {
         CerberusConfig cfg = CerberusConfig.get();
-        float reflectDmg = Math.max(4.0f, rawDamage * cfg.moltenPhalanxReflectRatio);
+        float reflectDmg = Mth.clamp(rawDamage * cfg.moltenPhalanxReflectRatio, 4.0f, 24.0f);
         Vec3 fwd = getBodyForwardHorizontal();
         Vec3 shieldPos = getTrinityCenterMouthPosition().add(fwd.scale(1.4));
 
@@ -993,7 +1023,7 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         attacker.igniteForSeconds(3);
 
         Vec3 push = horizontalAimToward(attacker, fwd);
-        attacker.setDeltaMovement(push.x * 1.48, 0.42, push.z * 1.48);
+        attacker.setDeltaMovement(push.x * 0.95, 0.30, push.z * 0.95);
         attacker.hurtMarked = true;
     }
 
@@ -1005,6 +1035,11 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         CerberusConfig cfg = CerberusConfig.get();
 
         this.hasTriggeredOverdrive = true;
+        this.pendingMoltenPhalanx = false;
+        this.pendingTripleHornParry = false;
+        this.pendingHellhoundBackstep = false;
+        this.pendingChainTriBreath = false;
+        this.consecutiveCloseHits = 0;
         this.entityData.set(DATA_OVERDRIVE, true);
         this.entityData.set(DATA_ENRAGED_VISUAL, true);
         this.setCustomName(getStandaloneBossTitle());
@@ -1068,6 +1103,11 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         this.hasEnteredPhase2 = true;
         this.hasTriggeredOverdrive = true;
         this.overdriveIntroTicks = 0;
+        this.pendingMoltenPhalanx = false;
+        this.pendingTripleHornParry = false;
+        this.pendingHellhoundBackstep = false;
+        this.pendingChainTriBreath = false;
+        this.consecutiveCloseHits = 0;
         this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
         this.entityData.set(DATA_OVERDRIVE, true);
         this.entityData.set(DATA_ENRAGED_VISUAL, true);
@@ -1452,9 +1492,11 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         if (backstepCooldownTicks > 0) backstepCooldownTicks--;
 
         SkillState st = getSkillState();
+        if (!this.isTransitioningPhase()) {
+            if (!isMeleeState(st) && meleeCooldownTicks > 0) meleeCooldownTicks--;
+            if (!isHeavySkillState(st) && magicCooldownTicks > 0) magicCooldownTicks--;
+        }
         if (st == SkillState.IDLE && !this.isTransitioningPhase()) {
-            if (meleeCooldownTicks > 0) meleeCooldownTicks--;
-            if (magicCooldownTicks > 0) magicCooldownTicks--;
             if (globalSkillRestTicks > 0) globalSkillRestTicks--;
             activeSkillWatchdogTicks = 0;
         } else if (st != SkillState.CERBERUS_OVERDRIVE && st != SkillState.PHASE_SPLIT
@@ -1657,6 +1699,8 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
     public int getGlobalSkillRestTicks() { return globalSkillRestTicks; }
     public boolean isMeleeIntervalReady() { return meleeCooldownTicks <= 0; }
     public boolean isMagicIntervalReady() { return magicCooldownTicks <= 0; }
+    public boolean isPhalanxReady() { return phalanxCooldownTicks <= 0; }
+    public void setPhalanxCooldown(int ticks) { this.phalanxCooldownTicks = Math.max(this.phalanxCooldownTicks, Math.max(160, ticks)); }
 
     public static boolean isMeleeState(SkillState st) {
         return st == SkillState.TRIPLE_ALTERNATING_BITE
@@ -1714,6 +1758,10 @@ public class CerberusBossEntity extends AbstractGeoMythicBoss {
         }
 
         clearSyncedActionState();
+        this.pendingMoltenPhalanx = false;
+        this.pendingTripleHornParry = false;
+        this.pendingHellhoundBackstep = false;
+        this.pendingChainTriBreath = false;
         setSkillState(SkillState.DEATH);
         setHeadAnimationLocked(true);
         this.activeOverdriveWaves.clear();

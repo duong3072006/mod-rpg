@@ -101,11 +101,13 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         this.abyssalrpg$suppressedVanillaSpearPose = false;
         if (entity instanceof Player player) {
             this.body.x = 0.0F;
+            this.body.y = 0.0F;
             this.body.z = 0.0F;
             this.body.xRot = 0.0F;
             this.body.yRot = 0.0F;
             this.body.zRot = 0.0F;
             this.head.x = 0.0F;
+            this.head.y = 0.0F;
             this.head.z = 0.0F;
             this.head.zRot = 0.0F;
             this.rightArm.x = -5.0F;
@@ -122,7 +124,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 this.abyssalrpg$savedRightArmPose = this.rightArmPose;
                 this.abyssalrpg$savedLeftArmPose = this.leftArmPose;
                 this.rightArmPose = HumanoidModel.ArmPose.EMPTY;
-                if (AbyssalMixinBridge.shouldMirrorLanternOffhand(player)) {
+                if (AbyssalMixinBridge.shouldMirrorLanternOffhand(player)
+                        || AbyssalMixinBridge.shouldHideOffhandItem(player)) {
                     this.leftArmPose = HumanoidModel.ArmPose.EMPTY;
                 }
                 this.abyssalrpg$suppressedVanillaSpearPose = true;
@@ -254,7 +257,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         float by = this.body.yRot;
         float bz = this.body.zRot;
         boolean hasBodyRot = Math.abs(bx) > 1e-4F || Math.abs(by) > 1e-4F || Math.abs(bz) > 1e-4F;
-        boolean applyWaistPivot = isExcaliburPose || this.crouching || hasBodyRot;
+        float waistWeight = Mth.clamp(1.0F - pose.manualBodyOffsetWeight, 0.0F, 1.0F);
+        boolean applyWaistPivot = (isExcaliburPose || this.crouching || hasBodyRot) && waistWeight > 1e-4F;
         if (applyWaistPivot) {
             if (isExcaliburPose || this.crouching) {
                 float targetY = 12.0F * Mth.cos(vanillaBodyX);
@@ -265,9 +269,9 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 float z2 = z1 * Mth.cos(by);
                 float x3 = x2 * Mth.cos(bz) - y1 * Mth.sin(bz);
                 float y3 = x2 * Mth.sin(bz) + y1 * Mth.cos(bz);
-                waistDx = -x3;
-                waistDy = targetY - y3;
-                waistDz = targetZ - z2;
+                waistDx = -x3 * waistWeight;
+                waistDy = (targetY - y3) * waistWeight;
+                waistDz = (targetZ - z2) * waistWeight;
             } else {
                 float lumbarZ = bx > 0.0F ? Mth.clamp(Mth.sin(bx) * 4.4F, 0.0F, 1.15F) : 0.0F;
                 float cosX = Mth.cos(bx);
@@ -282,14 +286,15 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 float sinZ = Mth.sin(bz);
                 float x3 = x2 * cosZ - y1 * sinZ;
                 float y3 = x2 * sinZ + y1 * cosZ;
-                waistDx = -x3;
-                waistDy = 12.0F - y3;
-                waistDz = lumbarZ - z2;
+                waistDx = -x3 * waistWeight;
+                waistDy = (12.0F - y3) * waistWeight;
+                waistDz = (lumbarZ - z2) * waistWeight;
             }
             this.body.x += waistDx;
             this.body.y += waistDy;
             this.body.z += waistDz;
         }
+        this.body.y += pose.bodyPosY;
 
         // 2. Đầu: khóa thẳng đứng nhìn thẳng mục tiêu khi tấn công (Head Pitch ~ 0°, không bao giờ cúi cắm xuống cỏ!)
         if (pose.isAttacking) {
@@ -305,6 +310,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.head.y += waistDy;
             this.head.z += waistDz;
         }
+        this.head.y += pose.headPosY;
+        this.head.z += pose.headPosZ;
         this.hat.copyFrom(this.head);
 
         // 3. Cả 2 tay: GÁN TUYỆT ĐỐI ở ưu tiên cao nhất (OVERRIDE) khi đang chém, giữ đỡ hoặc stance ổn định -> tắt 100% Vanilla Arm Bobbing!
@@ -313,9 +320,11 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.rightArm.yRot = pose.rightArmY;
             this.rightArm.zRot = pose.rightArmZ;
 
-            this.leftArm.xRot = pose.leftArmX;
-            this.leftArm.yRot = pose.leftArmY;
-            this.leftArm.zRot = pose.leftArmZ;
+            if (!pose.preserveVanillaLeftArm) {
+                this.leftArm.xRot = pose.leftArmX;
+                this.leftArm.yRot = pose.leftArmY;
+                this.leftArm.zRot = pose.leftArmZ;
+            }
         } else {
             float aw = pose.armWeight;
             if (aw >= 0.99F) {
@@ -323,17 +332,21 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 this.rightArm.yRot = pose.rightArmY;
                 this.rightArm.zRot = pose.rightArmZ;
 
-                this.leftArm.xRot = pose.leftArmX;
-                this.leftArm.yRot = pose.leftArmY;
-                this.leftArm.zRot = pose.leftArmZ;
+                if (!pose.preserveVanillaLeftArm) {
+                    this.leftArm.xRot = pose.leftArmX;
+                    this.leftArm.yRot = pose.leftArmY;
+                    this.leftArm.zRot = pose.leftArmZ;
+                }
             } else if (aw > 0.001F) {
                 this.rightArm.xRot = Mth.lerp(aw, this.rightArm.xRot, pose.rightArmX);
                 this.rightArm.yRot = Mth.lerp(aw, this.rightArm.yRot, pose.rightArmY);
                 this.rightArm.zRot = Mth.lerp(aw, this.rightArm.zRot, pose.rightArmZ);
 
-                this.leftArm.xRot = Mth.lerp(aw, this.leftArm.xRot, pose.leftArmX);
-                this.leftArm.yRot = Mth.lerp(aw, this.leftArm.yRot, pose.leftArmY);
-                this.leftArm.zRot = Mth.lerp(aw, this.leftArm.zRot, pose.leftArmZ);
+                if (!pose.preserveVanillaLeftArm) {
+                    this.leftArm.xRot = Mth.lerp(aw, this.leftArm.xRot, pose.leftArmX);
+                    this.leftArm.yRot = Mth.lerp(aw, this.leftArm.yRot, pose.leftArmY);
+                    this.leftArm.zRot = Mth.lerp(aw, this.leftArm.zRot, pose.leftArmZ);
+                }
             }
         }
         this.rightArm.x += pose.rightArmPosX + waistDx;
@@ -344,6 +357,10 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         this.leftArm.z += pose.leftArmPosZ + waistDz;
 
         // 4. Cả 2 chân: khóa cứng chuẩn mặt đất khi giữ thế đỡ OVERRIDE đứng yên, hòa bước chạy mượt khi di chuyển
+        if (pose.legSwingScale < 0.999F) {
+            this.rightLeg.xRot *= pose.legSwingScale;
+            this.leftLeg.xRot *= pose.legSwingScale;
+        }
         float lw = pose.legWeight;
         if (lw >= 0.99F || (pose.overrideVanilla && lw >= 0.95F)) {
             this.rightLeg.xRot = pose.rightLegX;
@@ -371,7 +388,7 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         // 4b. Khớp nối hông-đùi liền mạch (Hip-Socket Tracking + Flush Tuck):
         // Khi thân nghiêng/vặn contrapposto, bám đúng 2 ổ hông (±1.9, 12, 0) của `body` và gài nhẹ đỉnh đùi vào mép đáy thân
         // để xóa 100% khe hở / mặt phẳng cắt ngang thô ở phần đít & hông trên cả skin lẫn giáp!
-        if (!isExcaliburPose && !this.crouching && hasBodyRot
+        if (!isExcaliburPose && !this.crouching && hasBodyRot && pose.manualBodyOffsetWeight < 0.001F
                 && Math.abs(pose.rightLegPosZ) < 1e-4F && Math.abs(pose.leftLegPosZ) < 1e-4F) {
             float hipSeamW = Mth.clamp((Math.abs(bx) + Math.abs(by) * 0.85F + Math.abs(bz)) * 2.2F, 0.0F, 1.0F);
             if (hipSeamW > 1e-3F) {

@@ -5,6 +5,8 @@ import com.abyssalrpg.client.renderer.vfx.MuramasaVfxRenderer;
 import com.abyssalrpg.combat.MuramasaMoveType;
 import com.abyssalrpg.registry.ModItems;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -12,10 +14,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
 
 /**
  * Hệ thống Rig Animation Toàn Thân 2 Khớp (Khuỷu tay + Đầu gối) đồng bộ 1:1 với **Damascus Katana**
@@ -225,7 +223,7 @@ public final class MuramasaAnimManager {
         boolean hasBlendFrom = false;
     }
 
-    private static final Map<Integer, MuramasaState> STATES = new HashMap<>();
+    private static final Int2ObjectOpenHashMap<MuramasaState> STATES = new Int2ObjectOpenHashMap<>();
     private static long clientTickCounter = 0L;
 
     private MuramasaAnimManager() {}
@@ -429,7 +427,13 @@ public final class MuramasaAnimManager {
             return Mth.lerp(smootherstep((alpha - 0.72F) / 0.28F), +0.12F, 0.0F);
         }
         if (st.move == MuramasaMoveType.IAIJUTSU_DRAW) {
-            return alpha < 0.56F ? +0.14F : -0.08F;
+            if (alpha < 0.56F) {
+                return +0.14F;
+            }
+            if (alpha < 0.72F) {
+                return Mth.lerp(smootherstep((alpha - 0.56F) / 0.16F), +0.14F, -0.08F);
+            }
+            return -0.08F;
         }
         if (st.move == MuramasaMoveType.CHIBURI_SHEATHE) {
             if (alpha >= 0.278F && alpha < 0.611F) {
@@ -444,8 +448,7 @@ public final class MuramasaAnimManager {
         if (st == null || !st.active) {
             return 0.0F;
         }
-        float alpha = ((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks);
-        return (alpha >= 0.0F && alpha < 1.0F) ? alpha : 0.0F;
+        return SmoothAnimMath.progress(clientTickCounter, st.startTick, partialTick, Math.max(1.0F, st.durationTicks));
     }
 
     public static MuramasaMoveType getMoveType(int playerId) {
@@ -462,17 +465,23 @@ public final class MuramasaAnimManager {
     }
 
     public static float getGlowBoost(int playerId) {
+        return getGlowBoost(playerId, 0.0F);
+    }
+
+    public static float getGlowBoost(int playerId, float partialTick) {
         MuramasaState st = STATES.get(playerId);
         if (st == null || !st.active) {
             return 0.0F;
         }
+        float alpha = SmoothAnimMath.progress(clientTickCounter, st.startTick, partialTick, Math.max(1.0F, st.durationTicks));
+        float env = SmoothAnimMath.envelope(alpha, 0.10F, 0.78F);
         if (st.move == MuramasaMoveType.IAIJUTSU_DRAW || st.move == MuramasaMoveType.BLOOD_OATH_AWAKEN) {
-            return 1.0F;
+            return 1.0F * env;
         }
         if (st.move == MuramasaMoveType.COMBO_4 || st.move == MuramasaMoveType.COMBO_1) {
-            return 0.72F;
+            return 0.72F * env;
         }
-        return st.move.isComboMove() ? 0.42F : 0.0F;
+        return st.move.isComboMove() ? (0.42F * env) : 0.0F;
     }
 
     public static void triggerMove(int playerId, MuramasaMoveType move, float durationTicks) {
@@ -659,14 +668,11 @@ public final class MuramasaAnimManager {
             }
         }
 
-        Iterator<Map.Entry<Integer, MuramasaState>> it = STATES.entrySet().iterator();
-        while (it.hasNext()) {
-            MuramasaState st = it.next().getValue();
-            if ((clientTickCounter - st.lastSeenTick) > 60L
-                    || (st.stance <= 0.001F && st.prevStance <= 0.001F && !st.active)) {
-                it.remove();
-            }
-        }
+        STATES.int2ObjectEntrySet().removeIf(entry -> {
+            MuramasaState st = entry.getValue();
+            return (clientTickCounter - st.lastSeenTick) > 60L
+                    || (st.stance <= 0.001F && st.prevStance <= 0.001F && !st.active);
+        });
     }
 
     private static void spawnChiburiDroplets(Player player, long tick) {
@@ -723,26 +729,30 @@ public final class MuramasaAnimManager {
             st.basePose.blendFrom(st.drawnPose, 1.0F - draw);
         }
 
-        if (sprint > 0.001F && draw > 0.5F) {
+        float sprintDrawW = sprint * SmoothAnimMath.smoothstep((draw - 0.35F) / 0.35F);
+        if (sprintDrawW > 0.001F) {
             fillUprightSprintPose(st.sprintPose);
-            st.basePose.blendFrom(st.sprintPose, 1.0F - (sprint * draw));
+            st.basePose.blendFrom(st.sprintPose, 1.0F - sprintDrawW);
         }
 
         FullBodyPose out = st.outPose;
         if (st.active) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = SmoothAnimMath.progress(clientTickCounter, st.startTick, partialTick, Math.max(1.0F, st.durationTicks));
             fillActionPose(st.actionPose, st.move, alpha, st.hit1FromSheathed);
             out.copyFrom(st.actionPose);
 
+            float enterSpan = Math.min(2.0F / Math.max(4.0F, st.durationTicks), 0.24F);
             if (st.move == MuramasaMoveType.CHIBURI_SHEATHE || st.move == MuramasaMoveType.IAIJUTSU_DRAW) {
-                if (alpha < 0.06F && st.hasBlendFrom) {
-                    out.blendFrom(st.blendFrom, smootherstep(alpha / 0.06F));
-                } else if (alpha > 0.94F) {
-                    out.blendFrom(st.sheathedPose, 1.0F - smootherstep((alpha - 0.94F) / 0.06F));
+                if (alpha < enterSpan && st.hasBlendFrom) {
+                    out.blendFrom(st.blendFrom, smootherstep(alpha / enterSpan));
+                } else if (alpha > 0.92F) {
+                    out.blendFrom(st.sheathedPose, 1.0F - smootherstep((alpha - 0.92F) / 0.08F));
                 }
             } else {
-                if (alpha < 0.08F && st.hasBlendFrom) {
-                    out.blendFrom(st.blendFrom, smootherstep(alpha / 0.08F));
+                if (alpha < enterSpan && st.hasBlendFrom) {
+                    out.blendFrom(st.blendFrom, smootherstep(alpha / enterSpan));
+                } else if (alpha > 0.86F) {
+                    out.blendFrom(st.basePose, 1.0F - smootherstep((alpha - 0.86F) / 0.14F));
                 }
             }
             out.isAttacking = true;

@@ -4,6 +4,7 @@ import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.config.CerberusConfig;
 import com.abyssalrpg.entity.mythic.CerberusBossEntity;
 import com.abyssalrpg.entity.mythic.cerberus.CerberusForm;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import software.bernie.geckolib.animation.AnimationState;
@@ -76,6 +77,7 @@ public class CerberusGeoModel extends GeoModel<CerberusBossEntity> {
         CerberusForm form = animatable.getCerberusForm();
         boolean singleMode = form.isSplitSingle();
         boolean resetNow = animatable.consumePendingClientHeadReset();
+        float dtSec = animatable.consumeClientAnimDtSec(animationState.getPartialTick());
 
         EntityModelData modelData = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
         float safeNetYawDeg = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -35.0f, 35.0f) : 0.0f;
@@ -120,21 +122,21 @@ public class CerberusGeoModel extends GeoModel<CerberusBossEntity> {
                 continue;
             }
 
-            if (animatable.isHeadLockedByAnimation(i)) {
-                animatable.stepClientHeadTracking(i, 0.0f, 0.0f, 35.0f, 18.0f);
-                continue;
-            }
-
             boolean isCenter = (i == CerberusBossEntity.SINGLE_ACTIVE_HEAD_INDEX);
             float maxYawDeg = isCenter ? 34.0f : 16.0f;
             float maxPitchDeg = isCenter ? 18.0f : 14.0f;
+            boolean locked = animatable.isHeadLockedByAnimation(i);
 
-            float desiredYawDeg = Mth.clamp(safeNetYawDeg * (isCenter ? 1.0f : 0.45f), -maxYawDeg, maxYawDeg);
-            float desiredPitchDeg = Mth.clamp(safePitchDeg * (isCenter ? 0.85f : 0.60f), 0.0f, maxPitchDeg);
+            float desiredYawDeg = locked ? 0.0f : Mth.clamp(safeNetYawDeg * (isCenter ? 1.0f : 0.45f), -maxYawDeg, maxYawDeg);
+            float desiredPitchDeg = locked ? 0.0f : Mth.clamp(safePitchDeg * (isCenter ? 0.85f : 0.60f), 0.0f, maxPitchDeg);
 
-            animatable.stepClientHeadTracking(i, desiredYawDeg, desiredPitchDeg, maxYawDeg, maxPitchDeg);
-            float smYawDeg = animatable.getClientTrackedHeadYawDeg(i);
-            float smPitchDeg = animatable.getClientTrackedHeadPitchDeg(i);
+            animatable.stepClientHeadTracking(i, desiredYawDeg, desiredPitchDeg, maxYawDeg, maxPitchDeg, locked, dtSec);
+            float w = SmoothAnimMath.smoothstep(animatable.getClientHeadTrackWeight(i));
+            if (w <= 0.002f) {
+                continue;
+            }
+            float smYawDeg = animatable.getClientTrackedHeadYawDeg(i) * w;
+            float smPitchDeg = animatable.getClientTrackedHeadPitchDeg(i) * w;
 
             if (upperNeck != null) {
                 upperNeck.setRotY(upperNeck.getRotY() + smYawDeg * 0.35f * Mth.DEG_TO_RAD);

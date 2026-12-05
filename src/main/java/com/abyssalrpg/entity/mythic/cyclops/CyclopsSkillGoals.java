@@ -503,7 +503,17 @@ public final class CyclopsSkillGoals {
 
         MaceGuardGoal(CyclopsWardenBossEntity boss) { super(boss, SkillState.GUARD_MACE_BLOCK); }
 
-        @Override protected void onStart() { this.guardCircleSpawned = false; }
+        @Override
+        protected void onStart() {
+            this.guardCircleSpawned = false;
+            boss.setSkillCooldown(SkillState.GUARD_MACE_BLOCK, 220);
+        }
+
+        @Override
+        public void stop() {
+            boss.setSkillCooldown(SkillState.GUARD_MACE_BLOCK, 220);
+            super.stop();
+        }
 
         @Override
         protected void onTick(ServerLevel level, LivingEntity target) {
@@ -526,8 +536,8 @@ public final class CyclopsSkillGoals {
         @Override
         protected void onFinish(ServerLevel level, LivingEntity target) {
             boss.setMaceGuardWindowActive(false);
-            boss.setSkillCooldown(SkillState.GUARD_MACE_BLOCK, 170);
-            boss.finishSkill(10);
+            boss.setSkillCooldown(SkillState.GUARD_MACE_BLOCK, 220);
+            boss.finishSkill(8);
         }
     }
 
@@ -601,9 +611,11 @@ public final class CyclopsSkillGoals {
                     case 2 -> SkillState.MELEE_MACE_SLAM;
                     default -> SkillState.MELEE_CAGE_BASH;
                 };
-                pool.add(new Weighted(nextHit, 38));
-                if (boss.isSkillReady(SkillState.GUARD_MACE_BLOCK) && boss.getLastSkill() != SkillState.GUARD_MACE_BLOCK) {
-                    pool.add(new Weighted(SkillState.GUARD_MACE_BLOCK, 16));
+                pool.add(new Weighted(nextHit, 42));
+                boolean recentlyHit = boss.hurtTime > 0
+                        || (boss.getLastHurtByMobTimestamp() > 0 && (boss.tickCount - boss.getLastHurtByMobTimestamp()) <= 40);
+                if (recentlyHit && boss.isSkillReady(SkillState.GUARD_MACE_BLOCK) && boss.getLastSkill() != SkillState.GUARD_MACE_BLOCK) {
+                    pool.add(new Weighted(SkillState.GUARD_MACE_BLOCK, 8));
                 }
             }
 

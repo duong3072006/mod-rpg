@@ -5,21 +5,26 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Nhận diện 2 trạng thái trang bị cho vũ khí Biển Sâu (`abyssalrpg:sea_trident`):
- * - `TRIDENT_WITH_LANTERN`: Cầm Đinh Ba tay phải & ô tay phụ trống -> đồng bộ Đèn Lồng Biển tay trái.
- * - `TRIDENT_ONLY`: Cầm Đinh Ba tay phải & ô tay phụ đang trang bị vật phẩm khác -> chỉ điều khiển Đinh Ba tay phải.
+ * Nhận diện 2 thế cầm thích ứng cho **Hải Thần Đinh Ba (`abyssalrpg:sea_trident`)**:
+ * - `TWO_HANDED`: Tay phụ trống (`offhand.isEmpty()`) -> cầm Đinh Ba 2 tay ngang thân/chĩa mũi.
+ * - `ONE_HANDED`: Tay phụ có vật phẩm (đèn lồng, khiên, totem...) -> cầm Đinh Ba 1 tay, giữ nguyên tay trái vanilla.
  */
 public enum AbyssalLoadout {
     NONE,
-    TRIDENT_ONLY,
-    TRIDENT_WITH_LANTERN;
+    ONE_HANDED,
+    TWO_HANDED;
 
     public boolean isActive() {
         return this != NONE;
     }
 
+    public boolean isTwoHanded() {
+        return this == TWO_HANDED;
+    }
+
+    /** Tay phụ trống -> cầm Đèn Lồng Biển gốc (ẩn tạm thời khi Guard/Combo/Skill 2 tay). */
     public boolean hasLantern() {
-        return this == TRIDENT_WITH_LANTERN;
+        return this == TWO_HANDED;
     }
 
     public static AbyssalLoadout resolve(@Nullable Player player) {
@@ -32,6 +37,6 @@ public enum AbyssalLoadout {
                 || player.isAutoSpinAttack()) {
             return NONE;
         }
-        return player.getOffhandItem().isEmpty() ? TRIDENT_WITH_LANTERN : TRIDENT_ONLY;
+        return player.getOffhandItem().isEmpty() ? TWO_HANDED : ONE_HANDED;
     }
 }

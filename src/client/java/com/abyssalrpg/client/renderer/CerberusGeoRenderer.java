@@ -100,13 +100,13 @@ public final class CerberusGeoRenderer extends GeoEntityRenderer<CerberusBossEnt
         boolean single = animatable.getCerberusForm().isSplitSingle();
         for (int i = 0; i < CerberusBossEntity.HEAD_COUNT; i++) {
             if (single && i != CerberusBossEntity.SINGLE_ACTIVE_HEAD_INDEX) continue;
-            final int headIdx = i;
-            model.getBone(CerberusBossEntity.HEAD_BONES[i]).ifPresent(bone -> {
+            var bone = model.getBone(CerberusBossEntity.HEAD_BONES[i]).orElse(null);
+            if (bone != null) {
                 Vector3d wp = bone.getWorldPosition();
                 if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
-                    animatable.updateClientHeadWorldPosition(headIdx, wp.x, wp.y, wp.z);
+                    animatable.updateClientHeadWorldPosition(i, wp.x, wp.y, wp.z);
                 }
-            });
+            }
         }
         super.applyRenderLayers(poseStack, animatable, model, renderType, bufferSource, buffer, partialTick, packedLight, packedOverlay);
     }
@@ -123,20 +123,20 @@ public final class CerberusGeoRenderer extends GeoEntityRenderer<CerberusBossEnt
             RenderType glowType = getRenderType(animatable, bufferSource);
             if (glowType == null) return;
 
-            int packedColor;
+            float timeSec = (animatable.tickCount + partialTick) / 20.0f;
+            float targetIntensity;
             if (animatable.isCerberusSleeping()) {
-                float timeSec = (animatable.tickCount + partialTick) / 20.0f;
                 float breath = 0.5f - 0.5f * Mth.cos(timeSec * (Mth.TWO_PI / 4.0f));
-                int ch = Math.round(Mth.lerp(breath, 0.45f, 0.62f) * 255.0f);
-                packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;
+                targetIntensity = Mth.lerp(breath, 0.45f, 0.62f);
             } else if (animatable.isBlazingEmissive()) {
-                packedColor = 0xFFFFFFFF;
+                targetIntensity = 1.00f;
             } else {
-                float timeSec = (animatable.tickCount + partialTick) / 20.0f;
                 float breath = 0.5f - 0.5f * Mth.cos(timeSec * (Mth.TWO_PI / 2.4f));
-                int ch = Mth.clamp(Math.round(Mth.lerp(breath, 0.78f, 1.00f) * 255.0f), 195, 255);
-                packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;
+                targetIntensity = Mth.lerp(breath, 0.78f, 1.00f);
             }
+            float smoothed = animatable.stepClientEmissiveIntensity(targetIntensity, animatable.getClientLastAnimDtSec());
+            int ch = Mth.clamp(Math.round(smoothed * 255.0f), 115, 255);
+            int packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;
 
             getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
                     bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, packedColor);

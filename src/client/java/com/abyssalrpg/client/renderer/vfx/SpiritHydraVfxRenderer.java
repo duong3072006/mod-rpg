@@ -2,11 +2,11 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.entity.mythic.HydraBossEntity;
 import com.abyssalrpg.network.HydraVfxPayload;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
@@ -187,12 +188,16 @@ public final class SpiritHydraVfxRenderer {
     /** Ngọn lửa 1x1 block chuẩn pixel Minecraft (`minecraft:block/soul_fire_0` hoặc `minecraft:block/fire_0`, KHÔNG kéo giãn!). */
     private static final class VanillaBlockFireCell {
         final double x, y, z;
+        final BlockPos blockPos;
         final boolean soulFire;
         final long startTick;
         final float durationTicks;
+        long lastBlockCheckTick = Long.MIN_VALUE;
+        boolean occludedByRealFire;
 
         VanillaBlockFireCell(double x, double y, double z, boolean soulFire, long startTick, float durationTicks) {
             this.x = x; this.y = y; this.z = z;
+            this.blockPos = BlockPos.containing(x, y, z);
             this.soulFire = soulFire;
             this.startTick = startTick;
             this.durationTicks = durationTicks;
@@ -215,20 +220,30 @@ public final class SpiritHydraVfxRenderer {
     }
 
     private static final class SoulBeam3D {
+        double prevX, prevY, prevZ;
         double x, y, z;
+        float prevYawDeg, prevPitchDeg, prevLength;
         float yawDeg, pitchDeg, length;
         final long spawnTick;
+        long refreshTick;
         double expireTick;
 
         SoulBeam3D(double x, double y, double z, float yawDeg, float pitchDeg, float length, long tick) {
-            this.x = x; this.y = y; this.z = z;
-            this.yawDeg = yawDeg; this.pitchDeg = pitchDeg; this.length = length;
-            this.spawnTick = tick; this.expireTick = tick + 6.5;
+            this.prevX = this.x = x; this.prevY = this.y = y; this.prevZ = this.z = z;
+            this.prevYawDeg = this.yawDeg = yawDeg;
+            this.prevPitchDeg = this.pitchDeg = pitchDeg;
+            this.prevLength = this.length = length;
+            this.spawnTick = tick;
+            this.refreshTick = tick;
+            this.expireTick = tick + 6.5;
         }
 
         void refresh(double x, double y, double z, float yawDeg, float pitchDeg, float length, long tick) {
+            this.prevX = this.x; this.prevY = this.y; this.prevZ = this.z;
+            this.prevYawDeg = this.yawDeg; this.prevPitchDeg = this.pitchDeg; this.prevLength = this.length;
             this.x = x; this.y = y; this.z = z;
             this.yawDeg = yawDeg; this.pitchDeg = pitchDeg; this.length = length;
+            this.refreshTick = tick;
             this.expireTick = tick + 6.5;
         }
     }
@@ -267,6 +282,9 @@ public final class SpiritHydraVfxRenderer {
             this.startTick = startTick; this.durationTicks = durationTicks;
         }
     }
+
+    private static final double MAX_RENDER_DIST = 128.0;
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
 
     private static final List<FlatMagicCircle> FLAT_CIRCLES = new ArrayList<>();
     private static final List<VerticalCircle> VERT_CIRCLES = new ArrayList<>();
@@ -420,7 +438,7 @@ public final class SpiritHydraVfxRenderer {
             case HydraVfxPayload.KIND_REGEN_BURN -> {
                 // Cổ gục bốc lửa xanh linh hồn chuẩn Vanilla Minecraft!
                 RandomSource rng = level.random;
-                for (int i = 0; i < 14; i++) {
+                for (int i = 0; i < 8; i++) {
                     double ox = (rng.nextDouble() - 0.5) * 1.8;
                     double oy = (rng.nextDouble() - 0.3) * 1.4;
                     double oz = (rng.nextDouble() - 0.5) * 1.8;
@@ -530,9 +548,9 @@ public final class SpiritHydraVfxRenderer {
         }
 
         // 1. Luồng hạt lửa phụt vận tốc cao ngay từ cổ họng xuyên qua tâm vòng phép 2D
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 8; i++) {
             double speed = Math.min(1.45, Math.max(0.45, maxDist * 0.09)) * (0.65 + rng.nextDouble() * 0.65);
-            double spread = 0.07 + (i / 16.0) * 0.11;
+            double spread = 0.07 + (i / 8.0) * 0.11;
             double vx = ux * speed + (rng.nextDouble() - 0.5) * spread;
             double vy = uy * speed + (rng.nextDouble() - 0.45) * spread;
             double vz = uz * speed + (rng.nextDouble() - 0.5) * spread;
@@ -545,7 +563,7 @@ public final class SpiritHydraVfxRenderer {
         }
 
         // 2. Dải lửa rải dọc thân luồng phun đúng theo độ dài thực tế tới mục tiêu/mặt đất!
-        int steps = Math.max(6, Math.min(16, (int) Math.ceil(maxDist * 0.6)));
+        int steps = Math.max(4, Math.min(8, (int) Math.ceil(maxDist * 0.35)));
         for (int s = 1; s <= steps; s++) {
             double frac = s / (double) steps;
             double d = 0.8 + frac * Math.max(0.5, maxDist - 0.8);
@@ -562,7 +580,7 @@ public final class SpiritHydraVfxRenderer {
 
         // 3. Tóe lửa chuẩn Minecraft ngay điểm va chạm mặt cỏ (cực rõ khi khạc chúi xuống mục tiêu đứng sát chân!)
         if (splashPoint != null) {
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 3; i++) {
                 var pt = (i % 4 == 0) ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME;
                 level.addParticle(pt,
                         splashPoint.x + (rng.nextDouble() - 0.5) * 0.9,
@@ -579,8 +597,8 @@ public final class SpiritHydraVfxRenderer {
     private static void spawnVanillaMeteorTrail(ClientLevel level, double ox, double oy, double oz,
                                                 float dx, float dy, float dz) {
         RandomSource rng = level.random;
-        for (int i = 0; i < 16; i++) {
-            double frac = i / 16.0;
+        for (int i = 0; i < 8; i++) {
+            double frac = i / 8.0;
             var pt = (i % 4 == 0) ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME;
             level.addParticle(pt,
                     ox + dx * frac + (rng.nextDouble() - 0.5) * 0.45,
@@ -693,8 +711,9 @@ public final class SpiritHydraVfxRenderer {
 
         Camera camera = context.camera();
         Vec3 camPos = camera.getPosition();
+        Frustum frustum = context.frustum();
         float partialTick = context.tickCounter().getGameTimeDeltaPartialTick(true);
-        double now = clientTick + partialTick;
+        double now = SmoothAnimMath.exactTime(clientTick, partialTick);
 
         FLAT_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         VERT_CIRCLES.removeIf(c -> now >= c.expireTick);
@@ -708,46 +727,51 @@ public final class SpiritHydraVfxRenderer {
 
         // PASS 1: ĐƯỜNG NỨT XANH NGỌC (Thiết Vĩ Giáng Đỉnh)
         if (!CRACKS.isEmpty()) {
-            renderCracks(poseStack, consumers.getBuffer(HydraRenderTypes.STRAIGHT_CRACK), camPos, now);
+            renderCracks(poseStack, consumers.getBuffer(HydraRenderTypes.STRAIGHT_CRACK), camera, camPos, now);
         }
 
         // PASS 2: LỬA MẶT ĐẤT CHUẨN VANILLA MINECRAFT (`minecraft:block/soul_fire_0` & `fire_0`, đúng tỷ lệ 1x1 block!)
         if (!VANILLA_FIRE_CELLS.isEmpty()) {
-            renderVanillaBlockFireCells(poseStack, consumers.getBuffer(HydraRenderTypes.VANILLA_BLOCK_FIRE), camPos, now);
+            renderVanillaBlockFireCells(poseStack, consumers.getBuffer(HydraRenderTypes.VANILLA_BLOCK_FIRE), camera, camPos, clientTick);
         }
 
         // PASS 3: VÒNG MA PHÁP TRẬN 2D FAIRY TAIL (Outer trước -> Inner sau, tuyệt đối không lồng 2 getBuffer!)
         if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
             VertexConsumer outerVc = consumers.getBuffer(HydraRenderTypes.MAGIC_OUTER);
-            renderFlatCircles(poseStack, outerVc, camPos, now, true);
-            renderVerticalCircles(poseStack, outerVc, camPos, now, true);
+            renderFlatCircles(poseStack, outerVc, camera, camPos, frustum, now, true);
+            renderVerticalCircles(poseStack, outerVc, camera, camPos, frustum, partialTick, now, true);
 
             VertexConsumer innerVc = consumers.getBuffer(HydraRenderTypes.MAGIC_INNER);
-            renderFlatCircles(poseStack, innerVc, camPos, now, false);
-            renderVerticalCircles(poseStack, innerVc, camPos, now, false);
+            renderFlatCircles(poseStack, innerVc, camera, camPos, frustum, now, false);
+            renderVerticalCircles(poseStack, innerVc, camera, camPos, frustum, partialTick, now, false);
         }
 
         // PASS 4: CỘT GAI PHA LÊ XANH ĐEN 3D, CHÙM TIA HỘI TỤ 40B, XÍCH LINH HỒN & MŨI ĐÂM
         if (!SPIKES.isEmpty() || !BEAMS.isEmpty() || !LINES.isEmpty()) {
             VertexConsumer bodyVc = consumers.getBuffer(HydraRenderTypes.BEAM_BODY);
-            renderCrystalSpikes(poseStack, bodyVc, camPos, now, false);
-            renderSoulBeams(poseStack, bodyVc, camPos, now, false);
-            renderEnergyLines(poseStack, bodyVc, camPos, now, false);
+            renderCrystalSpikes(poseStack, bodyVc, camera, camPos, now, false);
+            renderSoulBeams(poseStack, bodyVc, camera, camPos, frustum, now, false);
+            renderEnergyLines(poseStack, bodyVc, camera, camPos, now, false);
 
             VertexConsumer glowVc = consumers.getBuffer(HydraRenderTypes.BEAM_GLOW);
-            renderCrystalSpikes(poseStack, glowVc, camPos, now, true);
-            renderSoulBeams(poseStack, glowVc, camPos, now, true);
-            renderEnergyLines(poseStack, glowVc, camPos, now, true);
+            renderCrystalSpikes(poseStack, glowVc, camera, camPos, now, true);
+            renderSoulBeams(poseStack, glowVc, camera, camPos, frustum, now, true);
+            renderEnergyLines(poseStack, glowVc, camera, camPos, now, true);
         }
 
         // PASS 5: VỆT CHÉM MẢNH XANH LINH HỒN (6 ĐÒN ĐÁNH THƯỜNG + LỐC XOÁY MANG GAI) & TIA LỬA
-        if (!SLASHES.isEmpty() || !SPARKS.isEmpty()) {
+        if (!SLASHES.isEmpty()) {
             VertexConsumer slashBody = consumers.getBuffer(HydraRenderTypes.SLASH_BODY);
-            renderSlashes(poseStack, slashBody, camPos, now, false);
-
+            renderSlashes(poseStack, slashBody, camera, camPos, now, false);
+        }
+        if (!SLASHES.isEmpty() || !SPARKS.isEmpty()) {
             VertexConsumer slashGlow = consumers.getBuffer(HydraRenderTypes.SLASH_GLOW);
-            renderSlashes(poseStack, slashGlow, camPos, now, true);
-            renderSparks(poseStack, slashGlow, camPos, camera.rotation(), now);
+            if (!SLASHES.isEmpty()) {
+                renderSlashes(poseStack, slashGlow, camera, camPos, now, true);
+            }
+            if (!SPARKS.isEmpty()) {
+                renderSparks(poseStack, slashGlow, camera, camPos, camera.rotation(), now);
+            }
         }
     }
 
@@ -755,7 +779,7 @@ public final class SpiritHydraVfxRenderer {
      * Render đúng 100% dáng khối lửa Vanilla Minecraft 1x1 block bằng sprite động từ Block Atlas
      * (`minecraft:block/soul_fire_0` & `minecraft:block/fire_0`), đúng tỷ lệ vuông 1.0 x 1.0 block không kéo giãn UV!
      */
-    private static void renderVanillaBlockFireCells(PoseStack ps, VertexConsumer vc, Vec3 cam, double now) {
+    private static void renderVanillaBlockFireCells(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, long clientTick) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         TextureAtlasSprite soulSprite = atlas.apply(VANILLA_SOUL_FIRE_SPRITE);
         TextureAtlasSprite fireSprite = atlas.apply(VANILLA_FIRE_SPRITE);
@@ -763,10 +787,17 @@ public final class SpiritHydraVfxRenderer {
 
         ClientLevel level = Minecraft.getInstance().level;
         for (VanillaBlockFireCell cell : VANILLA_FIRE_CELLS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, cell.x, cell.y + 0.5, cell.z, 1.5, MAX_RENDER_DIST)) {
+                continue;
+            }
             if (level != null) {
-                BlockState existing = level.getBlockState(BlockPos.containing(cell.x, cell.y, cell.z));
+                if (clientTick - cell.lastBlockCheckTick >= 5L) {
+                    cell.lastBlockCheckTick = clientTick;
+                    BlockState existing = level.getBlockState(cell.blockPos);
+                    cell.occludedByRealFire = existing.is(Blocks.FIRE) || existing.is(Blocks.SOUL_FIRE);
+                }
                 // Bỏ qua nếu ô đó đã có sẵn block lửa thật (Blocks.FIRE / Blocks.SOUL_FIRE) để tránh chồng mặt z-fighting!
-                if (existing.is(Blocks.FIRE) || existing.is(Blocks.SOUL_FIRE)) continue;
+                if (cell.occludedByRealFire) continue;
             }
             TextureAtlasSprite sp = cell.soulFire ? soulSprite : fireSprite;
             float u0 = sp.getU0(), u1 = sp.getU1();
@@ -802,15 +833,18 @@ public final class SpiritHydraVfxRenderer {
         vc.addVertex(mat, x3, y3, z3).setColor(255, 255, 255, 255).setUv(u0, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0, 1, 0);
     }
 
-    private static void renderCracks(PoseStack ps, VertexConsumer vc, Vec3 cam, double now) {
+    private static void renderCracks(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now) {
         for (GroundCrack c : CRACKS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, c.length * 0.7 + 2.5, MAX_RENDER_DIST)) {
+                continue;
+            }
             float t = Mth.clamp((float) ((now - c.startTick) / c.durationTicks), 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.55f) / 0.45f, 0.0f, 1.0f);
+            float fade = SmoothAnimMath.envelope(t, 0.0f, 0.55f);
             if (fade <= 0.01f) continue;
 
             ps.pushPose();
             ps.translate(c.x - cam.x, c.y + 0.04 - cam.y, c.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-c.yawDeg));
+            ps.mulPose(SCRATCH_Q.rotationY(-c.yawDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
             float hw = 2.4f;
             float hl = c.length * 0.65f;
@@ -823,15 +857,18 @@ public final class SpiritHydraVfxRenderer {
         }
     }
 
-    private static void renderFlatCircles(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean outer) {
+    private static void renderFlatCircles(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, Frustum frustum, double now, boolean outer) {
         for (FlatMagicCircle c : FLAT_CIRCLES) {
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
             float exp = Mth.clamp(age / Math.max(1.0f, c.expandTicks), 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
+            float curR = Mth.lerp(SmoothAnimMath.easeOutCubic(exp), c.startR, c.endR);
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, c.x, c.y + c.yOff, c.z, curR + 1.0, MAX_RENDER_DIST)) {
+                continue;
+            }
+            float fade = SmoothAnimMath.envelope(t, 0.0f, 0.68f);
             if (fade <= 0.01f) continue;
 
-            float curR = Mth.lerp(exp, c.startR, c.endR);
             float rot = outer ? (age * 4.2f) : (-age * 6.0f);
             int r = outer ? c.r : VfxRenderHelper.mixWhite(c.r, 0.34f);
             int g = outer ? c.g : VfxRenderHelper.mixWhite(c.g, 0.34f);
@@ -840,22 +877,23 @@ public final class SpiritHydraVfxRenderer {
 
             ps.pushPose();
             ps.translate(c.x - cam.x, c.y + c.yOff + (outer ? 0.0f : 0.008f) - cam.y, c.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(rot));
+            ps.mulPose(SCRATCH_Q.rotationY(rot * Mth.DEG_TO_RAD));
             addQuadXZ(vc, ps.last().pose(), curR, r, g, b, a);
             ps.popPose();
         }
     }
 
-    private static void renderVerticalCircles(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean outer) {
+    private static void renderVerticalCircles(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, Frustum frustum,
+                                              float partialTick, double now, boolean outer) {
         ClientLevel level = Minecraft.getInstance().level;
         for (VerticalCircle c : VERT_CIRCLES) {
             float age = (float) (now - c.startTick);
             float fade;
             if (c.trackKey >= 0) {
-                fade = Mth.clamp((float) ((c.expireTick - now) / 4.5), 0.0f, 1.0f);
+                fade = SmoothAnimMath.smoothstep(Mth.clamp((float) ((c.expireTick - now) / 4.5), 0.0f, 1.0f));
             } else {
                 float t = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
-                fade = 1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
+                fade = SmoothAnimMath.envelope(t, 0.0f, 0.68f);
             }
             if (fade <= 0.01f) continue;
 
@@ -870,17 +908,24 @@ public final class SpiritHydraVfxRenderer {
                         Vec3 mouth = hydra.getHeadWorldPosition(c.headIdx);
                         LivingEntity target = hydra.getFlameRoarTarget(c.headIdx);
                         if (target != null && target.isAlive()) {
-                            Vec3 targetCenter = target.position().add(0.0, Math.max(0.5, target.getBbHeight() * 0.55), 0.0);
-                            Vec3 delta = targetCenter.subtract(mouth);
-                            if (delta.lengthSqr() > 1e-4) {
-                                Vec3 dir = delta.normalize();
-                                Vec3 anchor = mouth.add(dir.scale(1.65));
-                                drawX = anchor.x; drawY = anchor.y; drawZ = anchor.z;
-                                drawYaw = computeYawDeg((float) dir.x, (float) dir.z);
-                                float horiz = (float) Math.hypot(dir.x, dir.z);
+                            double tx = SmoothAnimMath.lerp(partialTick, target.xo, target.getX());
+                            double ty = SmoothAnimMath.lerp(partialTick, target.yo, target.getY()) + Math.max(0.5, target.getBbHeight() * 0.55);
+                            double tz = SmoothAnimMath.lerp(partialTick, target.zo, target.getZ());
+                            double dx = tx - mouth.x;
+                            double dy = ty - mouth.y;
+                            double dz = tz - mouth.z;
+                            double lenSq = dx * dx + dy * dy + dz * dz;
+                            if (lenSq > 1.0E-4) {
+                                double invLen = 1.0 / Math.sqrt(lenSq);
+                                double ux = dx * invLen, uy = dy * invLen, uz = dz * invLen;
+                                drawX = mouth.x + ux * 1.65;
+                                drawY = mouth.y + uy * 1.65;
+                                drawZ = mouth.z + uz * 1.65;
+                                drawYaw = computeYawDeg((float) ux, (float) uz);
+                                float horiz = (float) Math.hypot(ux, uz);
                                 drawPitch = horiz > 1e-4f
-                                        ? (float) (-Mth.atan2(dir.y, horiz) * Mth.RAD_TO_DEG)
-                                        : (dir.y < 0.0 ? 89.0f : -89.0f);
+                                        ? (float) (-Mth.atan2(uy, horiz) * Mth.RAD_TO_DEG)
+                                        : (uy < 0.0 ? 89.0f : -89.0f);
                             }
                         }
                     } else if (c.headIdx == 4
@@ -889,32 +934,43 @@ public final class SpiritHydraVfxRenderer {
                         drawX = origin.x; drawY = origin.y; drawZ = origin.z;
                         LivingEntity target = hydra.getFlameRoarTarget(0);
                         if (target != null && target.isAlive()) {
-                            Vec3 targetCenter = target.position().add(0.0, Math.max(0.6, target.getBbHeight() * 0.55), 0.0);
-                            Vec3 delta = targetCenter.subtract(origin);
-                            if (delta.lengthSqr() > 1e-4) {
-                                Vec3 dir = delta.normalize();
-                                drawYaw = computeYawDeg((float) dir.x, (float) dir.z);
-                                float horiz = (float) Math.hypot(dir.x, dir.z);
+                            double tx = SmoothAnimMath.lerp(partialTick, target.xo, target.getX());
+                            double ty = SmoothAnimMath.lerp(partialTick, target.yo, target.getY()) + Math.max(0.6, target.getBbHeight() * 0.55);
+                            double tz = SmoothAnimMath.lerp(partialTick, target.zo, target.getZ());
+                            double dx = tx - origin.x;
+                            double dy = ty - origin.y;
+                            double dz = tz - origin.z;
+                            double lenSq = dx * dx + dy * dy + dz * dz;
+                            if (lenSq > 1.0E-4) {
+                                double invLen = 1.0 / Math.sqrt(lenSq);
+                                double ux = dx * invLen, uy = dy * invLen, uz = dz * invLen;
+                                drawYaw = computeYawDeg((float) ux, (float) uz);
+                                float horiz = (float) Math.hypot(ux, uz);
                                 drawPitch = horiz > 1e-4f
-                                        ? (float) (-Mth.atan2(dir.y, horiz) * Mth.RAD_TO_DEG)
-                                        : (dir.y < 0.0 ? 89.0f : -89.0f);
+                                        ? (float) (-Mth.atan2(uy, horiz) * Mth.RAD_TO_DEG)
+                                        : (uy < 0.0 ? 89.0f : -89.0f);
                             }
                         }
                     }
                 }
             }
 
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, drawX, drawY, drawZ, c.radius + c.ringCount * 1.5 + 1.0, MAX_RENDER_DIST)) {
+                continue;
+            }
+
             ps.pushPose();
             ps.translate(drawX - cam.x, drawY - cam.y, drawZ - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-drawYaw));
-            ps.mulPose(Axis.XP.rotationDegrees(drawPitch));
+            ps.mulPose(SCRATCH_Q.rotationY(-drawYaw * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(drawPitch * Mth.DEG_TO_RAD));
 
             int rings = Math.max(1, Math.min(3, c.ringCount));
             for (int i = 0; i < rings; i++) {
                 float open = Mth.clamp((age - i * 1.5f) / 3.0f, 0.0f, 1.0f);
                 if (open <= 0.01f) continue;
+                float openEase = SmoothAnimMath.easeOutCubic(open);
                 float scale = (i == 0) ? 1.0f : (i == 1 ? 0.72f : 0.48f);
-                float r = c.radius * scale * Mth.lerp(open, 0.25f, 1.0f);
+                float r = c.radius * scale * Mth.lerp(openEase, 0.25f, 1.0f);
                 float zOff = i * 1.45f + (outer ? 0.0f : 0.02f);
                 float dir = ((i & 1) == 0 ? 1.0f : -1.0f) * (outer ? 1.0f : -1.45f);
                 int cr = outer ? c.r : VfxRenderHelper.mixWhite(c.r, 0.36f);
@@ -923,8 +979,8 @@ public final class SpiritHydraVfxRenderer {
 
                 ps.pushPose();
                 ps.translate(0.0f, 0.0f, zOff);
-                ps.mulPose(Axis.ZP.rotationDegrees(age * 11.0f * dir));
-                addQuadXY(vc, ps.last().pose(), r, cr, cg, cb, Math.round(244 * open * fade));
+                ps.mulPose(SCRATCH_Q.rotationZ((age * 11.0f * dir) * Mth.DEG_TO_RAD));
+                addQuadXY(vc, ps.last().pose(), r, cr, cg, cb, Math.round(244 * openEase * fade));
                 ps.popPose();
             }
             ps.popPose();
@@ -932,13 +988,17 @@ public final class SpiritHydraVfxRenderer {
     }
 
     /** Cột gai pha lê xanh đen 3D trồi từ các đỉnh ngôi sao Ma Pháp Trận Băng Ngục. */
-    private static void renderCrystalSpikes(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderCrystalSpikes(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean glow) {
         for (CrystalSpike3D sp : SPIKES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, sp.x, sp.y + sp.height * 0.5, sp.z,
+                    Math.max(sp.height, sp.baseRad) + 1.5, MAX_RENDER_DIST)) {
+                continue;
+            }
             float age = (float) (now - sp.startTick);
             float t = Mth.clamp(age / sp.durationTicks, 0.0f, 1.0f);
             float rise = Mth.clamp(age / 3.0f, 0.0f, 1.0f);
-            float riseEase = 1.0f - (1.0f - rise) * (1.0f - rise) * (1.0f - rise);
-            float fade = 1.0f - Mth.clamp((t - 0.72f) / 0.28f, 0.0f, 1.0f);
+            float riseEase = SmoothAnimMath.easeOutCubic(rise);
+            float fade = SmoothAnimMath.envelope(t, 0.0f, 0.72f);
             if (fade <= 0.01f) continue;
 
             float h = sp.height * riseEase;
@@ -950,9 +1010,9 @@ public final class SpiritHydraVfxRenderer {
 
             ps.pushPose();
             ps.translate(sp.x - cam.x, sp.y - cam.y, sp.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(sp.rotY));
-            ps.mulPose(Axis.XP.rotationDegrees(sp.tiltX));
-            ps.mulPose(Axis.ZP.rotationDegrees(sp.tiltZ));
+            ps.mulPose(SCRATCH_Q.rotationY(sp.rotY * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(sp.tiltX * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(sp.tiltZ * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int sides = 5;
@@ -973,15 +1033,34 @@ public final class SpiritHydraVfxRenderer {
     }
 
     /** Chùm tia Hội Tụ Hủy Diệt khổng lồ xuyên 40 blocks! */
-    private static void renderSoulBeams(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderSoulBeams(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, Frustum frustum, double now, boolean glow) {
         for (SoulBeam3D b : BEAMS) {
-            float fadeOut = Mth.clamp((float) ((b.expireTick - now) / 4.0), 0.0f, 1.0f);
+            float fadeOut = SmoothAnimMath.smoothstep(Mth.clamp((float) ((b.expireTick - now) / 4.0), 0.0f, 1.0f));
             if (fadeOut <= 0.01f) continue;
 
+            float interp = SmoothAnimMath.smoothstep(Mth.clamp((float) (now - b.refreshTick), 0.0f, 1.0f));
+            double bx = SmoothAnimMath.lerp(interp, b.prevX, b.x);
+            double by = SmoothAnimMath.lerp(interp, b.prevY, b.y);
+            double bz = SmoothAnimMath.lerp(interp, b.prevZ, b.z);
+            float yaw = SmoothAnimMath.rotLerp(interp, b.prevYawDeg, b.yawDeg);
+            float pitch = SmoothAnimMath.rotLerp(interp, b.prevPitchDeg, b.pitchDeg);
+            float len = SmoothAnimMath.lerp(interp, b.prevLength, b.length);
+
+            float yawRad = -yaw * Mth.DEG_TO_RAD;
+            float pitchRad = pitch * Mth.DEG_TO_RAD;
+            float cosP = Mth.cos(pitchRad);
+            double halfLen = len * 0.5;
+            double midX = bx + Mth.sin(yawRad) * cosP * halfLen;
+            double midY = by - Mth.sin(pitchRad) * halfLen;
+            double midZ = bz + Mth.cos(yawRad) * cosP * halfLen;
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, midX, midY, midZ, halfLen + 3.5, MAX_RENDER_DIST)) {
+                continue;
+            }
+
             ps.pushPose();
-            ps.translate(b.x - cam.x, b.y - cam.y, b.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-b.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(b.pitchDeg));
+            ps.translate(bx - cam.x, by - cam.y, bz - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(yawRad));
+            ps.mulPose(SCRATCH_Q.rotationX(pitchRad));
             Matrix4f mat = ps.last().pose();
 
             float hw = glow ? 1.45f : 2.65f;
@@ -997,8 +1076,8 @@ public final class SpiritHydraVfxRenderer {
                 addUvQuad(vc, mat,
                         -ux, -uy, 0.0f, 0.0f, -vScroll,
                         +ux, +uy, 0.0f, 1.0f, -vScroll,
-                        +ux, +uy, b.length, 1.0f, b.length * 0.14f - vScroll,
-                        -ux, -uy, b.length, 0.0f, b.length * 0.14f - vScroll,
+                        +ux, +uy, len, 1.0f, len * 0.14f - vScroll,
+                        -ux, -uy, len, 0.0f, len * 0.14f - vScroll,
                         cr, cg, cb, a, Math.round(a * 0.45f));
             }
             ps.popPose();
@@ -1006,14 +1085,19 @@ public final class SpiritHydraVfxRenderer {
     }
 
     /** Mũi đâm Tứ Thủ Xuyên Tâm, Xích Linh Hồn, Tia Sao Băng & Gai Phản Dame. */
-    private static void renderEnergyLines(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderEnergyLines(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean glow) {
         for (EnergyLine3D l : LINES) {
             float t = Mth.clamp((float) ((now - l.startTick) / l.durationTicks), 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.45f) / 0.55f, 0.0f, 1.0f);
+            float fade = SmoothAnimMath.envelope(t, 0.0f, 0.45f);
             if (fade <= 0.01f) continue;
 
             double fullLen = Math.sqrt(l.dx * l.dx + l.dy * l.dy + l.dz * l.dz);
             if (fullLen < 0.2) continue;
+            if (!VfxRenderHelper.isSphereInRange(camera, cam,
+                    l.sx + l.dx * 0.5, l.sy + l.dy * 0.5, l.sz + l.dz * 0.5,
+                    fullLen * 0.5 + l.halfWidth + 1.5, MAX_RENDER_DIST)) {
+                continue;
+            }
             float yaw = computeYawDeg((float) l.dx, (float) l.dz);
             double horiz = Math.hypot(l.dx, l.dz);
             float pitch = horiz > 1e-4 ? (float) (-Mth.atan2(l.dy, horiz) * Mth.RAD_TO_DEG) : 0.0f;
@@ -1024,8 +1108,8 @@ public final class SpiritHydraVfxRenderer {
 
             ps.pushPose();
             ps.translate(l.sx - cam.x, l.sy - cam.y, l.sz - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-yaw));
-            ps.mulPose(Axis.XP.rotationDegrees(pitch));
+            ps.mulPose(SCRATCH_Q.rotationY(-yaw * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(pitch * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             float hw = l.halfWidth * (glow ? 0.55f : 1.0f);
@@ -1048,21 +1132,24 @@ public final class SpiritHydraVfxRenderer {
         }
     }
 
-    private static void renderSlashes(PoseStack ps, VertexConsumer vc, Vec3 cam, double now, boolean glow) {
+    private static void renderSlashes(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, double now, boolean glow) {
         for (SlashArc s : SLASHES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, s.x, s.y + s.yOff, s.z, s.outerR * 1.1 + 1.5, MAX_RENDER_DIST)) {
+                continue;
+            }
             float t = Mth.clamp((float) ((now - s.startTick) / s.durationTicks), 0.0f, 1.0f);
             float headP = Mth.clamp(t / 0.35f, 0.0f, 1.0f);
-            float sweepHead = 1.0f - (1.0f - headP) * (1.0f - headP) * (1.0f - headP);
+            float sweepHead = SmoothAnimMath.easeOutCubic(headP);
             float sweepTail = Mth.clamp((t - 0.22f) / 0.78f, 0.0f, 0.94f);
             if (sweepHead <= sweepTail + 0.02f) continue;
-            float fade = (t < 0.12f) ? (t / 0.12f) : (1.0f - Mth.clamp((t - 0.38f) / 0.62f, 0.0f, 1.0f));
+            float fade = SmoothAnimMath.envelope(t, 0.12f, 0.38f);
             if (fade <= 0.01f) continue;
 
             ps.pushPose();
             ps.translate(s.x - cam.x, s.y - cam.y, s.z - cam.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-s.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(s.pitchDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+            ps.mulPose(SCRATCH_Q.rotationY(-s.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(s.pitchDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int r = glow ? s.gr : s.br;
@@ -1095,7 +1182,7 @@ public final class SpiritHydraVfxRenderer {
         }
     }
 
-    private static void renderSparks(PoseStack ps, VertexConsumer vc, Vec3 cam, Quaternionf camRot, double now) {
+    private static void renderSparks(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 cam, Quaternionf camRot, double now) {
         for (SharpSpark sp : SPARKS) {
             float age = (float) (now - sp.startTick);
             float t = Mth.clamp(age / sp.durationTicks, 0.0f, 1.0f);
@@ -1105,6 +1192,9 @@ public final class SpiritHydraVfxRenderer {
             double x = sp.ox + sp.vx * age;
             double y = sp.oy + sp.vy * age - 0.016 * age * age;
             double z = sp.oz + sp.vz * age;
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, x, y, z, sp.size + 1.0, MAX_RENDER_DIST)) {
+                continue;
+            }
             float sz = sp.size * (0.4f + 0.6f * fade);
 
             ps.pushPose();

@@ -2,11 +2,11 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.network.NightmareVfxPayload;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -56,6 +57,8 @@ public final class NightmareVfxRenderer {
 
     private static final int SEG_24 = 24;
     private static final int SEG_20 = 20;
+    private static final double MAX_RENDER_DIST = 128.0;
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
 
     private static final class NkRenderTypes extends RenderType {
         private static final RenderType MAGIC_OUTER  = createAdditive("abyssalrpg_nk_add_magic_outer",  MAGIC_OUTER_TEX,  1536);
@@ -508,26 +511,22 @@ public final class NightmareVfxRenderer {
         if (consumers == null || poseStack == null || camera == null) return;
 
         float pt = context.tickCounter().getGameTimeDeltaPartialTick(true);
-        double now = clientTick + pt;
+        double now = SmoothAnimMath.exactTime(clientTick, pt);
         Vec3 cam = camera.getPosition();
+        Frustum frustum = context.frustum();
 
-        poseStack.pushPose();
-        poseStack.translate(-cam.x, -cam.y, -cam.z);
-
-        renderFlatCircles(poseStack, consumers, now);
-        renderVerticalCircles(poseStack, consumers, now);
-        renderRings(poseStack, consumers, now);
-        renderSlashes(poseStack, consumers, now);
-        renderCrescents(poseStack, consumers, now);
-        renderFallingSwords(poseStack, consumers, now);
-        renderBeams(poseStack, consumers, now);
-        renderStreaks(poseStack, consumers, now);
-        renderSilhouettes(poseStack, consumers, now, camera);
-
-        poseStack.popPose();
+        renderFlatCircles(poseStack, consumers, camera, cam, frustum, now);
+        renderVerticalCircles(poseStack, consumers, camera, cam, frustum, now);
+        renderRings(poseStack, consumers, camera, cam, now);
+        renderSlashes(poseStack, consumers, camera, cam, now);
+        renderCrescents(poseStack, consumers, camera, cam, frustum, now);
+        renderFallingSwords(poseStack, consumers, camera, cam, now);
+        renderBeams(poseStack, consumers, camera, cam, frustum, now);
+        renderStreaks(poseStack, consumers, camera, cam, now);
+        renderSilhouettes(poseStack, consumers, camera, cam, now);
     }
 
-    private static void renderFlatCircles(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderFlatCircles(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, Frustum frustum, double now) {
         if (FLAT_CIRCLES.isEmpty()) return;
         FLAT_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         if (FLAT_CIRCLES.isEmpty()) return;
@@ -538,15 +537,16 @@ public final class NightmareVfxRenderer {
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
             float expT = Mth.clamp(age / Math.max(1f, c.expandTicks), 0f, 1f);
-            float ease = 1f - (1f - expT) * (1f - expT) * (1f - expT);
-            float rad = Mth.lerp(ease, c.startR, c.endR);
-            float fade = t < 0.12f ? (t / 0.12f) : (t > 0.78f ? (1f - t) / 0.22f : 1f);
-            fade = Mth.clamp(fade, 0f, 1f);
+            float rad = Mth.lerp(SmoothAnimMath.easeOutCubic(expT), c.startR, c.endR);
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, c.x, c.y + c.yOff, c.z, rad + 1.0, MAX_RENDER_DIST)) {
+                continue;
+            }
+            float fade = SmoothAnimMath.envelope(t, 0.12f, 0.78f);
             float spin = age * c.spinSpeed;
 
             ps.pushPose();
-            ps.translate(c.x, c.y + c.yOff, c.z);
-            ps.mulPose(Axis.YP.rotationDegrees(spin));
+            ps.translate(c.x - cam.x, c.y + c.yOff - cam.y, c.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(spin * Mth.DEG_TO_RAD));
             emitHorizontalQuad(outerVc, ps.last().pose(), rad, c.or, c.og, c.ob, fade * 0.92f);
             ps.popPose();
         }
@@ -557,21 +557,22 @@ public final class NightmareVfxRenderer {
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
             float expT = Mth.clamp(age / Math.max(1f, c.expandTicks), 0f, 1f);
-            float ease = 1f - (1f - expT) * (1f - expT) * (1f - expT);
-            float rad = Mth.lerp(ease, c.startR, c.endR);
-            float fade = t < 0.12f ? (t / 0.12f) : (t > 0.78f ? (1f - t) / 0.22f : 1f);
-            fade = Mth.clamp(fade, 0f, 1f);
+            float rad = Mth.lerp(SmoothAnimMath.easeOutCubic(expT), c.startR, c.endR);
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, c.x, c.y + c.yOff, c.z, rad + 1.0, MAX_RENDER_DIST)) {
+                continue;
+            }
+            float fade = SmoothAnimMath.envelope(t, 0.12f, 0.78f);
             float spin = age * c.spinSpeed;
 
             ps.pushPose();
-            ps.translate(c.x, c.y + c.yOff + 0.03, c.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-spin * 1.45f));
+            ps.translate(c.x - cam.x, c.y + c.yOff + 0.03 - cam.y, c.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY((-spin * 1.45f) * Mth.DEG_TO_RAD));
             emitHorizontalQuad(innerVc, ps.last().pose(), rad * 0.78f, c.ir, c.ig, c.ib, fade * 0.96f);
             ps.popPose();
         }
     }
 
-    private static void renderVerticalCircles(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderVerticalCircles(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, Frustum frustum, double now) {
         if (VERT_CIRCLES.isEmpty()) return;
         VERT_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         if (VERT_CIRCLES.isEmpty()) return;
@@ -579,19 +580,21 @@ public final class NightmareVfxRenderer {
         // Pass 1: Outer vertical Fairy Tail ring
         VertexConsumer outerVc = buf.getBuffer(NkRenderTypes.MAGIC_OUTER);
         for (VerticalCircle c : VERT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, c.x, c.y, c.z, c.radius + 1.0, MAX_RENDER_DIST)) {
+                continue;
+            }
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
             float open = Mth.clamp(age / 4f, 0f, 1f);
-            float rad = c.radius * (0.35f + 0.65f * (1f - (1f - open) * (1f - open)));
-            float fade = t < 0.15f ? (t / 0.15f) : (t > 0.75f ? (1f - t) / 0.25f : 1f);
-            fade = Mth.clamp(fade, 0f, 1f);
+            float rad = c.radius * (0.35f + 0.65f * SmoothAnimMath.easeOutQuad(open));
+            float fade = SmoothAnimMath.envelope(t, 0.15f, 0.75f);
             float spin = age * 6.5f;
 
             ps.pushPose();
-            ps.translate(c.x, c.y, c.z);
-            ps.mulPose(Axis.YP.rotationDegrees(c.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(c.pitchDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(spin));
+            ps.translate(c.x - cam.x, c.y - cam.y, c.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(c.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(c.pitchDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(spin * Mth.DEG_TO_RAD));
             emitVerticalQuad(outerVc, ps.last().pose(), rad, c.or, c.og, c.ob, fade * 0.92f);
             ps.popPose();
         }
@@ -599,26 +602,28 @@ public final class NightmareVfxRenderer {
         // Pass 2: Inner counter-rotating Knight crest
         VertexConsumer innerVc = buf.getBuffer(NkRenderTypes.MAGIC_INNER);
         for (VerticalCircle c : VERT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, c.x, c.y, c.z, c.radius + 1.0, MAX_RENDER_DIST)) {
+                continue;
+            }
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / Math.max(1f, c.durationTicks), 0f, 1f);
             float open = Mth.clamp(age / 4f, 0f, 1f);
-            float rad = c.radius * (0.35f + 0.65f * (1f - (1f - open) * (1f - open)));
-            float fade = t < 0.15f ? (t / 0.15f) : (t > 0.75f ? (1f - t) / 0.25f : 1f);
-            fade = Mth.clamp(fade, 0f, 1f);
+            float rad = c.radius * (0.35f + 0.65f * SmoothAnimMath.easeOutQuad(open));
+            float fade = SmoothAnimMath.envelope(t, 0.15f, 0.75f);
             float spin = age * 6.5f;
 
             ps.pushPose();
-            ps.translate(c.x, c.y, c.z);
-            ps.mulPose(Axis.YP.rotationDegrees(c.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(c.pitchDeg));
+            ps.translate(c.x - cam.x, c.y - cam.y, c.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(c.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(c.pitchDeg * Mth.DEG_TO_RAD));
             ps.translate(0.0, 0.0, 0.05);
-            ps.mulPose(Axis.ZP.rotationDegrees(-spin * 1.5f));
+            ps.mulPose(SCRATCH_Q.rotationZ((-spin * 1.5f) * Mth.DEG_TO_RAD));
             emitVerticalQuad(innerVc, ps.last().pose(), rad * 0.76f, c.ir, c.ig, c.ib, fade * 0.98f);
             ps.popPose();
         }
     }
 
-    private static void renderRings(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderRings(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (RINGS.isEmpty()) return;
         RINGS.removeIf(r -> (now - r.startTick) >= r.durationTicks);
         if (RINGS.isEmpty()) return;
@@ -627,16 +632,19 @@ public final class NightmareVfxRenderer {
         for (ShockRing3D r : RINGS) {
             float age = (float) (now - r.startTick);
             float t = Mth.clamp(age / Math.max(1f, r.durationTicks), 0f, 1f);
-            float ease = 1f - (1f - t) * (1f - t);
+            float ease = SmoothAnimMath.easeOutQuad(t);
             float outerR = Mth.lerp(ease, r.startR, r.endR);
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, r.x, r.y + r.yOff, r.z, outerR + r.bandHeight + 1.0, MAX_RENDER_DIST)) {
+                continue;
+            }
             float innerR = Math.max(0.15f, outerR - r.bandWidth);
             float fade = (1f - t) * (1f - t * 0.35f);
 
             ps.pushPose();
-            ps.translate(r.x, r.y + r.yOff, r.z);
+            ps.translate(r.x - cam.x, r.y + r.yOff - cam.y, r.z - cam.z);
             if (r.vertical) {
-                ps.mulPose(Axis.YP.rotationDegrees(r.yawDeg));
-                ps.mulPose(Axis.XP.rotationDegrees(90f));
+                ps.mulPose(SCRATCH_Q.rotationY(r.yawDeg * Mth.DEG_TO_RAD));
+                ps.mulPose(SCRATCH_Q.rotationX(Mth.HALF_PI));
             }
             Matrix4f mat = ps.last().pose();
             int or = Math.round(r.or * fade), og = Math.round(r.og * fade), ob = Math.round(r.ob * fade);
@@ -667,24 +675,26 @@ public final class NightmareVfxRenderer {
         }
     }
 
-    private static void renderSlashes(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderSlashes(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (SLASHES.isEmpty()) return;
         SLASHES.removeIf(s -> (now - s.startTick) >= s.durationTicks);
         if (SLASHES.isEmpty()) return;
         VertexConsumer vc = buf.getBuffer(NkRenderTypes.SLASH_RIBBON);
 
         for (SlashArc s : SLASHES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, s.x, s.y, s.z, s.outerR * 1.15 + 1.5, MAX_RENDER_DIST)) {
+                continue;
+            }
             float age = (float) (now - s.startTick);
             float t = Mth.clamp(age / Math.max(1f, s.durationTicks), 0f, 1f);
-            float fade = t < 0.14f ? (t / 0.14f) : (1f - (t - 0.14f) / 0.86f);
-            fade = Mth.clamp(fade, 0f, 1f);
-            float grow = 0.88f + 0.16f * t;
+            float fade = SmoothAnimMath.envelope(t, 0.14f, 0.14f);
+            float grow = 0.88f + 0.16f * SmoothAnimMath.easeOutQuad(t);
 
             ps.pushPose();
-            ps.translate(s.x, s.y, s.z);
-            ps.mulPose(Axis.YP.rotationDegrees(s.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(s.pitchDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+            ps.translate(s.x - cam.x, s.y - cam.y, s.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(s.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(s.pitchDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int br = Math.round(s.br * fade), bg = Math.round(s.bg * fade), bb = Math.round(s.bb * fade);
@@ -695,8 +705,8 @@ public final class NightmareVfxRenderer {
             for (int i = 0; i < SEG_24; i++) {
                 float u0 = (float) i / SEG_24;
                 float u1 = (float) (i + 1) / SEG_24;
-                float a0 = (float) Math.toRadians(Mth.lerp(u0, s.startDeg, s.endDeg));
-                float a1 = (float) Math.toRadians(Mth.lerp(u1, s.startDeg, s.endDeg));
+                float a0 = Mth.lerp(u0, s.startDeg, s.endDeg) * Mth.DEG_TO_RAD;
+                float a1 = Mth.lerp(u1, s.startDeg, s.endDeg) * Mth.DEG_TO_RAD;
                 // Local +Z is forward!
                 float x0 = Mth.sin(a0), z0 = Mth.cos(a0);
                 float x1 = Mth.sin(a1), z1 = Mth.cos(a1);
@@ -710,7 +720,7 @@ public final class NightmareVfxRenderer {
         }
     }
 
-    private static void renderCrescents(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderCrescents(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, Frustum frustum, double now) {
         if (CRESCENTS.isEmpty()) return;
         CRESCENTS.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         if (CRESCENTS.isEmpty()) return;
@@ -723,14 +733,17 @@ public final class NightmareVfxRenderer {
             double cx = c.startX + c.dirX * dist;
             double cy = c.startY + c.dirY * dist;
             double cz = c.startZ + c.dirZ * dist;
-            float fade = t < 0.10f ? (t / 0.10f) : (t > 0.78f ? (1f - t) / 0.22f : 1f);
-            fade = Mth.clamp(fade, 0f, 1f);
-            float yawDeg = (float) Math.toDegrees(Math.atan2(c.dirX, c.dirZ));
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam, cx, cy, cz,
+                    Math.max(c.waveRadius, c.waveHeight) * 1.25 + 1.5, MAX_RENDER_DIST)) {
+                continue;
+            }
+            float fade = SmoothAnimMath.envelope(t, 0.10f, 0.78f);
+            float yawRad = (float) Math.atan2(c.dirX, c.dirZ);
 
             ps.pushPose();
-            ps.translate(cx, cy, cz);
-            ps.mulPose(Axis.YP.rotationDegrees(yawDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(c.rollDeg));
+            ps.translate(cx - cam.x, cy - cam.y, cz - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(yawRad));
+            ps.mulPose(SCRATCH_Q.rotationZ(c.rollDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             int br = Math.round(CRIMSON_R * fade), bg = Math.round(CRIMSON_G * fade), bb = Math.round(CRIMSON_B * fade);
@@ -740,8 +753,8 @@ public final class NightmareVfxRenderer {
             for (int i = 0; i < SEG_20; i++) {
                 float u0 = (float) i / SEG_20;
                 float u1 = (float) (i + 1) / SEG_20;
-                float a0 = (float) Math.toRadians(Mth.lerp(u0, -78f, 78f));
-                float a1 = (float) Math.toRadians(Mth.lerp(u1, -78f, 78f));
+                float a0 = Mth.lerp(u0, -78f, 78f) * Mth.DEG_TO_RAD;
+                float a1 = Mth.lerp(u1, -78f, 78f) * Mth.DEG_TO_RAD;
 
                 float y0 = Mth.sin(a0) * c.waveHeight;
                 float y1 = Mth.sin(a1) * c.waveHeight;
@@ -768,7 +781,7 @@ public final class NightmareVfxRenderer {
         }
     }
 
-    private static void renderFallingSwords(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderFallingSwords(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (FALLING_SWORDS.isEmpty()) return;
         FALLING_SWORDS.removeIf(s -> (now - s.startTick) >= (s.travelTicks + s.holdTicks));
         if (FALLING_SWORDS.isEmpty()) return;
@@ -778,11 +791,14 @@ public final class NightmareVfxRenderer {
             float age = (float) (now - s.startTick);
             float moveT = Mth.clamp(age / Math.max(1f, s.travelTicks), 0f, 1f);
             // EaseInQuad plunge accelerating straight into the ground!
-            float drop = s.dropDist * (moveT * moveT);
+            float drop = s.dropDist * SmoothAnimMath.easeInQuad(moveT);
             double tipY = s.startY - drop;
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, s.x, tipY + s.swordLen * 0.5, s.z, s.swordLen * 0.6 + 2.0, MAX_RENDER_DIST)) {
+                continue;
+            }
             float fade = age <= s.travelTicks
                     ? Mth.clamp(age / 2.0f, 0.3f, 1.0f)
-                    : Mth.clamp(1.0f - (age - s.travelTicks) / Math.max(1f, s.holdTicks), 0f, 1f);
+                    : SmoothAnimMath.smoothstep(Mth.clamp(1.0f - (age - s.travelTicks) / Math.max(1f, s.holdTicks), 0f, 1f));
 
             int r = Math.round(SCARLET_R * fade);
             int g = Math.round(SCARLET_G * fade);
@@ -792,11 +808,11 @@ public final class NightmareVfxRenderer {
             int cb = Math.round(CORE_B * fade);
 
             ps.pushPose();
-            ps.translate(s.x, tipY, s.z);
+            ps.translate(s.x - cam.x, tipY - cam.y, s.z - cam.z);
             // Two perpendicular crossed quads forming a crisp 3D glowing greatsword from every angle!
             for (int plane = 0; plane < 2; plane++) {
                 ps.pushPose();
-                ps.mulPose(Axis.YP.rotationDegrees(plane * 90f + 45f));
+                ps.mulPose(SCRATCH_Q.rotationY((plane * 90f + 45f) * Mth.DEG_TO_RAD));
                 Matrix4f mat = ps.last().pose();
                 float hw = s.swordHalfWidth;
                 float h = s.swordLen;
@@ -811,7 +827,7 @@ public final class NightmareVfxRenderer {
         }
     }
 
-    private static void renderBeams(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderBeams(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, Frustum frustum, double now) {
         if (BEAMS.isEmpty()) return;
         BEAMS.removeIf(b -> (now - b.startTick) >= b.durationTicks);
         if (BEAMS.isEmpty()) return;
@@ -821,18 +837,22 @@ public final class NightmareVfxRenderer {
             VertexConsumer vc = null;
             for (BeamOrChain b : BEAMS) {
                 if (b.chainTexture != wantChain) continue;
+                double halfLen = b.length * 0.5;
+                if (!VfxRenderHelper.isSphereVisible(frustum, camera, cam,
+                        b.x + b.dx * halfLen, b.y + b.dy * halfLen, b.z + b.dz * halfLen,
+                        halfLen + Math.max(b.radiusStart, b.radiusEnd) + 1.5, MAX_RENDER_DIST)) {
+                    continue;
+                }
                 if (vc == null) {
                     vc = buf.getBuffer(wantChain ? NkRenderTypes.SOUL_CHAIN : NkRenderTypes.BEAM_SMOOTH);
                 }
                 float age = (float) (now - b.startTick);
                 float t = Mth.clamp(age / Math.max(1f, b.durationTicks), 0f, 1f);
-                float fade = t < 0.12f ? (t / 0.12f) : (1f - (t - 0.12f) / 0.88f);
-                fade = Mth.clamp(fade, 0f, 1f);
+                float fade = SmoothAnimMath.envelope(t, 0.12f, 0.12f);
 
                 ps.pushPose();
-                ps.translate(b.x, b.y, b.z);
-                Quaternionf orient = new Quaternionf().rotationTo(0f, 1f, 0f, (float) b.dx, (float) b.dy, (float) b.dz);
-                ps.mulPose(orient);
+                ps.translate(b.x - cam.x, b.y - cam.y, b.z - cam.z);
+                ps.mulPose(SCRATCH_Q.rotationTo(0f, 1f, 0f, (float) b.dx, (float) b.dy, (float) b.dz));
                 Matrix4f mat = ps.last().pose();
 
                 float vScroll = -age * (b.chainTexture ? 0.28f : 0.45f);
@@ -847,23 +867,25 @@ public final class NightmareVfxRenderer {
         }
     }
 
-    private static void renderStreaks(PoseStack ps, MultiBufferSource buf, double now) {
+    private static void renderStreaks(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (STREAKS.isEmpty()) return;
         STREAKS.removeIf(s -> (now - s.startTick) >= s.durationTicks);
         if (STREAKS.isEmpty()) return;
         VertexConsumer vc = buf.getBuffer(NkRenderTypes.SLASH_RIBBON);
 
         for (GroundSlashStreak s : STREAKS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, s.x, s.y, s.z, Math.max(s.length, s.height) * 0.7 + 1.5, MAX_RENDER_DIST)) {
+                continue;
+            }
             float age = (float) (now - s.startTick);
             float t = Mth.clamp(age / Math.max(1f, s.durationTicks), 0f, 1f);
-            float fade = t < 0.18f ? (t / 0.18f) : (1f - (t - 0.18f) / 0.82f);
-            fade = Mth.clamp(fade, 0f, 1f);
-            float stretch = 0.65f + 0.45f * (1f - (1f - t) * (1f - t));
+            float fade = SmoothAnimMath.envelope(t, 0.18f, 0.18f);
+            float stretch = 0.65f + 0.45f * SmoothAnimMath.easeOutQuad(t);
 
             ps.pushPose();
-            ps.translate(s.x, s.y, s.z);
-            ps.mulPose(Axis.YP.rotationDegrees(s.yawDeg));
-            ps.mulPose(Axis.ZP.rotationDegrees(s.tiltDeg));
+            ps.translate(s.x - cam.x, s.y - cam.y, s.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(s.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationZ(s.tiltDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
 
             float hl = s.length * 0.5f * stretch;
@@ -879,7 +901,7 @@ public final class NightmareVfxRenderer {
         }
     }
 
-    private static void renderSilhouettes(PoseStack ps, MultiBufferSource buf, double now, Camera camera) {
+    private static void renderSilhouettes(PoseStack ps, MultiBufferSource buf, Camera camera, Vec3 cam, double now) {
         if (SILHOUETTES.isEmpty()) return;
         SILHOUETTES.removeIf(s -> (now - s.startTick) >= s.durationTicks);
         if (SILHOUETTES.isEmpty()) return;
@@ -888,12 +910,15 @@ public final class NightmareVfxRenderer {
         for (ShadowSilhouette s : SILHOUETTES) {
             float age = (float) (now - s.startTick);
             float t = Mth.clamp(age / Math.max(1f, s.durationTicks), 0f, 1f);
-            float fade = (1f - t) * 0.85f;
             float rise = t * 1.4f;
+            if (!VfxRenderHelper.isSphereInRange(camera, cam, s.x, s.y + s.scale * 1.15 + rise, s.z, s.scale * 1.5 + 1.5, MAX_RENDER_DIST)) {
+                continue;
+            }
+            float fade = SmoothAnimMath.smoothstep(1f - t) * 0.85f;
 
             ps.pushPose();
-            ps.translate(s.x, s.y + s.scale * 1.15f + rise, s.z);
-            ps.mulPose(Axis.YP.rotationDegrees(-camera.getYRot()));
+            ps.translate(s.x - cam.x, s.y + s.scale * 1.15f + rise - cam.y, s.z - cam.z);
+            ps.mulPose(SCRATCH_Q.rotationY(-camera.getYRot() * Mth.DEG_TO_RAD));
             Matrix4f mat = ps.last().pose();
             float hs = s.scale * 1.35f;
             int r = Math.round(CRIMSON_R * fade), g = Math.round(CRIMSON_G * fade), b = Math.round(CRIMSON_B * fade);

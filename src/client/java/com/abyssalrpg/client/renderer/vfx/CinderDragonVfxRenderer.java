@@ -2,11 +2,11 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.network.CinderDragonVfxPayload;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -308,6 +309,9 @@ public final class CinderDragonVfxRenderer {
     private static final List<EnergySpearBolt> SPEARS = new ArrayList<>();
     private static final List<WingRibbonSegment> RIBBONS = new ArrayList<>();
     private static final List<SharpSpark> SPARKS = new ArrayList<>();
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final float[] ROAR_Z_OFFSETS = { 0.0f, 3.2f, 6.2f };
+    private static final float[] ROAR_MULTS = { 1.00f, 0.70f, 0.45f };
 
     private CinderDragonVfxRenderer() {}
 
@@ -555,8 +559,9 @@ public final class CinderDragonVfxRenderer {
 
         Camera camera = context.camera();
         Vec3 camPos = camera.getPosition();
+        Frustum frustum = context.frustum();
         float partialTick = context.tickCounter().getGameTimeDeltaPartialTick(true);
-        double now = clientTick + partialTick;
+        double now = SmoothAnimMath.exactTime(clientTick, partialTick);
 
         FLAT_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         CRACKS.removeIf(c -> (now - c.startTick) >= c.durationTicks);
@@ -575,116 +580,115 @@ public final class CinderDragonVfxRenderer {
                 else hasRadial = true;
             }
             if (hasRadial) {
-                renderCracksPass(poseStack, consumers.getBuffer(CinderRenderTypes.GROUND_CRACK), camPos, now, false);
+                renderCracksPass(poseStack, consumers.getBuffer(CinderRenderTypes.GROUND_CRACK), camera, camPos, now, false);
             }
             if (hasStraight) {
-                renderCracksPass(poseStack, consumers.getBuffer(CinderRenderTypes.STRAIGHT_CRACK), camPos, now, true);
+                renderCracksPass(poseStack, consumers.getBuffer(CinderRenderTypes.STRAIGHT_CRACK), camera, camPos, now, true);
             }
         }
 
         // PASS 2: VÒNG MA PHÁP TRẬN 2D FAIRY TAIL (Vòng rune ngoài + Ngôi sao 8 cánh trong xoay ngược chiều!)
         if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
             VertexConsumer outerVc = consumers.getBuffer(CinderRenderTypes.MAGIC_OUTER);
-            renderFlatCirclesPass(poseStack, outerVc, camPos, now, true);
-            renderVerticalCirclesPass(poseStack, outerVc, camPos, now, true);
+            renderFlatCirclesPass(poseStack, outerVc, camera, camPos, now, true);
+            renderVerticalCirclesPass(poseStack, outerVc, camera, camPos, now, true);
 
             VertexConsumer innerVc = consumers.getBuffer(CinderRenderTypes.MAGIC_INNER);
-            renderFlatCirclesPass(poseStack, innerVc, camPos, now, false);
-            renderVerticalCirclesPass(poseStack, innerVc, camPos, now, false);
+            renderFlatCirclesPass(poseStack, innerVc, camera, camPos, now, false);
+            renderVerticalCirclesPass(poseStack, innerVc, camera, camPos, now, false);
         }
 
         // PASS 3: LUỒNG LỬA RỒNG UV-SCROLLING (Hình nón mở rộng + 2 cặp mặt phẳng bắt chéo chữ X, nền alpha trong suốt!)
         if (!FLAME_STREAMS.isEmpty()) {
-            renderFlameStreamsPass(poseStack, consumers.getBuffer(CinderRenderTypes.FLAME_STREAM), camPos, now, false);
-            renderFlameStreamsPass(poseStack, consumers.getBuffer(CinderRenderTypes.FLAME_CORE), camPos, now, true);
+            renderFlameStreamsPass(poseStack, consumers.getBuffer(CinderRenderTypes.FLAME_STREAM), frustum, camera, camPos, now, false);
+            renderFlameStreamsPass(poseStack, consumers.getBuffer(CinderRenderTypes.FLAME_CORE), frustum, camera, camPos, now, true);
         }
 
         // PASS 4: BODY (Vệt chém sắc nét, thân mũi lao, dải lụa cánh)
         if (!SLASHES.isEmpty() || !SPEARS.isEmpty() || !RIBBONS.isEmpty()) {
             VertexConsumer bodyVc = consumers.getBuffer(CinderRenderTypes.BODY);
-            renderSlashesPass(poseStack, bodyVc, camPos, now, false);
-            renderSpearsPass(poseStack, bodyVc, camPos, now, false);
-            renderRibbonsPass(poseStack, bodyVc, camPos, now, false);
+            renderSlashesPass(poseStack, bodyVc, camera, camPos, now, false);
+            renderSpearsPass(poseStack, bodyVc, camera, camPos, now, false);
+            renderRibbonsPass(poseStack, bodyVc, camera, camPos, now, false);
         }
 
         // PASS 5: ADDITIVE GLOW (Lõi sáng vệt chém, mũi lao, dải lụa, tia lửa Parry)
         if (!SLASHES.isEmpty() || !SPEARS.isEmpty()
                 || !RIBBONS.isEmpty() || !SPARKS.isEmpty()) {
             VertexConsumer glowVc = consumers.getBuffer(CinderRenderTypes.GLOW);
-            renderSlashesPass(poseStack, glowVc, camPos, now, true);
-            renderSpearsPass(poseStack, glowVc, camPos, now, true);
-            renderRibbonsPass(poseStack, glowVc, camPos, now, true);
-            renderSparksPass(poseStack, glowVc, camPos, camera.rotation(), now);
+            renderSlashesPass(poseStack, glowVc, camera, camPos, now, true);
+            renderSpearsPass(poseStack, glowVc, camera, camPos, now, true);
+            renderRibbonsPass(poseStack, glowVc, camera, camPos, now, true);
+            renderSparksPass(poseStack, glowVc, camera, camPos, camera.rotation(), now);
         }
     }
 
-    private static void renderCracksPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double now, boolean straight) {
+    private static void renderCracksPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos, double now, boolean straight) {
         for (GroundCrack c : CRACKS) {
             if (c.straightLine != straight) continue;
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, c.radius + 1.0, 116.0)) continue;
             float t = Mth.clamp((float) ((now - c.startTick) / c.durationTicks), 0.0f, 1.0f);
-            float pop = Mth.clamp(t / 0.08f, 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.65f) / 0.35f, 0.0f, 1.0f);
+            float pop = SmoothAnimMath.easeOutCubic(Mth.clamp(t / 0.08f, 0.0f, 1.0f));
+            float fade = SmoothAnimMath.smoothstep(1.0f - Mth.clamp((t - 0.65f) / 0.35f, 0.0f, 1.0f));
             if (fade <= 0.01f) continue;
 
             poseStack.pushPose();
             poseStack.translate(c.x - camPos.x, c.y + 0.025f - camPos.y, c.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(c.rotDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(c.rotDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = poseStack.last().pose();
             addTexturedQuadXZ(vc, mat, c.radius * Mth.lerp(pop, 0.35f, 1.0f), 255, 255, 255, Math.round(245 * fade));
             poseStack.popPose();
         }
     }
 
-    private static void renderFlatCirclesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderFlatCirclesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                               double now, boolean outerLayer) {
         for (FlatMagicCircle c : FLAT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, Math.max(c.startRadius, c.endRadius) + 1.5, 132.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
-            float expand = Mth.clamp(age / Math.max(1.0f, c.expandTicks), 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
+            float expand = SmoothAnimMath.easeOutCubic(Mth.clamp(age / Math.max(1.0f, c.expandTicks), 0.0f, 1.0f));
+            float fade = SmoothAnimMath.smoothstep(1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f));
             if (fade <= 0.01f) continue;
 
             float curRadius = Mth.lerp(expand, c.startRadius, c.endRadius);
-            float rotDeg = outerLayer ? (age * 4.2f) : (-age * 5.8f);
+            float rotRad = (outerLayer ? (age * 4.2f) : (-age * 5.8f)) * Mth.DEG_TO_RAD;
 
             poseStack.pushPose();
             poseStack.translate(c.x - camPos.x, c.y + c.yOffset + (outerLayer ? 0.0f : 0.008f) - camPos.y, c.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(rotRad));
             Matrix4f mat = poseStack.last().pose();
             addTexturedQuadXZ(vc, mat, curRadius, 255, 255, 255, Math.round(248 * fade));
             poseStack.popPose();
         }
     }
 
-    private static void renderVerticalCirclesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderVerticalCirclesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                                   double now, boolean outerLayer) {
-        // Hỏa Long Hống: 3 vòng phép Fairy Tail dọc trục bắn: r = 4.0b -> 2.8b -> 1.8b (tỷ lệ 1.0, 0.70, 0.45)!
-        final float[] roarZOffsets = {0.0f, 3.2f, 6.2f};
-        final float[] roarMults = {1.00f, 0.70f, 0.45f};
-
         for (VerticalCircles c : VERT_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, c.baseRadius + 7.5, 132.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
-            float fade = 1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
+            float fade = SmoothAnimMath.smoothstep(1.0f - Mth.clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f));
             if (fade <= 0.01f) continue;
 
             poseStack.pushPose();
             poseStack.translate(c.x - camPos.x, c.y - camPos.y, c.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-c.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(c.pitchDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-c.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(c.pitchDeg * Mth.DEG_TO_RAD));
 
             int rings = Math.max(1, Math.min(3, c.ringCount));
             for (int i = 0; i < rings; i++) {
-                float open = Mth.clamp((age - i * 1.4f) / 3.0f, 0.0f, 1.0f);
+                float open = SmoothAnimMath.easeOutCubic(Mth.clamp((age - i * 1.4f) / 3.0f, 0.0f, 1.0f));
                 if (open <= 0.01f) continue;
-                float r = c.baseRadius * (rings == 1 ? 1.0f : roarMults[i]) * Mth.lerp(open, 0.30f, 1.0f);
-                float zOff = (rings == 1) ? 0.0f : roarZOffsets[i];
+                float r = c.baseRadius * (rings == 1 ? 1.0f : ROAR_MULTS[i]) * Mth.lerp(open, 0.30f, 1.0f);
+                float zOff = (rings == 1) ? 0.0f : ROAR_Z_OFFSETS[i];
                 float dir = ((i & 1) == 0 ? 1.0f : -1.0f) * (outerLayer ? 1.0f : -1.45f);
-                float rotDeg = age * 13.0f * dir;
+                float rotRad = age * 13.0f * dir * Mth.DEG_TO_RAD;
 
                 poseStack.pushPose();
                 poseStack.translate(0.0f, 0.0f, zOff + (outerLayer ? 0.0f : 0.025f));
-                poseStack.mulPose(Axis.ZP.rotationDegrees(rotDeg));
+                poseStack.mulPose(SCRATCH_Q.rotationZ(rotRad));
                 Matrix4f mat = poseStack.last().pose();
                 addTexturedQuadXY(vc, mat, r, 0.0f, 255, 255, 255, Math.round(250 * open * fade));
                 poseStack.popPose();
@@ -693,11 +697,12 @@ public final class CinderDragonVfxRenderer {
         }
     }
 
-    private static void renderSlashesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double now, boolean glowPass) {
+    private static void renderSlashesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos, double now, boolean glowPass) {
         for (CrimsonSlashArc s : SLASHES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, s.x, s.y, s.z, s.outerR + 2.0, 116.0)) continue;
             float t = Mth.clamp((float) ((now - s.startTick) / s.durationTicks), 0.0f, 1.0f);
             float headP = Mth.clamp(t / 0.36f, 0.0f, 1.0f);
-            float sweepHead = 1.0f - (1.0f - headP) * (1.0f - headP) * (1.0f - headP);
+            float sweepHead = SmoothAnimMath.easeOutCubic(headP);
             float sweepTail = Mth.clamp((t - 0.22f) / 0.78f, 0.0f, 0.94f);
             if (sweepHead <= sweepTail + 0.02f) continue;
             float fade = (t < 0.12f) ? (t / 0.12f) : (1.0f - Mth.clamp((t - 0.38f) / 0.62f, 0.0f, 1.0f));
@@ -705,9 +710,9 @@ public final class CinderDragonVfxRenderer {
 
             poseStack.pushPose();
             poseStack.translate(s.x - camPos.x, s.y - camPos.y, s.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-s.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(s.pitchDeg));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-s.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(s.pitchDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = poseStack.last().pose();
 
             int segs = 24;
@@ -747,29 +752,39 @@ public final class CinderDragonVfxRenderer {
      *   kết hợp 2 mặt phẳng bắt chéo hình chữ X (±45°), cuộn UV liên tục dọc chiều dài để tạo lưỡi lửa đỏ-cam phun trào từ mõm rồng.
      * - Lớp lõi (`corePass`, `cinder_flame_core.png`, `eyes` additive): 2 mặt phẳng X (0°/90°) + nón lõi vàng rực cuộn UV nhanh hơn.
      */
-    private static void renderFlameStreamsPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double now, boolean corePass) {
+    private static void renderFlameStreamsPass(PoseStack poseStack, VertexConsumer vc, Frustum frustum, Camera camera,
+                                               Vec3 camPos, double now, boolean corePass) {
         final int slices = 8;
         for (DragonFlameStream fs : FLAME_STREAMS) {
             float it = Mth.clamp((float) ((now - fs.updateTick) / Math.max(0.5, fs.interpTicks)), 0.0f, 1.0f);
-            double cx = Mth.lerp(it, fs.prevX, fs.targetX);
-            double cy = Mth.lerp(it, fs.prevY, fs.targetY);
-            double cz = Mth.lerp(it, fs.prevZ, fs.targetZ);
+            double cx = SmoothAnimMath.lerp(it, fs.prevX, fs.targetX);
+            double cy = SmoothAnimMath.lerp(it, fs.prevY, fs.targetY);
+            double cz = SmoothAnimMath.lerp(it, fs.prevZ, fs.targetZ);
             float cyaw = Mth.lerp(it, fs.prevYaw, fs.targetYaw);
             float cpitch = Mth.lerp(it, fs.prevPitch, fs.targetPitch);
             float baseLen = Mth.lerp(it, fs.prevLength, fs.targetLength);
 
             float openFrac = Mth.clamp((float) ((now - fs.spawnTick) / 3.5), 0.0f, 1.0f);
-            float openEase = 1.0f - (1.0f - openFrac) * (1.0f - openFrac) * (1.0f - openFrac);
-            float fadeOut = Mth.clamp((float) ((fs.expireTick - now) / 5.0), 0.0f, 1.0f);
+            float openEase = SmoothAnimMath.easeOutCubic(openFrac);
+            float fadeOut = SmoothAnimMath.smoothstep(Mth.clamp((float) ((fs.expireTick - now) / 5.0), 0.0f, 1.0f));
             float env = Math.min(Mth.clamp(openFrac * 1.4f, 0.0f, 1.0f), fadeOut);
             if (env <= 0.01f) continue;
 
             float curLen = Math.max(2.0f, baseLen * (0.18f + 0.82f * openEase));
+            float yawRad = cyaw * Mth.DEG_TO_RAD;
+            float pitchRad = cpitch * Mth.DEG_TO_RAD;
+            float cosP = Mth.cos(pitchRad);
+            double midX = cx - Mth.sin(yawRad) * cosP * (curLen * 0.5);
+            double midY = cy - Mth.sin(pitchRad) * (curLen * 0.5);
+            double midZ = cz + Mth.cos(yawRad) * cosP * (curLen * 0.5);
+            if (!VfxRenderHelper.isSphereVisible(frustum, camera, camPos, midX, midY, midZ, curLen * 0.55 + fs.halfWidth + 2.0, 148.0)) {
+                continue;
+            }
 
             poseStack.pushPose();
             poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-cyaw));
-            poseStack.mulPose(Axis.XP.rotationDegrees(cpitch));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-yawRad));
+            poseStack.mulPose(SCRATCH_Q.rotationX(pitchRad));
             Matrix4f mat = poseStack.last().pose();
 
             if (!corePass) {
@@ -900,7 +915,7 @@ public final class CinderDragonVfxRenderer {
     }
 
     /** Mũi lao năng lượng đỏ rực phóng thẳng từ vòng phép trên không xuống đất (Diệt Long Tinh Quang Trận). */
-    private static void renderSpearsPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double now, boolean glowPass) {
+    private static void renderSpearsPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos, double now, boolean glowPass) {
         for (EnergySpearBolt sp : SPEARS) {
             float t = Mth.clamp((float) ((now - sp.startTick) / sp.durationTicks), 0.0f, 1.0f);
             float headDist = t * sp.totalDist;
@@ -909,19 +924,22 @@ public final class CinderDragonVfxRenderer {
             float fade = 1.0f - Mth.clamp((t - 0.80f) / 0.20f, 0.0f, 1.0f);
             if (fade <= 0.01f) continue;
 
-            float yawDeg = computeYawDeg(sp.dirX, sp.dirZ);
-            float horiz = (float) Math.hypot(sp.dirX, sp.dirZ);
-            float pitchDeg = (float) (-Mth.atan2(sp.dirY, Math.max(1e-4f, horiz)) * Mth.RAD_TO_DEG);
-
             double sx = sp.x + sp.dirX * tailDist;
             double sy = sp.y + sp.dirY * tailDist;
             double sz = sp.z + sp.dirZ * tailDist;
             float segLen = Math.max(0.5f, headDist - tailDist);
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, sx + sp.dirX * segLen * 0.5, sy + sp.dirY * segLen * 0.5, sz + sp.dirZ * segLen * 0.5, segLen * 0.6 + 1.0, 128.0)) {
+                continue;
+            }
+
+            float yawRad = computeYawDeg(sp.dirX, sp.dirZ) * Mth.DEG_TO_RAD;
+            float horiz = (float) Math.hypot(sp.dirX, sp.dirZ);
+            float pitchRad = (float) (-Mth.atan2(sp.dirY, Math.max(1e-4f, horiz)));
 
             poseStack.pushPose();
             poseStack.translate(sx - camPos.x, sy - camPos.y, sz - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(pitchDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-yawRad));
+            poseStack.mulPose(SCRATCH_Q.rotationX(pitchRad));
             Matrix4f mat = poseStack.last().pose();
 
             float rTail = glowPass ? 0.16f : 0.34f;
@@ -935,15 +953,16 @@ public final class CinderDragonVfxRenderer {
     }
 
     /** 2 dải lụa ánh sáng đỏ rực kéo dọc hai đầu cánh suốt quá trình lướt Huyết Dực Xung Kích. */
-    private static void renderRibbonsPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double now, boolean glowPass) {
+    private static void renderRibbonsPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos, double now, boolean glowPass) {
         for (WingRibbonSegment rb : RIBBONS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, rb.x, rb.y, rb.z, rb.length + 1.5, 112.0)) continue;
             float t = Mth.clamp((float) ((now - rb.startTick) / rb.durationTicks), 0.0f, 1.0f);
             float fade = 1.0f - t;
             if (fade <= 0.01f) continue;
 
             poseStack.pushPose();
             poseStack.translate(rb.x - camPos.x, rb.y - camPos.y, rb.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-rb.yawDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-rb.yawDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = poseStack.last().pose();
 
             float halfW = glowPass ? 0.32f : 0.68f;
@@ -961,16 +980,20 @@ public final class CinderDragonVfxRenderer {
         }
     }
 
-    private static void renderSparksPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderSparksPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                          Quaternionf camRot, double now) {
         for (SharpSpark sp : SPARKS) {
             float age = (float) (now - sp.startTick);
             float t = Mth.clamp(age / sp.durationTicks, 0.0f, 1.0f);
             float fade = 1.0f - t;
             if (fade <= 0.01f) continue;
+            double sx = sp.ox + sp.vx * age;
+            double sy = sp.oy + sp.vy * age;
+            double sz = sp.oz + sp.vz * age;
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, sx, sy, sz, sp.size + 0.5, 84.0)) continue;
 
             poseStack.pushPose();
-            poseStack.translate(sp.ox + sp.vx * age - camPos.x, sp.oy + sp.vy * age - camPos.y, sp.oz + sp.vz * age - camPos.z);
+            poseStack.translate(sx - camPos.x, sy - camPos.y, sz - camPos.z);
             poseStack.mulPose(camRot);
             Matrix4f mat = poseStack.last().pose();
 

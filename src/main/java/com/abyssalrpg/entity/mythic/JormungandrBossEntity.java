@@ -12,6 +12,7 @@ import com.abyssalrpg.network.JormungandrPathSyncPayload;
 import com.abyssalrpg.network.JormungandrVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -281,9 +282,10 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     private record RecentDamage(long tick, float amount) {}
     private final Deque<RecentDamage> recentDamageWindow = new ArrayDeque<>();
 
-    // Chống double-hit qua proxy chồng nhau
+    // Chống double-hit qua proxy chồng nhau & tránh roll Parry 2 lần trên 1 đòn
     private long lastPartHitTick = -1L;
     @Nullable private UUID lastPartHitAttacker = null;
+    private boolean suppressHurtParryCheck = false;
 
     // Chống kẹt địa hình
     private Vec3 lastProgressPos = Vec3.ZERO;
@@ -332,7 +334,6 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         super(type, level, BossEvent.BossBarColor.PURPLE);
         this.moveControl = new SerpentSteeringMoveControl(this);
         this.xpReward = 1800;
-        this.noCulling = true;
         applyConfiguredPhase1BaseStats();
         this.refreshDimensions();
     }
@@ -463,9 +464,22 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         return new Vec3(-Math.sin(rad), 0.0, Math.cos(rad)).normalize();
     }
 
+    private double clientMouthX, clientMouthY, clientMouthZ;
+    private boolean clientMouthValid = false, clientMouthDirty = false;
+    private double clientTailX, clientTailY, clientTailZ;
+    private boolean clientTailValid = false, clientTailDirty = false;
+    private float clientTrackedYawDeg = 0.0f;
+    private float clientTrackedLookDownDeg = 0.0f;
+    private float clientRattleBlend = 0.0f;
+    private long clientLastLocatorFxTick = -1L;
+
     /** Vị trí miệng thực tế (`mouth_venom` ở đầu cổ S-Curve v6) để bắn Hắc Độc Long Hống, Ánh Nhìn Gorgon & 7 Mũi Nanh! */
     public Vec3 getMouthWorldPos() {
-        if (this.level().isClientSide && this.clientMouthWorldPos != null) {
+        if (this.level().isClientSide && this.clientMouthValid) {
+            if (this.clientMouthDirty || this.clientMouthWorldPos == null) {
+                this.clientMouthWorldPos = new Vec3(this.clientMouthX, this.clientMouthY, this.clientMouthZ);
+                this.clientMouthDirty = false;
+            }
             return this.clientMouthWorldPos;
         }
         return serpentModelPointToWorld(0.0f, 109.5f, -68.4f);
@@ -473,15 +487,55 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
 
     /** Vị trí chóp đuôi thực tế trong thế giới (cuối `body_14 -> tail_tip`). */
     public Vec3 getTailTipWorldPos() {
-        if (this.level().isClientSide && this.clientTailTipWorldPos != null) {
+        if (this.level().isClientSide && this.clientTailValid) {
+            if (this.clientTailDirty || this.clientTailTipWorldPos == null) {
+                this.clientTailTipWorldPos = new Vec3(this.clientTailX, this.clientTailY, this.clientTailZ);
+                this.clientTailDirty = false;
+            }
             return this.clientTailTipWorldPos;
         }
         return serpentModelPointToWorld(0.0f, 4.0f, 421.0f);
     }
 
+    public void updateClientMouthWorldPos(double x, double y, double z) {
+        this.clientMouthX = x;
+        this.clientMouthY = y;
+        this.clientMouthZ = z;
+        this.clientMouthValid = true;
+        this.clientMouthDirty = true;
+    }
+
+    public void updateClientTailWorldPos(double x, double y, double z) {
+        this.clientTailX = x;
+        this.clientTailY = y;
+        this.clientTailZ = z;
+        this.clientTailValid = true;
+        this.clientTailDirty = true;
+    }
+
     public void updateClientCapturedBones(@Nullable Vec3 mouthPos, @Nullable Vec3 tailPos) {
-        if (mouthPos != null) this.clientMouthWorldPos = mouthPos;
-        if (tailPos != null) this.clientTailTipWorldPos = tailPos;
+        if (mouthPos != null) updateClientMouthWorldPos(mouthPos.x, mouthPos.y, mouthPos.z);
+        if (tailPos != null) updateClientTailWorldPos(tailPos.x, tailPos.y, tailPos.z);
+    }
+
+    public void stepClientHeadAndRattle(float targetYawDeg, float targetLookDownDeg,
+                                        boolean headLocked, boolean rattleActive, float dtSec) {
+        stepClientHeadTrackWeight(headLocked, dtSec);
+        float goalYaw = headLocked ? 0.0f : targetYawDeg;
+        float goalLook = headLocked ? 0.0f : targetLookDownDeg;
+        this.clientTrackedYawDeg = SmoothAnimMath.expDampAngle(this.clientTrackedYawDeg, goalYaw, 10.0f, dtSec);
+        this.clientTrackedLookDownDeg = SmoothAnimMath.expDamp(this.clientTrackedLookDownDeg, goalLook, 10.0f, dtSec);
+        this.clientRattleBlend = SmoothAnimMath.expDamp(this.clientRattleBlend, rattleActive ? 1.0f : 0.0f, 9.0f, dtSec);
+    }
+
+    public float getClientTrackedYawDeg() { return this.clientTrackedYawDeg; }
+    public float getClientTrackedLookDownDeg() { return this.clientTrackedLookDownDeg; }
+    public float getClientRattleBlend() { return this.clientRattleBlend; }
+
+    public boolean consumeClientLocatorFxTick(long gameTick) {
+        if (this.clientLastLocatorFxTick == gameTick) return false;
+        this.clientLastLocatorFxTick = gameTick;
+        return true;
     }
 
     public SerpentPath getSerpentPath() { return this.serpentPath; }
@@ -619,6 +673,8 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     public boolean hasPendingShedSkinSlip() { return this.pendingShedSkinSlip; }
     public boolean hasPendingHoodAegis() { return this.pendingHoodAegis; }
     public boolean isHoodAegisReady() { return this.hoodAegisCooldownTicks <= 0; }
+    public void setHoodAegisCooldown(int ticks) { this.hoodAegisCooldownTicks = Math.max(this.hoodAegisCooldownTicks, Math.max(160, ticks)); }
+    public boolean isReadyToAttackSoon() { return this.meleeIntervalTicks <= 12 || this.magicIntervalTicks <= 12; }
 
     @Nullable
     public UUID consumeCounterAttackerId() {
@@ -765,14 +821,19 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         this.lastPartHitTick = now;
         this.lastPartHitAttacker = attackerId;
 
-        // Kiểm tra Parry Lắc Đầu Gạt Kiếm (35% khi đánh liên tiếp vào ĐẦU/CỔ!)
+        // Kiểm tra Parry Lắc Đầu Gạt Kiếm (chỉ roll ĐÚNG 1 LẦN cho đòn đánh vào đầu/cổ!)
         boolean hitHeadOrNeck = (part.getZone() == PartZone.HEAD || part.getProxyIndex() <= 2);
         if (hitHeadOrNeck && tryTriggerFangDeflect(source)) {
             return false;
         }
 
         float scaledAmt = amount * part.getZoneDamageMultiplier();
-        return this.hurt(source, scaledAmt);
+        this.suppressHurtParryCheck = true;
+        try {
+            return this.hurt(source, scaledAmt);
+        } finally {
+            this.suppressHurtParryCheck = false;
+        }
     }
 
     // =========================================================================
@@ -794,25 +855,26 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         return ((toAtk.x / h) * fwd.x + (toAtk.z / h) * fwd.z) > 0.15;
     }
 
-    /** V.2. Lắc Đầu Gạt Kiếm (35% Parry khi bị đánh liên tục cận chiến vào đầu/cổ -> nối Hit 1 nhanh +50%!). */
+    /** V.2. Lắc Đầu Gạt Kiếm (Parry khi bị đánh liên tục cận chiến vào đầu/cổ -> nối Hit 1 nhanh +50%!). */
     private boolean tryTriggerFangDeflect(DamageSource source) {
         if (this.level().isClientSide || this.isTransitioningPhase() || isBurrowed()) return false;
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || source.is(DamageTypeTags.IS_PROJECTILE)) return false;
         if (!(source.getEntity() instanceof LivingEntity attacker) || !attacker.isAlive()) return false;
-        if (this.fangDeflectCooldownTicks > 0 || getSkillState() != SkillState.IDLE) return false;
+        if (this.fangDeflectCooldownTicks > 0 || getSkillState() != SkillState.IDLE || isReadyToAttackSoon()) return false;
         if (this.distanceTo(attacker) > 12.0) return false;
 
         long now = this.level().getGameTime();
-        if (now - this.lastHeadHitTick <= 70L) {
+        if (now - this.lastHeadHitTick <= 60L) {
             this.consecutiveHeadHits++;
         } else {
             this.consecutiveHeadHits = 1;
         }
         this.lastHeadHitTick = now;
 
-        if (this.consecutiveHeadHits >= 2 && this.random.nextFloat() < JormungandrConfig.get().fangDeflectChance) {
+        float chance = Math.min(0.24f, JormungandrConfig.get().fangDeflectChance);
+        if (this.consecutiveHeadHits >= 3 && this.random.nextFloat() < chance) {
             this.consecutiveHeadHits = 0;
-            this.fangDeflectCooldownTicks = 140; // 7 giây hồi nội tại
+            this.fangDeflectCooldownTicks = 170; // 8.5 giây hồi nội tại
             this.pendingFangDeflect = true;
             this.counterAttackerId = attacker.getUUID();
             setSerpentSleeping(false);
@@ -824,7 +886,7 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
                 sl.playSound(null, BlockPos.containing(sparkPos), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.4f, 1.15f);
                 ModNetworking.sendJormungandrVfxNearby(sl, JormungandrVfxPayload.KIND_FANG_DEFLECT_SPARK, sparkPos, dir, 4.2f, 0);
                 // Đẩy nhẹ người tấn công khi bị gạt vũ khí
-                attacker.setDeltaMovement(attacker.getDeltaMovement().add(dir.x * 0.85, 0.25, dir.z * 0.85));
+                attacker.setDeltaMovement(attacker.getDeltaMovement().add(dir.x * 0.70, 0.22, dir.z * 0.70));
                 attacker.hurtMarked = true;
             }
             return true;
@@ -847,8 +909,8 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             this.calmSleepTicks = 0;
         }
 
-        // V.2. Lắc Đầu Gạt Kiếm nếu đánh cận chiến trực tiếp vào thân đầu
-        if (!this.level().isClientSide && isFrontalAttack(source) && tryTriggerFangDeflect(source)) {
+        // V.2. Lắc Đầu Gạt Kiếm nếu đánh cận chiến trực tiếp vào thân đầu (không roll lần 2 nếu đã qua hurtFromPart)
+        if (!this.level().isClientSide && !this.suppressHurtParryCheck && isFrontalAttack(source) && tryTriggerFangDeflect(source)) {
             return false;
         }
 
@@ -863,8 +925,8 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             if (this.level() instanceof ServerLevel sl) {
                 sl.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.2f, 0.85f);
                 if (this.hoodAegisReflectCooldown <= 0 && source.getEntity() instanceof LivingEntity attacker && isValidBossVictim(attacker)) {
-                    this.hoodAegisReflectCooldown = 8;
-                    float totalReflect = Math.max(4.0f, amount * cfg.hoodAegisReflectRatio);
+                    this.hoodAegisReflectCooldown = 14;
+                    float totalReflect = Mth.clamp(amount * cfg.hoodAegisReflectRatio, 4.0f, 24.0f);
                     Vec3 shieldCenter = serpentModelPointToWorld(0.0f, 48.0f, -24.0f);
                     Vec3 toAtk = attacker.position().add(0, 1.0, 0).subtract(shieldCenter);
                     // Bắn ngược 3 gai độc nhỏ phản 35% sát thương vào người tấn công!
@@ -933,6 +995,10 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     private void triggerPhase2Transition(float minFloorHp) {
         JormungandrConfig cfg = JormungandrConfig.get();
         this.hasEnteredPhase2 = true;
+        this.pendingFangDeflect = false;
+        this.pendingShedSkinSlip = false;
+        this.pendingHoodAegis = false;
+        this.consecutiveHeadHits = 0;
         this.entityData.set(DATA_HAS_ENTERED_PHASE2, true);
         this.transitionStartHp = Math.max(1.0f, Math.min(this.getHealth(), minFloorHp));
         this.setHealth(this.transitionStartHp);
@@ -1038,15 +1104,23 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         if (this.hoodAegisReflectCooldown > 0) this.hoodAegisReflectCooldown--;
         if (this.stuckRecoveryCooldown > 0) this.stuckRecoveryCooldown--;
 
-        if (getSkillState() == SkillState.IDLE && !this.isTransitioningPhase()) {
+        SkillState curSt = getSkillState();
+        if (!this.isTransitioningPhase() && curSt != SkillState.DEATH) {
+            boolean isGuardOrCounter = curSt == SkillState.HOOD_AEGIS
+                    || curSt == SkillState.FANG_DEFLECT
+                    || curSt == SkillState.SHED_SKIN_SLIP;
+            if (!isMeleeSkill(curSt) && this.meleeIntervalTicks > 0) this.meleeIntervalTicks--;
+            if ((curSt == SkillState.IDLE || isMeleeSkill(curSt) || isGuardOrCounter) && this.magicIntervalTicks > 0) {
+                this.magicIntervalTicks--;
+            }
+        }
+        if (curSt == SkillState.IDLE && !this.isTransitioningPhase()) {
             this.activeSkillWatchdogTicks = 0;
             if (!getActionAnimKey().isEmpty()) {
                 this.entityData.set(DATA_ACTION_ANIM_KEY, "");
             }
             if (this.globalSkillRestTicks > 0) this.globalSkillRestTicks--;
-            if (this.meleeIntervalTicks > 0) this.meleeIntervalTicks--;
-            if (this.magicIntervalTicks > 0) this.magicIntervalTicks--;
-        } else if (getSkillState() != SkillState.DEATH && !this.isTransitioningPhase()) {
+        } else if (curSt != SkillState.DEATH && !this.isTransitioningPhase()) {
             // Watchdog chống kẹt trạng thái skill trên Server/Client (nếu bị gián đoạn bởi khóa xoay hoặc quá thời hạn 6s -> reset sạch về IDLE!)
             this.activeSkillWatchdogTicks++;
             if (this.isRotationLocked() || this.activeSkillWatchdogTicks > 120) {
@@ -1239,6 +1313,9 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
     @Override
     public void die(DamageSource source) {
         this.entityData.set(DATA_ACTION_ANIM_KEY, "");
+        this.pendingFangDeflect = false;
+        this.pendingShedSkinSlip = false;
+        this.pendingHoodAegis = false;
         this.setSkillState(SkillState.DEATH);
         this.setHeadAnimationLocked(true);
         this.setBurrowed(false);
@@ -1290,6 +1367,9 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
         } else if (getBossDefense() <= 0.0f) {
             setBossDefense(JormungandrConfig.get().defense);
         }
+        if (!this.isTransitioningPhase() && this.isAlive()) {
+            clearSyncedActionState();
+        }
         this.snapSyncPrevAngles();
     }
 
@@ -1321,19 +1401,14 @@ public class JormungandrBossEntity extends AbstractGeoMythicBoss {
             return state.setAndContinue(ANIM_COMBAT_IDLE);
         }));
 
-        // Controller đòn đánh & kỹ năng ("action", transition = 0, đồng bộ trực tiếp qua SynchedEntityData):
-        // Trả về PlayState.STOP NGAY LẬP TỨC khi SkillState về IDLE hoặc animation vừa chạm khung cuối,
-        // giúp controller "movement" tiếp quản ngay trong cùng frame và giữ boss luôn đứng thẳng uy nghi!
-        controllers.add(new AnimationController<>(this, "action", 0, state -> {
+        // Controller đòn đánh & kỹ năng ("action", transition = 3 ticks chuyển mượt vào/ra thế chiến đấu S-Curve!):
+        controllers.add(new AnimationController<>(this, "action", 3, state -> {
             SkillState skill = getSkillState();
             String animKey = getActionAnimKey();
             if (!this.isAlive() || this.deathTime > 0
                     || skill == SkillState.IDLE || skill == SkillState.DEATH
                     || animKey.isEmpty()) {
-                if (this.clientActionWasActive) {
-                    this.clientActionWasActive = false;
-                    state.getController().forceAnimationReset();
-                }
+                this.clientActionWasActive = false;
                 return PlayState.STOP;
             }
 

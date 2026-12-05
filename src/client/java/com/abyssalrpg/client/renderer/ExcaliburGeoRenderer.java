@@ -40,6 +40,10 @@ import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
  */
 public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
     private static final ResourceLocation GUI_ICON_GOLDEN = AbyssalRpgMod.id("textures/item/excalibur.png");
+    private static final RenderType GUI_ICON_TYPE = RenderType.entityTranslucent(GUI_ICON_GOLDEN);
+    private static final RenderType BASE_CUTOUT_TYPE = RenderType.entityCutout(ExcaliburGeoModel.TEX_GOLDEN);
+    private static final RenderType SCAB_CUTOUT_TYPE = RenderType.entityCutoutNoCull(ExcaliburGeoModel.TEX_GOLDEN);
+    private static final RenderType GLOW_EYES_TYPE = RenderType.eyes(ExcaliburGeoModel.GLOW_GOLDEN);
     private static int currentRenderEntityId = -1;
     private static @Nullable ExcaliburGeoRenderer instance;
 
@@ -79,7 +83,8 @@ public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
     public static void renderThirdPersonDirect(ItemStack stack, PoseStack poseStack, MultiBufferSource bufferSource,
                                                int packedLight, int packedOverlay, int entityId) {
         ExcaliburGeoRenderer renderer = getOrCreateInstance();
-        float boost = (entityId != -1) ? ExcaliburAnimManager.getGlowBoost(entityId) : 0.0F;
+        float pt = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+        float boost = (entityId != -1) ? ExcaliburAnimManager.getGlowBoost(entityId, pt) : 0.0F;
         float energyFrac = (entityId != -1)
                 ? Mth.clamp(ExcaliburClientState.getPassive(entityId, stack).energy / ExcaliburItem.MAX_ENERGY, 0.0F, 1.0F)
                 : Mth.clamp(ExcaliburItem.getEnergy(stack) / ExcaliburItem.MAX_ENERGY, 0.0F, 1.0F);
@@ -98,7 +103,7 @@ public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
     @Override
     public RenderType getRenderType(ExcaliburItem animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityCutout(texture);
+        return ExcaliburGeoModel.TEX_GOLDEN.equals(texture) ? BASE_CUTOUT_TYPE : RenderType.entityCutout(texture);
     }
 
     @Override
@@ -119,7 +124,8 @@ public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
                 entityId = lp.getId();
             }
         }
-        float boost = (entityId != -1) ? ExcaliburAnimManager.getGlowBoost(entityId) : 0.0F;
+        float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+        float boost = (entityId != -1) ? ExcaliburAnimManager.getGlowBoost(entityId, partialTick) : 0.0F;
 
         if (transformType == ItemDisplayContext.GROUND
                 || transformType == ItemDisplayContext.FIXED
@@ -298,7 +304,8 @@ public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
 
         if (!sheathedStack.isEmpty()) {
             ExcaliburGeoRenderer renderer = getOrCreateInstance();
-            float boost = (entityId != -1) ? ExcaliburAnimManager.getGlowBoost(entityId) : 0.0F;
+            float pt = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+            float boost = (entityId != -1) ? ExcaliburAnimManager.getGlowBoost(entityId, pt) : 0.0F;
             float energyFrac = (entityId != -1)
                     ? Mth.clamp(ExcaliburClientState.getPassive(entityId, sheathedStack).energy / ExcaliburItem.MAX_ENERGY, 0.0F, 1.0F)
                     : Mth.clamp(ExcaliburItem.getEnergy(sheathedStack) / ExcaliburItem.MAX_ENERGY, 0.0F, 1.0F);
@@ -325,7 +332,7 @@ public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
     private static void drawAvalonScabbardMesh(PoseStack poseStack, MultiBufferSource bufferSource,
                                                int packedLight, int packedOverlay) {
         PoseStack.Pose pose = poseStack.last();
-        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(ExcaliburGeoModel.TEX_GOLDEN));
+        VertexConsumer vc = bufferSource.getBuffer(SCAB_CUTOUT_TYPE);
 
         // 1) Thân vỏ Avalon vàng kim thon mảnh ôm gọn lưỡi kiếm từ cổ vỏ (3.6px) tới mũi kiếm (27.4px)
         emitTexturedBox(vc, pose, -0.70F, 3.6F, -1.36F, +0.70F, 27.4F, +1.36F,
@@ -348,7 +355,7 @@ public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
                 0.79F, 0.48F, 0.90F, 0.58F, packedLight, packedOverlay);
 
         // Lớp phát sáng nhẹ cho cổ vỏ & mũi vỏ Avalon
-        VertexConsumer glowVc = bufferSource.getBuffer(RenderType.eyes(ExcaliburGeoModel.GLOW_GOLDEN));
+        VertexConsumer glowVc = bufferSource.getBuffer(GLOW_EYES_TYPE);
         emitTexturedBox(glowVc, pose, -0.84F, 3.3F, -1.54F, +0.84F, 5.4F, +1.54F,
                 0.79F, 0.60F, 0.89F, 0.70F, LightTexture.FULL_BRIGHT, packedOverlay);
         emitTexturedBox(glowVc, pose, -0.76F, 26.8F, -1.14F, +0.76F, 28.2F, +1.14F,
@@ -415,7 +422,7 @@ public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
     private static void renderCrispGuiIcon(ItemStack stack, ResourceLocation tex, PoseStack poseStack,
                                            MultiBufferSource bufferSource) {
         poseStack.pushPose();
-        RenderType type = RenderType.entityTranslucent(tex);
+        RenderType type = GUI_ICON_GOLDEN.equals(tex) ? GUI_ICON_TYPE : RenderType.entityTranslucent(tex);
         VertexConsumer vc = ItemRenderer.getFoilBufferDirect(bufferSource, type, true, stack.hasFoil());
         PoseStack.Pose pose = poseStack.last();
         float z = 0.5F;
@@ -455,9 +462,8 @@ public final class ExcaliburGeoRenderer extends GeoItemRenderer<ExcaliburItem> {
             int ch = Mth.clamp(Math.round(255.0F * intensity), 0, 255);
             int packedCol = FastColor.ARGB32.color(255, ch, ch, ch);
 
-            RenderType glowType = RenderType.eyes(ExcaliburGeoModel.GLOW_GOLDEN);
-            getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
-                    bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, packedCol);
+            getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, GLOW_EYES_TYPE,
+                    bufferSource.getBuffer(GLOW_EYES_TYPE), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, packedCol);
         }
     }
 }

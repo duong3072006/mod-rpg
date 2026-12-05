@@ -2,6 +2,7 @@ package com.abyssalrpg.client.model;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.entity.mythic.LeviathanBossEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import software.bernie.geckolib.animation.AnimationState;
@@ -49,6 +50,10 @@ public class LeviathanGeoModel extends GeoModel<LeviathanBossEntity> {
         return animatable.isEnragedVisual() ? TEX_ENRAGED : TEX_NORMAL;
     }
 
+    private static final String[] TAIL_BONES = {
+            "tail_1", "tail_2", "tail_3", "tail_4", "tail_5", "tail_6", "tail_7", "tail_8"
+    };
+
     @Override
     public ResourceLocation getAnimationResource(LeviathanBossEntity animatable) {
         return ANIMATION;
@@ -58,6 +63,7 @@ public class LeviathanGeoModel extends GeoModel<LeviathanBossEntity> {
     public void setCustomAnimations(LeviathanBossEntity animatable, long instanceId,
                                     AnimationState<LeviathanBossEntity> animationState) {
         super.setCustomAnimations(animatable, instanceId, animationState);
+        float dtSec = animatable.consumeClientAnimDtSec(animationState.getPartialTick());
 
         GeoBone neck = getAnimationProcessor().getBone("neck");
         GeoBone head = getAnimationProcessor().getBone("head");
@@ -65,20 +71,21 @@ public class LeviathanGeoModel extends GeoModel<LeviathanBossEntity> {
         if (head != null) head.setTrackingMatrices(true);
         if (tailTip != null) tailTip.setTrackingMatrices(true);
 
-        // Khi đang dùng skill, ngủ, lặn độn thổ, chuyển phase hoặc chết -> animation điều khiển 100%!
-        if (animatable.isHeadLockedByAnimation()) {
+        boolean locked = animatable.isHeadLockedByAnimation();
+        EntityModelData modelData = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
+
+        // Kẹp cứng Yaw ±42° & KHÓA netHeadPitch không bao giờ cho chúi đầu xuống mặt cỏ (chỉ ngang 0° hoặc ngẩng nhẹ lên trời)!
+        float safeNetYaw = (!locked && modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -42.0f, 42.0f) : 0.0f;
+        float safePitch = (!locked && modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), 0.0f, 18.0f) : 0.0f;
+        animatable.stepClientHeadTracking(safeNetYaw, safePitch, locked, dtSec);
+
+        float w = SmoothAnimMath.smoothstep(animatable.getClientHeadTrackWeight());
+        if (w <= 0.002f) {
             return;
         }
 
-        EntityModelData modelData = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
-        if (modelData == null) return;
-
-        // Kẹp cứng Yaw ±42° & KHÓA netHeadPitch không bao giờ cho chúi đầu xuống mặt cỏ (chỉ ngang 0° hoặc ngẩng nhẹ lên trời)!
-        float safeNetYaw = Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -42.0f, 42.0f);
-        float safePitch = Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), 0.0f, 18.0f);
-
-        float headYawRad = safeNetYaw * Mth.DEG_TO_RAD;
-        float headPitchRad = safePitch * Mth.DEG_TO_RAD;
+        float headYawRad = animatable.getClientTrackedYawDeg() * w * Mth.DEG_TO_RAD;
+        float headPitchRad = animatable.getClientTrackedPitchDeg() * w * Mth.DEG_TO_RAD;
 
         if (neck != null) {
             neck.setRotY(neck.getRotY() + headYawRad * 0.32f);
@@ -89,12 +96,12 @@ public class LeviathanGeoModel extends GeoModel<LeviathanBossEntity> {
             head.setRotX(head.getRotX() + headPitchRad * 0.35f);
         }
 
-        // Đuôi bám trễ mềm theo góc cua
+        // Đuôi bám trễ mềm theo góc cua (0 cấp phát String!)
         float tailLagYaw = Mth.clamp(-headYawRad * 0.12f, -0.24f, 0.24f);
-        for (int i = 1; i <= 8; i++) {
-            GeoBone tail = getAnimationProcessor().getBone("tail_" + i);
+        for (int i = 0; i < TAIL_BONES.length; i++) {
+            GeoBone tail = getAnimationProcessor().getBone(TAIL_BONES[i]);
             if (tail != null) {
-                tail.setRotY(tail.getRotY() + tailLagYaw * (0.30f + i * 0.05f));
+                tail.setRotY(tail.getRotY() + tailLagYaw * (0.30f + (i + 1) * 0.05f));
             }
         }
     }

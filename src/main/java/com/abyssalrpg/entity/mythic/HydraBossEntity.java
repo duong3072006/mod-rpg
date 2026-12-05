@@ -8,6 +8,7 @@ import com.abyssalrpg.entity.mythic.hydra.HydraHitboxPartEntity;
 import com.abyssalrpg.network.HydraVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -54,6 +55,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.EasingType;
 import software.bernie.geckolib.animation.RawAnimation;
 
 import java.util.ArrayDeque;
@@ -323,8 +325,11 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
 
     // --- 3 Cơ Chế Đỡ Đòn & Phản Dame ---
     private int phalanxCooldownTicks = 0;
+    private int phalanxReflectDebounceTicks = 0;
     private int fangParryCooldownTicks = 0;
     private int tailCounterCooldownTicks = 0;
+    private int consecutiveFrontPressureHits = 0;
+    private long lastFrontPressureHitTick = -100L;
     private final Deque<Long> recentFrontMeleeHits = new ArrayDeque<>();
     private final Deque<Long> recentRearHits = new ArrayDeque<>();
     private boolean fangParryPierceActive = false;
@@ -342,10 +347,20 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
     private final Map<BlockPos, Long> tempSoulFireBlocks = new HashMap<>();
     private final UUID[] flameRoarAssignedUuids = new UUID[HEAD_COUNT];
 
-    // --- Trạng thái Client ---
+    // --- Trạng thái Client (0 cấp phát) ---
     private int lastClientActionNonce = -1;
     private int clientFlameRoarStartTick = -1;
     private final Vec3[] clientHeadWorldPositions = new Vec3[HEAD_COUNT];
+    private final double[] clientHeadPosX = new double[HEAD_COUNT];
+    private final double[] clientHeadPosY = new double[HEAD_COUNT];
+    private final double[] clientHeadPosZ = new double[HEAD_COUNT];
+    private final boolean[] clientHeadPosValid = new boolean[HEAD_COUNT];
+    private final boolean[] clientHeadPosDirty = new boolean[HEAD_COUNT];
+    private final float[] clientHeadTrackYawDeg = new float[HEAD_COUNT];
+    private final float[] clientHeadTrackLookDownDeg = new float[HEAD_COUNT];
+    private final float[] clientHeadTrackWeights = new float[]{1.0f, 1.0f, 1.0f, 1.0f};
+    private final float[] clientRegenDroopBlend = new float[HEAD_COUNT];
+    private long clientLastIdleParticleTick = -1L;
     private final float[] lastRenderedHeadYawDeg = new float[HEAD_COUNT];
     private final float[] lastRenderedHeadPitchDeg = new float[HEAD_COUNT];
 
@@ -354,7 +369,6 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
         super(type, level, BossEvent.BossBarColor.BLUE);
         this.moveControl = new HydraMoveControl(this);
         this.xpReward = 450;
-        this.noCulling = true;
         SpiritHydraConfig cfg = SpiritHydraConfig.get();
         float maxHp = (float) cfg.maxHealth;
         initializeBossHealth(maxHp);
@@ -516,11 +530,41 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
         return (state == SkillState.SWEEPING_FANG_WHIP_R) ? SkillState.SWEEPING_FANG_WHIP_L : state;
     }
 
-    // --- Tọa độ xương thế giới thật ---
+    // --- Tọa độ xương thế giới thật (0 cấp phát trong vòng render) ---
     public void updateClientHeadWorldPosition(int headIdx, double wx, double wy, double wz) {
         if (headIdx >= 0 && headIdx < HEAD_COUNT) {
-            this.clientHeadWorldPositions[headIdx] = new Vec3(wx, wy, wz);
+            this.clientHeadPosX[headIdx] = wx;
+            this.clientHeadPosY[headIdx] = wy;
+            this.clientHeadPosZ[headIdx] = wz;
+            this.clientHeadPosValid[headIdx] = true;
+            this.clientHeadPosDirty[headIdx] = true;
         }
+    }
+
+    public void stepClientHeadTracking(int headIdx, float targetYawDeg, float targetLookDownDeg,
+                                       boolean locked, boolean regenDroop, float dtSec) {
+        if (headIdx < 0 || headIdx >= HEAD_COUNT) return;
+        this.clientHeadTrackWeights[headIdx] = SmoothAnimMath.expDamp(
+                this.clientHeadTrackWeights[headIdx], locked ? 0.0f : 1.0f, 12.0f, dtSec);
+        float goalYaw = locked ? 0.0f : targetYawDeg;
+        float goalLook = locked ? 0.0f : targetLookDownDeg;
+        this.clientHeadTrackYawDeg[headIdx] = SmoothAnimMath.expDampAngle(
+                this.clientHeadTrackYawDeg[headIdx], goalYaw, 10.0f, dtSec);
+        this.clientHeadTrackLookDownDeg[headIdx] = SmoothAnimMath.expDamp(
+                this.clientHeadTrackLookDownDeg[headIdx], goalLook, 10.0f, dtSec);
+        this.clientRegenDroopBlend[headIdx] = SmoothAnimMath.expDamp(
+                this.clientRegenDroopBlend[headIdx], regenDroop ? 1.0f : 0.0f, 8.0f, dtSec);
+    }
+
+    public float getClientHeadTrackYawDeg(int headIdx) { return this.clientHeadTrackYawDeg[headIdx]; }
+    public float getClientHeadTrackLookDownDeg(int headIdx) { return this.clientHeadTrackLookDownDeg[headIdx]; }
+    public float getClientHeadTrackWeight(int headIdx) { return this.clientHeadTrackWeights[headIdx]; }
+    public float getClientRegenDroopBlend(int headIdx) { return this.clientRegenDroopBlend[headIdx]; }
+
+    public boolean consumeClientIdleParticleTick(long gameTick) {
+        if (this.clientLastIdleParticleTick == gameTick) return false;
+        this.clientLastIdleParticleTick = gameTick;
+        return true;
     }
 
     public void recordClientHeadDebugAngles(int headIdx, float yawDeg, float pitchDeg) {
@@ -579,22 +623,38 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
         return aux & 7;
     }
 
-    /** Hệ số hòa trộn (0..1) để xoay cổ/đầu mượt mà vào mục tiêu trong suốt 2.40s của Tứ Long Oan Hồn Hống. */
+    /** Hệ số hòa trộn mượt smoothstep (0..1) để xoay cổ/đầu vào mục tiêu trong suốt 2.40s của Tứ Long Oan Hồn Hống. */
     public float getFlameRoarTrackBlend(float partialTick) {
         if (getSkillState() != SkillState.QUAD_SOUL_FLAME_ROAR) return 0.0f;
         if (this.clientFlameRoarStartTick < 0) {
             this.clientFlameRoarStartTick = this.tickCount;
         }
-        float elapsed = (this.tickCount - this.clientFlameRoarStartTick) + partialTick;
+        float elapsed = SmoothAnimMath.exactElapsed(this.tickCount, this.clientFlameRoarStartTick, partialTick);
         float speed = Math.max(0.5f, getSyncedActionAnimSpeed());
         float scaled = elapsed * speed;
         if (scaled < 12.0f) {
-            return Mth.clamp(scaled / 12.0f, 0.0f, 1.0f);
+            return SmoothAnimMath.smoothstep(scaled / 12.0f);
         }
         if (scaled > 40.0f) {
-            return Mth.clamp((48.0f - scaled) / 8.0f, 0.0f, 1.0f);
+            return SmoothAnimMath.smoothstep((48.0f - scaled) / 8.0f);
         }
         return 1.0f;
+    }
+
+    /** Ghi tọa độ gốc đầu nội suy theo {@code partialTick} vào mảng {@code out3} (0 cấp phát Vec3!). */
+    public void fillApproxHeadAnchor(int headIdx, float partialTick, double[] out3) {
+        int idx = Mth.clamp(headIdx, 0, HEAD_COUNT - 1);
+        float[] pivot = HEAD_MODEL_MOUTH_PIVOTS[idx];
+        double unitScale = getTotalRenderScale() / 16.0;
+        double rad = SmoothAnimMath.rotLerp(partialTick, this.yBodyRotO, this.yBodyRot) * Mth.DEG_TO_RAD;
+        double fwdX = -Math.sin(rad);
+        double fwdZ = Math.cos(rad);
+        double sideX = -Math.cos(rad);
+        double sideZ = -Math.sin(rad);
+        double forwardUnits = -pivot[2];
+        out3[0] = SmoothAnimMath.lerp(partialTick, this.xo, this.getX()) + (sideX * pivot[0] + fwdX * forwardUnits) * unitScale;
+        out3[1] = SmoothAnimMath.lerp(partialTick, this.yo, this.getY()) + (pivot[1] * unitScale);
+        out3[2] = SmoothAnimMath.lerp(partialTick, this.zo, this.getZ()) + (sideZ * pivot[0] + fwdZ * forwardUnits) * unitScale;
     }
 
     /**
@@ -626,7 +686,11 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
 
     public Vec3 getHeadWorldPosition(int headIdx) {
         int idx = Mth.clamp(headIdx, 0, HEAD_COUNT - 1);
-        if (this.level().isClientSide && this.clientHeadWorldPositions[idx] != null) {
+        if (this.level().isClientSide && this.clientHeadPosValid[idx]) {
+            if (this.clientHeadPosDirty[idx] || this.clientHeadWorldPositions[idx] == null) {
+                this.clientHeadWorldPositions[idx] = new Vec3(this.clientHeadPosX[idx], this.clientHeadPosY[idx], this.clientHeadPosZ[idx]);
+                this.clientHeadPosDirty[idx] = false;
+            }
             return this.clientHeadWorldPositions[idx];
         }
         float[] pivot = HEAD_MODEL_MOUTH_PIVOTS[idx];
@@ -772,6 +836,7 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
                 this.magicIntervalTicks--;
             }
             if (this.phalanxCooldownTicks > 0) this.phalanxCooldownTicks--;
+            if (this.phalanxReflectDebounceTicks > 0) this.phalanxReflectDebounceTicks--;
             if (this.fangParryCooldownTicks > 0) this.fangParryCooldownTicks--;
             if (this.tailCounterCooldownTicks > 0) this.tailCounterCooldownTicks--;
 
@@ -795,6 +860,12 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
                     this.entityData.set(DATA_SKILL_STATE, SkillState.IDLE.id);
                     this.entityData.set(DATA_ACTION_ANIM_SPEED, 1.0f);
                 }
+            } else if (getSkillState() != SkillState.IDLE && getSkillState() != SkillState.DEATH) {
+                // Failsafe chống kẹt SkillState (vd sau reload thế giới)
+                this.entityData.set(DATA_REGEN_HEAD_INDEX, -1);
+                this.entityData.set(DATA_PHALANX_TICKS, 0);
+                this.entityData.set(DATA_SKILL_STATE, SkillState.IDLE.id);
+                this.entityData.set(DATA_ACTION_ANIM_SPEED, 1.0f);
             }
 
             // Kiểm tra Tái Sinh Đầu Rồng mỗi mốc mất 25% máu (75% / 50% / 25%)!
@@ -1836,64 +1907,83 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
                 }
             }
 
-            // 1. BỨC TƯỜNG TỨ CỔ (Quad-Neck Phalanx Wall): tự động đan 4 cổ khi bị đòn tầm xa / tụ lực lớn từ phía trước!
-            boolean bigFrontHit = attackDot > 0.05 && (isProjectile || amount >= 18.0f
-                    || (attacker instanceof Player pl && pl.isUsingItem()));
-            if (!isPhalanxWallActive() && this.phalanxCooldownTicks <= 0
-                    && getSkillState() == SkillState.IDLE && bigFrontHit) {
-                activatePhalanxWall(sl, attacker);
+            boolean readyToAttackSoon = this.meleeIntervalTicks <= 15 || this.magicIntervalTicks <= 15;
+            boolean wasPhalanxActive = isPhalanxWallActive();
+
+            // 1. BỨC TƯỜNG TỨ CỔ (Quad-Neck Phalanx Wall): chỉ dựng khi chịu đạn hoặc dồn sát thương nhiều đòn trước mặt (không bật 100% ở hit đầu!)
+            if (!wasPhalanxActive && this.phalanxCooldownTicks <= 0
+                    && getSkillState() == SkillState.IDLE && !readyToAttackSoon && attackDot > 0.05) {
+                long now = sl.getGameTime();
+                if (now - this.lastFrontPressureHitTick <= 50L) {
+                    this.consecutiveFrontPressureHits++;
+                } else {
+                    this.consecutiveFrontPressureHits = 1;
+                }
+                this.lastFrontPressureHitTick = now;
+
+                boolean triggerByProjectile = isProjectile && this.random.nextFloat() < 0.35f;
+                boolean triggerByBurst = !isProjectile && amount >= 18.0f
+                        && this.consecutiveFrontPressureHits >= 4 && this.random.nextFloat() < 0.28f;
+                if (triggerByProjectile || triggerByBurst) {
+                    this.consecutiveFrontPressureHits = 0;
+                    activatePhalanxWall(sl, attacker);
+                }
             }
 
-            if (isPhalanxWallActive() && attackDot > -0.15) {
+            // Chỉ chặn/phản những đòn đánh VÀO tường cổ đã dựng sẵn (không nuốt/phản chính đòn vừa kích hoạt!)
+            if (wasPhalanxActive && attackDot > -0.15) {
                 float origDmg = amount;
                 amount *= cfg.phalanxDamageMultiplier; // Giảm 80% sát thương nhận vào!
 
-                if (attacker instanceof LivingEntity livingAttacker && livingAttacker.isAlive() && attacker != this) {
+                if (this.phalanxReflectDebounceTicks <= 0
+                        && attacker instanceof LivingEntity livingAttacker && livingAttacker.isAlive() && attacker != this) {
+                    this.phalanxReflectDebounceTicks = 14;
                     Vec3 wallPos = getChestFrontWorldPos().add(getForwardHoriz().scale(3.0));
                     Vec3 targetCenter = livingAttacker.position().add(0, 1.1, 0);
-                    // Lóe vòng phép Fairy Tail màu xanh ngọc + bắn trả 45% sát thương dưới dạng gai năng lượng xanh!
+                    // Lóe vòng phép Fairy Tail màu xanh ngọc + bắn trả sát thương có debounce 14t!
                     ModNetworking.sendHydraVfxNearby(sl, HydraVfxPayload.KIND_PHALANX_REFLECT,
                             wallPos, targetCenter.subtract(wallPos), 4.8f, 0);
                     sl.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.2f, 1.05f);
                     sl.playSound(null, this.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 2.2f, 1.35f);
 
-                    float reflected = Mth.clamp(origDmg * cfg.phalanxReflectFraction, 4.0f, 24.0f);
+                    float reflected = Mth.clamp(origDmg * cfg.phalanxReflectFraction, 4.0f, 22.0f);
                     KatanaCombatHandler.runUnparryableMagic(() ->
                             livingAttacker.hurt(this.damageSources().indirectMagic(this, this), reflected));
                     Vec3 away = targetCenter.subtract(this.position());
                     double ah = Math.max(0.1, Math.hypot(away.x, away.z));
-                    livingAttacker.setDeltaMovement((away.x / ah) * 1.15, 0.30, (away.z / ah) * 1.15);
+                    livingAttacker.setDeltaMovement((away.x / ah) * 0.85, 0.28, (away.z / ah) * 0.85);
                     livingAttacker.hurtMarked = true;
                 }
             }
 
-            // 2. GẠT KIẾM ĐỘC NHA (Fang Cross-Parry — 35% khi đánh cận chiến phía trước chân/cổ!)
-            if (isDirectMelee && attackDot >= -0.10 && !isPhalanxWallActive()
+            // 2. GẠT KIẾM ĐỘC NHA (Fang Cross-Parry — 22% khi đánh cận chiến liên tục 3 hit phía trước!)
+            if (isDirectMelee && attackDot >= -0.10 && !isPhalanxWallActive() && !readyToAttackSoon
                     && getSkillState() == SkillState.IDLE && this.fangParryCooldownTicks <= 0) {
                 long now = sl.getGameTime();
                 while (!this.recentFrontMeleeHits.isEmpty() && (now - this.recentFrontMeleeHits.peekFirst()) > 45L) {
                     this.recentFrontMeleeHits.pollFirst();
                 }
                 this.recentFrontMeleeHits.addLast(now);
-                if (this.recentFrontMeleeHits.size() >= 2 && this.random.nextFloat() < cfg.fangParryChance) {
+                float effectiveParryChance = Math.min(0.22f, cfg.fangParryChance);
+                if (this.recentFrontMeleeHits.size() >= 3 && this.random.nextFloat() < effectiveParryChance) {
                     this.recentFrontMeleeHits.clear();
-                    this.fangParryCooldownTicks = 65;
+                    this.fangParryCooldownTicks = 150;
                     triggerFangCrossParry(sl, (LivingEntity) attacker);
                     return false;
                 }
             }
 
-            // 3. QUẬT ĐUÔI PHẢN KÍCH (Tail Counter-Lash — 3 hit liên tục sau lưng!)
-            if (isDirectMelee && attackDot < -0.15 && getSkillState() == SkillState.IDLE
+            // 3. QUẬT ĐUÔI PHẢN KÍCH (Tail Counter-Lash — 4 hit liên tục sau lưng!)
+            if (isDirectMelee && attackDot < -0.15 && !readyToAttackSoon && getSkillState() == SkillState.IDLE
                     && this.tailCounterCooldownTicks <= 0) {
                 long now = sl.getGameTime();
                 while (!this.recentRearHits.isEmpty() && (now - this.recentRearHits.peekFirst()) > 60L) {
                     this.recentRearHits.pollFirst();
                 }
                 this.recentRearHits.addLast(now);
-                if (this.recentRearHits.size() >= 3) {
+                if (this.recentRearHits.size() >= 4) {
                     this.recentRearHits.clear();
-                    this.tailCounterCooldownTicks = 75;
+                    this.tailCounterCooldownTicks = 130;
                     triggerTailCounterLash(sl, (LivingEntity) attacker);
                 }
             }
@@ -1908,9 +1998,9 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
 
     private void activatePhalanxWall(ServerLevel level, @Nullable Entity attacker) {
         if (attacker instanceof LivingEntity le) faceTargetImmediate(le);
-        beginAction(SkillState.PHALANX_WALL, 32); // 1.60s
-        this.entityData.set(DATA_PHALANX_TICKS, 34);
-        this.phalanxCooldownTicks = 145;
+        beginAction(SkillState.PHALANX_WALL, 30); // 1.50s đồng bộ chặt giữa action và shield
+        this.entityData.set(DATA_PHALANX_TICKS, 30);
+        this.phalanxCooldownTicks = 240;          // 12.0s hồi chiêu rõ ràng
         level.playSound(null, this.blockPosition(), SoundEvents.IRON_GOLEM_HURT, SoundSource.HOSTILE, 2.2f, 0.72f);
         level.playSound(null, this.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.8f, 1.25f);
     }
@@ -1927,12 +2017,11 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
         level.playSound(null, this.blockPosition(), SoundEvents.ANVIL_PLACE, SoundSource.HOSTILE, 2.4f, 1.48f);
         level.playSound(null, this.blockPosition(), ModSounds.KATANA_PARRY, SoundSource.HOSTILE, 2.5f, 0.88f);
 
-        // Khựng người chơi 0.7s (14t) để đầu giữa lao tới cắn phản công tốc độ +50%!
-        attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 14, 4, false, true, true));
-        attacker.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 14, 4, false, true, true));
-        attacker.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 14, 2, false, true, true));
+        // Khựng nhẹ người chơi (bỏ Mining Fatigue V để người chơi không bị khóa tay đánh!)
+        attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 1, false, true, true));
+        attacker.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 10, 0, false, true, true));
         if (attacker instanceof Player p && !p.getMainHandItem().isEmpty()) {
-            p.getCooldowns().addCooldown(p.getMainHandItem().getItem(), 14);
+            p.getCooldowns().addCooldown(p.getMainHandItem().getItem(), 6);
         }
 
         final UUID targetId = attacker.getUUID();
@@ -2302,6 +2391,13 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
         }
         syncHeadPoolsToCurrentHealth();
         refreshBossTitle();
+        if (this.isAlive()) {
+            this.actionTicksRemaining = 0;
+            this.entityData.set(DATA_SKILL_STATE, SkillState.IDLE.id);
+            this.entityData.set(DATA_PHALANX_TICKS, 0);
+            this.entityData.set(DATA_REGEN_HEAD_INDEX, -1);
+            this.entityData.set(DATA_ACTION_ANIM_SPEED, 1.0f);
+        }
         snapSyncPrevAngles();
     }
 
@@ -2464,7 +2560,7 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
     // =========================================================================
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 2, state -> {
+        controllers.add(new AnimationController<>(this, "main", 4, state -> {
             SkillState skill = getSkillState();
             if (!this.isAlive() || this.deathTime > 0 || skill == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);
@@ -2497,7 +2593,8 @@ public class HydraBossEntity extends AbstractGeoMythicBoss {
                 return state.setAndContinue(ANIM_SLEEP);
             }
             return state.setAndContinue(ANIM_COMBAT_IDLE);
-        }).setAnimationSpeedHandler(anim -> (double) anim.getSyncedActionAnimSpeed()));
+        }).setOverrideEasingType(EasingType.EASE_IN_OUT_SINE)
+          .setAnimationSpeedHandler(anim -> (double) anim.getSyncedActionAnimSpeed()));
     }
 
     @Nullable

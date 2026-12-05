@@ -14,7 +14,6 @@ import com.abyssalrpg.registry.ModEnchantments;
 import com.abyssalrpg.registry.ModItems;
 import com.abyssalrpg.registry.ModSounds;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -82,23 +81,26 @@ public final class TogetsuCombatHandler {
     public static final long TRANSFORM_COOLDOWN_TICKS = 120L;  // 6.0 giây mỗi lần đổi form
     public static final int FUSION_DURATION_TICKS = 300;       // 15.0 giây duy trì trạng thái Song Nguyệt
     public static final int VORPAL_COOLDOWN_TICKS = 140;       // 7.0 giây hồi chiêu Crescent Vorpal
-    public static final int PIN_FLURRY_COOLDOWN_TICKS = 160;   // 8.0 giây hồi chiêu Lao Đè 12 Liên Đâm
-    public static final int WAVE_SLASH_COOLDOWN_TICKS = 70;    // 3.5 giây hồi chiêu Signature RMB Crescent Wave Slash
+    public static final int PIN_FLURRY_COOLDOWN_TICKS = 180;   // 9.0 giây hồi chiêu Lao Đè 10 Liên Đâm
+    public static final int WAVE_SLASH_COOLDOWN_TICKS = 70;    // 3.5 giây hồi chiêu Crescent Wave Slash (chỉ Dạng Song Nguyệt)
     private static final double WAVE_SLASH_RANGE = 16.0;       // Tầm phóng sóng lưỡi liềm xoay tròn 16 block
     private static final int WAVE_SLASH_TRAVEL_TICKS = 11;     // Bay 16 block trong 11 ticks (~0.55s)
-    private static final float WAVE_SLASH_DAMAGE_MULT = 1.85F; // 185% sát thương gốc + xuyên 25% DEF AoE dọc đường bay
+    private static final float WAVE_SLASH_DAMAGE_MULT = 1.50F; // 150% sát thương gốc + xuyên 20% DEF AoE dọc đường bay
     private static final long CHARGE_DECAY_IDLE_TICKS = 100L;  // 5.0 giây không đánh sẽ giảm dần fusion_charge
     private static final float CHARGE_DECAY_PER_TICK = 0.20F;  // -4.0 điểm / giây
     private static final float SLASH_CHARGE_GAIN = 10.0F;      // +10 điểm nguyện lực mỗi nhát chém ở dạng tách!
     private static final float WAXING_EMPOWER_BONUS = 0.30F;   // +30% sát thương đòn kế tiếp
     public static final int VORPAL_CHARGE_TICKS = 40;          // Gồng lực tư thế rút kiếm Zenitsu 2.0 giây (40 ticks)!
-    private static final float VORPAL_BASE_MULT = 3.60F;       // 360% sát thương cơ bản (× 1.5 Crit, xuyên 100% DEF!)
+    private static final float VORPAL_BASE_MULT = 3.50F;       // 350% sát thương cơ bản (× 1.2 Crit, xuyên 50% DEF!)
+    private static final float VORPAL_CRIT_MULT = 1.20F;       // Hệ số Chí Mạng ×1.2 cho Crescent Vorpal
+    private static final float VORPAL_ARMOR_PIERCE = 0.50F;    // Bỏ qua 50% giáp thường & BossDefense
     private static final int VORPAL_WEAKNESS_TICKS = 100;      // Dính Suy Yếu (Weakness I) trong 5 giây sau khi dùng!
     private static final double VORPAL_RANGE = 20.0;           // Tầm xa 20 block!
     private static final double PIN_SEARCH_RANGE = 15.0;       // Bán kính 15.0 block khóa mục tiêu Lao Tới Địch!
-    private static final int PIN_TOTAL_HITS = 12;
-    private static final float PIN_DAMAGE_MULT = 1.60F;
-    private static final float PIN_BASE_ARMOR_PIERCE = 0.10F;
+    private static final int PIN_TOTAL_HITS = 10;
+    private static final float PIN_DAMAGE_MULT = 0.80F;
+    private static final float PIN_CHARGE_PER_HIT = 2.5F;
+    private static final float PIN_BASE_ARMOR_PIERCE = 0.06F;
 
     private static final ResourceLocation UNDERDOG_SPEED_ID = AbyssalRpgMod.id("togetsu_underdog_speed");
 
@@ -244,15 +246,14 @@ public final class TogetsuCombatHandler {
             return false;
         }
         ActivePinFlurry pin = ACTIVE_PINS.get(player.getUUID());
-        return pin != null && pin.tick <= 31;
+        return pin != null && pin.tick <= 27;
     }
 
     /**
-     * Tính **Nội tại Kẻ Thách Thức / Nghịch Lý Cấp Độ** (`0.0F .. 1.00F` -> tối đa **`+100%` sát thương**):
-     * - So sánh `MAX_HEALTH` của mục tiêu với máu tối đa của người chơi (`>= 20 HP`):
-     *   + Đánh Warden (`500 HP` / `20 HP` = `25×`) đạt chính xác **`+80%` (`0.80F`)** từ chênh lệch HP!
-     * - So sánh thêm Giáp / `BossDefenseHolder` của mục tiêu so với người chơi: cộng tối đa **`+20%` (`0.20F`)**!
-     * - Tổng khuếch đại tối đa **`+100%` (`1.00F`)** trước Boss / kẻ địch trâu hơn vượt bậc!
+     * Tính **Nội tại Kẻ Thách Thức / Nghịch Lý Cấp Độ** (`0.0F .. 0.60F` -> tối đa **`+60%` sát thương**):
+     * - So sánh `MAX_HEALTH` của mục tiêu với máu tối đa của người chơi (`>= 20 HP`) -> cộng tối đa **`+48%` (`0.48F`)**.
+     * - So sánh thêm Giáp / `BossDefenseHolder` của mục tiêu so với người chơi -> cộng tối đa **`+12%` (`0.12F`)**.
+     * - Tổng khuếch đại tối đa **`+60%` (`0.60F`)** trước Boss / kẻ địch trâu hơn vượt bậc!
      */
     public static float computeUnderdogDamageBonus(Player player, @Nullable LivingEntity target) {
         if (target == null) {
@@ -263,7 +264,7 @@ public final class TogetsuCombatHandler {
         float hpBonus = 0.0F;
         if (targetMaxHp > playerMaxHp) {
             double ratio = targetMaxHp / (double) playerMaxHp;
-            hpBonus = (float) Mth.clamp(Math.log(ratio) / Math.log(25.0), 0.0, 1.0) * 0.80F;
+            hpBonus = (float) Mth.clamp(Math.log(ratio) / Math.log(25.0), 0.0, 1.0) * 0.48F;
         }
         float targetDef = target.getArmorValue();
         if (target instanceof BossDefenseHolder holder) {
@@ -272,12 +273,12 @@ public final class TogetsuCombatHandler {
         float armorBonus = 0.0F;
         float defGap = targetDef - player.getArmorValue();
         if (defGap > 0.0F) {
-            armorBonus = Mth.clamp(defGap / 30.0F, 0.0F, 1.0F) * 0.20F;
+            armorBonus = Mth.clamp(defGap / 30.0F, 0.0F, 1.0F) * 0.12F;
         }
         if (target instanceof AbstractAbyssalBoss) {
-            hpBonus = Math.max(hpBonus, 0.60F);
+            hpBonus = Math.max(hpBonus, 0.36F);
         }
-        return Mth.clamp(hpBonus + armorBonus, 0.0F, 1.00F);
+        return Mth.clamp(hpBonus + armorBonus, 0.0F, 0.60F);
     }
 
     public static float getActiveArmorPierceFraction(LivingEntity victim, DamageSource source) {
@@ -322,7 +323,7 @@ public final class TogetsuCombatHandler {
             }
 
             if (TogetsuItem.isFused(main)) {
-                // Duy trì buff Sức Mạnh II (Strength II) & Tốc Độ II (Speed II) trong suốt thời gian ở form kết hợp!
+                // Dạng 2 (Song Nguyệt): Duy trì buff Sức Mạnh I (Strength I — đã chuyển Speed sang Dạng 1)!
                 if ((now % 10L) == 0L) {
                     applyFusedPotionBuffs(player);
                     TogetsuItem.ensureFusedAttributesUpToDate(main);
@@ -334,6 +335,10 @@ public final class TogetsuCombatHandler {
                     endFusionState(player, main, true, false);
                 }
             } else {
+                // Dạng 1 (Song Đao): Duy trì buff Tốc Độ II (Speed II) khi đang cầm!
+                if ((now % 10L) == 0L) {
+                    applyDualSpeedBuff(player);
+                }
                 // Dạng Song Đao: Nếu không tấn công trong 5 giây (100 ticks), điểm fusion_charge giảm dần (-4 điểm/giây)!
                 float cur = TogetsuItem.getFusionGauge(main);
                 if (cur > 0.0F && !ACTIVE_PINS.containsKey(player.getUUID()) && (now % 5L) == 0L) {
@@ -449,7 +454,6 @@ public final class TogetsuCombatHandler {
                 real.push(wave.dir.x * 0.42, 0.24, wave.dir.z * 0.42);
                 real.hurtMarked = true;
                 Vec3 hp = real.getBoundingBox().getCenter();
-                wave.level.sendParticles(ParticleTypes.CRIT, hp.x, hp.y, hp.z, 10, 0.30, 0.30, 0.30, 0.16);
                 wave.level.playSound(null, hp.x, hp.y, hp.z,
                         ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 0.92F, 1.08F);
             }
@@ -476,27 +480,23 @@ public final class TogetsuCombatHandler {
             return false;
         }
         boolean fused = TogetsuItem.isFused(stack);
-        if (!fused && !player.getAbilities().instabuild && TogetsuItem.getFusionGauge(stack) < 99.5F) {
+        if (!fused) {
             return false;
         }
 
         if (!player.getAbilities().instabuild) {
             stack.hurtAndBreak(4, player, EquipmentSlot.MAINHAND);
-            if (!fused) {
-                // Tiêu thụ 35 điểm nộ khi tung Crescent Wave Slash từ trạng thái thanh nộ đầy ở dạng Song Đao!
-                TogetsuItem.setFusionState(stack, false, Math.max(0.0F, TogetsuItem.getFusionGauge(stack) - 35.0F), 0L);
-            }
         }
         TogetsuItem.setWaveCooldownUntil(stack, now + WAVE_SLASH_COOLDOWN_TICKS);
         player.getCooldowns().addCooldown(ModItems.TOGETSU, WAVE_SLASH_COOLDOWN_TICKS);
         PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
         st.lastCombatGameTime = now;
 
-        float baseDmg = (float) Math.max(fused ? TogetsuItem.FUSED_DAMAGE : TogetsuItem.DUAL_DAMAGE * 1.25,
+        float baseDmg = (float) Math.max(TogetsuItem.FUSED_DAMAGE,
                 player.getAttributeValue(Attributes.ATTACK_DAMAGE));
         float dmg = baseDmg * WAVE_SLASH_DAMAGE_MULT;
         int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
-        float armorPierce = Mth.clamp(0.25F + pierceLv * 0.07F, 0.25F, 0.70F);
+        float armorPierce = Mth.clamp(0.20F + pierceLv * 0.07F, 0.20F, 0.65F);
 
         Vec3 dir = Vec3.directionFromRotation(Mth.clamp(player.getXRot(), -42.0F, 42.0F), player.getYRot()).normalize();
         Vec3 start = player.position().add(0.0, player.getBbHeight() * 0.66, 0.0);
@@ -550,31 +550,7 @@ public final class TogetsuCombatHandler {
             return tryCastCrescentVorpal(player, stack);
         }
 
-        // 2. Dạng Song Đao:
-        //    - Shift + [V]: Phóng sóng Crescent Wave Slash (khi đủ Nguyện Lực hoặc Creative).
-        //    - [V]: Lao Tới Địch trong bán kính 15 block + 12 Liên Đâm Vô Địch!
-        boolean gaugeReady = TogetsuItem.getFusionGauge(stack) >= 99.5F || player.getAbilities().instabuild;
-        if (shiftHeld) {
-            int waveRem = TogetsuItem.getWaveCooldownRemainingTicks(stack, now);
-            if (waveRem > 0) {
-                String remStr = String.format(Locale.ROOT, "%.1f", Math.max(0.1F, waveRem / 20.0F));
-                player.displayClientMessage(
-                        Component.translatable("message.abyssalrpg.togetsu.skill_cooldown", remStr)
-                                .withStyle(ChatFormatting.YELLOW),
-                        true);
-                return false;
-            }
-            if (!gaugeReady) {
-                int pct = Math.round(TogetsuItem.getFusionGauge(stack));
-                player.displayClientMessage(
-                        Component.translatable("message.abyssalrpg.togetsu.gauge_not_full", pct)
-                                .withStyle(ChatFormatting.YELLOW),
-                        true);
-                return false;
-            }
-            return tryCastCrescentWaveSlash(player, stack);
-        }
-
+        // 2. Dạng Song Đao (chỉ giữ Skill 1: Lao Tới Địch 15 block + 10 Liên Đâm Vô Địch; đã xóa Skill 2 ở Dạng 1!):
         int pinRem = TogetsuItem.getPinCooldownRemainingTicks(stack, now);
         if (pinRem > 0) {
             String remStr = String.format(Locale.ROOT, "%.1f", Math.max(0.1F, pinRem / 20.0F));
@@ -690,8 +666,8 @@ public final class TogetsuCombatHandler {
         PlayerTogetsuState st = PLAYER_STATES.computeIfAbsent(player.getUUID(), id -> new PlayerTogetsuState());
         st.lastCombatGameTime = level.getGameTime();
 
-        if (pin.tick > 28) {
-            return pin.tick <= 30;
+        if (pin.tick > 24) {
+            return pin.tick <= 26;
         }
         if (!pin.realTarget.isAlive() || pin.realTarget.isRemoved()) {
             return false;
@@ -729,7 +705,7 @@ public final class TogetsuCombatHandler {
             player.hurtMarked = true;
 
             if (pin.tick == 4) {
-                pin.realTarget.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 32, 6, false, false, true));
+                pin.realTarget.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 26, 6, false, false, true));
                 pin.realTarget.setDeltaMovement(0.0, -0.45, 0.0);
                 pin.realTarget.hurtMarked = true;
                 level.playSound(null, targetCenter.x, targetCenter.y, targetCenter.z,
@@ -776,9 +752,9 @@ public final class TogetsuCombatHandler {
                 OVERRIDE_ARMOR_PIERCE.remove();
             }
 
-            // Nạp nhẹ Thanh Hợp Nhất qua 12 nhát (+3.5 điểm/nhát)
+            // Nạp nhẹ Thanh Hợp Nhất qua 10 nhát (+2.5 điểm/nhát)
             float prevGauge = TogetsuItem.getFusionGauge(stack);
-            TogetsuItem.addFusionGauge(stack, 3.5F);
+            TogetsuItem.addFusionGauge(stack, PIN_CHARGE_PER_HIT);
             if (prevGauge < 100.0F && TogetsuItem.getFusionGauge(stack) >= 100.0F) {
                 notifyFusionReady(level, player);
             }
@@ -789,7 +765,7 @@ public final class TogetsuCombatHandler {
                     SoundSource.PLAYERS, pin.hitsLanded == PIN_TOTAL_HITS ? 1.05F : 0.78F, pitch);
 
             byte stabVfx = waxingStab ? TogetsuSyncPayload.VFX_PIN_STAB_WAXING : TogetsuSyncPayload.VFX_PIN_STAB_WANING;
-            broadcastSync(level, player, TogetsuMoveType.DUAL_PIN_FLURRY, false, stabVfx, targetCenter, (stabIdx + 1) / 12.0F);
+            broadcastSync(level, player, TogetsuMoveType.DUAL_PIN_FLURRY, false, stabVfx, targetCenter, (stabIdx + 1) / (float) PIN_TOTAL_HITS);
 
             if (pin.hitsLanded == PIN_TOTAL_HITS) {
                 ModNetworking.sendShakeNearby(level, targetCenter, 16.0, 0.45F, 5);
@@ -923,7 +899,8 @@ public final class TogetsuCombatHandler {
         TogetsuItem.setFusionState(stack, true, 100.0F, now + FUSION_DURATION_TICKS);
         TogetsuItem.setTransformCooldownUntil(stack, now + TRANSFORM_COOLDOWN_TICKS);
 
-        // Buff ngay Tăng Sức Mạnh II (Strength II) & Tốc Độ II (Speed II) khi lên form kết hợp!
+        // Gỡ Speed của Dạng 1 và bật Sức Mạnh I (Strength I) khi lên Dạng 2 Song Nguyệt!
+        clearDualSpeedBuff(player);
         applyFusedPotionBuffs(player);
 
         // Hồi chiêu 2 dạng độc lập: nếu đang hồi chiêu dạng tách thì khi hợp nhất có thể dùng Crescent Vorpal NGAY (không phải chờ!)
@@ -954,6 +931,7 @@ public final class TogetsuCombatHandler {
         st.nextComboStep = 0;
         clearUnderdogAttackSpeed(player);
         clearFusedPotionBuffs(player);
+        applyDualSpeedBuff(player);
         TogetsuItem.setFusionState(stack, false, 0.0F, 0L);
 
         // Khôi phục đúng thanh hồi chiêu độc lập của dạng tách (nếu có), không để hồi chiêu Vorpal chặn ngược dạng tách!
@@ -979,18 +957,25 @@ public final class TogetsuCombatHandler {
     }
 
     private static void applyFusedPotionBuffs(ServerPlayer player) {
-        // Cấp Strength II (amp 1) & Speed II (amp 1) ngắn hạn tự gia hạn trong lúc giữ form Song Nguyệt
-        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 40, 1, false, false, true));
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1, false, false, true));
+        // Dạng 2 (Song Nguyệt): Cấp Sức Mạnh I (Strength I, amp 0) ngắn hạn tự gia hạn trong lúc giữ form
+        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 40, 0, false, false, true));
     }
 
     private static void clearFusedPotionBuffs(ServerPlayer player) {
         MobEffectInstance str = player.getEffect(MobEffects.DAMAGE_BOOST);
-        if (str != null && str.getAmplifier() == 1 && str.getDuration() <= 45) {
+        if (str != null && !str.isAmbient() && str.getAmplifier() == 0 && str.getDuration() <= 45) {
             player.removeEffect(MobEffects.DAMAGE_BOOST);
         }
+    }
+
+    private static void applyDualSpeedBuff(ServerPlayer player) {
+        // Dạng 1 (Song Đao): Cấp Tốc Độ II (Speed II, amp 1) ngắn hạn tự gia hạn trong lúc cầm Dạng 1
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1, false, false, true));
+    }
+
+    private static void clearDualSpeedBuff(ServerPlayer player) {
         MobEffectInstance spd = player.getEffect(MobEffects.MOVEMENT_SPEED);
-        if (spd != null && spd.getAmplifier() == 1 && spd.getDuration() <= 45) {
+        if (spd != null && !spd.isAmbient() && spd.getAmplifier() == 1 && spd.getDuration() <= 45) {
             player.removeEffect(MobEffects.MOVEMENT_SPEED);
         }
     }
@@ -1068,7 +1053,7 @@ public final class TogetsuCombatHandler {
 
         List<Entity> candidates = level.getEntities(player, sweepBox, e -> e.isAlive() && e.isPickable() && e != player);
         Set<UUID> seen = new LinkedHashSet<>();
-        OVERRIDE_ARMOR_PIERCE.set(1.00F); // 100% Sát thương chuẩn xuyên giáp thường & BossDefense!
+        OVERRIDE_ARMOR_PIERCE.set(VORPAL_ARMOR_PIERCE); // Xuyên 50% giáp thường & BossDefense!
         try {
             for (Entity cand : candidates) {
                 if (distanceToSegmentSqr(cand.getBoundingBox().getCenter(), start, actualEnd) > 2.25 * 2.25) {
@@ -1081,8 +1066,8 @@ public final class TogetsuCombatHandler {
                 if (!seen.add(real.getUUID())) {
                     continue;
                 }
-                // 360% sát thương cơ bản × 1.5 (100% Crit) × (1 + Trăng Non nếu có) — Bỏ qua 100% DEF!
-                float dmg = baseFusedDmg * VORPAL_BASE_MULT * 1.50F * (1.0F + empowerBonus);
+                // 350% sát thương cơ bản × 1.2 (100% Crit) × (1 + Trăng Non nếu có) — Xuyên 50% giáp/DEF!
+                float dmg = baseFusedDmg * VORPAL_BASE_MULT * VORPAL_CRIT_MULT * (1.0F + empowerBonus);
 
                 real.invulnerableTime = 0;
                 real.hurtTime = 0;
@@ -1093,8 +1078,6 @@ public final class TogetsuCombatHandler {
                 real.push(look.x * 0.65, 0.24, look.z * 0.65);
                 real.hurtMarked = true;
 
-                level.sendParticles(ParticleTypes.CRIT, real.getX(), real.getY() + real.getBbHeight() * 0.6, real.getZ(),
-                        16, 0.40, 0.40, 0.40, 0.20);
                 level.playSound(null, real.getX(), real.getY() + 1.0, real.getZ(),
                         ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 1.10F, 0.82F);
             }
@@ -1154,7 +1137,7 @@ public final class TogetsuCombatHandler {
                 : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
                         player.fallDistance, player.isSprinting(), player.isCrouching(), step, st.leftHandVariant);
         float underdogDmgBonus = computeUnderdogDamageBonus(player, realTarget);
-        float gapRatio = underdogDmgBonus; // 0.0..1.0
+        float gapRatio = Mth.clamp(underdogDmgBonus / 0.60F, 0.0F, 1.0F); // 0.0..1.0 cho nội suy Crit
 
         // Kiểm tra đòn Chí Mạng: nhảy chém vanilla (Crit) HOẶC xác suất Chí Mạng nội tại / Enchant Critical Strike!
         boolean vanillaFallCrit = player.fallDistance > 0.0F && !player.onGround() && !player.onClimbable() && !player.isInWater();
@@ -1166,8 +1149,8 @@ public final class TogetsuCombatHandler {
                 : (0.40F + gapRatio * 0.20F + critLv * 0.08F); // Song Đao: chém thường đứng đất vẫn có 40%..60%+ tỉ lệ Crit (không cần nhảy)!
         boolean critTriggered = directFullHit && realTarget != null
                 && (vanillaFallCrit || player.level().random.nextFloat() < Mth.clamp(critChance, 0.0F, 0.95F));
-        // Song Nguyệt tăng thêm sát thương Chí Mạng theo mức chênh lệch sức mạnh (1.60x -> 2.00x!)
-        float critMult = critTriggered ? (fused ? (1.60F + gapRatio * 0.40F) : 1.50F) : 1.0F;
+        // Song Nguyệt tăng thêm sát thương Chí Mạng theo mức chênh lệch sức mạnh (1.20x -> 1.40x!)
+        float critMult = critTriggered ? (fused ? (1.20F + gapRatio * 0.20F) : 1.50F) : 1.0F;
 
         // Tiêu thụ cường hóa +30% từ Trăng Non nếu đang tích sẵn!
         float empowerApplied = 0.0F;
@@ -1175,7 +1158,7 @@ public final class TogetsuCombatHandler {
             empowerApplied = TogetsuItem.getWaxingEmpowerBonus(stack);
         }
 
-        float armorPierce = Mth.clamp((fused ? 0.15F : 0.05F) + pierceLv * 0.07F, 0.0F, 0.65F);
+        float armorPierce = Mth.clamp((fused ? 0.10F : 0.05F) + pierceLv * 0.07F, 0.0F, 0.65F);
 
         ActiveHitContext ctx = new ActiveHitContext(
                 player, rawTarget, realTarget, stack, fused, moveType, step,
@@ -1281,7 +1264,6 @@ public final class TogetsuCombatHandler {
 
                 // Nội tại Chuột Trái (Kiếm Trái — Trăng Non): Chí Mạng trừ 1 HP (nửa tim) -> +30% sát thương đòn kế tiếp!
                 if (ctx.critTriggered) {
-                    level.sendParticles(ParticleTypes.CRIT, vfxPos.x, vfxPos.y, vfxPos.z, 10, 0.30, 0.30, 0.30, 0.16);
                     level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
                             ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 0.80F, 1.15F);
 
@@ -1319,7 +1301,7 @@ public final class TogetsuCombatHandler {
                             ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 1.0F, 0.88F);
                     vfxKind = TogetsuSyncPayload.VFX_WAXING_CRIT;
                 }
-                triggerGreatswordCleave(level, player, ctx.realTarget, ctx.finalRawDamage * 0.72F, ctx.armorPierce);
+                triggerGreatswordCleave(level, player, ctx.realTarget, ctx.finalRawDamage * 0.60F, ctx.armorPierce);
             }
         }
 
@@ -1561,7 +1543,7 @@ public final class TogetsuCombatHandler {
                 empowerApplied = TogetsuItem.getWaxingEmpowerBonus(stack);
                 TogetsuItem.setWaxingEmpower(stack, false, 0.0F);
             }
-            float gapRatio = computeUnderdogDamageBonus(player, realTarget);
+            float gapRatio = Mth.clamp(computeUnderdogDamageBonus(player, realTarget) / 0.60F, 0.0F, 1.0F);
             int critLv = ModEnchantments.getLevel(level, stack, ModEnchantments.CRITICAL_STRIKE);
             int pierceLv = ModEnchantments.getLevel(level, stack, ModEnchantments.ARMOR_PIERCE);
             boolean vanillaFallCrit = player.fallDistance > 0.0F && !player.onGround() && !player.onClimbable() && !player.isInWater();
@@ -1600,7 +1582,6 @@ public final class TogetsuCombatHandler {
                 }
 
                 if (crit) {
-                    level.sendParticles(ParticleTypes.CRIT, vfxPos.x, vfxPos.y, vfxPos.z, 10, 0.30, 0.30, 0.30, 0.16);
                     level.playSound(null, vfxPos.x, vfxPos.y, vfxPos.z,
                             ModSounds.DUAL_BLADE_CRIT, SoundSource.PLAYERS, 0.80F, 1.05F);
                     player.heal(1.0F);

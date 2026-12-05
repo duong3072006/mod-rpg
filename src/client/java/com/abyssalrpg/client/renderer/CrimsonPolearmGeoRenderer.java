@@ -38,15 +38,15 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 public final class CrimsonPolearmGeoRenderer extends GeoItemRenderer<CrimsonPolearmItem> {
     private static int currentRenderEntityId = -1;
 
-    // === Pure Camera-Space Orthonormal Quaternions (Scythe blade pointing LEFT, 0% crosshair block!) ===
-    private static final Quaternionf Q_SPEAR_IDLE     = buildFrame(+0.26F, +0.76F, -0.59F, -0.88F, +0.20F, -0.43F);
+    // === Pure Camera-Space Orthonormal Quaternions (Spear: tilted gently UP-LEFT showing ornate crimson head clear of '+'; Scythe untouched!) ===
+    private static final Quaternionf Q_SPEAR_IDLE     = buildFrame(-0.22F, +0.94F, -0.26F, -0.94F, -0.24F, +0.25F);
     private static final Quaternionf Q_SCYTHE_IDLE    = buildFrame(+0.24F, +0.78F, -0.58F, -0.86F, +0.28F, -0.42F);
-    private static final Quaternionf Q_SPEAR_SPRINT   = buildFrame(+0.10F, +0.28F, -0.955F, -0.90F, +0.24F, -0.36F);
+    private static final Quaternionf Q_SPEAR_SPRINT   = buildFrame(-0.26F, +0.76F, -0.59F, -0.92F, -0.24F, +0.30F);
     private static final Quaternionf Q_SCYTHE_SPRINT  = buildFrame(+0.28F, +0.66F, -0.70F, -0.86F, +0.28F, -0.42F);
     private static final Quaternionf Q_SNEAK          = buildFrame(+0.28F, +0.62F, -0.73F, -0.88F, +0.24F, -0.40F);
 
-    // Guard Quaternions: Spear = dựng thẳng đứng trước mặt; Scythe = dựng chéo 45° trước ngực!
-    private static final Quaternionf Q_SPEAR_GUARD    = buildFrame(+0.02F, +0.98F, -0.18F, -0.94F, +0.06F, -0.32F);
+    // Guard Quaternions: Spear = dựng đứng hơi nghiêng về trước (~72°) lộ mặt kim cương vàng bên phải tâm '+'; Scythe giữ nguyên 100%!
+    private static final Quaternionf Q_SPEAR_GUARD    = buildFrame(+0.04F, +0.95F, -0.30F, -0.82F, +0.16F, -0.55F);
     private static final Quaternionf Q_SCYTHE_GUARD   = buildFrame(-0.68F, +0.70F, -0.22F, -0.64F, -0.68F, -0.36F);
 
     // Combat & Skill Keyframe Quaternions (100% CUTTING-EDGE ALIGNED — sharp crescent `negZ` ALWAYS leads slash motion!)
@@ -89,10 +89,12 @@ public final class CrimsonPolearmGeoRenderer extends GeoItemRenderer<CrimsonPole
         currentRenderEntityId = entityId;
     }
 
+    private static final java.util.Map<ResourceLocation, RenderType> CUTOUT_CACHE = new java.util.IdentityHashMap<>();
+
     @Override
     public RenderType getRenderType(CrimsonPolearmItem animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityCutoutNoCull(texture);
+        return CUTOUT_CACHE.computeIfAbsent(texture, RenderType::entityCutoutNoCull);
     }
 
     @Override
@@ -165,11 +167,11 @@ public final class CrimsonPolearmGeoRenderer extends GeoItemRenderer<CrimsonPole
         float alpha  = (entityId != -1) ? CrimsonPolearmAnimManager.getActionProgress(entityId, partialTick) : 0.0F;
         CrimsonPolearmMoveType move = (entityId != -1) ? CrimsonPolearmAnimManager.getMoveType(entityId) : CrimsonPolearmMoveType.SPEAR_1;
 
-        // 1. Sleek Katana-Style Idle Framing (shaft enters cleanly off bottom-right edge, Scythe points LEFT!)
-        float ax = Mth.lerp(form, +0.44F, +0.52F);
-        float ay = Mth.lerp(form, -0.36F, -0.28F);
-        float az = Mth.lerp(form, -0.84F, -0.90F);
-        float sc = Mth.lerp(form,  0.56F,  0.52F);
+        // 1. First-Person Framing: Spear gọn ở góc dưới-phải, mũi thương nghiêng chéo nhẹ lên trên-trái lộ rõ đầu thương Xích Nguyệt & trống tâm '+'; Scythe giữ nguyên 100%!
+        float ax = Mth.lerp(form, +0.58F, +0.52F);
+        float ay = Mth.lerp(form, -0.54F, -0.28F);
+        float az = Mth.lerp(form, -0.96F, -0.90F);
+        float sc = Mth.lerp(form,  0.42F,  0.52F);
 
         Quaternionf baseQ = new Quaternionf();
         slerpShortest(Q_SPEAR_IDLE, Q_SCYTHE_IDLE, form, baseQ);
@@ -188,23 +190,34 @@ public final class CrimsonPolearmGeoRenderer extends GeoItemRenderer<CrimsonPole
             az = Mth.lerp(air, az, az - 0.02F);
         }
 
-        // 4. Sprint Pose (smooth lean, 0% jitter)
+        // 4. Sprint Pose (Spear: giữ gọn góc dưới-phải + nhún nhẹ theo bước chạy; Scythe: giữ nguyên 100%)
         if (sprint > 0.001F) {
-            float sx = Mth.lerp(form, +0.36F, +0.48F);
-            float sy = Mth.lerp(form, -0.28F, -0.30F);
-            float sz = Mth.lerp(form, -0.82F, -0.92F);
+            float sx = Mth.lerp(form, +0.54F, +0.48F);
+            float sy = Mth.lerp(form, -0.56F, -0.30F);
+            float sz = Mth.lerp(form, -0.94F, -0.92F);
             ax = Mth.lerp(sprint, ax, sx);
             ay = Mth.lerp(sprint, ay, sy);
             az = Mth.lerp(sprint, az, sz);
             Quaternionf sprintQ = new Quaternionf();
             slerpShortest(Q_SPEAR_SPRINT, Q_SCYTHE_SPRINT, form, sprintQ);
             slerpShortest(baseQ, sprintQ, sprint, baseQ);
+
+            float spearSprint = sprint * (1.0F - form);
+            if (spearSprint > 0.001F) {
+                AbstractClientPlayer spAcp = resolveClientPlayer(entityId);
+                float walkPos = (spAcp != null) ? spAcp.walkAnimation.position(partialTick) : 0.0F;
+                float stepCos = Mth.cos(walkPos * 0.6662F);
+                float stepSin = Mth.sin(walkPos * 0.6662F);
+                ax += (0.012F * stepSin) * spearSprint;
+                ay += (-0.016F * Math.abs(stepCos)) * spearSprint;
+                az += (0.010F * stepCos) * spearSprint;
+            }
         }
 
-        // 5. Guard Pose (`[RMB]`: Spear vertical upright / Scythe 45° diagonal cross-guard!)
+        // 5. Guard Pose (`[RMB]`: Spear dựng đứng hơi nghiêng về trước cạnh phải tâm '+' + 2 tay ghì chặt; Scythe 45° giữ nguyên 100%!)
         if (guard > 0.001F && alpha <= 0.001F) {
-            float gx = Mth.lerp(form, +0.18F, +0.10F);
-            float gy = Mth.lerp(form, -0.40F, -0.24F);
+            float gx = Mth.lerp(form, +0.24F, +0.10F);
+            float gy = Mth.lerp(form, -0.24F, -0.24F);
             float gz = Mth.lerp(form, -0.78F, -0.82F);
             ax = Mth.lerp(guard, ax, gx);
             ay = Mth.lerp(guard, ay, gy);
@@ -735,18 +748,39 @@ public final class CrimsonPolearmGeoRenderer extends GeoItemRenderer<CrimsonPole
         super.renderByItem(stack, transformType, poseStack, bufferSource, weaponLight, packedOverlay);
         poseStack.popPose();
 
-        // 8. Katana-Exact Smooth Swing Hands: CHỈ trượt vào mượt khi vung đòn & thu gọn xuống mép dưới khi về Idle!
+        // 8. Smooth Player Hands: dạng Thương hiển thị gọn cụm tay phải cầm cán ở góc dưới-phải khi Idle/Sprint; khi vung đòn hiển thị 2 tay mượt (Scythe Idle giữ nguyên 100%)!
         if (showSwingHands && !isLeftHand) {
             AbstractClientPlayer acp = resolveClientPlayer(entityId);
             if (acp != null && !acp.isInvisible()) {
                 float enterRetract = (alpha < 0.10F) ? (1.0F - DualBladeAnimState.easeOutCubic(alpha / 0.10F)) : 0.0F;
                 float exitRetract = (alpha > 0.86F) ? DualBladeAnimState.easeInOutCubic((alpha - 0.86F) / 0.14F) : 0.0F;
                 float retract = Math.max(enterRetract, exitRetract);
+                float rightRetract = (form < 0.5F) ? 0.0F : retract;
                 renderKatanaStylePlayerArm(poseStack, bufferSource, acp, false,
-                        fx, fy, fz, fsc, rGripPx / 16.0F, finalQ, armLight, retract);
-                if (twoHandedSwing && acp.getOffhandItem().isEmpty()) {
+                        fx, fy, fz, fsc, rGripPx / 16.0F, finalQ, armLight, rightRetract);
+                if (twoHandedSwing && (form < 0.5F || acp.getOffhandItem().isEmpty())) {
                     renderKatanaStylePlayerArm(poseStack, bufferSource, acp, true,
                             fx, fy, fz, fsc, lGripPx / 16.0F, finalQ, armLight, retract);
+                }
+            }
+        } else if (!isLeftHand && form < 0.98F) {
+            float spearW = 1.0F - form;
+            if (spearW > 0.02F) {
+                AbstractClientPlayer acp = resolveClientPlayer(entityId);
+                if (acp != null && !acp.isInvisible()) {
+                    // Tay phải luôn nắm chắc thân thương (Idle/Sprint: -4.5px; khi Đỡ [RMB] trượt lên +0.5px ghì thân trên)
+                    float rightRetract = 1.0F - smoothstep(spearW);
+                    float rightGripY = Mth.lerp(guard, -4.5F, +0.5F) / 16.0F;
+                    renderKatanaStylePlayerArm(poseStack, bufferSource, acp, false,
+                            fx, fy, fz, fsc, rightGripY, finalQ, armLight, rightRetract);
+
+                    // Khi Đỡ [RMB] dạng Thương: nội suy mượt cẳng tay trái vào nắm chặt cán dưới (-5.5px), giữ trống hoàn toàn tâm '+'!
+                    float spearGuardW = spearW * guard;
+                    if (spearGuardW > 0.02F) {
+                        float leftRetract = 1.0F - smoothstep(spearGuardW);
+                        renderKatanaStylePlayerArm(poseStack, bufferSource, acp, true,
+                                fx, fy, fz, fsc, -5.5F / 16.0F, finalQ, armLight, leftRetract);
+                    }
                 }
             }
         }

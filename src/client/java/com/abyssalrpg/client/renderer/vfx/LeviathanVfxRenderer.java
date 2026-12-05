@@ -2,11 +2,11 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.network.LeviathanVfxPayload;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -64,6 +65,8 @@ public final class LeviathanVfxRenderer {
 
     private static final int SEG_24 = 24;
     private static final int SEG_20 = 20;
+    private static final double MAX_RENDER_DIST = 144.0;
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
 
     private static final class LevRenderTypes extends RenderType {
         private static final RenderType MAGIC_OUTER = createAdditive("abyssalrpg_lev_add_magic_outer", MAGIC_OUTER_TEX, 1536, true);
@@ -518,9 +521,10 @@ public final class LeviathanVfxRenderer {
         Camera cam = ctx.camera();
         if (ps == null || consumers == null || cam == null) return;
 
-        float pt = ctx.tickCounter().getGameTimeDeltaPartialTick(false);
-        double now = clientTick + pt;
+        float pt = ctx.tickCounter().getGameTimeDeltaPartialTick(true);
+        double now = SmoothAnimMath.exactTime(clientTick, pt);
         Vec3 camPos = cam.getPosition();
+        Frustum frustum = ctx.frustum();
 
         FLAT_CIRCLES.removeIf(e -> now - e.startTick >= e.durationTicks);
         VERTICAL_CIRCLES.removeIf(e -> now - e.startTick >= e.durationTicks);
@@ -535,67 +539,70 @@ public final class LeviathanVfxRenderer {
         // PASS 1: Vòng phép thuật 2D kiểu Fairy Tail (Outer -> Inner tuần tự)
         if (!FLAT_CIRCLES.isEmpty() || !VERTICAL_CIRCLES.isEmpty()) {
             VertexConsumer outerVc = consumers.getBuffer(LevRenderTypes.MAGIC_OUTER);
-            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(outerVc, ps, camPos, fc, now, false);
-            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(outerVc, ps, camPos, vc, now, false);
+            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(outerVc, ps, cam, camPos, frustum, fc, now, false);
+            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(outerVc, ps, cam, camPos, frustum, vc, now, false);
 
             VertexConsumer innerVc = consumers.getBuffer(LevRenderTypes.MAGIC_INNER);
-            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(innerVc, ps, camPos, fc, now, true);
-            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(innerVc, ps, camPos, vc, now, true);
+            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(innerVc, ps, cam, camPos, frustum, fc, now, true);
+            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(innerVc, ps, cam, camPos, frustum, vc, now, true);
         }
 
         // PASS 2: Dòng chảy thủy nhiệt cuộn UV tốc độ cao (3-layer 24-seg Cones + Torpedo X-Ribbon Tails!)
         if (!NESTED_BEAMS.isEmpty() || !TORPEDOES.isEmpty()) {
             VertexConsumer streamVc = consumers.getBuffer(LevRenderTypes.HYDRO_STREAM);
-            for (NestedConeBeam b : NESTED_BEAMS) renderNestedBeamStreamLayers(streamVc, ps, camPos, b, now);
-            for (HydroTorpedo tp : TORPEDOES) renderTorpedoTailX(streamVc, ps, camPos, tp, now);
+            for (NestedConeBeam b : NESTED_BEAMS) renderNestedBeamStreamLayers(streamVc, ps, cam, camPos, frustum, b, now);
+            for (HydroTorpedo tp : TORPEDOES) renderTorpedoTailX(streamVc, ps, cam, camPos, tp, now);
         }
 
         // PASS 3: Phễu xoáy Maelstrom 24 cạnh cuộn UV chéo (Diagonal UV Scroll!)
         if (!VORTEX_FUNNELS.isEmpty()) {
             VertexConsumer swirlVc = consumers.getBuffer(LevRenderTypes.VORTEX_SWIRL);
-            for (VortexFunnel vf : VORTEX_FUNNELS) renderVortexFunnel(swirlVc, ps, camPos, vf, now);
+            for (VortexFunnel vf : VORTEX_FUNNELS) renderVortexFunnel(swirlVc, ps, cam, camPos, frustum, vf, now);
         }
 
         // PASS 4: Hình khối tinh thể & lõi phát sáng mượt (Đầu ngư lôi 20 cạnh, Lõi vàng trắng 24 cạnh,
         //         Vòng nhẫn áp suất 24 cạnh trên tia, Cột gai pha lê 6 cạnh & Vòng nhẫn sóng âm 3D 24 cạnh!)
         if (!NESTED_BEAMS.isEmpty() || !TORPEDOES.isEmpty() || !HEX_SPIKES.isEmpty() || !SONIC_RINGS.isEmpty()) {
             VertexConsumer smoothVc = consumers.getBuffer(LevRenderTypes.BEAM_SMOOTH);
-            for (NestedConeBeam b : NESTED_BEAMS) renderNestedBeamCoreAndRings(smoothVc, ps, camPos, b, now);
-            for (HydroTorpedo tp : TORPEDOES) renderTorpedoWarhead(smoothVc, ps, camPos, tp, now);
-            for (HexCrystalSpike sp : HEX_SPIKES) renderHexCrystalSpike(smoothVc, ps, camPos, sp, now);
-            for (SonicRing3D sr : SONIC_RINGS) renderSonicRing3D(smoothVc, ps, camPos, sr, now);
+            for (NestedConeBeam b : NESTED_BEAMS) renderNestedBeamCoreAndRings(smoothVc, ps, cam, camPos, frustum, b, now);
+            for (HydroTorpedo tp : TORPEDOES) renderTorpedoWarhead(smoothVc, ps, cam, camPos, tp, now);
+            for (HexCrystalSpike sp : HEX_SPIKES) renderHexCrystalSpike(smoothVc, ps, cam, camPos, sp, now);
+            for (SonicRing3D sr : SONIC_RINGS) renderSonicRing3D(smoothVc, ps, cam, camPos, frustum, sr, now);
         }
 
         // PASS 5: Hào quang đáy mượt cho gai pha lê 6 cạnh & vòng nhẫn sóng âm
         if (!HEX_SPIKES.isEmpty() || !SONIC_RINGS.isEmpty()) {
             VertexConsumer ringVc = consumers.getBuffer(LevRenderTypes.RING_SOFT);
-            for (HexCrystalSpike sp : HEX_SPIKES) renderSpikeBaseHalo(ringVc, ps, camPos, sp, now);
-            for (SonicRing3D sr : SONIC_RINGS) renderSonicRingHalo(ringVc, ps, camPos, sr, now);
+            for (HexCrystalSpike sp : HEX_SPIKES) renderSpikeBaseHalo(ringVc, ps, cam, camPos, sp, now);
+            for (SonicRing3D sr : SONIC_RINGS) renderSonicRingHalo(ringVc, ps, cam, camPos, frustum, sr, now);
         }
 
         // PASS 6: Vệt chém 24 cạnh & Lưỡi sóng năng lượng cong hình trăng khuyết 24 cạnh (Tsunami Surge!)
         if (!SLASH_ARCS.isEmpty() || !CRESCENT_WAVES.isEmpty()) {
             VertexConsumer slashVc = consumers.getBuffer(LevRenderTypes.SLASH_ARC);
-            for (SlashArc s : SLASH_ARCS) renderSlashArc(slashVc, ps, camPos, s, now);
-            for (CrescentWave w : CRESCENT_WAVES) renderCrescentWave(slashVc, ps, camPos, w, now);
+            for (SlashArc s : SLASH_ARCS) renderSlashArc(slashVc, ps, cam, camPos, s, now);
+            for (CrescentWave w : CRESCENT_WAVES) renderCrescentWave(slashVc, ps, cam, camPos, frustum, w, now);
         }
     }
 
     // =========================================================================
     // 1. VÒNG PHÉP THUẬT 2D KIỂU FAIRY TAIL (ADDITIVE — 0 NỀN ĐEN!)
     // =========================================================================
-    private static void renderFlatCircle(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderFlatCircle(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                          FlatMagicCircle fc, double now, boolean inner) {
         float age = (float) (now - fc.startTick);
         float p = Mth.clamp(age / fc.durationTicks, 0.0f, 1.0f);
         float exp = Mth.clamp(age / Math.max(1.0f, fc.expandTicks), 0.0f, 1.0f);
-        float rad = Mth.lerp(1.0f - (1.0f - exp) * (1.0f - exp), fc.startR, fc.endR) * (inner ? 0.86f : 1.0f);
+        float rad = Mth.lerp(SmoothAnimMath.easeOutQuad(exp), fc.startR, fc.endR) * (inner ? 0.86f : 1.0f);
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos, fc.x, fc.y + fc.yOff, fc.z, rad + 1.0, MAX_RENDER_DIST)) {
+            return;
+        }
         float fade = smoothEnvelope(p, 0.14f, 0.76f) * (inner ? 0.92f : 1.0f);
         if (fade <= 0.01f) return;
 
         ps.pushPose();
         ps.translate(fc.x - camPos.x, fc.y + fc.yOff - camPos.y, fc.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(age * (inner ? -fc.spinSpeed * 1.4f : fc.spinSpeed)));
+        ps.mulPose(SCRATCH_Q.rotationY((age * (inner ? -fc.spinSpeed * 1.4f : fc.spinSpeed)) * Mth.DEG_TO_RAD));
         Matrix4f m = ps.last().pose();
         emitAdditiveQuad(vc, m,
                 -rad, 0.0f, -rad, 0.0f, 0.0f,
@@ -606,19 +613,22 @@ public final class LeviathanVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderVerticalCircle(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderVerticalCircle(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                              VerticalCircle c, double now, boolean inner) {
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos, c.x, c.y, c.z, c.radius + c.ringCount * 2.1 + 1.0, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - c.startTick);
         float p = Mth.clamp(age / c.durationTicks, 0.0f, 1.0f);
         float fade = (c.tagId == 200
-                ? (p > 0.65f ? (1.0f - p) / 0.35f : 1.0f)
+                ? (p > 0.65f ? SmoothAnimMath.smoothstep((1.0f - p) / 0.35f) : 1.0f)
                 : smoothEnvelope(p, 0.14f, 0.78f)) * (inner ? 0.92f : 1.0f);
         if (fade <= 0.01f) return;
 
         ps.pushPose();
         ps.translate(c.x - camPos.x, c.y - camPos.y, c.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(c.yawDeg));
-        ps.mulPose(Axis.XP.rotationDegrees(c.pitchDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(c.yawDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationX(c.pitchDeg * Mth.DEG_TO_RAD));
         for (int k = 0; k < c.ringCount; k++) {
             float zOff = k * 2.0f;
             float scale = (1.0f - k * 0.18f) * (inner ? 0.86f : 1.0f);
@@ -626,7 +636,7 @@ public final class LeviathanVfxRenderer {
             ps.pushPose();
             ps.translate(0.0f, 0.0f, zOff);
             float spin = (float) (now * (inner ? -8.5 : 5.5) * ((k % 2 == 0) ? 1.0 : -1.0));
-            ps.mulPose(Axis.ZP.rotationDegrees(spin));
+            ps.mulPose(SCRATCH_Q.rotationZ(spin * Mth.DEG_TO_RAD));
             Matrix4f m = ps.last().pose();
             emitAdditiveQuad(vc, m,
                     -rad, -rad, 0.0f, 0.0f, 0.0f,
@@ -642,8 +652,14 @@ public final class LeviathanVfxRenderer {
     // =========================================================================
     // 2. HYDRO-THERMAL ROAR & CATACLYSM PILLAR: 3 LỚP HÌNH NÓN 24 CẠNH + VÒNG NHẪN ÁP SUẤT TRƯỢT DỌC!
     // =========================================================================
-    private static void renderNestedBeamStreamLayers(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderNestedBeamStreamLayers(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                                      NestedConeBeam b, double now) {
+        double halfLen = b.length * 0.5;
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos,
+                b.x + b.dx * halfLen, b.y + b.dy * halfLen, b.z + b.dz * halfLen,
+                halfLen + Math.max(b.baseR, b.tipR) * 1.6 + 2.0, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - b.startTick);
         float p = Mth.clamp(age / b.durationTicks, 0.0f, 1.0f);
         float fade = smoothEnvelope(p, 0.14f, 0.72f);
@@ -651,11 +667,11 @@ public final class LeviathanVfxRenderer {
 
         ps.pushPose();
         ps.translate(b.x - camPos.x, b.y - camPos.y, b.z - camPos.z);
-        ps.mulPose(new Quaternionf().rotateTo(0.0f, 1.0f, 0.0f, b.dx, b.dy, b.dz));
+        ps.mulPose(SCRATCH_Q.rotationTo(0.0f, 1.0f, 0.0f, b.dx, b.dy, b.dz));
 
         // Lớp 2 (Giữa): Xanh ngọc #00D4FF cuộn UV tốc độ cao (24 segments)
         ps.pushPose();
-        ps.mulPose(Axis.YP.rotationDegrees((float) (now * 9.0)));
+        ps.mulPose(SCRATCH_Q.rotationY((float) (now * 9.0) * Mth.DEG_TO_RAD));
         Matrix4f mMid = ps.last().pose();
         float vScrollMid = (float) (b.isVerticalPillar ? (now * 0.42) : -(now * 0.46));
         float vSpanMid = Math.max(2.0f, b.length * 0.18f);
@@ -665,7 +681,7 @@ public final class LeviathanVfxRenderer {
 
         // Lớp 3 (Ngoài): Ánh cam vàng thủy nhiệt #FF9900 xoáy ngược nhẹ (24 segments)
         ps.pushPose();
-        ps.mulPose(Axis.YP.rotationDegrees((float) -(now * 5.5)));
+        ps.mulPose(SCRATCH_Q.rotationY((float) -(now * 5.5) * Mth.DEG_TO_RAD));
         Matrix4f mOut = ps.last().pose();
         float vScrollOut = (float) (b.isVerticalPillar ? (now * 0.28) : -(now * 0.30));
         float vSpanOut = Math.max(1.8f, b.length * 0.15f);
@@ -676,8 +692,14 @@ public final class LeviathanVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderNestedBeamCoreAndRings(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderNestedBeamCoreAndRings(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                                      NestedConeBeam b, double now) {
+        double halfLen = b.length * 0.5;
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos,
+                b.x + b.dx * halfLen, b.y + b.dy * halfLen, b.z + b.dz * halfLen,
+                halfLen + Math.max(b.baseR, b.tipR) * 1.6 + 2.0, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - b.startTick);
         float p = Mth.clamp(age / b.durationTicks, 0.0f, 1.0f);
         float fade = smoothEnvelope(p, 0.14f, 0.72f);
@@ -685,7 +707,7 @@ public final class LeviathanVfxRenderer {
 
         ps.pushPose();
         ps.translate(b.x - camPos.x, b.y - camPos.y, b.z - camPos.z);
-        ps.mulPose(new Quaternionf().rotateTo(0.0f, 1.0f, 0.0f, b.dx, b.dy, b.dz));
+        ps.mulPose(SCRATCH_Q.rotationTo(0.0f, 1.0f, 0.0f, b.dx, b.dy, b.dz));
         Matrix4f m = ps.last().pose();
 
         // Lớp 1 (Lõi trong cùng): Vàng trắng chói lòa #FFF6D4 (24 segments!)
@@ -717,19 +739,23 @@ public final class LeviathanVfxRenderer {
     // =========================================================================
     // 3. ABYSSAL PRESSURE DOMAIN: CỘT GAI PHA LÊ 6 CẠNH THUÔN NHỌN PHÁT SÁNG XANH CAM!
     // =========================================================================
-    private static void renderHexCrystalSpike(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderHexCrystalSpike(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                               HexCrystalSpike sp, double now) {
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, sp.x, sp.y + sp.height * 0.5, sp.z,
+                Math.max(sp.height, sp.baseR * 2.2) + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - sp.startTick);
         float p = Mth.clamp(age / sp.durationTicks, 0.0f, 1.0f);
         float rise = Math.min(1.0f, p * 5.2f);
-        float easeRise = 1.0f - (1.0f - rise) * (1.0f - rise);
-        float fade = p > 0.68f ? (1.0f - p) / 0.32f : 1.0f;
+        float easeRise = SmoothAnimMath.easeOutCubic(rise);
+        float fade = smoothEnvelope(p, 0.0f, 0.68f);
         if (fade <= 0.01f) return;
 
         float h = sp.height * easeRise;
         ps.pushPose();
         ps.translate(sp.x - camPos.x, sp.y - camPos.y, sp.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(sp.yawOffset));
+        ps.mulPose(SCRATCH_Q.rotationY(sp.yawOffset * Mth.DEG_TO_RAD));
         Matrix4f m = ps.last().pose();
 
         // Lớp lõi pha lê 6 cạnh thuôn nhọn: gốc xanh ngọc #00D4FF -> đỉnh vàng trắng chói #FFF6D4!
@@ -739,8 +765,11 @@ public final class LeviathanVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderSpikeBaseHalo(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderSpikeBaseHalo(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                             HexCrystalSpike sp, double now) {
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, sp.x, sp.y + 0.1, sp.z, sp.baseR * 2.4 + 1.0, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - sp.startTick);
         float p = Mth.clamp(age / sp.durationTicks, 0.0f, 1.0f);
         float fade = smoothEnvelope(p, 0.12f, 0.68f) * 0.85f;
@@ -762,11 +791,11 @@ public final class LeviathanVfxRenderer {
     // =========================================================================
     // 4. HYDRO-MAGMA BARRAGE: ĐẦU NGƯ LÔI NHỌN CAM VÀNG 20 CẠNH + DẢI ĐUÔI LỤA CHỮ X CUỘN UV!
     // =========================================================================
-    private static void renderTorpedoWarhead(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderTorpedoWarhead(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                              HydroTorpedo tp, double now) {
         float age = (float) (now - tp.startTick);
         float p = Mth.clamp(age / tp.durationTicks, 0.0f, 1.0f);
-        float fade = p > 0.78f ? (1.0f - p) / 0.22f : 1.0f;
+        float fade = smoothEnvelope(p, 0.0f, 0.78f);
         if (fade <= 0.01f) return;
 
         // Di chuyển mượt đúng 6 ticks từ vòng phép trên trời cắm chạm mặt đất!
@@ -775,10 +804,13 @@ public final class LeviathanVfxRenderer {
         double hx = tp.sx + tp.dx * curDist;
         double hy = tp.sy + tp.dy * curDist;
         double hz = tp.sz + tp.dz * curDist;
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, hx, hy, hz, tp.headRadius * 4.5 + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
 
         ps.pushPose();
         ps.translate(hx - camPos.x, hy - camPos.y, hz - camPos.z);
-        ps.mulPose(new Quaternionf().rotateTo(0.0f, 1.0f, 0.0f, tp.dx, tp.dy, tp.dz));
+        ps.mulPose(SCRATCH_Q.rotationTo(0.0f, 1.0f, 0.0f, tp.dx, tp.dy, tp.dz));
         Matrix4f m = ps.last().pose();
 
         float noseLen = tp.headRadius * 3.8f;
@@ -790,11 +822,11 @@ public final class LeviathanVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderTorpedoTailX(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderTorpedoTailX(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                            HydroTorpedo tp, double now) {
         float age = (float) (now - tp.startTick);
         float p = Mth.clamp(age / tp.durationTicks, 0.0f, 1.0f);
-        float fade = p > 0.76f ? (1.0f - p) / 0.24f : 1.0f;
+        float fade = smoothEnvelope(p, 0.0f, 0.76f);
         if (fade <= 0.01f) return;
 
         float travelFrac = Math.min(1.0f, age / 6.0f);
@@ -802,21 +834,26 @@ public final class LeviathanVfxRenderer {
         double hx = tp.sx + tp.dx * curDist;
         double hy = tp.sy + tp.dy * curDist;
         double hz = tp.sz + tp.dz * curDist;
-
         float tailLen = (float) Math.min(tp.tailLength, Math.max(1.2, curDist));
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos,
+                hx - tp.dx * tailLen * 0.5, hy - tp.dy * tailLen * 0.5, hz - tp.dz * tailLen * 0.5,
+                tailLen * 0.5 + tp.headRadius * 2.0 + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
+
         float wHead = tp.headRadius * 1.25f;
         float wMid = tp.headRadius * 0.75f;
         float vScroll = (float) -(now * 0.52);
 
         ps.pushPose();
         ps.translate(hx - camPos.x, hy - camPos.y, hz - camPos.z);
-        ps.mulPose(new Quaternionf().rotateTo(0.0f, 1.0f, 0.0f, tp.dx, tp.dy, tp.dz));
-        ps.mulPose(Axis.YP.rotationDegrees(age * 16.0f));
+        ps.mulPose(SCRATCH_Q.rotationTo(0.0f, 1.0f, 0.0f, tp.dx, tp.dy, tp.dz));
+        ps.mulPose(SCRATCH_Q.rotationY((age * 16.0f) * Mth.DEG_TO_RAD));
 
         // 2 dải lụa vuông góc nhau tạo mặt cắt chữ X thuôn nhọn cuộn UV dòng nước sôi (#FF9900 -> #00D4FF)!
         for (int plane = 0; plane < 2; plane++) {
             ps.pushPose();
-            ps.mulPose(Axis.YP.rotationDegrees(plane * 90.0f));
+            ps.mulPose(SCRATCH_Q.rotationY((plane * 90.0f) * Mth.DEG_TO_RAD));
             Matrix4f m = ps.last().pose();
             // Nửa trước cam vàng nóng chảy
             emitAdditiveGradientQuad(vc, m,
@@ -842,7 +879,7 @@ public final class LeviathanVfxRenderer {
     // =========================================================================
     // 5. TSUNAMI SURGE: LƯỠI SÓNG NĂNG LƯỢNG CONG TRĂNG KHUYẾT 24 CẠNH XANH NGỌC VIỀN CAM!
     // =========================================================================
-    private static void renderCrescentWave(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderCrescentWave(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                            CrescentWave w, double now) {
         float age = (float) (now - w.startTick);
         float p = Mth.clamp(age / w.durationTicks, 0.0f, 1.0f);
@@ -852,11 +889,15 @@ public final class LeviathanVfxRenderer {
         double dist = age * w.speed;
         double cx = w.ox + w.dx * dist;
         double cz = w.oz + w.dz * dist;
-        float yawDeg = (float) Math.toDegrees(Math.atan2(w.dx, w.dz));
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos, cx, w.oy + w.height * 0.5, cz,
+                Math.max(w.radius, w.height) * 1.3 + 2.0, MAX_RENDER_DIST)) {
+            return;
+        }
+        float yawRad = (float) Math.atan2(w.dx, w.dz);
 
         ps.pushPose();
         ps.translate(cx - camPos.x, w.oy - camPos.y, cz - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(yawDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(yawRad));
         Matrix4f m = ps.last().pose();
 
         // Lưỡi sóng cong trăng khuyết 24 cạnh: ngả nhẹ về trước như ngọn sóng đại dương!
@@ -866,8 +907,8 @@ public final class LeviathanVfxRenderer {
         for (int i = 0; i < SEG_24; i++) {
             float u0 = i / (float) SEG_24;
             float u1 = (i + 1) / (float) SEG_24;
-            float a0 = (float) Math.toRadians(Mth.lerp(u0, -72f, 72f));
-            float a1 = (float) Math.toRadians(Mth.lerp(u1, -72f, 72f));
+            float a0 = Mth.lerp(u0, -72f, 72f) * Mth.DEG_TO_RAD;
+            float a1 = Mth.lerp(u1, -72f, 72f) * Mth.DEG_TO_RAD;
             float prof0 = Mth.sin(u0 * Mth.PI);
             float prof1 = Mth.sin(u1 * Mth.PI);
 
@@ -904,8 +945,8 @@ public final class LeviathanVfxRenderer {
         for (int i = 0; i < SEG_24; i++) {
             float u0 = i / (float) SEG_24;
             float u1 = (i + 1) / (float) SEG_24;
-            float a0 = (float) Math.toRadians(Mth.lerp(u0, -72f, 72f));
-            float a1 = (float) Math.toRadians(Mth.lerp(u1, -72f, 72f));
+            float a0 = Mth.lerp(u0, -72f, 72f) * Mth.DEG_TO_RAD;
+            float a1 = Mth.lerp(u1, -72f, 72f) * Mth.DEG_TO_RAD;
             float inR = rad * 0.62f;
             float outR = rad * 1.04f;
             emitAdditiveQuad(vc, m,
@@ -921,21 +962,25 @@ public final class LeviathanVfxRenderer {
     // =========================================================================
     // 6. SONIC PULSE & SHOCKWAVE: VÒNG NHẪN SÓNG ÂM 3D MỎNG 24 CẠNH + ALPHA FADE-OUT!
     // =========================================================================
-    private static void renderSonicRing3D(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderSonicRing3D(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                           SonicRing3D sr, double now) {
         float age = (float) (now - sr.startTick);
         float p = Mth.clamp(age / sr.durationTicks, 0.0f, 1.0f);
-        float ease = 1.0f - (1.0f - p) * (1.0f - p);
+        float ease = SmoothAnimMath.easeOutQuad(p);
         float rad = Mth.lerp(ease, sr.startR, sr.endR);
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos, sr.x, sr.y + sr.yOff, sr.z,
+                rad * 1.2 + sr.bandHeight + 1.0, MAX_RENDER_DIST)) {
+            return;
+        }
         // Alpha fade-out cực mượt từ khi xuất hiện đến lúc tan hoàn toàn!
-        float fade = (p < 0.10f ? p / 0.10f : (float) Math.pow(1.0f - (p - 0.10f) / 0.90f, 1.45));
+        float fade = (p < 0.10f ? SmoothAnimMath.smoothstep(p / 0.10f) : (float) Math.pow(1.0f - (p - 0.10f) / 0.90f, 1.45));
         if (fade <= 0.01f) return;
 
         ps.pushPose();
         ps.translate(sr.x - camPos.x, sr.y + sr.yOff - camPos.y, sr.z - camPos.z);
         if (sr.vertical) {
-            ps.mulPose(Axis.YP.rotationDegrees(sr.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(sr.pitchDeg + 90.0f));
+            ps.mulPose(SCRATCH_Q.rotationY(sr.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX((sr.pitchDeg + 90.0f) * Mth.DEG_TO_RAD));
         }
         Matrix4f m = ps.last().pose();
 
@@ -949,20 +994,23 @@ public final class LeviathanVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderSonicRingHalo(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderSonicRingHalo(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                             SonicRing3D sr, double now) {
         float age = (float) (now - sr.startTick);
         float p = Mth.clamp(age / sr.durationTicks, 0.0f, 1.0f);
-        float ease = 1.0f - (1.0f - p) * (1.0f - p);
+        float ease = SmoothAnimMath.easeOutQuad(p);
         float rad = Mth.lerp(ease, sr.startR, sr.endR) * 1.12f;
-        float fade = (p < 0.10f ? p / 0.10f : (float) Math.pow(1.0f - (p - 0.10f) / 0.90f, 1.6)) * 0.52f;
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos, sr.x, sr.y + sr.yOff, sr.z, rad + 1.0, MAX_RENDER_DIST)) {
+            return;
+        }
+        float fade = (p < 0.10f ? SmoothAnimMath.smoothstep(p / 0.10f) : (float) Math.pow(1.0f - (p - 0.10f) / 0.90f, 1.6)) * 0.52f;
         if (fade <= 0.01f) return;
 
         ps.pushPose();
         ps.translate(sr.x - camPos.x, sr.y + sr.yOff - camPos.y, sr.z - camPos.z);
         if (sr.vertical) {
-            ps.mulPose(Axis.YP.rotationDegrees(sr.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(sr.pitchDeg + 90.0f));
+            ps.mulPose(SCRATCH_Q.rotationY(sr.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX((sr.pitchDeg + 90.0f) * Mth.DEG_TO_RAD));
         }
         Matrix4f m = ps.last().pose();
         emitAdditiveQuad(vc, m,
@@ -977,8 +1025,12 @@ public final class LeviathanVfxRenderer {
     // =========================================================================
     // 7. MAELSTROM VORTEX: PHỄU XOÁY 24 CẠNH CUỘN UV CHÉO (DIAGONAL UV SCROLL)!
     // =========================================================================
-    private static void renderVortexFunnel(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderVortexFunnel(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos, Frustum frustum,
                                            VortexFunnel vf, double now) {
+        if (!VfxRenderHelper.isSphereVisible(frustum, cam, camPos, vf.x, vf.y + vf.height * 0.5, vf.z,
+                Math.max(vf.topR * 1.2, vf.height * 0.6) + 2.0, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - vf.startTick);
         float p = Mth.clamp(age / vf.durationTicks, 0.0f, 1.0f);
         float fade = smoothEnvelope(p, 0.12f, 0.76f);
@@ -998,7 +1050,7 @@ public final class LeviathanVfxRenderer {
     private static void renderFunnelShell(VertexConsumer vc, PoseStack ps, VortexFunnel vf, double now,
                                           float radScale, float dirSign, int r, int g, int b, float fade) {
         ps.pushPose();
-        ps.mulPose(Axis.YP.rotationDegrees((float) (now * 14.0 * dirSign)));
+        ps.mulPose(SCRATCH_Q.rotationY((float) (now * 14.0 * dirSign) * Mth.DEG_TO_RAD));
         Matrix4f m = ps.last().pose();
 
         int rings = 6;
@@ -1046,8 +1098,11 @@ public final class LeviathanVfxRenderer {
     // =========================================================================
     // 8. VỆT CHÉM 24 CẠNH SẮC NÉT (COMBO 5 NHỊP, 6 CHÉM CATACLYSM, PARRY)
     // =========================================================================
-    private static void renderSlashArc(VertexConsumer vc, PoseStack ps, Vec3 camPos,
+    private static void renderSlashArc(VertexConsumer vc, PoseStack ps, Camera cam, Vec3 camPos,
                                        SlashArc s, double now) {
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, s.x, s.y, s.z, s.outerR * 1.15 + 1.5, MAX_RENDER_DIST)) {
+            return;
+        }
         float age = (float) (now - s.startTick);
         float p = Mth.clamp(age / s.durationTicks, 0.0f, 1.0f);
         float fade = (1.0f - p * p);
@@ -1055,12 +1110,12 @@ public final class LeviathanVfxRenderer {
 
         ps.pushPose();
         ps.translate(s.x - camPos.x, s.y - camPos.y, s.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(s.yawDeg));
-        ps.mulPose(Axis.XP.rotationDegrees(s.pitchDeg));
-        ps.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(s.yawDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationX(s.pitchDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
 
         Matrix4f m = ps.last().pose();
-        float grow = Mth.lerp(Math.min(1.0f, p * 2.2f), 0.76f, 1.08f);
+        float grow = Mth.lerp(SmoothAnimMath.easeOutCubic(Math.min(1.0f, p * 2.2f)), 0.76f, 1.08f);
         float inR = s.innerR * grow;
         float outR = s.outerR * grow;
         float rimIn = Mth.lerp(0.68f, inR, outR);
@@ -1069,8 +1124,8 @@ public final class LeviathanVfxRenderer {
         for (int i = 0; i < SEG_24; i++) {
             float u0 = i / (float) SEG_24;
             float u1 = (i + 1) / (float) SEG_24;
-            float a0 = (float) Math.toRadians(Mth.lerp(u0, s.startDeg, s.endDeg));
-            float a1 = (float) Math.toRadians(Mth.lerp(u1, s.startDeg, s.endDeg));
+            float a0 = Mth.lerp(u0, s.startDeg, s.endDeg) * Mth.DEG_TO_RAD;
+            float a1 = Mth.lerp(u1, s.startDeg, s.endDeg) * Mth.DEG_TO_RAD;
             float s0 = Mth.sin(a0), c0 = Mth.cos(a0);
             float s1 = Mth.sin(a1), c1 = Mth.cos(a1);
 
@@ -1097,9 +1152,7 @@ public final class LeviathanVfxRenderer {
     // CÁC HÀM DỰNG HÌNH HỌC 24 / 20 / 6 CẠNH & PREMULTIPLIED ADDITIVE QUADS
     // =========================================================================
     private static float smoothEnvelope(float p, float fadeInEnd, float fadeOutStart) {
-        if (p < fadeInEnd) return p / Math.max(0.01f, fadeInEnd);
-        if (p > fadeOutStart) return (1.0f - p) / Math.max(0.01f, 1.0f - fadeOutStart);
-        return 1.0f;
+        return SmoothAnimMath.envelope(p, fadeInEnd, fadeOutStart);
     }
 
     private static void emitTaperedCylinder24(VertexConsumer vc, Matrix4f m,
@@ -1195,7 +1248,7 @@ public final class LeviathanVfxRenderer {
     }
 
     /**
-     * Phát quad 2 mặt theo chuẩn ADDITIVE_TRANSPARENCY (nhân sẵn RGB theo `fade` để tan mờ mượt tuyệt đối!).
+     * Phát quad 1 mặt (4 đỉnh) cho LevRenderTypes NO_CULL + ADDITIVE_TRANSPARENCY (cắt 50% đỉnh & overdraw!).
      */
     private static void emitAdditiveQuad(VertexConsumer vc, Matrix4f m,
                                          float x0, float y0, float z0, float u0, float v0,
@@ -1214,11 +1267,6 @@ public final class LeviathanVfxRenderer {
         vc.addVertex(m, x1, y1, z1).setColor(pr, pg, pb, pa).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
         vc.addVertex(m, x2, y2, z2).setColor(pr, pg, pb, pa).setUv(u2, v2).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
         vc.addVertex(m, x3, y3, z3).setColor(pr, pg, pb, pa).setUv(u3, v3).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
-
-        vc.addVertex(m, x3, y3, z3).setColor(pr, pg, pb, pa).setUv(u3, v3).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x2, y2, z2).setColor(pr, pg, pb, pa).setUv(u2, v2).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x1, y1, z1).setColor(pr, pg, pb, pa).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x0, y0, z0).setColor(pr, pg, pb, pa).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
     }
 
     private static void emitAdditiveGradientQuad(VertexConsumer vc, Matrix4f m,
@@ -1245,10 +1293,5 @@ public final class LeviathanVfxRenderer {
         vc.addVertex(m, x1, y1, z1).setColor(prA, pgA, pbA, paA).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
         vc.addVertex(m, x2, y2, z2).setColor(prB, pgB, pbB, paB).setUv(u2, v2).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
         vc.addVertex(m, x3, y3, z3).setColor(prB, pgB, pbB, paB).setUv(u3, v3).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, 1f, 0f);
-
-        vc.addVertex(m, x3, y3, z3).setColor(prB, pgB, pbB, paB).setUv(u3, v3).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x2, y2, z2).setColor(prB, pgB, pbB, paB).setUv(u2, v2).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x1, y1, z1).setColor(prA, pgA, pbA, paA).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
-        vc.addVertex(m, x0, y0, z0).setColor(prA, pgA, pbA, paA).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0f, -1f, 0f);
     }
 }

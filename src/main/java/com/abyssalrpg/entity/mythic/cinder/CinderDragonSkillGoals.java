@@ -604,7 +604,7 @@ public final class CinderDragonSkillGoals {
 
         @Override
         public boolean canUse() {
-            if (!boss.canUseSkill(SkillState.GUARD_AEGIS_WING) || boss.isFlying()) return false;
+            if (!boss.canUseSkill(SkillState.GUARD_AEGIS_WING) || boss.isFlying() || boss.isReadyToAttackSoon()) return false;
             LivingEntity t = boss.getTarget();
             if (t == null || !t.isAlive()) return false;
             if (!(boss.level() instanceof ServerLevel sl)) return false;
@@ -612,28 +612,23 @@ public final class CinderDragonSkillGoals {
             TargetGeom geo = measureTarget(boss, t);
             if (geo.frontDot <= CinderDragonConfig.get().aegisWingDotThreshold) return false;
 
-            // Đạn đang bay tới
-            AABB scan = boss.getBoundingBox().inflate(24.0);
+            // Chỉ bật Thiết Dực Bích khi thực sự có đạn đang bay thẳng vào mặt trước (không camp thủ khi người chơi cầm vũ khí cận chiến!)
+            AABB scan = boss.getBoundingBox().inflate(22.0);
             List<Projectile> incoming = sl.getEntitiesOfClass(Projectile.class, scan,
                     p -> p.isAlive() && p.getOwner() != boss && p.getDeltaMovement().lengthSqr() > 0.04);
             for (Projectile proj : incoming) {
                 Vec3 toBoss = boss.position().add(0, 3.5, 0).subtract(proj.position()).normalize();
-                if (proj.getDeltaMovement().normalize().dot(toBoss) > 0.25) {
-                    return true;
+                if (proj.getDeltaMovement().normalize().dot(toBoss) > 0.35) {
+                    return boss.getRandom().nextFloat() < 0.35f;
                 }
             }
-            if (t instanceof Player p) {
+            if (t instanceof Player p && geo.centerDist > 14.0 && p.isUsingItem()) {
                 ItemStack main = p.getMainHandItem();
                 boolean holdingRanged = main.getItem() instanceof BowItem
                         || main.getItem() instanceof CrossbowItem
                         || main.getItem() instanceof TridentItem;
-                boolean chargingBigSkill = p.isUsingItem() && !main.is(Items.SHIELD);
-                boolean holdingRelic = main.getItem() instanceof ExcaliburItem
-                        || main.getItem() instanceof KatanaItem
-                        || main.getItem() instanceof DualBladeItem;
-                // Người chơi tấn công từ xa (> 12 blocks) hoặc đang tụ lực chiêu lớn (Excalibur/cung/nỏ)!
-                return chargingBigSkill
-                        || (geo.centerDist > 12.0 && (holdingRanged || holdingRelic) && boss.getRandom().nextFloat() < 0.22f);
+                // Chỉ phản ứng khi người chơi thực sự đang kéo cung/nỏ/đinh ba vanilla từ xa (tỷ lệ thấp, không spam!)
+                return holdingRanged && boss.getRandom().nextFloat() < 0.10f;
             }
             return false;
         }
@@ -643,14 +638,16 @@ public final class CinderDragonSkillGoals {
             if (boss.isTransitioningPhase() || boss.hasPendingParryCounter() || boss.hasPendingGaleRepulse()) {
                 return false;
             }
+            int maxDuration = Math.min(30, Math.max(16, CinderDragonConfig.get().aegisWingDurationTicks));
             return boss.isAlive() && !boss.isRotationLocked()
                     && boss.getSkillState() == SkillState.GUARD_AEGIS_WING
-                    && holdTicks < CinderDragonConfig.get().aegisWingDurationTicks;
+                    && holdTicks < maxDuration;
         }
 
         @Override
         public void start() {
             this.holdTicks = 0;
+            boss.startGuardAegisCooldown();
             boss.getNavigation().stop();
             boss.setRunning(false);
             boss.setActionSpeedMultiplier(1.0f);

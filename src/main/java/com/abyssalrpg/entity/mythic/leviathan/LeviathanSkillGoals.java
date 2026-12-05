@@ -1118,6 +1118,11 @@ public final class LeviathanSkillGoals {
         public boolean canUse() {
             if (boss.hasPendingScaleAegis() && boss.getSkillState() == SkillState.IDLE
                     && !boss.isTransitioningPhase() && !boss.isSpawningIn() && boss.isAlive()) {
+                LivingEntity t = boss.getTarget();
+                if (t == null || !t.isAlive()) {
+                    boss.consumePendingScaleAegis();
+                    return false;
+                }
                 return true;
             }
             return super.canUse();
@@ -1127,8 +1132,14 @@ public final class LeviathanSkillGoals {
         public void start() {
             boss.consumePendingScaleAegis();
             boss.setSkillState(SkillState.ABYSSAL_SCALE_AEGIS);
-            boss.setScaleAegisCooldown(LeviathanConfig.get().scaleAegisCooldown);
+            boss.setScaleAegisCooldown(Math.max(240, LeviathanConfig.get().scaleAegisCooldown));
             super.start();
+        }
+
+        @Override
+        public void stop() {
+            boss.setScaleAegisCooldown(Math.max(240, LeviathanConfig.get().scaleAegisCooldown));
+            super.stop();
         }
 
         @Override
@@ -1191,6 +1202,8 @@ public final class LeviathanSkillGoals {
                 chained = true;
                 boss.setNextLungeBiteSpeedOverride(1.50f);
                 boss.setSkillState(SkillState.LUNGE_BITE);
+            } else if (currA >= timeline.totalTicks()) {
+                boss.finishSkill(8);
             }
         }
     }
@@ -1265,6 +1278,8 @@ public final class LeviathanSkillGoals {
             if (!chained && currA >= 16.0) {
                 chained = true;
                 boss.setSkillState(SkillState.TIDAL_TAIL_WHIP);
+            } else if (currA >= timeline.totalTicks()) {
+                boss.finishSkill(8);
             }
         }
     }
@@ -1365,12 +1380,7 @@ public final class LeviathanSkillGoals {
                     return;
                 }
             }
-
-            // 3. Thỉnh thoảng chủ động bật Giáp Vảy Áp Suất khi bị áp sát ở tầm trung
-            if (dist <= 12.0 && boss.isScaleAegisReady() && boss.getRandom().nextFloat() < 0.04f) {
-                boss.setSkillState(SkillState.ABYSSAL_SCALE_AEGIS);
-                boss.setScaleAegisCooldown(LeviathanConfig.get().scaleAegisCooldown);
-            }
+            // Không tự bật Giáp Vảy Áp Suất ngẫu nhiên khi đứng chờ đánh (Aegis chỉ bật phản ứng khi bị đánh dồn dập trong hurt()!)
         }
 
         private void startSkillWithCooldown(SkillState chosen) {

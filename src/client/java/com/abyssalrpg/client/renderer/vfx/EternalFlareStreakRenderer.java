@@ -1,11 +1,11 @@
 package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.entity.mythic.cinder.EternalFlareStreakEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 /**
  * Renderer Tia Lửa (Eternal Flare Streak) cho kỹ năng "Diệt Long Tinh Quang Trận":
@@ -28,6 +29,7 @@ import org.joml.Matrix4f;
  * - Cuộn UV (UV Scrolling) liên tục dọc chiều dài 4.5 blocks theo `tickCount + partialTick` để lửa vút mạnh từ trên trời xuống!
  */
 public final class EternalFlareStreakRenderer extends EntityRenderer<EternalFlareStreakEntity> {
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
     // 6 lát dọc chiều dài 4.5 blocks: z từ -4.00 (chóp đuôi) đến +0.50 (mũi nhọn dẫn đầu)
     private static final float[] SLICE_Z = { -4.00f, -3.20f, -2.20f, -1.10f, -0.15f, +0.50f };
     private static final float[] OUTER_HALF_W = { 0.02f, 0.18f, 0.36f, 0.52f, 0.64f, 0.04f };
@@ -81,7 +83,7 @@ public final class EternalFlareStreakRenderer extends EntityRenderer<EternalFlar
 
     @Override
     public boolean shouldRender(EternalFlareStreakEntity entity, Frustum frustum, double x, double y, double z) {
-        return true;
+        return frustum.isVisible(entity.getBoundingBox().inflate(4.5));
     }
 
     @Override
@@ -89,16 +91,16 @@ public final class EternalFlareStreakRenderer extends EntityRenderer<EternalFlar
                        MultiBufferSource buffers, int packedLight) {
         Vec3 dir = entity.getFlightDirection();
         float horiz = (float) Math.hypot(dir.x, dir.z);
-        float yawDeg = horiz > 1e-4f
-                ? (float) (Mth.atan2(dir.z, dir.x) * Mth.RAD_TO_DEG) - 90.0f
+        float yawRad = horiz > 1e-4f
+                ? (float) (Mth.atan2(dir.z, dir.x) - Mth.HALF_PI)
                 : 0.0f;
-        float pitchDeg = (float) (-Mth.atan2(dir.y, Math.max(1e-4f, horiz)) * Mth.RAD_TO_DEG);
+        float pitchRad = (float) (-Mth.atan2(dir.y, Math.max(1e-4f, horiz)));
         float age = entity.tickCount + partialTick;
-        float pop = Mth.clamp(age / 1.5f, 0.35f, 1.0f);
+        float pop = 0.35f + 0.65f * SmoothAnimMath.easeOutCubic(Mth.clamp(age / 1.5f, 0.0f, 1.0f));
 
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotationDegrees(-yawDeg));
-        poseStack.mulPose(Axis.XP.rotationDegrees(pitchDeg));
+        poseStack.mulPose(SCRATCH_Q.rotationY(-yawRad));
+        poseStack.mulPose(SCRATCH_Q.rotationX(pitchRad));
         Matrix4f mat = poseStack.last().pose();
 
         // 1. PASS NGOÀI: 2 mặt phẳng bắt chéo hình chữ X (±45°) thuôn dài 4.5 blocks — lửa cam đỏ cuộn UV ngược về đuôi!

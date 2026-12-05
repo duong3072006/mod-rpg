@@ -117,18 +117,9 @@ public enum CrimsonPolearmMoveType {
     }
 
     /**
-     * Chọn đòn đánh chuẩn cho Dạng Lưỡi Hái (ưu tiên đòn ngữ cảnh Air / Crouch / Sprint trước combo mặt đất 4 nhịp).
+     * Chọn đòn đánh chuẩn cho Dạng Lưỡi Hái (chỉ giữ chuỗi combo đánh thường 4 nhịp, đã gỡ đòn ngữ cảnh mở rộng).
      */
     public static CrimsonPolearmMoveType selectScytheAttack(boolean onGround, boolean crouching, boolean sprinting, int comboStep) {
-        if (!onGround) {
-            return SCYTHE_AIR_SLASH;
-        }
-        if (crouching) {
-            return SCYTHE_CROUCH_UPPERCUT;
-        }
-        if (sprinting) {
-            return SCYTHE_DASH_THRUST;
-        }
         return comboByStep(true, comboStep);
     }
 }

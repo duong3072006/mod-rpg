@@ -2,10 +2,10 @@ package com.abyssalrpg.client.model;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.entity.mythic.HydraBossEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.constant.DataTickets;
@@ -38,6 +38,13 @@ public class SpiritHydraGeoModel extends GeoModel<HydraBossEntity> {
     private static final float[] HEAD_PHASE_RAD = { 0.0f, 1.35f, 2.75f, 4.15f };
     // Góc Yaw tĩnh của từng cổ + head_orient trong spirit_hydra.geo.json (neck_1..4 + head_orient_1..4)
     private static final float[] HEAD_STATIC_YAW_DEG = { -33.0f, -12.5f, +12.5f, +33.0f };
+    private static final String[][] NECK_SEG_BONES = {
+            {"neck_1_seg_1", "neck_1_seg_2", "neck_1_seg_3", "neck_1_seg_4", "neck_1_seg_5", "neck_1_seg_6"},
+            {"neck_2_seg_1", "neck_2_seg_2", "neck_2_seg_3", "neck_2_seg_4", "neck_2_seg_5", "neck_2_seg_6"},
+            {"neck_3_seg_1", "neck_3_seg_2", "neck_3_seg_3", "neck_3_seg_4", "neck_3_seg_5", "neck_3_seg_6"},
+            {"neck_4_seg_1", "neck_4_seg_2", "neck_4_seg_3", "neck_4_seg_4", "neck_4_seg_5", "neck_4_seg_6"}
+    };
+    private final double[] anchorScratch = new double[3];
 
     @Override
     public ResourceLocation getModelResource(HydraBossEntity animatable, GeoRenderer<HydraBossEntity> renderer) {
@@ -78,8 +85,14 @@ public class SpiritHydraGeoModel extends GeoModel<HydraBossEntity> {
         float rawLookDownDeg = (modelData != null) ? -Mth.wrapDegrees(modelData.headPitch()) : 0.0f;
         float clampedLookDownDeg = Mth.clamp(rawLookDownDeg, -22.0f, 15.0f);
 
-        float time = animatable.tickCount + animationState.getPartialTick();
+        float partialTick = animationState.getPartialTick();
+        float dtSec = animatable.consumeClientAnimDtSec(partialTick);
+        float time = (float) SmoothAnimMath.exactTime(animatable.tickCount, partialTick);
         int regenHead = animatable.getRegenHeadIndex();
+        boolean isRegenSkill = animatable.getSkillState() == HydraBossEntity.SkillState.HYDRA_REGENERATION;
+        boolean isFlameRoar = animatable.getSkillState() == HydraBossEntity.SkillState.QUAD_SOUL_FLAME_ROAR;
+        float trackBlend = isFlameRoar ? animatable.getFlameRoarTrackBlend(partialTick) : 0.0f;
+        float bodyYawDeg = SmoothAnimMath.rotLerp(partialTick, animatable.yBodyRotO, animatable.yBodyRot);
 
         for (int i = 0; i < HydraBossEntity.HEAD_COUNT; i++) {
             GeoBone neck = getAnimationProcessor().getBone(HydraBossEntity.NECK_BONES[i]);
@@ -99,45 +112,54 @@ public class SpiritHydraGeoModel extends GeoModel<HydraBossEntity> {
                 stump.setTrackingMatrices(false);
             }
 
-            // Khi đúng chiếc cổ đang Tái Sinh Đầu Rồng -> cúi rũ nhẹ (âm rotX trong Java = cúi xuống)
-            if (regenHead == i && animatable.getSkillState() == HydraBossEntity.SkillState.HYDRA_REGENERATION) {
-                for (int s = 1; s <= 6; s++) {
-                    GeoBone seg = getAnimationProcessor().getBone("neck_" + (i + 1) + "_seg_" + s);
+            boolean regenThisHead = (regenHead == i && isRegenSkill);
+            boolean locked = isFlameRoar || regenThisHead || animatable.isHeadLockedByAnimation(i);
+            animatable.stepClientHeadTracking(i, safeNetYawDeg, clampedLookDownDeg, locked, regenThisHead, dtSec);
+
+            // Cúi rũ cổ mượt khi Tái Sinh Đầu Rồng (không giật khung hình, 0 cấp phát String!)
+            float droopBlend = SmoothAnimMath.smoothstep(animatable.getClientRegenDroopBlend(i));
+            if (droopBlend > 0.002f) {
+                String[] segs = NECK_SEG_BONES[i];
+                float droopRad = 0.14f * droopBlend;
+                for (int s = 0; s < segs.length; s++) {
+                    GeoBone seg = getAnimationProcessor().getBone(segs[s]);
                     if (seg != null) {
-                        seg.setRotX(seg.getRotX() - 0.14f);
+                        seg.setRotX(seg.getRotX() - droopRad);
                     }
                 }
-                continue;
+                if (regenThisHead) {
+                    continue;
+                }
             }
 
-            // Khi đang thi triển Tứ Long Oan Hồn Hống -> từng đầu i bám mượt vào mục tiêu riêng (`getFlameRoarTarget(i)`),
-            // xoay cổ trên + xương đầu theo đúng tọa độ 3D và kẹp cứng góc cúi Pitch tối đa 45° để cổ không bị gãy gập!
-            if (animatable.getSkillState() == HydraBossEntity.SkillState.QUAD_SOUL_FLAME_ROAR) {
-                float trackBlend = animatable.getFlameRoarTrackBlend(animationState.getPartialTick());
+            // Khi đang thi triển Tứ Long Oan Hồn Hống -> từng đầu i bám mượt 60+ FPS (0 cấp phát Vec3/String!)
+            if (isFlameRoar) {
                 LivingEntity headTarget = animatable.getFlameRoarTarget(i);
                 if (headTarget == null) headTarget = animatable.getTarget();
                 if (headTarget != null && headTarget.isAlive() && trackBlend > 0.01f) {
-                    Vec3 aimOrigin = animatable.getApproxHeadAnchorWorldPosition(i);
-                    Vec3 targetCenter = headTarget.position().add(0.0, Math.max(0.5, headTarget.getBbHeight() * 0.55), 0.0);
-                    Vec3 toTarget = targetCenter.subtract(aimOrigin);
-                    double horiz = Math.hypot(toTarget.x, toTarget.z);
+                    animatable.fillApproxHeadAnchor(i, partialTick, anchorScratch);
+                    double tx = SmoothAnimMath.lerp(partialTick, headTarget.xo, headTarget.getX()) - anchorScratch[0];
+                    double ty = (SmoothAnimMath.lerp(partialTick, headTarget.yo, headTarget.getY())
+                            + Math.max(0.5, headTarget.getBbHeight() * 0.55)) - anchorScratch[1];
+                    double tz = SmoothAnimMath.lerp(partialTick, headTarget.zo, headTarget.getZ()) - anchorScratch[2];
+                    double horiz = Math.hypot(tx, tz);
 
-                    float bodyYawDeg = Mth.lerp(animationState.getPartialTick(), animatable.yBodyRotO, animatable.yBodyRot);
                     float targetYawDeg = (horiz > 1e-3)
-                            ? (float) (Mth.atan2(toTarget.z, toTarget.x) * Mth.RAD_TO_DEG) - 90.0f
+                            ? (float) (Mth.atan2(tz, tx) * Mth.RAD_TO_DEG) - 90.0f
                             : bodyYawDeg;
                     // Hệ dấu GeckoLib đã kiểm chứng: rotY = bodyYaw - targetYaw
                     float desiredBoneYawDeg = Mth.wrapDegrees(bodyYawDeg - targetYawDeg);
                     float deltaYawDeg = Mth.clamp(Mth.wrapDegrees(desiredBoneYawDeg - HEAD_STATIC_YAW_DEG[i]), -75.0f, 75.0f);
 
                     // Góc cúi xuống dương (+ = mục tiêu thấp hơn mõm), kẹp cứng tối đa 45° tránh gãy gập cổ!
-                    float rawPitchDownDeg = (float) (Mth.atan2(-toTarget.y, Math.max(0.35, horiz)) * Mth.RAD_TO_DEG);
+                    float rawPitchDownDeg = (float) (Mth.atan2(-ty, Math.max(0.35, horiz)) * Mth.RAD_TO_DEG);
                     float clampedPitchDownDeg = Mth.clamp(rawPitchDownDeg, -26.0f, 45.0f);
 
                     float neckYawEachRad = ((deltaYawDeg * 0.55f * trackBlend) / 4.0f) * Mth.DEG_TO_RAD;
                     float neckPitchUpEachRad = ((-clampedPitchDownDeg * 0.40f * trackBlend) / 4.0f) * Mth.DEG_TO_RAD;
-                    for (int s = 3; s <= 6; s++) {
-                        GeoBone seg = getAnimationProcessor().getBone("neck_" + (i + 1) + "_seg_" + s);
+                    String[] segs = NECK_SEG_BONES[i];
+                    for (int s = 2; s < 6; s++) {
+                        GeoBone seg = getAnimationProcessor().getBone(segs[s]);
                         if (seg != null) {
                             seg.setRotY(seg.getRotY() + neckYawEachRad);
                             seg.setRotX(seg.getRotX() + neckPitchUpEachRad);
@@ -166,8 +188,8 @@ public class SpiritHydraGeoModel extends GeoModel<HydraBossEntity> {
                 continue;
             }
 
-            // Khi đang thi triển skill / ngủ / phản đòn / chết -> nhường 100% cho keyframe Blockbench!
-            if (animatable.isHeadLockedByAnimation(i)) {
+            float w = SmoothAnimMath.smoothstep(animatable.getClientHeadTrackWeight(i));
+            if (w <= 0.002f) {
                 if (head != null) {
                     animatable.recordClientHeadDebugAngles(i,
                             head.getRotY() * Mth.RAD_TO_DEG,
@@ -176,7 +198,7 @@ public class SpiritHydraGeoModel extends GeoModel<HydraBossEntity> {
                 continue;
             }
 
-            // Tracking mượt cộng thêm trên keyframe cổ đã cân bằng song song mặt đất,
+            // Tracking mượt cross-fade cộng thêm trên keyframe cổ đã cân bằng song song mặt đất,
             // kẹp cứng góc cúi xuống <= +15° để KHÔNG BAO GIỜ cắm mõm xuống cỏ!
             float ph = HEAD_PHASE_RAD[i];
             float swayYawDeg = Mth.sin(time * 0.08f + ph) * 4.0f;
@@ -185,10 +207,10 @@ public class SpiritHydraGeoModel extends GeoModel<HydraBossEntity> {
             float animPitchDeg = (head != null) ? (head.getRotX() * Mth.RAD_TO_DEG) : 0.0f;
             float animYawDeg = (head != null) ? (head.getRotY() * Mth.RAD_TO_DEG) : 0.0f;
 
-            float headYawDeg = Mth.clamp(animYawDeg + safeNetYawDeg * 0.45f + swayYawDeg, -36.0f, 36.0f);
-            // Đổi góc cúi xuống (clampedLookDownDeg <= +15°) sang dấu GeckoLib Java (+rotX = ngẩng lên, -rotX = cúi xuống),
-            // giữ góc cục bộ đầu không bao giờ cúi quá -15° (mõm luôn hướng ngang/nhẹ về ngực người chơi, cách đất >= 4-10b)!
-            float javaHeadPitchUpDeg = Mth.clamp(animPitchDeg - clampedLookDownDeg * 0.55f + swayUpDeg, -15.0f, 22.0f);
+            float smYaw = animatable.getClientHeadTrackYawDeg(i);
+            float smLookDown = animatable.getClientHeadTrackLookDownDeg(i);
+            float headYawDeg = Mth.clamp(animYawDeg + (smYaw * 0.45f + swayYawDeg) * w, -36.0f, 36.0f);
+            float javaHeadPitchUpDeg = Mth.clamp(animPitchDeg + (-smLookDown * 0.55f + swayUpDeg) * w, -15.0f, 22.0f);
 
             if (head != null) {
                 head.setRotY(headYawDeg * Mth.DEG_TO_RAD);

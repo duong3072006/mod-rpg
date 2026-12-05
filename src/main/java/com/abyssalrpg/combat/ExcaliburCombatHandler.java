@@ -49,7 +49,7 @@ import java.util.UUID;
  * - **3 Nhánh Combo Mở Rộng (Tối giản VFX — không khói bụi):**
  *   1. **Strike Air Thrust (`STRIKE_AIR`):** Hold Attack sau Hit 1/2 → Lấy đà (0.20s) + Đâm bộc phá (dash 0.6b) phóng 1 vòng xung kích bay 5 blocks, đẩy lùi & phá khiên.
  *   2. **Golden Crescent Wave (`GOLDEN_CRESCENT`):** Delay Combo (Hit 1 → Đợi 0.30s → Đánh) → Quét tròn 360° (0.28s) + Bổ phóng 1 lưỡi liềm vàng mảnh trượt mặt đất 7 blocks.
- *   3. **Aerial Judgment (`AIR_1_DIAG` → `AIR_2_DIAG` → `AIR_3_FALLING_STAR`):** 2 nhịp chém chéo giữ độ cao (`motionY = 0.05`) → Chĩa mũi kiếm xuống (`Pitch -10°`) lao cắm đất (`motionY = -1.3`) bật 1 vòng phép 2D vàng 0.3s.
+ *   3. **Aerial Judgment (`AIR_1_DIAG` → `AIR_2_DIAG` → `AIR_3_FALLING_STAR`):** 2 nhịp chém chéo giữ độ cao (`motionY = 0.05`) → Chĩa mũi kiếm xuống (`Pitch -10°`) lao cắm đất (`motionY = -1.3`) bật 1 làn sóng xung kích vàng lan rộng 0.5s.
  * - **Hệ thống Đỡ Kiếm & Phản Đòn Hoàng Gia (Guard & Royal Counter):**
  *   - Đỡ Trực Diện (`Hold RMB`): Giảm `70%` sát thương phía trước.
  *   - Đỡ Trên Cao (`Hold RMB + Pitch < -30°`): Chặn `100%` đòn bổ từ trên cao.
@@ -934,32 +934,10 @@ public final class ExcaliburCombatHandler {
         }
     }
 
-    /** Phân nhánh chuẩn (Aerial Judgment -> Delay Golden Crescent Wave -> Royal Swordplay 4-Hit). */
+    /** Chuỗi 4 đòn đánh thường Royal Swordplay (đã gỡ toàn bộ nhánh mở rộng). */
     private static ExcaliburMoveType resolveStandardMove(ServerPlayer player, ServerLevel level, PlayerExcaliburState st) {
         long now = level.getGameTime();
-
-        // 1. Nhánh C: Không Chiến — Aerial Judgment (`!player.onGround()`)
-        if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.isPassenger()) {
-            if (now - st.lastAirHitTick > 22L) {
-                st.airComboStep = 0;
-            }
-            ExcaliburMoveType air = ExcaliburMoveType.aerialByStep(st.airComboStep);
-            st.airComboStep = Math.min(2, st.airComboStep + 1);
-            st.lastAirHitTick = now;
-            st.nextComboStep = 0;
-            return air;
-        }
-
-        // 2. Nhánh B: Golden Crescent Wave (Delay Combo: Hit 1 -> Đợi 0.30s [7–26t] -> Đánh!)
         long sinceLast = now - st.lastSwingTick;
-        if (st.lastMove == ExcaliburMoveType.HIT_1_SWEEP
-                && sinceLast >= DELAY_CRESCENT_MIN_TICKS && sinceLast <= DELAY_CRESCENT_MAX_TICKS) {
-            st.nextComboStep = 0;
-            st.crescentWaveFireTick = now + 8L; // Mốc 0.40s bổ phóng lưỡi liềm vàng mảnh 7 blocks!
-            return ExcaliburMoveType.GOLDEN_CRESCENT;
-        }
-
-        // 3. Chuỗi 4 đòn thường Royal Swordplay
         if (sinceLast > COMBO_RESET_TICKS) {
             st.nextComboStep = 0;
         }
@@ -1102,7 +1080,6 @@ public final class ExcaliburCombatHandler {
         switch (payload.actionId()) {
             case ExcaliburActionC2SPayload.ACTION_AIR_SLASH -> handleAirSlash(player, level);
             case ExcaliburActionC2SPayload.ACTION_ULTIMATE -> tryStartUltimate(player);
-            case ExcaliburActionC2SPayload.ACTION_STRIKE_AIR -> handleStrikeAirStart(player, level);
             case ExcaliburActionC2SPayload.ACTION_SHEATHE -> handleManualSheathe(player, level);
             default -> {
             }
@@ -1325,7 +1302,7 @@ public final class ExcaliburCombatHandler {
         return any;
     }
 
-    /** Chạm đất của Aerial Judgment Air Hit 3: Gây sát thương AoE & kích hoạt 1 vòng phép 2D nhỏ màu vàng trong 0.3s (không đất đá/khói)! */
+    /** Chạm đất của Aerial Judgment Air Hit 3: Gây sát thương AoE & kích hoạt duy nhất 1 làn sóng xung kích vàng lan rộng trong 0.50s (không vòng phép/khói bụi)! */
     private static void performFallingStarLanding(ServerPlayer player, ServerLevel level,
                                                   PlayerExcaliburState st, ItemStack stack) {
         st.fallingStarDiving = false;
@@ -1373,11 +1350,11 @@ public final class ExcaliburCombatHandler {
                 ModSounds.EXCALIBUR_SLASH, SoundSource.PLAYERS, 1.10F, 0.92F);
         ModNetworking.sendShakeNearby(level, impactPos, 16.0, 0.62F, 5);
 
-        // Vòng phép 2D nhỏ màu vàng xoay dưới mũi kiếm trong chính xác 0.30s (6 ticks)!
+        // Duy nhất 1 làn sóng xung kích vàng kim lan rộng theo đúng bán kính AoE (3.8 blocks) trong 0.50s (10 ticks)!
         ModNetworking.sendExcaliburSyncNearby(level, impactPos, new ExcaliburSyncPayload(
                 ExcaliburSyncPayload.EVENT_FALLING_STAR_IMPACT, player.getId(), (byte) ExcaliburMoveType.AIR_3_FALLING_STAR.id,
-                6.0F, impactPos.x, impactPos.y, impactPos.z,
-                player.getYRot(), player.getXRot(), 1.85F, 0.0F));
+                10.0F, impactPos.x, impactPos.y, impactPos.z,
+                player.getYRot(), player.getXRot(), (float) radius, 0.0F));
     }
 
     private static boolean performForwardArcCleave(ServerPlayer player, ServerLevel level,

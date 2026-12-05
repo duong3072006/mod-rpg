@@ -1,11 +1,11 @@
 package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.entity.vfx.MagicCircleEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 /**
  * Renderer DUY NHẤT 1 Vòng Ma Pháp Trận 2D phẳng kiểu Fairy Tail sắc nét (chuẩn giống Excalibur / Cinder Dragon):
@@ -26,6 +27,7 @@ import org.joml.Matrix4f;
  *   + Tầng trong (`magic_circle_inner.png`): cổ ngữ trong + sao 6 cánh + huy hiệu sao trung tâm xoay ngược chiều.
  */
 public class MagicCircleRenderer extends EntityRenderer<MagicCircleEntity> {
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
     private static final class CircleRenderTypes extends RenderType {
         private static final RenderType OUTER = createCircleType("abyssalrpg_ft_summon_outer", VfxRenderHelper.MAGIC_CIRCLE_OUTER_TEX);
         private static final RenderType INNER = createCircleType("abyssalrpg_ft_summon_inner", VfxRenderHelper.MAGIC_CIRCLE_INNER_TEX);
@@ -61,7 +63,9 @@ public class MagicCircleRenderer extends EntityRenderer<MagicCircleEntity> {
 
     @Override
     public boolean shouldRender(MagicCircleEntity entity, Frustum frustum, double x, double y, double z) {
-        return true;
+        double pad = Math.max(2.0, entity.getRadius() * 1.25 + 1.0);
+        double topY = entity.isSummonMode() ? 2.5 : (entity.isErupted() ? 29.0 : 6.5);
+        return frustum.isVisible(entity.getBoundingBox().inflate(pad, 0.5, pad).expandTowards(0.0, topY, 0.0));
     }
 
     @Override
@@ -78,12 +82,12 @@ public class MagicCircleRenderer extends EntityRenderer<MagicCircleEntity> {
         float chargeProg = Mth.clamp(age / chargeTicks, 0f, 1f);
         float eruptAge = Math.max(0f, age - chargeTicks);
         float fadeTicks = summonMode ? 18.0f : 14.0f;
-        float fade = erupted ? Mth.clamp(1.0f - eruptAge / fadeTicks, 0f, 1f) : 1.0f;
+        float fade = erupted ? SmoothAnimMath.smoothstep(Mth.clamp(1.0f - eruptAge / fadeTicks, 0f, 1f)) : 1.0f;
         if (fade <= 0.01f) return;
 
         float openTicks = Math.min(summonMode ? 8.0f : 6.0f, Math.max(1.0f, (float) chargeTicks));
         float openFrac = Mth.clamp(age / openTicks, 0f, 1f);
-        float popEase = 1.0f - (1.0f - openFrac) * (1.0f - openFrac) * (1.0f - openFrac);
+        float popEase = SmoothAnimMath.easeOutCubic(openFrac);
         float popScale = erupted
                 ? (1.0f + (summonMode ? 0.18f : 0.12f) * (1.0f - fade))
                 : (0.18f + 0.82f * popEase);
@@ -102,7 +106,7 @@ public class MagicCircleRenderer extends EntityRenderer<MagicCircleEntity> {
         // 1. TẦNG NGOÀI FAIRY TAIL (1 quad duy nhất xoay thuận chiều, sát mặt đất Y + 0.022)
         poseStack.pushPose();
         poseStack.translate(0.0, 0.022, 0.0);
-        poseStack.mulPose(Axis.YP.rotationDegrees(age * spinSpeed));
+        poseStack.mulPose(SCRATCH_Q.rotationY(age * spinSpeed * Mth.DEG_TO_RAD));
         VertexConsumer outerVc = buffers.getBuffer(CircleRenderTypes.OUTER);
         drawSingleQuadXZ(outerVc, poseStack.last().pose(), curRadius, or, og, ob, alpha);
         poseStack.popPose();
@@ -110,7 +114,7 @@ public class MagicCircleRenderer extends EntityRenderer<MagicCircleEntity> {
         // 2. TẦNG TRONG FAIRY TAIL (1 quad duy nhất xoay ngược chiều, Y + 0.030 tránh z-fighting)
         poseStack.pushPose();
         poseStack.translate(0.0, 0.030, 0.0);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-age * spinSpeed * 1.35f));
+        poseStack.mulPose(SCRATCH_Q.rotationY(-age * spinSpeed * 1.35f * Mth.DEG_TO_RAD));
         VertexConsumer innerVc = buffers.getBuffer(CircleRenderTypes.INNER);
         drawSingleQuadXZ(innerVc, poseStack.last().pose(), curRadius, ir, ig, ib, alpha);
         poseStack.popPose();
@@ -122,11 +126,11 @@ public class MagicCircleRenderer extends EntityRenderer<MagicCircleEntity> {
 
         // --- CHẾ ĐỘ CHIẾN ĐẤU (COMBAT SPELL CIRCLE): giữ trụ năng lượng khi kích nổ ---
         if (!erupted && chargeProg > 0.35f) {
-            float previewAlpha = ((chargeProg - 0.35f) / 0.65f) * 95f;
+            float previewAlpha = SmoothAnimMath.smoothstep((chargeProg - 0.35f) / 0.65f) * 95f;
             float scrollV = -age * 0.12f;
-            VertexConsumer beamTrans = buffers.getBuffer(RenderType.entityTranslucentEmissive(VfxRenderHelper.BEAM_TEX));
+            VertexConsumer beamTrans = buffers.getBuffer(VfxRenderHelper.EMISSIVE_BEAM);
             poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotationDegrees(age * 4f));
+            poseStack.mulPose(SCRATCH_Q.rotationY(age * (4f * Mth.DEG_TO_RAD)));
             VfxRenderHelper.drawCylinder(beamTrans, poseStack.last(), 10,
                     0.05f, curRadius * 0.88f, 2.2f + chargeProg * 3.5f, curRadius * (0.88f - chargeProg * 0.45f),
                     scrollV, scrollV + 2.0f, cr, cg, cb, (int) previewAlpha);
@@ -134,22 +138,22 @@ public class MagicCircleRenderer extends EntityRenderer<MagicCircleEntity> {
         }
 
         if (erupted) {
-            float pillarFade = Mth.clamp(1.0f - (eruptAge / 13.5f), 0f, 1f);
+            float pillarFade = SmoothAnimMath.smoothstep(Mth.clamp(1.0f - (eruptAge / 13.5f), 0f, 1f));
             float pillarRad = radius * (0.68f * pillarFade + 0.14f);
             float pillarHeight = 28.0f;
             float scroll = -age * 0.28f;
 
-            VertexConsumer beamTrans = buffers.getBuffer(RenderType.entityTranslucentEmissive(VfxRenderHelper.BEAM_TEX));
+            VertexConsumer beamTrans = buffers.getBuffer(VfxRenderHelper.EMISSIVE_BEAM);
             poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotationDegrees(age * 16f));
+            poseStack.mulPose(SCRATCH_Q.rotationY(age * (16f * Mth.DEG_TO_RAD)));
             VfxRenderHelper.drawCylinder(beamTrans, poseStack.last(), 12,
                     0.0f, pillarRad * 1.15f, pillarHeight, pillarRad * 0.82f,
                     scroll, scroll + 4.5f, cr, cg, cb, (int) (pillarFade * 210));
             poseStack.popPose();
 
-            VertexConsumer beamCore = buffers.getBuffer(RenderType.eyes(VfxRenderHelper.BEAM_TEX));
+            VertexConsumer beamCore = buffers.getBuffer(VfxRenderHelper.EYES_BEAM);
             poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotationDegrees(-age * 24f));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-age * (24f * Mth.DEG_TO_RAD)));
             VfxRenderHelper.drawCylinder(beamCore, poseStack.last(), 8,
                     0.0f, pillarRad * 0.48f, pillarHeight, pillarRad * 0.34f,
                     scroll * 1.5f, scroll * 1.5f + 5.0f,

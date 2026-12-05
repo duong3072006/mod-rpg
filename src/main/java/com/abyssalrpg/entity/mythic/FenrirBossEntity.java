@@ -5,6 +5,7 @@ import com.abyssalrpg.network.FenrirVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModEffects;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -268,8 +269,11 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
 
     // --- Theo dõi 3 cơ chế Đỡ Đòn & Phản Dame ---
     private int aegisCooldownTicks = 0;
+    private int aegisReflectDebounceTicks = 0;
     private int deflectCooldownTicks = 0;
     private int shadowStepCooldownTicks = 0;
+    private int consecutivePressureHits = 0;
+    private long lastPressureHitTick = -100L;
     private final Deque<Long> recentMeleeHits = new ArrayDeque<>();
     private final Deque<DamageSample> recentDamageSamples = new ArrayDeque<>();
 
@@ -282,12 +286,23 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
     private final List<ActiveAquaVortex> activeAquaVortices = new ArrayList<>();
     private final Map<BlockPos, Long> tempFireBlocks = new HashMap<>();
 
-    // --- Trạng thái Client (head-tracking mượt & cache vị trí đầu) ---
+    // --- Trạng thái Client (head-tracking mượt, tích phân pha lông & cache vị trí đầu 0 cấp phát) ---
     private int lastClientActionNonce = -1;
     private float clientTrackedHeadYawDeg = 0.0f;
     private float clientTrackedHeadPitchDeg = -8.0f;
     private Vec3 clientHeadWorldPos = Vec3.ZERO;
+    private double clientHeadX = 0.0;
+    private double clientHeadY = 0.0;
+    private double clientHeadZ = 0.0;
+    private boolean clientHeadValid = false;
+    private boolean clientHeadDirty = false;
     private int lastClientAmbientTick = -100;
+    private float clientFurPhase = 0.0f;
+    private float clientSmoothSpeedFactor = 0.0f;
+    private float clientSmoothSprintFactor = 0.0f;
+    private float clientSmoothWindAmp = 0.95f;
+    private float clientSmoothErectFactor = 0.0f;
+    private float clientSmoothSquint = 0.0f;
 
     @SuppressWarnings("this-escape")
     public FenrirBossEntity(EntityType<? extends Monster> type, Level level) {
@@ -477,21 +492,47 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
         return getSkillState() != SkillState.IDLE;
     }
 
-    public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg) {
-        float maxStep = 4.0f;
+    public float stepClientFurState(float targetSpeed, float targetSprint, float targetWindAmp,
+                                    float targetFreqScale, float targetErect, float dtSec) {
+        this.clientSmoothSpeedFactor = SmoothAnimMath.expDamp(this.clientSmoothSpeedFactor, targetSpeed, 7.5f, dtSec);
+        this.clientSmoothSprintFactor = SmoothAnimMath.expDamp(this.clientSmoothSprintFactor, targetSprint, 7.0f, dtSec);
+        this.clientSmoothWindAmp = SmoothAnimMath.expDamp(this.clientSmoothWindAmp, targetWindAmp, 6.5f, dtSec);
+        this.clientSmoothErectFactor = SmoothAnimMath.expDamp(this.clientSmoothErectFactor, targetErect, 8.5f, dtSec);
+        // Tích phân pha đơn điệu (phase += dt * freqScale): 0 nhảy pha khi đổi tốc độ hay dùng skill!
+        this.clientFurPhase = (this.clientFurPhase + dtSec * targetFreqScale) % (Mth.TWO_PI * 256.0f);
+        return this.clientFurPhase;
+    }
+
+    public float stepClientSquint(float targetSquint, float dtSec) {
+        this.clientSmoothSquint = SmoothAnimMath.expDamp(this.clientSmoothSquint, targetSquint, 10.0f, dtSec);
+        return this.clientSmoothSquint;
+    }
+
+    public float getClientSmoothSpeedFactor() { return this.clientSmoothSpeedFactor; }
+    public float getClientSmoothSprintFactor() { return this.clientSmoothSprintFactor; }
+    public float getClientSmoothWindAmp() { return this.clientSmoothWindAmp; }
+    public float getClientSmoothErectFactor() { return this.clientSmoothErectFactor; }
+
+    public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg, boolean locked, float dtSec) {
+        stepClientHeadTrackWeight(locked, dtSec);
+        float goalYaw = locked ? 0.0f : targetYawDeg;
+        float clampedTargetPitch = locked ? 0.0f : Mth.clamp(targetPitchDeg, -22.0f, +2.0f);
         this.clientTrackedHeadYawDeg = Mth.clamp(
-                Mth.approachDegrees(this.clientTrackedHeadYawDeg, targetYawDeg, maxStep), -36.0f, 36.0f);
+                SmoothAnimMath.expDampAngle(this.clientTrackedHeadYawDeg, goalYaw, 11.0f, dtSec), -36.0f, 36.0f);
         // Khóa góc pitch để Fel luôn ngẩng cao đầu bề trên, KHÔNG bao giờ cắm mũi xuống đất!
-        float clampedTargetPitch = Mth.clamp(targetPitchDeg, -22.0f, +2.0f);
         this.clientTrackedHeadPitchDeg = Mth.clamp(
-                Mth.approachDegrees(this.clientTrackedHeadPitchDeg, clampedTargetPitch, maxStep), -22.0f, +2.0f);
+                SmoothAnimMath.expDamp(this.clientTrackedHeadPitchDeg, clampedTargetPitch, 11.0f, dtSec), -22.0f, +2.0f);
     }
 
     public float getClientTrackedHeadYawDeg() { return this.clientTrackedHeadYawDeg; }
     public float getClientTrackedHeadPitchDeg() { return this.clientTrackedHeadPitchDeg; }
 
     public void updateClientHeadWorldPos(double wx, double wy, double wz) {
-        this.clientHeadWorldPos = new Vec3(wx, wy, wz);
+        this.clientHeadX = wx;
+        this.clientHeadY = wy;
+        this.clientHeadZ = wz;
+        this.clientHeadValid = true;
+        this.clientHeadDirty = true;
     }
 
     public boolean consumeClientAmbientTick() {
@@ -503,8 +544,14 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
     }
 
     public Vec3 getMouthWorldPos() {
-        if (this.level().isClientSide && this.clientHeadWorldPos.lengthSqr() > 1.0) {
-            return this.clientHeadWorldPos;
+        if (this.level().isClientSide && this.clientHeadValid) {
+            if (this.clientHeadDirty) {
+                this.clientHeadWorldPos = new Vec3(this.clientHeadX, this.clientHeadY, this.clientHeadZ);
+                this.clientHeadDirty = false;
+            }
+            if (this.clientHeadWorldPos.lengthSqr() > 1.0) {
+                return this.clientHeadWorldPos;
+            }
         }
         return modelPointToWorld(0.0f, 41.5f, -44.5f, RENDER_SCALE);
     }
@@ -536,6 +583,7 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
             if (this.meleeIntervalTicks > 0 && !isMeleeSkill(getSkillState())) this.meleeIntervalTicks--;
             if (this.magicIntervalTicks > 0 && !isMagicSkill(getSkillState())) this.magicIntervalTicks--;
             if (this.aegisCooldownTicks > 0) this.aegisCooldownTicks--;
+            if (this.aegisReflectDebounceTicks > 0) this.aegisReflectDebounceTicks--;
             if (this.deflectCooldownTicks > 0) this.deflectCooldownTicks--;
             if (this.shadowStepCooldownTicks > 0) this.shadowStepCooldownTicks--;
             int aegisLeft = this.entityData.get(DATA_AEGIS_TICKS);
@@ -566,6 +614,10 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
                         }
                     }
                 }
+            } else if (getSkillState() != SkillState.IDLE && getSkillState() != SkillState.DEATH) {
+                // Failsafe chống kẹt SkillState (vd sau khi reload thế giới)
+                this.entityData.set(DATA_SKILL_STATE, SkillState.IDLE.id);
+                this.entityData.set(DATA_AEGIS_TICKS, 0);
             }
 
             // Xoay êm về phía mục tiêu khi đang tung một số kỹ năng định hướng
@@ -1410,20 +1462,39 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
                     && direct == attacker
                     && attacker.distanceToSqr(this) <= 81.0;
 
-            // 1. KẾT GIỚI THẦN THÚ (Fenrir's Aegis Barrier): tự động dựng khi bị đòn mạnh/tầm xa hoặc đang bật!
-            if (!isAegisBarrierActive() && this.aegisCooldownTicks <= 0
-                    && getSkillState() == SkillState.IDLE
-                    && (isProjectile || amount >= 16.0f)) {
-                activateAegisBarrier(sl);
+            boolean readyToAttackSoon = this.meleeIntervalTicks <= 15 || this.magicIntervalTicks <= 15;
+            boolean wasAlreadyAegis = isAegisBarrierActive();
+
+            // 1. KẾT GIỚI THẦN THÚ (Fenrir's Aegis Barrier): chỉ bật khi chịu áp lực dồn dập hoặc đạn tầm xa (không bật 100% ở hit đầu!)
+            if (!wasAlreadyAegis && this.aegisCooldownTicks <= 0
+                    && getSkillState() == SkillState.IDLE && !readyToAttackSoon) {
+                long now = sl.getGameTime();
+                if (now - this.lastPressureHitTick <= 50L) {
+                    this.consecutivePressureHits++;
+                } else {
+                    this.consecutivePressureHits = 1;
+                }
+                this.lastPressureHitTick = now;
+
+                boolean triggerByProjectile = isProjectile && this.random.nextFloat() < 0.35f;
+                boolean triggerByBurst = !isProjectile && amount >= 16.0f
+                        && this.consecutivePressureHits >= 4 && this.random.nextFloat() < 0.28f;
+                if (triggerByProjectile || triggerByBurst) {
+                    this.consecutivePressureHits = 0;
+                    activateAegisBarrier(sl);
+                }
             }
 
-            if (isAegisBarrierActive()) {
+            // Chỉ chặn/phản các đòn đánh VÀO kết giới đã dựng sẵn (không nuốt chính đòn vừa kích hoạt kết giới!)
+            if (wasAlreadyAegis) {
                 // Giảm 85% sát thương nhận vào!
                 float originalAmount = amount;
                 amount *= 0.15f;
 
-                // Phản ngược 40% sát thương phép + tia xung kích đẩy bật người chơi ra xa 4 blocks!
-                if (attacker instanceof LivingEntity livingAttacker && livingAttacker.isAlive() && attacker != this) {
+                // Phản ngược sát thương phép có debounce 14t (0.7s) chống spam phản đòn liên hoàn!
+                if (this.aegisReflectDebounceTicks <= 0
+                        && attacker instanceof LivingEntity livingAttacker && livingAttacker.isAlive() && attacker != this) {
+                    this.aegisReflectDebounceTicks = 14;
                     Vec3 dir = livingAttacker.position().subtract(this.position());
                     double h = Math.max(0.1, Math.hypot(dir.x, dir.z));
                     Vec3 pushDir = new Vec3(dir.x / h, 0.0, dir.z / h);
@@ -1433,27 +1504,26 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
                     sl.playSound(null, this.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 2.2f, 1.35f);
                     sl.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.0f, 1.10f);
 
-                    float reflected = Mth.clamp(originalAmount * 0.40f, 3.0f, 22.0f);
+                    float reflected = Mth.clamp(originalAmount * 0.35f, 3.0f, 20.0f);
                     KatanaCombatHandler.runUnparryableMagic(() ->
                             livingAttacker.hurt(this.damageSources().indirectMagic(this, this), reflected));
-                    // Đẩy bật ra xa ~4 blocks chống spam chuột trái vào chân Fel!
-                    livingAttacker.setDeltaMovement(pushDir.x * 1.55, 0.38, pushDir.z * 1.55);
+                    livingAttacker.setDeltaMovement(pushDir.x * 0.95, 0.30, pushDir.z * 0.95);
                     livingAttacker.hurtMarked = true;
                 }
             }
 
-            // 2. BỜM GAI PHẢN KÍCH (Spiked Mane Deflect — 35% Parry khi bị đánh cận chiến liên tục!)
-            if (isDirectMelee && !isAegisBarrierActive()
+            // 2. BỜM GAI PHẢN KÍCH (Spiked Mane Deflect — 22% Parry khi bị đánh cận chiến liên tục 3 hit!)
+            if (isDirectMelee && !isAegisBarrierActive() && !readyToAttackSoon
                     && getSkillState() == SkillState.IDLE
                     && this.deflectCooldownTicks <= 0) {
                 long now = sl.getGameTime();
-                while (!this.recentMeleeHits.isEmpty() && (now - this.recentMeleeHits.peekFirst()) > 40L) {
+                while (!this.recentMeleeHits.isEmpty() && (now - this.recentMeleeHits.peekFirst()) > 45L) {
                     this.recentMeleeHits.pollFirst();
                 }
                 this.recentMeleeHits.addLast(now);
-                if (this.recentMeleeHits.size() >= 2 && this.random.nextFloat() < 0.35f) {
+                if (this.recentMeleeHits.size() >= 3 && this.random.nextFloat() < 0.22f) {
                     this.recentMeleeHits.clear();
-                    this.deflectCooldownTicks = 65;
+                    this.deflectCooldownTicks = 150;
                     triggerSpikedManeDeflect(sl, (LivingEntity) attacker);
                     return false; // Gạt bật hoàn toàn đòn đánh!
                 }
@@ -1494,9 +1564,9 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
     }
 
     private void activateAegisBarrier(ServerLevel level) {
-        beginAction(SkillState.AEGIS_BARRIER, 36);
-        this.entityData.set(DATA_AEGIS_TICKS, 42); // Giữ kết giới 2.1s
-        this.aegisCooldownTicks = 150;
+        beginAction(SkillState.AEGIS_BARRIER, 30);
+        this.entityData.set(DATA_AEGIS_TICKS, 30); // Khớp chính xác 1.5s với action, không còn khiên tàng hình dư thừa!
+        this.aegisCooldownTicks = 240;             // 12s hồi chiêu rõ ràng
         this.getNavigation().stop();
         ModNetworking.sendFenrirVfxNearby(level, FenrirVfxPayload.KIND_AEGIS_BARRIER_ON,
                 this.position().add(0, 2.2, 0), getForwardHoriz(), 4.2f, this.getId());
@@ -1518,13 +1588,13 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
         level.playSound(null, this.blockPosition(), SoundEvents.ANVIL_PLACE, SoundSource.HOSTILE, 2.2f, 1.48f);
         level.playSound(null, this.blockPosition(), ModSounds.KATANA_PARRY, SoundSource.HOSTILE, 2.4f, 0.92f);
 
-        // Làm khựng nhẹ người chơi + bật lùi
-        attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 14, 3, false, true, true));
-        attacker.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 14, 1, false, true, true));
+        // Làm khựng nhẹ người chơi + bật lùi (không khóa cứng tay quá lâu!)
+        attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 1, false, true, true));
+        attacker.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 10, 0, false, true, true));
         if (attacker instanceof Player p && !p.getMainHandItem().isEmpty()) {
-            p.getCooldowns().addCooldown(p.getMainHandItem().getItem(), 12);
+            p.getCooldowns().addCooldown(p.getMainHandItem().getItem(), 6);
         }
-        attacker.setDeltaMovement(push.x * 0.85, 0.25, push.z * 0.85);
+        attacker.setDeltaMovement(push.x * 0.72, 0.22, push.z * 0.72);
         attacker.hurtMarked = true;
 
         // Nối thẳng sang Toái Cốt Phệ (Basic 3) hoặc Phong Nhận Trảm (Skill 1 — chỉ dùng nếu Phong Nhận chưa dùng trong vòng hiện tại!)
@@ -1830,6 +1900,11 @@ public class FenrirBossEntity extends AbstractGeoMythicBoss {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         loadSharedGeoBossData(tag, null, null, null, null, null, null);
+        if (this.isAlive()) {
+            this.actionTicksRemaining = 0;
+            this.entityData.set(DATA_SKILL_STATE, SkillState.IDLE.id);
+            this.entityData.set(DATA_AEGIS_TICKS, 0);
+        }
         this.snapSyncPrevAngles();
     }
 

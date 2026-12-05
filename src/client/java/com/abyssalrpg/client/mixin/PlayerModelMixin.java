@@ -4,7 +4,7 @@ import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.client.anim.TogetsuBentArmRig;
 import com.abyssalrpg.client.anim.TogetsuBentArmRig.SkinBentArms;
 import com.abyssalrpg.client.anim.TogetsuBentArmRig.SkinBentLegs;
-import com.google.common.collect.Iterables;
+import com.google.common.collect.ImmutableList;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -114,16 +114,26 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
         this.abyssalrpg$bentLegs = TogetsuBentArmRig.createSkinBentLegs();
     }
 
+    @Unique
+    private ImmutableList<ModelPart> abyssalrpg$cachedBodyParts;
+
     @ModifyReturnValue(method = "bodyParts", at = @At("RETURN"))
     private Iterable<ModelPart> abyssalrpg$appendBentArms(Iterable<ModelPart> original) {
-        Iterable<ModelPart> out = original;
-        if (this.abyssalrpg$bentArms != null) {
-            out = Iterables.concat(out, this.abyssalrpg$bentArms.allParts());
+        if (this.abyssalrpg$bentArms == null && this.abyssalrpg$bentLegs == null) {
+            return original;
         }
-        if (this.abyssalrpg$bentLegs != null) {
-            out = Iterables.concat(out, this.abyssalrpg$bentLegs.allParts());
+        if (this.abyssalrpg$cachedBodyParts == null) {
+            ImmutableList.Builder<ModelPart> builder = ImmutableList.builder();
+            builder.addAll(original);
+            if (this.abyssalrpg$bentArms != null) {
+                builder.addAll(this.abyssalrpg$bentArms.allParts());
+            }
+            if (this.abyssalrpg$bentLegs != null) {
+                builder.addAll(this.abyssalrpg$bentLegs.allParts());
+            }
+            this.abyssalrpg$cachedBodyParts = builder.build();
         }
-        return out;
+        return this.abyssalrpg$cachedBodyParts;
     }
 
     @Inject(method = "setAllVisible(Z)V", at = @At("TAIL"))

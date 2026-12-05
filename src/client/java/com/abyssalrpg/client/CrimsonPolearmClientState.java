@@ -30,8 +30,28 @@ public final class CrimsonPolearmClientState {
     private static long lastLocalOptimisticTick = -100L;
     private static int localPredictedStep = 0;
     private static boolean wasAttackDown = false;
+    private static long spearSkillCdUntilTick = -1000L;
+    private static long scytheSkillCdUntilTick = -1000L;
+    private static float lastScytheCdDuration = (float) CrimsonPolearmCombatHandler.SCYTHE_SKILL_COOLDOWN_TICKS;
 
     private CrimsonPolearmClientState() {}
+
+    public static float getSkillCooldownRemainingTicks(boolean scythe, float partialTick) {
+        long until = scythe ? scytheSkillCdUntilTick : spearSkillCdUntilTick;
+        float maxCd = getSkillCooldownTotalTicks(scythe);
+        float now = CrimsonPolearmAnimManager.getClientTick() + partialTick;
+        float rem = until - now;
+        if (rem <= 0.0F || rem > maxCd + 20.0F) {
+            return 0.0F;
+        }
+        return Math.min(rem, maxCd);
+    }
+
+    public static float getSkillCooldownTotalTicks(boolean scythe) {
+        return scythe
+                ? Math.max(20.0F, lastScytheCdDuration)
+                : (float) CrimsonPolearmCombatHandler.SPEAR_SKILL_COOLDOWN_TICKS;
+    }
 
     public static void onClientAirSwing(Minecraft mc) {
         triggerLocalSwing(mc, true);
@@ -108,6 +128,8 @@ public final class CrimsonPolearmClientState {
         if (player == null || level == null || mc.isPaused()) {
             wasAttackDown = false;
             if (level == null) {
+                spearSkillCdUntilTick = -1000L;
+                scytheSkillCdUntilTick = -1000L;
                 CrimsonPolearmVfxRenderer.clear();
             }
             return;
@@ -161,6 +183,15 @@ public final class CrimsonPolearmClientState {
                 CrimsonPolearmVfxRenderer.spawnSkillVfx(p.playerId(), new Vec3(p.x(), p.y(), p.z()), p.yawDeg(), move, now);
                 if (isSelf) {
                     localPredictedStep = 0;
+                    if (move == CrimsonPolearmMoveType.SPEAR_SKILL_PIERCING_RAY) {
+                        spearSkillCdUntilTick = now + CrimsonPolearmCombatHandler.SPEAR_SKILL_COOLDOWN_TICKS;
+                    } else if (move == CrimsonPolearmMoveType.SCYTHE_WEAPON_ART_1) {
+                        lastScytheCdDuration = 100.0F;
+                        scytheSkillCdUntilTick = now + 100L;
+                    } else if (move == CrimsonPolearmMoveType.SCYTHE_WEAPON_ART_2) {
+                        lastScytheCdDuration = (float) CrimsonPolearmCombatHandler.SCYTHE_SKILL_COOLDOWN_TICKS;
+                        scytheSkillCdUntilTick = now + CrimsonPolearmCombatHandler.SCYTHE_SKILL_COOLDOWN_TICKS;
+                    }
                 }
             }
             case CrimsonPolearmSyncPayload.EVENT_PARRY -> {

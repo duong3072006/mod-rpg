@@ -82,6 +82,37 @@ public final class KatanaClientState {
         return IAIDO_CHARGING.containsKey(playerId);
     }
 
+    public static float getIaidoCooldownRemainingTicks(int playerId, float partialTick) {
+        Long until = IAIDO_COOLDOWN_UNTIL.get(playerId);
+        if (until == null) {
+            return 0.0F;
+        }
+        float now = KatanaAnimManager.getClientTick() + partialTick;
+        float rem = until - now;
+        if (rem <= 0.0F || rem > KatanaCombatHandler.IAIDO_BLINK_COOLDOWN_TICKS + 20.0F) {
+            return 0.0F;
+        }
+        return Math.min(rem, (float) KatanaCombatHandler.IAIDO_BLINK_COOLDOWN_TICKS);
+    }
+
+    public static float getParryCounterRemainingTicks(float partialTick) {
+        float now = KatanaAnimManager.getClientTick() + partialTick;
+        float rem = parryCounterUntilTick - now;
+        if (rem <= 0.0F || rem > KatanaCombatHandler.PARRY_COUNTER_WINDOW_TICKS + 10.0F) {
+            return 0.0F;
+        }
+        return rem;
+    }
+
+    public static boolean isDelaySweepWindowOpen() {
+        if (lastLocalMove != KatanaMoveType.HIT_1_DRAW) {
+            return false;
+        }
+        long elapsed = KatanaAnimManager.getClientTick() - lastAirSwingTick;
+        return elapsed >= KatanaCombatHandler.DELAY_COMBO_MIN_TICKS
+                && elapsed <= KatanaCombatHandler.DELAY_COMBO_MAX_TICKS;
+    }
+
     public static boolean isIaidoOnCooldown(int playerId) {
         Long until = IAIDO_COOLDOWN_UNTIL.get(playerId);
         long now = KatanaAnimManager.getClientTick();

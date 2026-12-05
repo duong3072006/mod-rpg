@@ -101,20 +101,20 @@ public final class LeviathanGeoRenderer extends GeoEntityRenderer<LeviathanBossE
                                   @Nullable RenderType renderType, MultiBufferSource bufferSource,
                                   @Nullable VertexConsumer buffer, float partialTick,
                                   int packedLight, int packedOverlay) {
-        final Vec3[] captured = new Vec3[2];
-        model.getBone("head").ifPresent(bone -> {
-            Vector3d wp = bone.getWorldPosition();
+        var headBone = model.getBone("head").orElse(null);
+        if (headBone != null) {
+            Vector3d wp = headBone.getWorldPosition();
             if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
-                captured[0] = new Vec3(wp.x, wp.y, wp.z);
+                animatable.updateClientMouthWorldPos(wp.x, wp.y, wp.z);
             }
-        });
-        model.getBone("tail_8").ifPresent(bone -> {
-            Vector3d wp = bone.getWorldPosition();
+        }
+        var tailBone = model.getBone("tail_8").orElse(null);
+        if (tailBone != null) {
+            Vector3d wp = tailBone.getWorldPosition();
             if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
-                captured[1] = new Vec3(wp.x, wp.y, wp.z);
+                animatable.updateClientTailWorldPos(wp.x, wp.y, wp.z);
             }
-        });
-        animatable.updateClientCapturedBones(captured[0], captured[1]);
+        }
 
         super.applyRenderLayers(poseStack, animatable, model, renderType, bufferSource, buffer, partialTick, packedLight, packedOverlay);
     }
@@ -131,21 +131,19 @@ public final class LeviathanGeoRenderer extends GeoEntityRenderer<LeviathanBossE
             RenderType glowType = getRenderType(animatable, bufferSource);
             if (glowType == null) return;
 
-            int packedColor;
+            float timeSec = (animatable.tickCount + partialTick) / 20.0f;
+            float targetPulse;
             if (animatable.isLeviathanSleeping()) {
-                // Dáng ngủ: giảm độ phát sáng vây cam vàng & mang cổ xuống đúng 25%!
-                int dim = Math.round(0.25f * 255.0f); // 64
-                packedColor = (dim << 24) | (dim << 16) | (dim << 8) | dim;
+                targetPulse = 0.25f;
             } else if (animatable.isBlazingEmissive()) {
-                // Xung Kích Thủy Lôi / Thủy Long Hống / Thịnh Nộ Biển Cả / Phase 2: rực sáng 100% ấm cam vàng!
-                packedColor = 0xFFFFFFFF;
+                targetPulse = 1.00f;
             } else {
-                float timeSec = (animatable.tickCount + partialTick) / 20.0f;
                 float breath = 0.5f - 0.5f * Mth.cos(timeSec * (Mth.TWO_PI / 2.8f));
-                float pulse = Mth.lerp(breath, 0.84f, 1.00f);
-                int ch = Mth.clamp(Math.round(pulse * 255.0f), 205, 255);
-                packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;
+                targetPulse = Mth.lerp(breath, 0.84f, 1.00f);
             }
+            float pulse = animatable.stepClientEmissiveIntensity(targetPulse, animatable.getClientLastAnimDtSec());
+            int ch = Mth.clamp(Math.round(pulse * 255.0f), 64, 255);
+            int packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;
 
             getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
                     bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, packedColor);

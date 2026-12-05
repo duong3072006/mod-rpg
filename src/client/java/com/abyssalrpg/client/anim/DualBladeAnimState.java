@@ -1,6 +1,7 @@
 package com.abyssalrpg.client.anim;
 
 import com.abyssalrpg.combat.DualBladeMoveType;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.util.Mth;
 
 /**
@@ -25,10 +26,22 @@ public final class DualBladeAnimState {
         public float bodyX;
         public float bodyY;
         public float bodyZ;
+        public float bodyPosY;
 
         public float headAddX;
         public float headAddY;
         public float headAddZ;
+        public float headPosY;
+        public float headPosZ;
+
+        public float manualBodyOffsetWeight;
+        public float legSwingScale = 1.0F;
+        public boolean preserveVanillaLeftArm;
+
+        public void rightArmRollSafeFlip(float spinFraction) {
+            this.rightArmZ += Mth.sin(spinFraction * Mth.TWO_PI * 2.0F) * 0.08F;
+            this.rightArmY += Mth.cos(spinFraction * Mth.TWO_PI * 2.0F) * 0.08F;
+        }
 
         public float rightArmX;
         public float rightArmY;
@@ -93,8 +106,11 @@ public final class DualBladeAnimState {
             isAttacking = false;
             overrideVanilla = false;
             rootYawDeg = rootPitchDeg = rootRollDeg = rootTranslateY = rootTranslateZ = 0.0F;
-            bodyX = bodyY = bodyZ = 0.0F;
-            headAddX = headAddY = headAddZ = 0.0F;
+            bodyX = bodyY = bodyZ = bodyPosY = 0.0F;
+            headAddX = headAddY = headAddZ = headPosY = headPosZ = 0.0F;
+            manualBodyOffsetWeight = 0.0F;
+            legSwingScale = 1.0F;
+            preserveVanillaLeftArm = false;
             rightArmX = rightArmY = rightArmZ = rightArmPosX = rightArmPosY = rightArmPosZ = 0.0F;
             leftArmX = leftArmY = leftArmZ = leftArmPosX = leftArmPosY = leftArmPosZ = 0.0F;
             rightElbowX = rightElbowY = rightElbowZ = 0.0F;
@@ -123,9 +139,15 @@ public final class DualBladeAnimState {
             this.bodyX = src.bodyX;
             this.bodyY = src.bodyY;
             this.bodyZ = src.bodyZ;
+            this.bodyPosY = src.bodyPosY;
             this.headAddX = src.headAddX;
             this.headAddY = src.headAddY;
             this.headAddZ = src.headAddZ;
+            this.headPosY = src.headPosY;
+            this.headPosZ = src.headPosZ;
+            this.manualBodyOffsetWeight = src.manualBodyOffsetWeight;
+            this.legSwingScale = src.legSwingScale;
+            this.preserveVanillaLeftArm = src.preserveVanillaLeftArm;
             this.rightArmX = src.rightArmX;
             this.rightArmY = src.rightArmY;
             this.rightArmZ = src.rightArmZ;
@@ -188,10 +210,15 @@ public final class DualBladeAnimState {
             this.bodyX = Mth.lerp(k, from.bodyX, this.bodyX);
             this.bodyY = Mth.lerp(k, from.bodyY, this.bodyY);
             this.bodyZ = Mth.lerp(k, from.bodyZ, this.bodyZ);
+            this.bodyPosY = Mth.lerp(k, from.bodyPosY, this.bodyPosY);
 
             this.headAddX = Mth.lerp(k, from.headAddX, this.headAddX);
             this.headAddY = Mth.lerp(k, from.headAddY, this.headAddY);
             this.headAddZ = Mth.lerp(k, from.headAddZ, this.headAddZ);
+            this.headPosY = Mth.lerp(k, from.headPosY, this.headPosY);
+            this.headPosZ = Mth.lerp(k, from.headPosZ, this.headPosZ);
+            this.manualBodyOffsetWeight = Mth.lerp(k, from.manualBodyOffsetWeight, this.manualBodyOffsetWeight);
+            this.legSwingScale = Mth.lerp(k, from.legSwingScale, this.legSwingScale);
 
             this.rightArmX = Mth.lerp(k, from.rightArmX, this.rightArmX);
             this.rightArmY = Mth.lerp(k, from.rightArmY, this.rightArmY);
@@ -259,6 +286,22 @@ public final class DualBladeAnimState {
     /** Cửa sổ giữ đà chạy ngắn (5 tick) để khi chém trúng quái lúc đang chạy không bị giật thoát khỏi Naruto Run! */
     public long sprintGraceUntilTick = -1000L;
 
+    /** Trọng số cầm ngược tay trái (`1.0` = Reverse Grip 180°, `0.0` = Forward Grip 0° khi giữ đỡ Deflect Stance). */
+    public float prevLeftReverseGrip = 1.0F;
+    public float leftReverseGrip = 1.0F;
+
+    /** Trọng số cầm ngược tay phải (`0.0` = Forward Grip mặc định theo chuẩn Hybrid Grip). */
+    public float prevRightReverseGrip = 0.0F;
+    public float rightReverseGrip = 0.0F;
+
+    /** Pha chuyển mượt sang tư thế đỡ chữ X cầm ngược (`Shadow Cross Block`) và đỡ thấp (`Low Reverse Sweep Guard`). */
+    public float prevGuardBlend = 0.0F;
+    public float guardBlend = 0.0F;
+    public float prevLowGuardBlend = 0.0F;
+    public float lowGuardBlend = 0.0F;
+    public float prevGuardRecoil = 0.0F;
+    public float guardRecoil = 0.0F;
+
     public boolean attacking = false;
     public DualBladeMoveType moveType = DualBladeMoveType.COMBO_1;
     public long startTick = -1000L;
@@ -266,6 +309,15 @@ public final class DualBladeAnimState {
     public float animSpeedMult = 1.0F;
     public float attackYaw = 0.0F;
     public int powerTier = 0;
+
+    /** Hitstop đóng băng ngắn ở thời điểm va chạm chí mạng (COMBO_6: 3t, Spinning Slash Finisher: 3t). */
+    public float hitStopTicksLeft = 0.0F;
+    public float hitStopAccumulated = 0.0F;
+
+    /** Trạng thái lao bổ của Guillotine Drop. */
+    public boolean plunging = false;
+    public int plungeTicks = 0;
+    public boolean plungeLanded = false;
 
     public boolean hasTransitionFrom = false;
     public final FullBodyPose idleStancePose = new FullBodyPose();
@@ -285,11 +337,25 @@ public final class DualBladeAnimState {
         return Mth.clamp(Mth.lerp(partialTick, this.prevSprintBlend, this.sprintBlend), 0.0F, 1.0F);
     }
 
+    public float getGuardBlend(float partialTick) {
+        return Mth.clamp(Mth.lerp(partialTick, this.prevGuardBlend, this.guardBlend), 0.0F, 1.0F);
+    }
+
+    public float getLowGuardBlend(float partialTick) {
+        return Mth.clamp(Mth.lerp(partialTick, this.prevLowGuardBlend, this.lowGuardBlend), 0.0F, 1.0F);
+    }
+
+    public float getGuardRecoil(float partialTick) {
+        return Mth.clamp(Mth.lerp(partialTick, this.prevGuardRecoil, this.guardRecoil), 0.0F, 1.0F);
+    }
+
     public float getAttackAlpha(long clientTick, float partialTick) {
         if (!this.attacking || this.durationTicks <= 0.1F) {
             return 0.0F;
         }
-        float elapsed = (clientTick - this.startTick) + partialTick;
+        float frozen = this.hitStopAccumulated
+                + (this.hitStopTicksLeft > 0.0F ? Math.min(partialTick, this.hitStopTicksLeft) : 0.0F);
+        float elapsed = ((clientTick - this.startTick) + partialTick) - frozen;
         if (elapsed <= 0.0F) {
             return 0.0F;
         }
@@ -303,7 +369,12 @@ public final class DualBladeAnimState {
         if (!this.attacking) {
             return false;
         }
-        float elapsed = (clientTick - this.startTick) + partialTick;
+        if (this.plunging && this.moveType == DualBladeMoveType.GUILLOTINE_DROP && this.plungeTicks < 30) {
+            return true;
+        }
+        float frozen = this.hitStopAccumulated
+                + (this.hitStopTicksLeft > 0.0F ? Math.min(partialTick, this.hitStopTicksLeft) : 0.0F);
+        float elapsed = ((clientTick - this.startTick) + partialTick) - frozen;
         return elapsed >= -0.25F && elapsed < this.durationTicks;
     }
 
@@ -359,28 +430,23 @@ public final class DualBladeAnimState {
     }
 
     public static float easeInOutCubic(float t) {
-        float x = Mth.clamp(t, 0.0F, 1.0F);
-        return x < 0.5F ? 4.0F * x * x * x : 1.0F - (float) Math.pow(-2.0 * x + 2.0, 3.0) / 2.0F;
+        return SmoothAnimMath.easeInOutCubic(t);
     }
 
     public static float easeOutCubic(float t) {
-        float inv = 1.0F - Mth.clamp(t, 0.0F, 1.0F);
-        return 1.0F - inv * inv * inv;
+        return SmoothAnimMath.easeOutCubic(t);
     }
 
     public static float easeOutQuart(float t) {
-        float inv = 1.0F - Mth.clamp(t, 0.0F, 1.0F);
-        return 1.0F - inv * inv * inv * inv;
+        return SmoothAnimMath.easeOutQuart(t);
     }
 
     /** Easing đặc trưng Sung Jin-Woo (`EaseOutExpo`): vung dao bùng nổ siêu tốc và dừng sắc lẹm dứt khoát! */
     public static float easeOutExpo(float t) {
-        float x = Mth.clamp(t, 0.0F, 1.0F);
-        return x >= 0.999F ? 1.0F : 1.0F - (float) Math.pow(2.0, -10.0 * x);
+        return SmoothAnimMath.easeOutExpo(t);
     }
 
     public static float easeOutBack(float t, float overshoot) {
-        float x = Mth.clamp(t, 0.0F, 1.0F) - 1.0F;
-        return 1.0F + (overshoot + 1.0F) * x * x * x + overshoot * x * x;
+        return SmoothAnimMath.easeOutBack(t, overshoot);
     }
 }

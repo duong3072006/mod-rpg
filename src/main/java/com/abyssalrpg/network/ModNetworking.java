@@ -31,7 +31,6 @@ public final class ModNetworking {
         PayloadTypeRegistry.playS2C().register(CyclopsVfxPayload.TYPE, CyclopsVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(DualBladeVfxPayload.TYPE, DualBladeVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(DualBladeComboPayload.TYPE, DualBladeComboPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(DualBladeDashVfxPayload.TYPE, DualBladeDashVfxPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TogetsuSyncPayload.TYPE, TogetsuSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ExcaliburSyncPayload.TYPE, ExcaliburSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ExcaliburPassiveSyncPayload.TYPE, ExcaliburPassiveSyncPayload.CODEC);
@@ -242,18 +241,6 @@ public final class ModNetworking {
         double syncDist = 56.0;
         AABB box = new AABB(center.x - syncDist, center.y - 28.0, center.z - syncDist,
                 center.x + syncDist, center.y + 28.0, center.z + syncDist);
-        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
-            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
-                ServerPlayNetworking.send(p, payload);
-            }
-        }
-    }
-
-    /** Gửi 1 gói tin VFX duy nhất cho chiêu Chuột Phải Lướt Chém 10 Nhát (2 dải lụa 10 block + 10 vệt chém trên từng mục tiêu). */
-    public static void sendDualBladeDashVfxNearby(ServerLevel level, Vec3 center, DualBladeDashVfxPayload payload) {
-        double syncDist = 64.0;
-        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
-                center.x + syncDist, center.y + 32.0, center.z + syncDist);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
             if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
                 ServerPlayNetworking.send(p, payload);

@@ -4,6 +4,8 @@ import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
 import com.abyssalrpg.combat.CrimsonPolearmMoveType;
 import com.abyssalrpg.item.CrimsonPolearmItem;
 import com.abyssalrpg.registry.ModItems;
+import com.abyssalrpg.util.SmoothAnimMath;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
@@ -11,9 +13,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Hệ thống Rig Animation Toàn Thân 2 Khớp (Khuỷu tay 3-DOF + Đầu gối gập mượt chuẩn `KatanaAnimManager`)
@@ -32,8 +31,8 @@ public final class CrimsonPolearmAnimManager {
     private static final float FORM_BLEND_RATE = 0.20F;
     private static final float SPRINT_BLEND_IN = 0.20F;
     private static final float SPRINT_BLEND_OUT = 0.18F;
-    private static final float GUARD_BLEND_IN = 0.34F;
-    private static final float GUARD_BLEND_OUT = 0.28F;
+    private static final float GUARD_BLEND_IN = 0.30F;  // ~3.3 ticks mượt vào thế đỡ cắm thương
+    private static final float GUARD_BLEND_OUT = 0.28F; // ~3.6 ticks mượt thoát thế đỡ
     private static final float SNEAK_BLEND_IN = 0.24F;
     private static final float SNEAK_BLEND_OUT = 0.22F;
     private static final float AIR_BLEND_IN = 0.28F;
@@ -63,10 +62,15 @@ public final class CrimsonPolearmAnimManager {
                 bP, bR, bY, offX, offY, offZ);
     }
 
-    // ==================== PART I: SPEAR FORM (BADASS 2-HANDED IMPERIAL DRAGOON — EXACT 2H IK KEYPOSES!) ====================
-    private static final KeyPose KP_SPEAR_IDLE   = kp(-0.0600F, +0.105F,+0.559F,+0.000F, -0.070F,-0.489F, +0.244F,-0.314F,+0.454F,+0.454F, +0.140F,+0.279F,+0.244F,-1.326F,-0.140F,+0.05F,+0.05F, -1.950F,+0.796F,-0.236F,-0.050F,+0.213F,-0.80F,-1.15F,   +2.26F,+34.08F,+130.24F, -0.027F,+0.403F,-0.112F);
-    private static final KeyPose KP_SPEAR_SPRINT = kp(-0.0700F, +0.279F,+0.349F,+0.000F, -0.244F,-0.314F, -0.384F,+0.384F,+0.384F,+0.314F, +0.209F,+0.209F,+0.244F,-1.152F,-0.105F,+0.05F,+0.05F, -1.026F,+0.916F,+0.284F,-0.050F,+0.214F,-0.80F,-1.15F,  -21.04F,+29.55F,+108.15F, -0.012F,+0.345F,-0.081F);
-    private static final KeyPose KP_SPEAR_GUARD  = kp(-0.0450F, +0.070F,+0.314F,+0.000F, -0.070F,-0.279F, +0.209F,-0.279F,+0.419F,+0.419F, -0.628F,-0.419F,-0.070F,-1.361F,-0.105F,+0.20F,-0.25F, -2.029F,+0.696F,-0.249F,-0.050F,+0.230F,-0.80F,-1.15F,  -39.68F,+15.65F, +50.46F, -0.016F,+0.357F,-0.040F);
+    // ==================== PART I: SPEAR FORM (2-HANDED ARLECCHINO POSE — body.yRot=0 LOCKED, CLEAR FACE & SHOULDERS!) ====================
+    // Idle: body.xRot=+0.06F, body.yRot=0.0F (+12° rootYaw + bù headAddY), rightArm=(-0.78,-0.18,+0.18, rElb=-1.00) nắm thân trên ngay dưới kim cương vàng,
+    //       leftArm=(-0.58,+0.42,-0.10, lElb=-0.10) đỡ cán dưới ngang eo lộ 100% mặt/cổ/vai, chân (-0.12/-0.05 & +0.14/+0.05)!
+    private static final KeyPose KP_SPEAR_IDLE   = kp(-0.0250F, +0.060F,+0.000F,+0.000F, -0.060F,+0.000F, +0.140F,-0.120F,+0.120F,+0.120F, -0.780F,-0.180F,+0.180F,-1.000F,+0.000F,+0.00F,+0.00F, -0.580F,+0.420F,-0.100F,-0.100F,+0.000F,+0.00F,+0.00F,  -24.23F,-64.98F, +96.72F, +0.0389F,-0.5841F,+0.1086F);
+    // Sprint: body.xRot=+0.26F, body.yRot=0.0F (+ bù đồng bộ head/arms/legs), 2 tay hạ ngang hông-bụng lướt thương mượt không đâm đất/xuyên đầu!
+    private static final KeyPose KP_SPEAR_SPRINT = kp(-0.0400F, +0.260F,+0.000F,+0.000F, -0.200F,+0.000F, +0.000F,+0.000F,+0.000F,+0.000F, -0.860F,-0.320F,+0.160F,-0.300F,+0.000F,+0.00F,+0.00F, +0.040F,+0.420F,-0.120F,-0.420F,+0.000F,+0.00F,+0.00F,  -19.37F,-73.94F,+127.53F, -0.0361F,-0.4498F,+0.1151F);
+    // Guard (Cắm Thương Xuống Đất Chắn Trước Mặt — 0.0000px lệch 2 bàn tay, butt Y=-0.05 chạm đất, nghiêng 65.2° tiến trước, thoáng 100% khuôn mặt!):
+    // body=(+0.16, 0.0 locked, 0.0), rootY=-0.07, rootYaw=-18° + bù headAddY=-18°, leftLeg=(-0.36,-0.06, y-0.5, z-1.2), rightLeg=(+0.52,+0.08, y-0.5, z+1.6)!
+    private static final KeyPose KP_SPEAR_GUARD  = kp(-0.0700F, +0.160F,+0.000F,+0.000F, -0.100F,+0.000F, +0.520F,-0.360F,+0.000F,+0.280F, -1.040F,-0.460F,+0.140F,-0.920F,-0.180F,+0.00F,+0.00F, -0.740F,+0.760F,-0.100F,-0.320F,+0.140F,+0.00F,+0.00F,  -28.10F,-24.19F, +77.83F, +0.0671F,-0.2541F,+0.0318F);
     private static final KeyPose KP_S1_WIND      = kp(-0.1100F, +0.175F,+0.733F,+0.000F, -0.140F,-0.628F, +0.384F,-0.454F,+0.698F,+0.663F, +0.524F,+0.314F,+0.314F,-1.536F,-0.140F,+0.10F,+0.35F, -1.204F,+1.235F,-0.031F,-0.050F,+0.215F,-0.80F,-1.15F,  -52.44F,+28.52F,+107.86F, +0.065F,+0.494F,-0.052F);
     private static final KeyPose KP_S1_THRUST    = kp(-0.1550F, +0.384F,-0.279F,+0.000F, -0.279F,+0.244F, +0.593F,-0.663F,+0.559F,+0.908F, -0.908F,-0.244F,+0.105F,-0.942F,-0.070F,+0.15F,-0.35F, -1.037F,+1.279F,+0.341F,-0.057F,+0.252F,-0.80F,-1.15F, -102.68F,-12.68F, +96.30F, +0.139F,+0.714F,+0.028F);
     private static final KeyPose KP_S2_START     = kp(-0.1100F, +0.209F,-0.663F,+0.000F, -0.140F,+0.559F, +0.419F,-0.489F,+0.663F,+0.768F, -1.117F,-0.733F,-0.140F,-0.628F,+0.140F,+0.25F,-0.40F, -1.200F,+1.056F,+0.299F,-0.051F,+0.327F,-0.80F,-1.02F, -100.85F,+15.30F, +92.65F, +0.140F,+0.591F,-0.010F);
@@ -90,10 +94,10 @@ public final class CrimsonPolearmAnimManager {
     private static final KeyPose KP_C1_WIND       = kp(-0.0550F, +0.105F,+0.384F,+0.000F, -0.070F,+0.000F, -0.314F,+0.349F,+0.419F,+0.384F, -1.780F,+0.559F,+0.593F,-0.768F,+0.000F,+0.06F,-0.14F, -1.201F,+1.500F,+0.094F,-1.433F,+0.000F,-0.01F,-0.06F, -149.16F,-27.28F, +92.58F, +0.140F,+0.202F,-0.022F);
     private static final KeyPose KP_C1_MID        = kp(-0.0950F, +0.244F,-0.070F,+0.000F, -0.175F,+0.000F, +0.175F,-0.244F,+0.559F,+0.628F, -1.326F,-0.105F,+0.209F,-0.454F,+0.000F,+0.16F,-0.44F, -2.256F,+1.500F,-0.750F,-0.050F,+0.000F,-0.80F,+0.17F,  -99.74F, -6.47F, +73.63F, +0.134F,+0.528F,-0.032F);
     private static final KeyPose KP_C1_END        = kp(-0.1100F, +0.279F,-0.524F,+0.000F, -0.175F,+0.000F, +0.419F,-0.489F,+0.559F,+0.733F, -0.977F,-0.733F,-0.175F,-0.593F,+0.000F,+0.25F,-0.45F, -1.239F,+0.309F,-0.227F,-0.050F,+0.000F,-0.61F,-1.10F, -118.65F,+10.34F, +55.96F, +0.124F,+0.635F,-0.087F);
-    // Hit 2 (NEW): Balemoon Cross — Chém chéo từ TRÊN CAO BÊN TRÁI xuống DƯỚI-PHẢI (lưỡi sắc hướng Phải-Xuống!)
-    private static final KeyPose KP_C2_WIND       = kp(-0.0550F, +0.070F,-0.489F,+0.000F, -0.070F,+0.000F, +0.314F,-0.349F,+0.419F,+0.454F, -1.676F,-0.593F,-0.314F,-1.012F,+0.000F,+0.20F,-0.26F, -2.333F,+0.672F,-0.158F,-0.050F,+0.000F,-0.80F,-1.10F, -137.50F,+21.20F, -68.34F, -0.134F,+0.623F,-0.066F);
-    private static final KeyPose KP_C2_MID        = kp(-0.0950F, +0.244F,+0.070F,+0.000F, -0.175F,+0.000F, -0.175F,+0.244F,+0.559F,+0.593F, -1.292F,-0.140F,+0.209F,-0.559F,+0.000F,+0.16F,-0.44F, -2.270F,+1.500F,-0.750F,-0.050F,+0.000F,-0.80F,-0.19F, -103.73F, -8.47F, -43.50F, -0.092F,+0.537F,-0.109F);
-    private static final KeyPose KP_C2_END        = kp(-0.1150F, +0.314F,+0.489F,+0.000F, -0.209F,+0.000F, -0.454F,+0.489F,+0.593F,+0.698F, -1.012F,+0.628F,+0.419F,-0.593F,+0.000F,+0.06F,-0.34F, -2.650F,+1.500F,-0.730F,-0.245F,+0.000F,-0.80F,+0.55F, -131.19F, -5.35F, -42.93F, -0.104F,+0.193F,-0.110F);
+    // Hit 2 (Collision-Free): Balemoon Cross — Chém chéo từ TRÊN CAO BÊN TRÁI xuống DƯỚI-PHẢI (lưỡi sắc hướng Phải-Xuống, 2 tay giữ sạch trước ngực 0% xuyên thân/đầu!)
+    private static final KeyPose KP_C2_WIND       = kp(-0.0550F, +0.070F,-0.120F,+0.000F, -0.070F,+0.000F, +0.314F,-0.349F,+0.419F,+0.454F, -0.550F,-0.915F,+0.550F,-0.272F,+0.000F,+0.02F,-0.46F, -1.150F,+0.255F,-0.650F,-0.562F,+0.000F,-0.05F,+0.74F, -165.91F,+177.27F,+130.56F, +0.066F,+0.536F,+0.063F);
+    private static final KeyPose KP_C2_MID        = kp(-0.0950F, +0.220F,-0.080F,+0.000F, -0.175F,+0.000F, -0.175F,+0.244F,+0.559F,+0.593F, -1.561F,-0.539F,+0.450F,-0.378F,+0.000F,-0.02F,+0.04F, -1.333F,+0.542F,-1.000F,-1.329F,+0.000F,-0.05F,+0.83F,  +46.89F,-121.82F,+171.45F, -0.053F,+0.722F,-0.127F);
+    private static final KeyPose KP_C2_END        = kp(-0.1150F, +0.260F,+0.180F,+0.000F, -0.209F,+0.000F, -0.454F,+0.489F,+0.593F,+0.698F, -1.342F,-0.039F,-0.050F,-0.150F,+0.000F,+0.17F,+1.40F, -1.389F,+0.478F,-1.000F,-1.474F,+0.000F,+0.01F,-0.39F,  +46.17F,-112.06F,+153.73F, -0.094F,+0.301F,-0.103F);
     private static final KeyPose KP_C3_WIND       = kp(-0.1150F, +0.244F,-0.559F,+0.000F, -0.175F,+0.000F, +0.349F,-0.419F,+0.663F,+0.733F, -0.977F,-0.663F,-0.105F,-1.117F,+0.000F,+0.22F,-0.32F, -1.500F,+0.349F,-0.203F,-0.226F,+0.000F,-0.65F,-0.85F, -130.93F,+14.82F, -86.10F, -0.151F,+0.607F,-0.014F);
     private static final KeyPose KP_C3_MID        = kp(-0.1000F, +0.244F,+0.000F,+0.000F, -0.175F,+0.000F, -0.175F,+0.209F,+0.593F,+0.593F, -1.292F,+0.000F,+0.279F,-0.419F,+0.000F,+0.12F,-0.40F, -2.260F,+1.500F,-0.750F,-0.050F,+0.000F,-0.80F,-1.10F,  -96.90F, -0.32F, -57.75F, -0.114F,+0.491F,-0.072F);
     private static final KeyPose KP_C3_ORBIT      = kp(-0.0950F, +0.244F,+0.593F,+0.000F, -0.175F,+0.000F, -0.419F,+0.454F,+0.593F,+0.559F, -1.292F,+0.489F,+0.489F,-0.314F,+0.000F,+0.05F,-0.35F, -1.200F,+1.300F,+0.343F,-0.222F,+0.000F,-0.71F,-0.38F, -110.89F,-27.10F, -50.04F, -0.103F,+0.143F,-0.108F);
@@ -163,7 +167,7 @@ public final class CrimsonPolearmAnimManager {
         }
     }
 
-    private static final Map<Integer, PlayerState> STATES = new HashMap<>();
+    private static final Int2ObjectOpenHashMap<PlayerState> STATES = new Int2ObjectOpenHashMap<>();
     private static long clientTick = 0L;
     private static ClientLevel lastLevel = null;
 
@@ -432,7 +436,7 @@ public final class CrimsonPolearmAnimManager {
         }
 
         if ((clientTick & 31L) == 0L && !STATES.isEmpty()) {
-            STATES.entrySet().removeIf(e -> {
+            STATES.int2ObjectEntrySet().removeIf(e -> {
                 PlayerState s = e.getValue();
                 return (clientTick - s.lastSeenTick) > 60L
                         || (s.stanceBlend <= 0.001F && s.prevStanceBlend <= 0.001F && !s.attacking);
@@ -469,9 +473,11 @@ public final class CrimsonPolearmAnimManager {
         float gdSmooth = smootherstep(st.getGuard(partialTick));
         float snSmooth = smootherstep(st.getSneak(partialTick));
         float walkSpeed = player.walkAnimation.speed(partialTick);
+        float walkPhase = player.walkAnimation.position(partialTick);
         boolean crouching = player.isCrouching();
 
-        buildBasePose(st.idlePose, st.tempPose, sSmooth, fSmooth, spSmooth, gdSmooth, snSmooth, walkSpeed, crouching);
+        buildBasePose(st.idlePose, st.tempPose, sSmooth, fSmooth, spSmooth, gdSmooth, snSmooth,
+                walkSpeed, walkPhase, ageInTicks, crouching);
 
         FullBodyPose pose = st.reusablePose;
         if (st.isActive(clientTick, partialTick)) {
@@ -479,9 +485,12 @@ public final class CrimsonPolearmAnimManager {
             float standFactor = 1.0F - Mth.clamp(walkSpeed * 1.45F, 0.0F, 0.72F);
             fillActionPose(pose, st.moveType, alpha, standFactor);
 
-            // Chuyển tiếp nối đà mượt giữa các nhịp combo (giống hệt KatanaAnimManager!)
-            if (alpha < 0.08F && st.hasTransitionFrom && !st.moveType.transformMove) {
-                pose.blendFrom(st.blendFromPose, smootherstep(alpha / 0.08F));
+            // Chuyển tiếp nối đà mượt ~2.0–2.4 ticks giữa các nhịp combo và hồi về tư thế hiện tại (Sprint/Guard/Idle)!
+            float enterSpan = Math.min(2.2F / Math.max(4.0F, st.durationTicks), 0.22F);
+            if (alpha < enterSpan && st.hasTransitionFrom && !st.moveType.transformMove) {
+                pose.blendFrom(st.blendFromPose, smootherstep(alpha / enterSpan));
+            } else if (!st.moveType.transformMove && alpha > 0.86F) {
+                pose.blendFrom(st.idlePose, 1.0F - smootherstep((alpha - 0.86F) / 0.14F));
             }
             pose.isAttacking = true;
             pose.overrideVanilla = true;
@@ -496,45 +505,96 @@ public final class CrimsonPolearmAnimManager {
 
     private static void buildBasePose(FullBodyPose out, FullBodyPose tmp,
                                       float stance, float form, float sprint,
-                                      float guard, float sneak, float walkSpeed, boolean crouching) {
+                                      float guard, float sneak, float walkSpeed,
+                                      float walkPhase, float ageInTicks, boolean crouching) {
         float standFactor = 1.0F - Mth.clamp(walkSpeed * 2.15F, 0.0F, 1.0F);
         float legW = stance * standFactor * (1.0F - sprint);
+        float spearW = 1.0F - form;
 
         // 1. Base Combat Idle (Spear Idle <-> Scythe Idle)
         lerpKeyPose(out, KP_SPEAR_IDLE, KP_SCYTHE_IDLE, form, stance, legW, legW);
+        // Dạng Thương Idle: góc chân chiến đấu tự nhiên (±0.05F), giữ Scythe nguyên ±0.08F!
+        out.rightLegZ = Mth.lerp(form, +0.05F, +0.08F);
+        out.leftLegZ  = Mth.lerp(form, -0.05F, -0.08F);
 
-        // 2. Smooth Sprint Carry (0% sine wobble, 0% gimbal whip!)
+        // Nhịp thở nhấp nhô cực nhẹ trên tay phải khi đứng yên dạng Thương (0% ảnh hưởng Scythe!)
+        float spearIdlePure = spearW * (1.0F - sprint) * (1.0F - guard);
+        if (spearIdlePure > 0.001F) {
+            out.rightArmX += Mth.sin(ageInTicks * 0.067F) * 0.020F * spearIdlePure;
+        }
+
+        // 2. Smooth Sprint Carry
         if (sprint > 0.001F) {
             lerpKeyPose(tmp, KP_SPEAR_SPRINT, KP_SCYTHE_SPRINT, form, stance, 0.0F, 0.0F);
             out.blendFrom(tmp, 1.0F - sprint);
         }
 
-        // 3. Active Guard (`[RMB]`: Spear vertical upright / Scythe 45° diagonal)
+        // 3. Active Guard (`[RMB]`: Spear Ground-Plant Braced Stance / Scythe 45° diagonal — Scythe giữ nguyên 100%!)
         if (guard > 0.001F) {
-            float guardLegW = Math.max(0.65F, standFactor) * stance;
+            float guardLegW = Math.max(Mth.lerp(form, 0.85F, 0.65F), standFactor) * stance;
             lerpKeyPose(tmp, KP_SPEAR_GUARD, KP_SCYTHE_GUARD, form, stance, guardLegW, guardLegW);
+            tmp.rightLegZ = +0.08F;
+            tmp.leftLegZ = Mth.lerp(form, -0.06F, -0.08F);
+            // Thế chân trụ trước – lùi sau chống lực cho Dạng Thương (Scythe = 0.0F giữ nguyên 100%)
+            tmp.leftLegPosY = -0.5F * spearW;
+            tmp.leftLegPosZ = -1.2F * spearW;
+            tmp.rightLegPosY = -0.5F * spearW;
+            tmp.rightLegPosZ = +1.6F * spearW;
             out.blendFrom(tmp, 1.0F - guard);
         }
 
-        // 4. Subtle Crouch Yaw Damp
-        if (sneak > 0.001F || crouching) {
-            float damp = crouching ? 0.55F : (1.0F - sneak * 0.45F);
-            out.bodyY *= damp;
-            out.headAddY *= damp;
-            out.rootTranslateY *= damp;
+        // 4. Dạng Thương Idle & Guard: khóa body.yRot = 0.0F, dùng nội suy mượt sneak (0 nhảy bậc 1 tick!)
+        float moveDamp = 1.0F;
+        if (sneak > 0.001F) {
+            moveDamp = 1.0F - sneak * 0.45F;
+            out.bodyY *= moveDamp;
+            out.headAddY *= moveDamp;
+            out.rootTranslateY *= moveDamp;
         } else if (walkSpeed > 0.05F && guard < 0.1F) {
-            float moveDamp = 1.0F - Mth.clamp(walkSpeed * 0.42F, 0.0F, 0.42F);
+            moveDamp = 1.0F - Mth.clamp(walkSpeed * 0.42F, 0.0F, 0.42F);
             out.bodyY *= moveDamp;
             out.headAddY *= moveDamp;
         }
 
+        float spearRootYawW = stance * spearW * (1.0F - sprint) * (1.0F - guard) * moveDamp;
+        if (spearRootYawW > 0.001F) {
+            float yawDeg = 12.0F * spearRootYawW;
+            out.rootYawDeg = yawDeg;
+            // Trong hệ tọa độ LivingEntityRenderer (scale -1,-1,1 sau setupRotations), headAddY cùng dấu +12° triệt tiêu chính xác rootYawDeg +12°!
+            out.headAddY += yawDeg * Mth.DEG_TO_RAD;
+        }
+
+        float spearGuardW = stance * spearW * guard;
+        if (spearGuardW > 0.001F) {
+            float guardYawDeg = -18.0F * spearGuardW;
+            out.rootYawDeg += guardYawDeg;
+            // Trong hệ tọa độ LivingEntityRenderer (scale -1,-1,1 sau setupRotations), headAddY = -18° bù ngược +18° thế giới để đầu luôn nhìn thẳng vào mục tiêu!
+            out.headAddY += guardYawDeg * Mth.DEG_TO_RAD;
+        }
+
+        // 5. Dạng Thương Sprint: dịch bù đồng bộ theo body.xRot = +0.26F (head.y, arm.y, legs.z +2.0F) + nhịp nhún theo limbSwing!
+        float spearSprintW = stance * spearW * sprint * (1.0F - guard);
+        if (spearSprintW > 0.001F) {
+            float runBob = Mth.cos(walkPhase * 0.6662F) * 0.050F;
+            out.rightArmX += runBob * spearSprintW;
+            out.leftArmX += runBob * spearSprintW;
+            out.manualBodyOffsetWeight = spearSprintW;
+            out.headPosY += 1.0F * spearSprintW;
+            out.headPosZ -= 0.5F * spearSprintW;
+            out.rightArmPosY += 1.2F * spearSprintW;
+            out.leftArmPosY += 1.2F * spearSprintW;
+            out.rightLegPosZ += 2.0F * spearSprintW;
+            out.leftLegPosZ += 2.0F * spearSprintW;
+        }
+
         out.isAttacking = false;
-        out.overrideVanilla = (guard > 0.05F);
+        out.overrideVanilla = (guard > 0.05F) || (spearW > 0.5F && stance >= 0.99F);
         out.armWeight = stance;
         out.elbowWeight = stance;
-        out.legWeight = (guard > 0.05F) ? Math.max(0.65F, standFactor) * stance : legW;
+        float guardLegWFull = Math.max(Mth.lerp(form, 0.85F, 0.65F), standFactor) * stance;
+        out.legWeight = Mth.lerp(guard, legW, guardLegWFull);
         out.kneeWeight = out.legWeight;
-        out.rootTranslateY *= (guard > 0.05F) ? 1.0F : Math.max(0.35F, standFactor);
+        out.rootTranslateY *= Mth.lerp(guard, Math.max(0.35F, standFactor), 1.0F);
         out.firstPersonCameraRollDeg = 0.0F;
     }
 

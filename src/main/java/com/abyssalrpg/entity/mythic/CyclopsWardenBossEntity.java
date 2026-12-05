@@ -5,6 +5,7 @@ import com.abyssalrpg.entity.mythic.cyclops.CyclopsSkillGoals;
 import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
 import com.abyssalrpg.network.CyclopsVfxPayload;
 import com.abyssalrpg.network.ModNetworking;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -180,6 +181,7 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
     private SkillState lastSkill = SkillState.IDLE;
     private int rampageTicksLeft = 0;
     private boolean maceGuardWindowActive = false;
+    private int activeSkillWatchdogTicks = 0;
     private boolean prisonerReleased = false;
     private boolean phase2Applied = false;
     private int walkStrideTicks = 0;
@@ -423,10 +425,34 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         return getSkillState() != SkillState.IDLE;
     }
 
-    public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg) {
-        this.clientHeadYawDeg = Mth.clamp(Mth.approachDegrees(this.clientHeadYawDeg, targetYawDeg, 4.0f), -34.0f, 34.0f);
+    // Trạng thái mượt độc lập FPS cho khố da, xích lồng sắt và mắt Cyclops (tránh nhảy pha sin!)
+    private float clientSmoothSpeedFactor = 0.0f;
+    private float clientSmoothSkillBoost = 1.0f;
+    private float clientSmoothSquint = 0.0f;
+    private float clientClothPhase = 0.0f;
+
+    public float stepClientClothState(float rawSpeedFactor, float targetSkillBoost, float targetSquint, float dtSec) {
+        this.clientSmoothSpeedFactor = SmoothAnimMath.expDamp(this.clientSmoothSpeedFactor, rawSpeedFactor, 8.0f, dtSec);
+        this.clientSmoothSkillBoost = SmoothAnimMath.expDamp(this.clientSmoothSkillBoost, targetSkillBoost, 7.0f, dtSec);
+        this.clientSmoothSquint = SmoothAnimMath.expDamp(this.clientSmoothSquint, targetSquint, 10.0f, dtSec);
+        float freq = 2.6f + this.clientSmoothSpeedFactor * 2.8f;
+        this.clientClothPhase = (this.clientClothPhase + dtSec * freq) % (Mth.TWO_PI * 256.0f);
+        return this.clientClothPhase;
+    }
+
+    public float getClientSmoothSpeedFactor() { return this.clientSmoothSpeedFactor; }
+    public float getClientSmoothSkillBoost() { return this.clientSmoothSkillBoost; }
+    public float getClientSmoothSquint() { return this.clientSmoothSquint; }
+
+    public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg, boolean locked, float dtSec) {
+        stepClientHeadTrackWeight(locked, dtSec);
+        float goalYaw = locked ? 0.0f : targetYawDeg;
+        float goalPitch = locked ? 0.0f : targetPitchDeg;
+        this.clientHeadYawDeg = Mth.clamp(
+                SmoothAnimMath.expDampAngle(this.clientHeadYawDeg, goalYaw, 11.0f, dtSec), -34.0f, 34.0f);
         // Kẹp góc headPitch tối đa +15° (không cúi gập đầu xuống đất!)
-        this.clientHeadPitchDeg = Mth.clamp(Mth.approachDegrees(this.clientHeadPitchDeg, targetPitchDeg, 3.5f), -15.0f, 15.0f);
+        this.clientHeadPitchDeg = Mth.clamp(
+                SmoothAnimMath.expDamp(this.clientHeadPitchDeg, goalPitch, 11.0f, dtSec), -15.0f, 15.0f);
     }
 
     public float getClientHeadYawDeg() { return this.clientHeadYawDeg; }
@@ -437,8 +463,17 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         super.customServerAiStep();
         if (!(this.level() instanceof ServerLevel sl)) return;
 
-        if (getSkillState() == SkillState.IDLE && this.globalSkillRestTicks > 0) {
-            this.globalSkillRestTicks--;
+        SkillState curState = getSkillState();
+        if (curState == SkillState.IDLE) {
+            this.activeSkillWatchdogTicks = 0;
+            if (this.globalSkillRestTicks > 0) {
+                this.globalSkillRestTicks--;
+            }
+        } else if (curState != SkillState.DEATH) {
+            if (++this.activeSkillWatchdogTicks > 100) {
+                this.activeSkillWatchdogTicks = 0;
+                finishSkill(8);
+            }
         }
         if (!this.skillCooldowns.isEmpty()) {
             for (Map.Entry<SkillState, Integer> e : this.skillCooldowns.entrySet()) {
@@ -602,6 +637,9 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
                         SoundEvents.ANVIL_PLACE, SoundSource.HOSTILE, 1.3f, 1.35f);
                 if (attacker != null && attacker.isAlive() && this.distanceTo(attacker) <= 9.5) {
                     this.facePositionImmediately(attacker.position());
+                    // Gán hồi chiêu khiên NGAY trước khi cắt sang đấm móc phản công để không bị 0 cooldown!
+                    this.setSkillCooldown(SkillState.GUARD_MACE_BLOCK, 220);
+                    this.recordUsedSkill(SkillState.MELEE_LEFT_HOOK);
                     // Phản đòn tức thì bằng Đấm Móc Tay Trái (Hit 2) tốc độ 1.35x!
                     this.startSkill(SkillState.MELEE_LEFT_HOOK, 1.35f);
                 }
@@ -744,12 +782,15 @@ public class CyclopsWardenBossEntity extends AbstractGeoMythicBoss {
         this.phase2Applied = tag.getBoolean("CyclopsPhase2Applied");
         this.rampageTicksLeft = Math.max(0, tag.getInt("CyclopsRampageTicks"));
         this.entityData.set(DATA_RAMPAGE_ACTIVE, this.rampageTicksLeft > 0);
+        if (this.isAlive()) {
+            finishSkill(10);
+        }
         this.snapSyncPrevAngles();
     }
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 1, state -> {
+        controllers.add(new AnimationController<>(this, "main", 3, state -> {
             SkillState skill = getSkillState();
             if (!this.isAlive() || skill == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);

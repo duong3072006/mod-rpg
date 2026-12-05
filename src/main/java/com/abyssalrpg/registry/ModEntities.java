@@ -20,6 +20,7 @@ import com.abyssalrpg.entity.vfx.AbyssalOrbEntity;
 import com.abyssalrpg.entity.vfx.EnergySlashEntity;
 import com.abyssalrpg.entity.vfx.LaserBeamEntity;
 import com.abyssalrpg.entity.vfx.MagicCircleEntity;
+import com.abyssalrpg.entity.vfx.PhantomTridentEntity;
 import com.abyssalrpg.entity.vfx.SeveredHydraHeadEntity;
 import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -212,6 +213,17 @@ public final class ModEntities {
             BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("eternal_flare_streak"),
             EntityType.Builder.<EternalFlareStreakEntity>of(EternalFlareStreakEntity::new, MobCategory.MISC)
                     .sized(0.85f, 0.85f).clientTrackingRange(96).updateInterval(1).build()
+    );
+    public static final EntityType<PhantomTridentEntity> PHANTOM_TRIDENT = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("phantom_trident"),
+            EntityType.Builder.<PhantomTridentEntity>of(PhantomTridentEntity::new, MobCategory.MISC)
+                    .sized(0.65f, 0.65f)
+                    .noSave()
+                    .noSummon()
+                    .fireImmune()
+                    .clientTrackingRange(64)
+                    .updateInterval(1)
+                    .build()
     );
 
     public static void init() {

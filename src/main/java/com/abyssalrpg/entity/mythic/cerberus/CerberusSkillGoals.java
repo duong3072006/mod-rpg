@@ -940,9 +940,20 @@ public final class CerberusSkillGoals {
     // IV. 3 THẾ ĐỠ ĐÒN & PHẢN CÔNG (GUARD, PARRY & BACKSTEP)
     // =========================================================================
 
-    // --- GUARD 1: GIÁP NHAM THẠCH TAM ĐẦU (Molten Phalanx Guard — 1.50s / 30t: -75% ST trước, phản 40% lửa + 5b KB!) ---
+    // --- GUARD 1: GIÁP NHAM THẠCH TAM ĐẦU (Molten Phalanx Guard — 1.50s / 30t: -75% ST trước, phản 40% lửa + đẩy lùi) ---
     private static class MoltenPhalanxGuardGoal extends BaseCerberusGoal {
         MoltenPhalanxGuardGoal(CerberusBossEntity boss) { super(boss, SkillState.MOLTEN_PHALANX_GUARD); }
+
+        @Override
+        protected void onSkillStart() {
+            boss.setPhalanxCooldown(CerberusConfig.get().moltenPhalanxCooldown);
+        }
+
+        @Override
+        public void stop() {
+            boss.setPhalanxCooldown(CerberusConfig.get().moltenPhalanxCooldown);
+            super.stop();
+        }
 
         @Override
         protected void onSkillTick(ServerLevel level, @Nullable LivingEntity target, double prevA, double currA, int tick) {
@@ -1151,30 +1162,41 @@ public final class CerberusSkillGoals {
 
         @Override
         public void tick() {
+            LivingEntity target = boss.getTarget();
+            boolean hasLiveTarget = target != null && target.isAlive();
+
             // Ưu tiên 1: Các thế phản công tức thì & chuỗi Tri-Breath sau Backstep (dùng `startSkill` nguyên tử 0-tick drift!)
             if (boss.pendingHellhoundBackstep) {
                 boss.pendingHellhoundBackstep = false;
-                boss.startSkill(SkillState.HELLHOUND_BACKSTEP);
-                return;
+                if (hasLiveTarget) {
+                    boss.startSkill(SkillState.HELLHOUND_BACKSTEP);
+                    return;
+                }
             }
             if (boss.pendingChainTriBreath) {
                 boss.pendingChainTriBreath = false;
-                boss.startSkill(SkillState.CERBERUS_TRI_BREATH);
-                return;
+                if (hasLiveTarget) {
+                    boss.startSkill(SkillState.CERBERUS_TRI_BREATH);
+                    return;
+                }
             }
             if (boss.pendingTripleHornParry) {
                 boss.pendingTripleHornParry = false;
-                boss.startSkill(SkillState.TRIPLE_HORN_PARRY);
-                return;
+                if (hasLiveTarget) {
+                    boss.startSkill(SkillState.TRIPLE_HORN_PARRY);
+                    return;
+                }
             }
             if (boss.pendingMoltenPhalanx) {
                 boss.pendingMoltenPhalanx = false;
-                boss.startSkill(SkillState.MOLTEN_PHALANX_GUARD);
-                return;
+                if (hasLiveTarget) {
+                    boss.setPhalanxCooldown(CerberusConfig.get().moltenPhalanxCooldown);
+                    boss.startSkill(SkillState.MOLTEN_PHALANX_GUARD);
+                    return;
+                }
             }
 
-            LivingEntity target = boss.getTarget();
-            if (target == null || !target.isAlive() || boss.getGlobalSkillRestTicks() > 0) {
+            if (!hasLiveTarget || boss.getGlobalSkillRestTicks() > 0) {
                 return;
             }
 

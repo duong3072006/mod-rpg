@@ -10,6 +10,7 @@ import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
 import com.abyssalrpg.combat.MuramasaCombatHandler;
+import com.abyssalrpg.combat.SeaWeaponsCombatHandler;
 import com.abyssalrpg.combat.SpiritHydraArmorHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
@@ -21,6 +22,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -37,6 +39,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
+    @Unique
+    private static final ThreadLocal<Boolean> abyssalrpg$reentrantSpearGuardKb = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    @Inject(method = "knockback(DDD)V", at = @At("HEAD"), cancellable = true)
+    private void abyssalrpg$reduceKnockbackDuringSpearGuard(double strength, double x, double z, CallbackInfo ci) {
+        if (Boolean.TRUE.equals(abyssalrpg$reentrantSpearGuardKb.get())) {
+            return;
+        }
+        LivingEntity self = (LivingEntity) (Object) this;
+        double mult = CrimsonPolearmCombatHandler.getGuardKnockbackMultiplier(self, x, z);
+        if (mult < 0.999) {
+            ci.cancel();
+            double scaled = strength * mult;
+            if (scaled > 1e-4) {
+                abyssalrpg$reentrantSpearGuardKb.set(Boolean.TRUE);
+                try {
+                    self.knockback(scaled, x, z);
+                } finally {
+                    abyssalrpg$reentrantSpearGuardKb.set(Boolean.FALSE);
+                }
+            }
+        }
+    }
     @ModifyReturnValue(method = "getMaxHealth", at = @At("RETURN"))
     private float abyssalrpg$overrideBossMaxHealth(float original) {
         if (this instanceof BossHealthHolder holder) {
@@ -63,11 +88,13 @@ public abstract class LivingEntityMixin {
                                                         CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (!self.level().isClientSide && (DualBladeCombatHandler.isDashInvulnerable(self, source)
+                || DualBladeCombatHandler.tryGuardOrParryIncomingDamage(self, source, amount)
                 || TogetsuCombatHandler.isPinInvulnerable(self, source)
                 || MuramasaCombatHandler.isDashInvulnerable(self, source)
                 || KatanaCombatHandler.isIaidoOrAirSlamInvulnerable(self, source)
                 || ExcaliburCombatHandler.isFallingStarFallImmune(self, source)
                 || CrimsonPolearmCombatHandler.isSkillInvulnerable(self, source)
+                || SeaWeaponsCombatHandler.isSkillOrPlungeInvulnerable(self, source)
                 || KatanaCombatHandler.tryParryIncomingDamage(self, source, amount)
                 || ExcaliburCombatHandler.tryRoyalParryIncomingDamage(self, source, amount)
                 || CrimsonPolearmCombatHandler.tryParryIncomingDamage(self, source, amount))) {
@@ -120,8 +147,10 @@ public abstract class LivingEntityMixin {
                                 MuramasaCombatHandler.getActiveArmorPierceFraction(self, source),
                                 BossCombatEnhancer.getBossArmorPierceFraction(self, source)),
                         Math.max(
-                                ExcaliburCombatHandler.getActiveArmorPierceFraction(self, source),
-                                KatanaCombatHandler.getActiveArmorPierceFraction(self, source))));
+                                SeaWeaponsCombatHandler.getActiveArmorPierceFraction(self, source),
+                                Math.max(
+                                        ExcaliburCombatHandler.getActiveArmorPierceFraction(self, source),
+                                        KatanaCombatHandler.getActiveArmorPierceFraction(self, source)))));
         float current = cir.getReturnValueF();
         if (pierce > 0.0f) {
             float armor = self.getArmorValue();

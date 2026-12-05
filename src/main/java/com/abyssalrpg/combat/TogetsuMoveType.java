@@ -15,7 +15,7 @@ public enum TogetsuMoveType {
     FUSED_3(8, 8.0F),               // Song Nguyệt Hit 3: Chém hất vòng cung 1 tay thanh thoát Thấp-Trái -> Cao-Phải (0.3s cadence!)
     CRESCENT_VORPAL(9, 18.0F),
     DUAL_PIN_LUNGE(10, 6.0F),
-    DUAL_PIN_FLURRY(11, 25.0F),
+    DUAL_PIN_FLURRY(11, 21.0F),
     CRESCENT_VORPAL_CHARGE(12, 40.0F),
     DUAL_5(13, 9.2F),               // Hit 5 (0.46s): Vorpal Twin-Moon X-Cross Finisher (hit-stop + recoil bất đối xứng!)
     DUAL_SPRINT_THRUST(14, 7.0F),   // Contextual Sprint (0.35s): Eclipse Piercing Lunge
@@ -58,26 +58,12 @@ public enum TogetsuMoveType {
     }
 
     /**
-     * Chọn đòn Song Đao v14 (5 nhịp mặt đất + 3 đòn ngữ cảnh Air / Sprint / Crouch):
-     * - Trên không: `DUAL_AIR_SLASH` (Lunar Somersault Cleave).
-     * - Đang chạy nước rút (nhịp mở màn): `DUAL_SPRINT_THRUST` (Eclipse Piercing Lunge).
-     * - Đang ngồi Shift trên mặt đất: `DUAL_CROUCH_UPPERCUT` (New Moon Rising Fang).
-     * - Chuỗi 5 nhịp mặt đất: `DUAL_1` -> `DUAL_2` -> `DUAL_3` -> `DUAL_4` (Reverse-Grip + Moon Mark) -> `DUAL_5` (Vorpal X-Cross Finisher).
+     * Chọn đòn đánh thường Song Đao (chỉ giữ chuỗi 5 nhịp mặt đất `DUAL_1..DUAL_5`, đã gỡ đòn ngữ cảnh mở rộng).
      */
     public static TogetsuMoveType resolveDualHandMove(boolean rightBlade, boolean onGround, boolean inWater,
                                                       float fallDistance, boolean sprinting, boolean crouching,
                                                       int totalStep, int handVariant) {
-        if (!onGround && !inWater) {
-            return DUAL_AIR_SLASH;
-        }
-        if (crouching && onGround) {
-            return DUAL_CROUCH_UPPERCUT;
-        }
-        int mod = Math.floorMod(totalStep, DUAL_COMBO_COUNT);
-        if (sprinting && onGround && mod == 0) {
-            return DUAL_SPRINT_THRUST;
-        }
-        return dualByStep(mod);
+        return dualByStep(Math.floorMod(totalStep, DUAL_COMBO_COUNT));
     }
 
     public static TogetsuMoveType resolveDualHandMove(boolean rightBlade, boolean onGround, boolean inWater,

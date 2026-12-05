@@ -4,11 +4,11 @@ import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.ExcaliburMoveType;
 import com.abyssalrpg.config.WeaponsConfig;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -33,7 +33,7 @@ import java.util.List;
  * - **Hit 3 Thrust:** Duy nhất 1 vòng sóng xung kích vàng mỏng quanh mũi kiếm (không khói bụi).
  * - **Strike Air Thrust:** Duy nhất 1 vòng tròn xung kích màu vàng nhạt/trắng bay thẳng 5 blocks.
  * - **Golden Crescent Wave:** Duy nhất 1 lưỡi liềm ánh sáng vàng mảnh trượt dọc mặt đất 7 blocks.
- * - **Aerial Judgment Air 3:** 1 vòng phép thuật 2D nhỏ màu vàng xoay nhẹ dưới mũi kiếm (`Y + 0.02`) trong `0.3s` rồi tan biến.
+ * - **Aerial Judgment Air 3:** 1 làn sóng xung kích vàng lan rộng sát mặt đất (`Y + 0.045`) khi chạm đất (không vòng phép, không khói bụi).
  * - **Royal Parry Beat 1:** 1 vòng phép thuật 2D nhỏ màu vàng lóe lên tại điểm va chạm trên lưỡi kiếm.
  * - **Ultimate Excalibur (Fairy Tail Magic Circles + Chùm Tia 20 blocks):**
  *   - Mặt đất (`Y + 0.02`): 1 vòng phép 2D vàng 2 tầng (vòng cổ ngữ & hình vuông/tam giác đan xen) xoay ngược chiều (`age * 4.0°` & `-age * 5.2°`), mở rộng `+20%` ở GĐ 2, bỏ hoàn toàn cột lửa & khói!
@@ -105,6 +105,23 @@ public final class ExcaliburVfxRenderer {
                 RenderType.CompositeState.builder()
                         .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
                         .setTextureState(new RenderStateShard.TextureStateShard(MAGIC_INNER_TEX, false, false))
+                        .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                        .setCullState(NO_CULL)
+                        .setWriteMaskState(COLOR_WRITE)
+                        .setOverlayState(OVERLAY)
+                        .setLightmapState(LIGHTMAP)
+                        .createCompositeState(false));
+
+        private static final RenderType SHOCKWAVE_RING = RenderType.create(
+                "abyssalrpg_excalibur_shockwave",
+                DefaultVertexFormat.NEW_ENTITY,
+                VertexFormat.Mode.QUADS,
+                768,
+                false,
+                true,
+                RenderType.CompositeState.builder()
+                        .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
+                        .setTextureState(new RenderStateShard.TextureStateShard(VfxRenderHelper.SHOCKWAVE_TEX, false, false))
                         .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                         .setCullState(NO_CULL)
                         .setWriteMaskState(COLOR_WRITE)
@@ -222,9 +239,26 @@ public final class ExcaliburVfxRenderer {
         }
     }
 
-    /** Vòng phép thuật 2D phẳng nằm sát mặt đất (`Y + 0.02`): dùng cho Ultimate (2.60s) & Aerial Air 3 (0.30s)! */
+    /** Aerial Judgment Air Hit 3 chạm đất: Duy nhất 1 làn sóng xung kích vàng lan rộng sát mặt đất! */
+    private static final class GroundShockwave {
+        final double x, y, z;
+        final float maxRadius;
+        final long startTick;
+        final float durationTicks;
+
+        GroundShockwave(double x, double y, double z, float maxRadius, long startTick, float durationTicks) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.maxRadius = maxRadius;
+            this.startTick = startTick;
+            this.durationTicks = durationTicks;
+        }
+    }
+
+    /** Vòng phép thuật 2D phẳng nằm sát mặt đất (`Y + 0.02`): dùng cho Ultimate (`2.60s`)! */
     private static final class FlatMagicCircle {
-        final int followPlayerId; // >= 0: theo chân người chơi (Ultimate); -1: cố định tại điểm cắm kiếm (Air 3)
+        final int followPlayerId; // >= 0: theo chân người chơi (Ultimate)
         final double x, y, z;
         final float baseRadius;
         final boolean isUltimate;
@@ -311,10 +345,15 @@ public final class ExcaliburVfxRenderer {
     private static final List<SingleThrustRing> THRUST_RINGS = new ArrayList<>();
     private static final List<StrikeAirRing> STRIKE_AIR_RINGS = new ArrayList<>();
     private static final List<GoldenCrescentWave> CRESCENT_WAVES = new ArrayList<>();
+    private static final List<GroundShockwave> GROUND_SHOCKWAVES = new ArrayList<>();
     private static final List<FlatMagicCircle> FLAT_MAGIC_CIRCLES = new ArrayList<>();
     private static final List<VerticalMagicCircle> VERT_MAGIC_CIRCLES = new ArrayList<>();
     private static final List<ExcaliburBeam> BEAMS = new ArrayList<>();
     private static final List<StarSparkle> SPARKLES = new ArrayList<>();
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final float[] BEAM_CIRCLE_Z_OFFSETS = { 1.10F, 2.55F, 4.30F };
+    private static final float[] BEAM_CIRCLE_RADII = { 0.92F, 1.45F, 1.98F };
+    private static final float[] BEAM_CIRCLE_SPEED_MULT = { 1.35F, 1.00F, 0.78F };
 
     private ExcaliburVfxRenderer() {}
 
@@ -323,6 +362,7 @@ public final class ExcaliburVfxRenderer {
         THRUST_RINGS.clear();
         STRIKE_AIR_RINGS.clear();
         CRESCENT_WAVES.clear();
+        GROUND_SHOCKWAVES.clear();
         FLAT_MAGIC_CIRCLES.clear();
         VERT_MAGIC_CIRCLES.clear();
         BEAMS.clear();
@@ -386,11 +426,15 @@ public final class ExcaliburVfxRenderer {
                 rangeBlocks > 1.0F ? rangeBlocks : 7.0F, clientTick, 9.5F));
     }
 
-    /** Aerial Judgment Air Hit 3 chạm đất: 1 vòng phép thuật 2D nhỏ màu vàng xoay dưới mũi kiếm trong 0.3s (6t)! */
-    public static void spawnAirImpactMagicCircle(Vec3 pos, float radius, long clientTick, float durationTicks) {
+    /** Aerial Judgment Air Hit 3 chạm đất: Duy nhất 1 làn sóng xung kích vàng lan rộng sát mặt đất (không vòng phép)! */
+    public static void spawnAirImpactShockwave(Vec3 pos, float radius, long clientTick, float durationTicks) {
         if (!WeaponsConfig.get().enableSlashVfx) return;
-        FLAT_MAGIC_CIRCLES.add(new FlatMagicCircle(-1, pos.x, pos.y, pos.z,
-                radius > 0.5F ? radius : 1.65F, false, clientTick, durationTicks > 1.0F ? durationTicks : 6.0F));
+        if (GROUND_SHOCKWAVES.size() >= 16) {
+            GROUND_SHOCKWAVES.remove(0);
+        }
+        float maxR = radius > 0.5F ? radius : 3.8F;
+        float dur = durationTicks > 1.0F ? durationTicks : 10.0F;
+        GROUND_SHOCKWAVES.add(new GroundShockwave(pos.x, pos.y, pos.z, maxR, clientTick, dur));
     }
 
     /** Royal Parry Beat 1: Lóe 1 vòng phép thuật 2D nhỏ màu vàng ngay tại điểm va chạm trên lưỡi kiếm! */
@@ -444,7 +488,8 @@ public final class ExcaliburVfxRenderer {
 
     public static void renderWorld(WorldRenderContext context, long clientTick) {
         if (SLASHES.isEmpty() && THRUST_RINGS.isEmpty() && STRIKE_AIR_RINGS.isEmpty()
-                && CRESCENT_WAVES.isEmpty() && FLAT_MAGIC_CIRCLES.isEmpty() && VERT_MAGIC_CIRCLES.isEmpty()
+                && CRESCENT_WAVES.isEmpty() && GROUND_SHOCKWAVES.isEmpty()
+                && FLAT_MAGIC_CIRCLES.isEmpty() && VERT_MAGIC_CIRCLES.isEmpty()
                 && BEAMS.isEmpty() && SPARKLES.isEmpty()) {
             return;
         }
@@ -462,6 +507,7 @@ public final class ExcaliburVfxRenderer {
         THRUST_RINGS.removeIf(th -> (now - th.startTick) >= th.durationTicks);
         STRIKE_AIR_RINGS.removeIf(r -> (now - r.startTick) >= r.durationTicks);
         CRESCENT_WAVES.removeIf(w -> (now - w.startTick) >= w.durationTicks);
+        GROUND_SHOCKWAVES.removeIf(sw -> Math.max(0.0, now - sw.startTick) >= sw.durationTicks);
         FLAT_MAGIC_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         VERT_MAGIC_CIRCLES.removeIf(c -> (now - c.startTick) >= c.durationTicks);
         BEAMS.removeIf(b -> (now - b.startTick) >= b.durationTicks);
@@ -470,88 +516,83 @@ public final class ExcaliburVfxRenderer {
         // PASS 1: VÒNG PHÉP THUẬT 2D FAIRY TAIL (Outer Ring + Counter-Rotating Inner Hexagram!)
         if (!FLAT_MAGIC_CIRCLES.isEmpty() || !VERT_MAGIC_CIRCLES.isEmpty() || !BEAMS.isEmpty()) {
             VertexConsumer magicOuterVc = consumers.getBuffer(ExcaliburRenderTypes.MAGIC_OUTER);
-            renderFlatMagicCirclesPass(poseStack, magicOuterVc, camPos, now, partialTick, true);
-            renderVerticalMagicCirclesPass(poseStack, magicOuterVc, camPos, now, true);
-            renderBeamMagicCirclesPass(poseStack, magicOuterVc, camPos, now, true);
+            renderFlatMagicCirclesPass(poseStack, magicOuterVc, camera, camPos, now, partialTick, true);
+            renderVerticalMagicCirclesPass(poseStack, magicOuterVc, camera, camPos, now, true);
+            renderBeamMagicCirclesPass(poseStack, magicOuterVc, camera, camPos, now, true);
 
             VertexConsumer magicInnerVc = consumers.getBuffer(ExcaliburRenderTypes.MAGIC_INNER);
-            renderFlatMagicCirclesPass(poseStack, magicInnerVc, camPos, now, partialTick, false);
-            renderVerticalMagicCirclesPass(poseStack, magicInnerVc, camPos, now, false);
-            renderBeamMagicCirclesPass(poseStack, magicInnerVc, camPos, now, false);
+            renderFlatMagicCirclesPass(poseStack, magicInnerVc, camera, camPos, now, partialTick, false);
+            renderVerticalMagicCirclesPass(poseStack, magicInnerVc, camera, camPos, now, false);
+            renderBeamMagicCirclesPass(poseStack, magicInnerVc, camera, camPos, now, false);
         }
 
         // PASS 2: BODY (Vệt chém vàng mảnh, Lưỡi liềm trượt đất, Chùm tia)
         if (!SLASHES.isEmpty() || !CRESCENT_WAVES.isEmpty() || !BEAMS.isEmpty()) {
             VertexConsumer bodyVc = consumers.getBuffer(ExcaliburRenderTypes.BODY);
-            renderSlashesPass(poseStack, bodyVc, camPos, now, partialTick, false);
-            renderCrescentWavesPass(poseStack, bodyVc, camPos, now, false);
-            renderBeamsPass(poseStack, bodyVc, camPos, now, false);
+            renderSlashesPass(poseStack, bodyVc, camera, camPos, now, partialTick, false);
+            renderCrescentWavesPass(poseStack, bodyVc, camera, camPos, now, false);
+            renderBeamsPass(poseStack, bodyVc, camera, camPos, now, false);
         }
 
         // PASS 3: ADDITIVE GLOW (Lõi trắng sắc nét, Vòng xung kích mảnh)
         if (!SLASHES.isEmpty() || !THRUST_RINGS.isEmpty() || !STRIKE_AIR_RINGS.isEmpty()
                 || !CRESCENT_WAVES.isEmpty() || !BEAMS.isEmpty()) {
             VertexConsumer glowVc = consumers.getBuffer(ExcaliburRenderTypes.GLOW);
-            renderSlashesPass(poseStack, glowVc, camPos, now, partialTick, true);
-            renderThrustRingsPass(poseStack, glowVc, camPos, now, partialTick);
-            renderStrikeAirRingsPass(poseStack, glowVc, camPos, now);
-            renderCrescentWavesPass(poseStack, glowVc, camPos, now, true);
-            renderBeamsPass(poseStack, glowVc, camPos, now, true);
+            renderSlashesPass(poseStack, glowVc, camera, camPos, now, partialTick, true);
+            renderThrustRingsPass(poseStack, glowVc, camera, camPos, now, partialTick);
+            renderStrikeAirRingsPass(poseStack, glowVc, camera, camPos, now);
+            renderCrescentWavesPass(poseStack, glowVc, camera, camPos, now, true);
+            renderBeamsPass(poseStack, glowVc, camera, camPos, now, true);
         }
 
-        // PASS 4: SPARKLES (Đốm sáng nhỏ tinh tế)
+        // PASS 4: SÓNG XUNG KÍCH MẶT ĐẤT (Aerial Judgment Air 3 chạm đất — duy nhất 1 làn sóng xung kích vàng!)
+        if (!GROUND_SHOCKWAVES.isEmpty()) {
+            VertexConsumer shockVc = consumers.getBuffer(ExcaliburRenderTypes.SHOCKWAVE_RING);
+            renderGroundShockwavesPass(poseStack, shockVc, camera, camPos, now);
+        }
+
+        // PASS 5: SPARKLES (Đốm sáng nhỏ tinh tế)
         if (!SPARKLES.isEmpty()) {
             VertexConsumer sparkVc = consumers.getBuffer(ExcaliburRenderTypes.SPARK);
-            renderSparklesPass(poseStack, sparkVc, camPos, camera.rotation(), now);
+            renderSparklesPass(poseStack, sparkVc, camera, camPos, camera.rotation(), now);
         }
     }
 
     /** Vẽ Vòng Phép 2D phẳng nằm sát mặt đất (`Y + 0.02` chống Z-fighting!) xoay ngược chiều nhau chuẩn Fairy Tail! */
-    private static void renderFlatMagicCirclesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderFlatMagicCirclesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                                    double now, float partialTick, boolean outerLayer) {
         Minecraft mc = Minecraft.getInstance();
         for (FlatMagicCircle c : FLAT_MAGIC_CIRCLES) {
+            if (!c.isUltimate) continue;
             float age = (float) (now - c.startTick);
-            float t = Mth.clamp(age / c.durationTicks, 0.0F, 1.0F);
 
             double wx = c.x, wy = c.y, wz = c.z;
             if (c.followPlayerId >= 0 && mc.level != null) {
                 Entity ent = mc.level.getEntity(c.followPlayerId);
                 if (ent == null || !ent.isAlive()) continue;
-                wx = Mth.lerp(partialTick, ent.xo, ent.getX());
-                wy = Mth.lerp(partialTick, ent.yo, ent.getY());
-                wz = Mth.lerp(partialTick, ent.zo, ent.getZ());
+                wx = SmoothAnimMath.lerp(partialTick, ent.xo, ent.getX());
+                wy = SmoothAnimMath.lerp(partialTick, ent.yo, ent.getY());
+                wz = SmoothAnimMath.lerp(partialTick, ent.zo, ent.getZ());
             }
 
-            float radius;
-            float alpha;
-            float rotDeg;
-            if (c.isUltimate) {
-                // GĐ 1 (0–18t): Hiện lên & giữ 100% | GĐ 2 (18–24t): Mở rộng +20% & sáng rực | GĐ 3 (24–46t): 120% | Thu thế (46–52t): Thu nhỏ & biến mất!
-                float appear = Mth.clamp(age / 4.0F, 0.0F, 1.0F);
-                float expand20 = Mth.clamp((age - ExcaliburCombatHandler.ULT_TILT_START_TICK) / 6.0F, 0.0F, 1.0F);
-                float shrinkOut = Mth.clamp((age - ExcaliburCombatHandler.ULT_BEAM_END_TICK)
-                        / (float) (ExcaliburCombatHandler.ULT_TOTAL_TICKS - ExcaliburCombatHandler.ULT_BEAM_END_TICK), 0.0F, 1.0F);
-                float scale = Mth.lerp(appear, 0.35F, 1.0F) * (1.0F + 0.20F * expand20) * (1.0F - shrinkOut);
-                radius = c.baseRadius * scale;
-                alpha = appear * (1.0F - shrinkOut) * (0.88F + 0.12F * expand20);
-                // Tầng ngoài xoay thuận +4.0°/tick, tầng trong xoay ngược -5.2°/tick!
-                rotDeg = outerLayer ? (age * 4.0F) : (-age * 5.2F);
-            } else {
-                // Aerial Air 3 chạm đất: Vòng phép 2D nhỏ xoay nhẹ 0.3s rồi tan biến!
-                float appear = Mth.clamp(t / 0.18F, 0.0F, 1.0F);
-                float fade = 1.0F - Mth.clamp((t - 0.55F) / 0.45F, 0.0F, 1.0F);
-                radius = c.baseRadius * Mth.lerp(appear, 0.55F, 1.0F) * (0.95F + 0.10F * t);
-                alpha = appear * fade;
-                rotDeg = outerLayer ? (age * 6.5F) : (-age * 8.5F);
-            }
+            // GĐ 1 (0–18t): Hiện lên & giữ 100% | GĐ 2 (18–24t): Mở rộng +20% & sáng rực | GĐ 3 (24–46t): 120% | Thu thế (46–52t): Thu nhỏ & biến mất!
+            float appear = SmoothAnimMath.smoothstep(Mth.clamp(age / 4.0F, 0.0F, 1.0F));
+            float expand20 = SmoothAnimMath.smoothstep(Mth.clamp((age - ExcaliburCombatHandler.ULT_TILT_START_TICK) / 6.0F, 0.0F, 1.0F));
+            float shrinkOut = SmoothAnimMath.smoothstep(Mth.clamp((age - ExcaliburCombatHandler.ULT_BEAM_END_TICK)
+                    / (float) (ExcaliburCombatHandler.ULT_TOTAL_TICKS - ExcaliburCombatHandler.ULT_BEAM_END_TICK), 0.0F, 1.0F));
+            float scale = Mth.lerp(appear, 0.35F, 1.0F) * (1.0F + 0.20F * expand20) * (1.0F - shrinkOut);
+            float radius = c.baseRadius * scale;
+            float alpha = appear * (1.0F - shrinkOut) * (0.88F + 0.12F * expand20);
+            // Tầng ngoài xoay thuận +4.0°/tick, tầng trong xoay ngược -5.2°/tick!
+            float rotRad = (outerLayer ? (age * 4.0F) : (-age * 5.2F)) * Mth.DEG_TO_RAD;
 
             if (alpha <= 0.01F || radius <= 0.05F) continue;
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, wx, wy, wz, radius + 0.8, 96.0)) continue;
 
             poseStack.pushPose();
             // Sát mặt đất Y + 0.02 (tầng trong +0.025 tránh z-fight giữa 2 tầng!)
             poseStack.translate(wx - camPos.x, wy + (outerLayer ? 0.020F : 0.026F) - camPos.y, wz - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(rotRad));
             Matrix4f mat = poseStack.last().pose();
 
             int a = Math.max(0, Math.min(255, Math.round(255.0F * alpha)));
@@ -561,23 +602,24 @@ public final class ExcaliburVfxRenderer {
     }
 
     /** Vẽ Vòng Phép 2D dựng thẳng đứng tại điểm va chạm trên lưỡi kiếm khi Royal Parry Beat 1! */
-    private static void renderVerticalMagicCirclesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderVerticalMagicCirclesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                                        double now, boolean outerLayer) {
         for (VerticalMagicCircle c : VERT_MAGIC_CIRCLES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, c.radius + 0.8, 76.0)) continue;
             float age = (float) (now - c.startTick);
             float t = Mth.clamp(age / c.durationTicks, 0.0F, 1.0F);
-            float pop = 1.0F - (1.0F - Mth.clamp(t * 3.5F, 0.0F, 1.0F)) * (1.0F - Mth.clamp(t * 3.5F, 0.0F, 1.0F));
+            float pop = SmoothAnimMath.easeOutQuad(Mth.clamp(t * 3.5F, 0.0F, 1.0F));
             float fade = 1.0F - Mth.clamp((t - 0.35F) / 0.65F, 0.0F, 1.0F);
             if (fade <= 0.01F) continue;
 
             float radius = c.radius * Mth.lerp(pop, 0.40F, 1.08F);
-            float rotDeg = outerLayer ? (age * 14.0F) : (-age * 18.0F);
+            float rotRad = (outerLayer ? (age * 14.0F) : (-age * 18.0F)) * Mth.DEG_TO_RAD;
 
             poseStack.pushPose();
             poseStack.translate(c.x - camPos.x, c.y - camPos.y, c.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-c.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(c.pitchDeg * 0.6F));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(rotDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-c.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(c.pitchDeg * (0.6F * Mth.DEG_TO_RAD)));
+            poseStack.mulPose(SCRATCH_Q.rotationZ(rotRad));
             Matrix4f mat = poseStack.last().pose();
 
             int a = Math.max(0, Math.min(255, Math.round(255.0F * fade)));
@@ -587,34 +629,31 @@ public final class ExcaliburVfxRenderer {
     }
 
     /** Ultimate Phase 3: 3 Vòng Phép Thuật 2D dựng thẳng đứng xếp dọc trục bắn (nhỏ → vừa → lớn), xoay cực nhanh! */
-    private static void renderBeamMagicCirclesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderBeamMagicCirclesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                                    double now, boolean outerLayer) {
-        final float[] zOffsets = {1.10F, 2.55F, 4.30F};
-        final float[] radii = {0.92F, 1.45F, 1.98F};
-        final float[] speedMult = {1.35F, 1.00F, 0.78F};
-
         for (ExcaliburBeam beam : BEAMS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, beam.x, beam.y, beam.z, 7.0, 112.0)) continue;
             float age = (float) (now - beam.startTick);
             float t = Mth.clamp(age / beam.durationTicks, 0.0F, 1.0F);
             // Thu thế (2.30-2.60s = last 24% of beam duration): thu nhỏ dần rồi biến mất!
-            float shrink = (t > 0.76F) ? (1.0F - Mth.clamp((t - 0.76F) / 0.24F, 0.0F, 1.0F)) : 1.0F;
+            float shrink = (t > 0.76F) ? SmoothAnimMath.smoothstep(1.0F - Mth.clamp((t - 0.76F) / 0.24F, 0.0F, 1.0F)) : 1.0F;
             if (shrink <= 0.01F) continue;
 
             poseStack.pushPose();
             poseStack.translate(beam.x - camPos.x, beam.y - camPos.y, beam.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-beam.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(beam.pitchDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-beam.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(beam.pitchDeg * Mth.DEG_TO_RAD));
 
             for (int i = 0; i < 3; i++) {
-                float open = Mth.clamp((age - i * 0.65F) / 2.2F, 0.0F, 1.0F);
+                float open = SmoothAnimMath.easeOutCubic(Mth.clamp((age - i * 0.65F) / 2.2F, 0.0F, 1.0F));
                 if (open <= 0.01F) continue;
-                float r = radii[i] * Mth.lerp(open, 0.25F, 1.0F) * shrink;
+                float r = BEAM_CIRCLE_RADII[i] * Mth.lerp(open, 0.25F, 1.0F) * shrink;
                 float dir = ((i & 1) == 0 ? 1.0F : -1.0F) * (outerLayer ? 1.0F : -1.3F);
-                float rotDeg = age * 16.0F * speedMult[i] * dir;
+                float rotRad = age * 16.0F * BEAM_CIRCLE_SPEED_MULT[i] * dir * Mth.DEG_TO_RAD;
 
                 poseStack.pushPose();
-                poseStack.translate(0.0F, 0.0F, zOffsets[i] + (outerLayer ? 0.0F : 0.016F));
-                poseStack.mulPose(Axis.ZP.rotationDegrees(rotDeg));
+                poseStack.translate(0.0F, 0.0F, BEAM_CIRCLE_Z_OFFSETS[i] + (outerLayer ? 0.0F : 0.016F));
+                poseStack.mulPose(SCRATCH_Q.rotationZ(rotRad));
                 Matrix4f mat = poseStack.last().pose();
                 int a = Math.max(0, Math.min(255, Math.round(255.0F * open * shrink)));
                 addTexturedQuadXY(vc, mat, r, 0.0F, 255, 255, 255, a);
@@ -625,7 +664,7 @@ public final class ExcaliburVfxRenderer {
     }
 
     /** Vệt chém mảnh màu vàng kim (Golden Slash Trail) kéo dài sắc nét 2–3 frames giữa mỗi đòn! */
-    private static void renderSlashesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderSlashesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                           double now, float partialTick, boolean glowPass) {
         Minecraft mc = Minecraft.getInstance();
         for (SlashArc s : SLASHES) {
@@ -636,7 +675,7 @@ public final class ExcaliburVfxRenderer {
             float t = Mth.clamp((rawT - s.delayFrac) / Math.max(0.15F, 1.0F - s.delayFrac), 0.0F, 1.0F);
             boolean fullCircle = Math.abs(s.endDeg - s.startDeg) > 280.0F;
             float headP = Mth.clamp(t / (fullCircle ? 0.54F : 0.42F), 0.0F, 1.0F);
-            float sweepHead = 1.0F - (1.0F - headP) * (1.0F - headP) * (1.0F - headP) * (1.0F - headP);
+            float sweepHead = SmoothAnimMath.easeOutQuart(headP);
             float sweepTail = Mth.clamp((t - (fullCircle ? 0.24F : 0.22F)) / 0.78F, 0.0F, 0.94F);
             if (sweepHead <= sweepTail + 0.02F) {
                 continue;
@@ -650,17 +689,20 @@ public final class ExcaliburVfxRenderer {
             if (mc.level != null) {
                 Entity ent = mc.level.getEntity(s.attackerId);
                 if (ent != null && ent.isAlive()) {
-                    ax = Mth.lerp(partialTick, ent.xo, ent.getX());
-                    ay = Mth.lerp(partialTick, ent.yo, ent.getY()) + ent.getBbHeight() * 0.62;
-                    az = Mth.lerp(partialTick, ent.zo, ent.getZ());
+                    ax = SmoothAnimMath.lerp(partialTick, ent.xo, ent.getX());
+                    ay = SmoothAnimMath.lerp(partialTick, ent.yo, ent.getY()) + ent.getBbHeight() * 0.62;
+                    az = SmoothAnimMath.lerp(partialTick, ent.zo, ent.getZ());
                 }
+            }
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, ax, ay, az, s.tipR + 1.0, 80.0)) {
+                continue;
             }
 
             poseStack.pushPose();
             poseStack.translate(ax - camPos.x, ay - camPos.y, az - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-s.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(s.pitchDeg * 0.65F));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(s.rollDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-s.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(s.pitchDeg * (0.65F * Mth.DEG_TO_RAD)));
+            poseStack.mulPose(SCRATCH_Q.rotationZ(s.rollDeg * Mth.DEG_TO_RAD));
 
             Matrix4f mat = poseStack.last().pose();
             int segs = fullCircle ? 32 : 20;
@@ -700,14 +742,14 @@ public final class ExcaliburVfxRenderer {
     }
 
     /** Hit 3 Thrust: Duy nhất 1 vòng sóng xung kích vàng mỏng quanh mũi kiếm (không khói bụi)! */
-    private static void renderThrustRingsPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderThrustRingsPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                               double now, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
         for (SingleThrustRing th : THRUST_RINGS) {
             float rawT = Mth.clamp((float) ((now - th.startTick) / th.durationTicks), 0.0F, 1.0F);
             if (rawT < 0.28F) continue;
             float t = Mth.clamp((rawT - 0.28F) / 0.72F, 0.0F, 1.0F);
-            float expand = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+            float expand = SmoothAnimMath.easeOutCubic(t);
             float fade = 1.0F - Mth.clamp((t - 0.20F) / 0.80F, 0.0F, 1.0F);
             if (fade <= 0.01F) continue;
 
@@ -715,16 +757,17 @@ public final class ExcaliburVfxRenderer {
             if (mc.level != null) {
                 Entity ent = mc.level.getEntity(th.attackerId);
                 if (ent != null && ent.isAlive()) {
-                    ax = Mth.lerp(partialTick, ent.xo, ent.getX());
-                    ay = Mth.lerp(partialTick, ent.yo, ent.getY()) + ent.getBbHeight() * 0.62;
-                    az = Mth.lerp(partialTick, ent.zo, ent.getZ());
+                    ax = SmoothAnimMath.lerp(partialTick, ent.xo, ent.getX());
+                    ay = SmoothAnimMath.lerp(partialTick, ent.yo, ent.getY()) + ent.getBbHeight() * 0.62;
+                    az = SmoothAnimMath.lerp(partialTick, ent.zo, ent.getZ());
                 }
             }
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, ax, ay, az, 3.5, 80.0)) continue;
 
             poseStack.pushPose();
             poseStack.translate(ax - camPos.x, ay - camPos.y, az - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-th.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(th.pitchDeg * 0.70F));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-th.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(th.pitchDeg * (0.70F * Mth.DEG_TO_RAD)));
             Matrix4f mat = poseStack.last().pose();
 
             float zPos = Mth.lerp(expand, 1.55F, 2.35F);
@@ -736,17 +779,18 @@ public final class ExcaliburVfxRenderer {
     }
 
     /** Strike Air Thrust: Duy nhất 1 vòng tròn xung kích màu vàng nhạt/trắng bay thẳng về trước 5 blocks! */
-    private static void renderStrikeAirRingsPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double now) {
+    private static void renderStrikeAirRingsPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos, double now) {
         for (StrikeAirRing r : STRIKE_AIR_RINGS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, r.x, r.y, r.z, r.rangeBlocks + 1.5, 88.0)) continue;
             float t = Mth.clamp((float) ((now - r.startTick) / r.durationTicks), 0.0F, 1.0F);
-            float travel = 1.0F - (1.0F - t) * (1.0F - t);
+            float travel = SmoothAnimMath.easeOutQuad(t);
             float fade = (t < 0.12F) ? (t / 0.12F) : (1.0F - Mth.clamp((t - 0.55F) / 0.45F, 0.0F, 1.0F));
             if (fade <= 0.01F) continue;
 
             poseStack.pushPose();
             poseStack.translate(r.x - camPos.x, r.y - camPos.y, r.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-r.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(r.pitchDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-r.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(r.pitchDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = poseStack.last().pose();
 
             float zPos = 0.65F + travel * (r.rangeBlocks - 0.45F);
@@ -760,11 +804,11 @@ public final class ExcaliburVfxRenderer {
     }
 
     /** Golden Crescent Wave: Duy nhất 1 lưỡi liềm ánh sáng vàng mảnh trượt dọc mặt đất 7 blocks! */
-    private static void renderCrescentWavesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderCrescentWavesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                                 double now, boolean glowPass) {
         for (GoldenCrescentWave w : CRESCENT_WAVES) {
             float t = Mth.clamp((float) ((now - w.startTick) / w.durationTicks), 0.0F, 1.0F);
-            float travel = 1.0F - (1.0F - t) * (1.0F - t);
+            float travel = SmoothAnimMath.easeOutQuad(t);
             float fade = (t < 0.10F) ? (t / 0.10F) : (1.0F - Mth.clamp((t - 0.68F) / 0.32F, 0.0F, 1.0F));
             if (fade <= 0.01F) continue;
 
@@ -772,10 +816,13 @@ public final class ExcaliburVfxRenderer {
             double fwdX = -Mth.sin(yawRad);
             double fwdZ = Mth.cos(yawRad);
             double dist = travel * w.rangeBlocks;
+            double wx = w.x + fwdX * dist;
+            double wz = w.z + fwdZ * dist;
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, wx, w.y, wz, 2.5, 88.0)) continue;
 
             poseStack.pushPose();
-            poseStack.translate(w.x + fwdX * dist - camPos.x, w.y - camPos.y, w.z + fwdZ * dist - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-w.yawDeg));
+            poseStack.translate(wx - camPos.x, w.y - camPos.y, wz - camPos.z);
+            poseStack.mulPose(SCRATCH_Q.rotationY(-yawRad));
             Matrix4f mat = poseStack.last().pose();
 
             int segs = 16;
@@ -808,14 +855,15 @@ public final class ExcaliburVfxRenderer {
     }
 
     /** Ultimate Phase 3: Chùm tia sáng vàng lõi trắng sắc nét dài 20 blocks bắn từ tâm 3 vòng phép đứng (không khói mù)! */
-    private static void renderBeamsPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    private static void renderBeamsPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                         double now, boolean glowPass) {
         for (ExcaliburBeam beam : BEAMS) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, beam.x, beam.y, beam.z, beam.rangeBlocks + 3.0, 128.0)) continue;
             float age = (float) (now - beam.startTick);
             float t = Mth.clamp(age / beam.durationTicks, 0.0F, 1.0F);
-            float extendFrac = 1.0F - (float) Math.pow(1.0F - Mth.clamp(age / 2.2F, 0.0F, 1.0F), 3.0);
+            float extendFrac = SmoothAnimMath.easeOutCubic(Mth.clamp(age / 2.2F, 0.0F, 1.0F));
             // Thu thế (2.30-2.60s = last 24%): thu nhỏ dần rồi biến mất gọn gàng!
-            float narrow = (t > 0.76F) ? (1.0F - Mth.clamp((t - 0.76F) / 0.24F, 0.0F, 1.0F)) : 1.0F;
+            float narrow = (t > 0.76F) ? SmoothAnimMath.smoothstep(1.0F - Mth.clamp((t - 0.76F) / 0.24F, 0.0F, 1.0F)) : 1.0F;
             float fade = (t < 0.06F) ? (t / 0.06F) : narrow;
             if (fade <= 0.01F) continue;
 
@@ -828,8 +876,8 @@ public final class ExcaliburVfxRenderer {
 
             poseStack.pushPose();
             poseStack.translate(beam.x - camPos.x, beam.y - camPos.y, beam.z - camPos.z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-beam.yawDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(beam.pitchDeg));
+            poseStack.mulPose(SCRATCH_Q.rotationY(-beam.yawDeg * Mth.DEG_TO_RAD));
+            poseStack.mulPose(SCRATCH_Q.rotationX(beam.pitchDeg * Mth.DEG_TO_RAD));
             Matrix4f mat = poseStack.last().pose();
 
             int sides = 18;
@@ -855,7 +903,28 @@ public final class ExcaliburVfxRenderer {
         }
     }
 
-    private static void renderSparklesPass(PoseStack poseStack, VertexConsumer vc, Vec3 camPos,
+    /** Aerial Judgment Air Hit 3 chạm đất: Vẽ DUY NHẤT 1 làn sóng xung kích vàng kim lan rộng sát mặt đất! */
+    private static void renderGroundShockwavesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos, double now) {
+        for (GroundShockwave sw : GROUND_SHOCKWAVES) {
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, sw.x, sw.y, sw.z, sw.maxRadius + 1.0, 92.0)) continue;
+            float age = Math.max(0.0F, (float) (now - sw.startTick));
+            float progress = Mth.clamp(age / sw.durationTicks, 0.0F, 1.0F);
+            float expand = SmoothAnimMath.easeOutExpo(progress);
+            float fade = 1.0F - Mth.clamp((progress - 0.18F) / 0.82F, 0.0F, 1.0F);
+            if (fade <= 0.015F) continue;
+
+            float r = sw.maxRadius * (0.18F + 0.86F * expand);
+            int a = Mth.clamp(Math.round(fade * 235.0F), 0, 255);
+
+            poseStack.pushPose();
+            poseStack.translate(sw.x - camPos.x, sw.y + 0.045F - camPos.y, sw.z - camPos.z);
+            Matrix4f mat = poseStack.last().pose();
+            addTexturedQuadXZ(vc, mat, r, 255, 222, 84, a);
+            poseStack.popPose();
+        }
+    }
+
+    private static void renderSparklesPass(PoseStack poseStack, VertexConsumer vc, Camera camera, Vec3 camPos,
                                            Quaternionf camRot, double now) {
         for (StarSparkle sp : SPARKLES) {
             float age = (float) (now - sp.startTick);
@@ -865,6 +934,7 @@ public final class ExcaliburVfxRenderer {
             double wx = sp.ox + sp.vx * age;
             double wy = sp.oy + sp.vy * age;
             double wz = sp.oz + sp.vz * age;
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, wx, wy, wz, sp.size + 0.5, 64.0)) continue;
 
             poseStack.pushPose();
             poseStack.translate(wx - camPos.x, wy - camPos.y, wz - camPos.z);

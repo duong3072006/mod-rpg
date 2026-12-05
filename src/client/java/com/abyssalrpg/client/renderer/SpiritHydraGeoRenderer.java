@@ -4,11 +4,11 @@ import com.abyssalrpg.client.model.SpiritHydraGeoModel;
 import com.abyssalrpg.client.renderer.vfx.VfxRenderHelper;
 import com.abyssalrpg.config.SpiritHydraConfig;
 import com.abyssalrpg.entity.mythic.HydraBossEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -22,6 +22,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
@@ -35,7 +36,7 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
  *   (tách 2 pass tuần tự an toàn tuyệt đối 100% cho Minecraft 1.21.1 BufferBuilder!).
  */
 public final class SpiritHydraGeoRenderer extends GeoEntityRenderer<HydraBossEntity> {
-    private long lastIdleParticleTick = -1L;
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
 
     private static final class ShieldTypes extends RenderType {
         private static final RenderType OUTER = createType("abyssalrpg_hydra_phalanx_outer", VfxRenderHelper.MAGIC_CIRCLE_OUTER_TEX);
@@ -94,7 +95,7 @@ public final class SpiritHydraGeoRenderer extends GeoEntityRenderer<HydraBossEnt
             float emergeT = Mth.clamp(p / 0.72f, 0f, 1f);
             float ease = emergeT * emergeT * (3f - 2f * emergeT);
             poseStack.translate(0.0, -(1f - ease) * 4.5f * entity.getEffectiveScale(), 0.0);
-            poseStack.mulPose(Axis.XP.rotationDegrees((1f - ease) * -18.0f));
+            poseStack.mulPose(SCRATCH_Q.rotationX((1f - ease) * -18.0f * Mth.DEG_TO_RAD));
         }
         // Đặt scale qua GeckoLib withScale() (áp dụng SAU khi chụp entityRenderTranslations)
         // để GeoBone.getWorldPosition() giữ nguyên đúng hệ số 3.45x ở độ cao 8-13 blocks của 4 đầu rồng!
@@ -124,33 +125,34 @@ public final class SpiritHydraGeoRenderer extends GeoEntityRenderer<HydraBossEnt
                                   @Nullable RenderType renderType, MultiBufferSource bufferSource,
                                   @Nullable VertexConsumer buffer, float partialTick,
                                   int packedLight, int packedOverlay) {
-        // CHỤP TỌA ĐỘ 4 ĐẦU RỒNG NGAY SAU PASS CHÍNH (trước khi HydraEmissiveLayer reRender ghi đè entityRenderTranslations!)
+        // CHỤP TỌA ĐỘ 4 ĐẦU RỒNG NGAY SAU PASS CHÍNH (0 cấp phát lambda/Vec3!)
         for (int i = 0; i < HydraBossEntity.HEAD_COUNT; i++) {
-            final int headIndex = i;
-            model.getBone(HydraBossEntity.HEAD_BONES[i]).ifPresent(bone -> {
+            var bone = model.getBone(HydraBossEntity.HEAD_BONES[i]).orElse(null);
+            if (bone != null) {
                 Vector3d wp = bone.getWorldPosition();
                 if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
-                    animatable.updateClientHeadWorldPosition(headIndex, wp.x, wp.y, wp.z);
+                    animatable.updateClientHeadWorldPosition(i, wp.x, wp.y, wp.z);
                 }
-            });
+            }
         }
         super.applyRenderLayers(poseStack, animatable, model, renderType, bufferSource, buffer, partialTick, packedLight, packedOverlay);
     }
 
     private void renderPhalanxShield(HydraBossEntity entity, float partialTick,
                                      PoseStack poseStack, MultiBufferSource bufferSource) {
-        float age = entity.tickCount + partialTick;
-        int ticksLeft = Math.max(1, entity.getPhalanxTicksRemaining());
-        float fade = Mth.clamp(ticksLeft / 5.0f, 0.0f, 1.0f);
-        float yaw = Mth.lerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+        float age = (float) SmoothAnimMath.exactTime(entity.tickCount, partialTick);
+        float rem = SmoothAnimMath.remaining(entity.getPhalanxTicksRemaining(), partialTick);
+        float fade = SmoothAnimMath.smoothstep(rem / 5.0f);
+        if (fade <= 0.01f) return;
+        float yaw = SmoothAnimMath.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
         int ca = Math.round(225 * fade);
 
         // Pass 1: Outer circle (xong hoàn toàn trước khi lấy buffer Inner!)
         poseStack.pushPose();
         poseStack.translate(0.0, 4.4, 0.0);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+        poseStack.mulPose(SCRATCH_Q.rotationY(-yaw * Mth.DEG_TO_RAD));
         poseStack.translate(0.0, 0.0, 7.6);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(age * 6.5f));
+        poseStack.mulPose(SCRATCH_Q.rotationZ(age * 6.5f * Mth.DEG_TO_RAD));
         VertexConsumer outerVc = bufferSource.getBuffer(ShieldTypes.OUTER);
         drawShieldQuad(outerVc, poseStack.last().pose(), 5.2f, 52, 244, 228, ca);
         poseStack.popPose();
@@ -158,9 +160,9 @@ public final class SpiritHydraGeoRenderer extends GeoEntityRenderer<HydraBossEnt
         // Pass 2: Inner counter-rotating circle
         poseStack.pushPose();
         poseStack.translate(0.0, 4.4, 0.0);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+        poseStack.mulPose(SCRATCH_Q.rotationY(-yaw * Mth.DEG_TO_RAD));
         poseStack.translate(0.0, 0.0, 7.68);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(-age * 9.5f));
+        poseStack.mulPose(SCRATCH_Q.rotationZ(-age * 9.5f * Mth.DEG_TO_RAD));
         VertexConsumer innerVc = bufferSource.getBuffer(ShieldTypes.INNER);
         drawShieldQuad(innerVc, poseStack.last().pose(), 4.7f, 182, 255, 252, ca);
         poseStack.popPose();
@@ -185,9 +187,8 @@ public final class SpiritHydraGeoRenderer extends GeoEntityRenderer<HydraBossEnt
                 && animatable.isAlive()
                 && !animatable.isSleeping()
                 && SpiritHydraConfig.get().getEffectiveParticleMultiplier() > 0.01f
-                && gt != this.lastIdleParticleTick
-                && (gt + animatable.getId()) % 16 == 0;
-        if (emitIdle) this.lastIdleParticleTick = gt;
+                && (gt + animatable.getId()) % 16 == 0
+                && animatable.consumeClientIdleParticleTick(gt);
 
         for (int i = 0; i < HydraBossEntity.HEAD_COUNT; i++) {
             if (emitIdle && ((int) (gt / 16) + i) % HydraBossEntity.HEAD_COUNT == 0) {
@@ -207,16 +208,17 @@ public final class SpiritHydraGeoRenderer extends GeoEntityRenderer<HydraBossEnt
             RenderType glowType = getRenderType(animatable, bufferSource);
             if (glowType == null) return;
 
-            float pulse;
+            float targetPulse;
             if (animatable.isSleeping()) {
                 // Dáng Nghỉ Ngơi / Ngủ: toàn bộ mang gai xanh ngọc giảm phát sáng xuống 30%!
-                pulse = 0.30f;
+                targetPulse = 0.30f;
             } else {
                 float timeSec = (animatable.tickCount + partialTick) / 20.0f;
                 float breath = 0.5f - 0.5f * Mth.cos(timeSec * (Mth.TWO_PI / 3.0f));
                 boolean hot = animatable.getSkillState() != HydraBossEntity.SkillState.IDLE || animatable.getRegenStacks() >= 2;
-                pulse = hot ? Mth.lerp(breath, 0.90f, 1.00f) : Mth.lerp(breath, 0.78f, 0.96f);
+                targetPulse = hot ? Mth.lerp(breath, 0.90f, 1.00f) : Mth.lerp(breath, 0.78f, 0.96f);
             }
+            float pulse = animatable.stepClientEmissiveIntensity(targetPulse, animatable.getClientLastAnimDtSec());
 
             int ch = Mth.clamp(Math.round(pulse * 255.0f), 70, 255);
             int packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;

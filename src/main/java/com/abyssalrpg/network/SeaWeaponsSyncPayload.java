@@ -6,13 +6,16 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
- * Gói tin S2C đồng bộ animation toàn thân & 3D VFX cho **Đinh Ba Biển & Đèn Lồng Biển**:
- * - `EVENT_SLASH`: Chém/đâm combo Đinh Ba 3 nhịp + vệt sóng nước 3D bám lưỡi.
- * - `EVENT_TIDAL_WAVE`: Đèn Lồng tay trái triệu hồi **Sóng Thần (Tsunami)** khổng lồ 9.6×5.8×22 block!
- * - `EVENT_WHIRLPOOL`: Xoáy nước phụ trợ (giữ tương thích).
- * - `EVENT_MAELSTROM_BURST`: Bùng nổ cột nước / cộng hưởng Sóng Thần × Ngũ Thần Kích!
- * - `EVENT_HIT_STOP`: Dừng khung nhẹ ở đòn kết thúc Hit 3!
- * - `EVENT_TRIDENT_VOLLEY`: Giơ Đinh Ba lên trời triệu hồi **5 Đinh Ba 3D** phóng liên hoàn vào mục tiêu!
+ * Gói tin S2C đồng bộ animation, VFX vòng phép Fairy Tail & Sóng Thần 3D cho **Hải Thần Đinh Ba (`abyssalrpg:sea_trident`)**:
+ * - `EVENT_CAST_COMMAND = 0`: Phát animation ra lệnh phép thuật (`moveId`, `durationTicks`).
+ * - `EVENT_HIT_STOP = 1`: Đóng băng hitstop (`3 ticks`).
+ * - `EVENT_MAGIC_CIRCLE = 2`: Mở vòng phép Fairy Tail tại `(x, y, z)`, hướng `(yawDeg, pitchDeg)`;
+ *   `moveId == CIRCLE_HORIZONTAL (1)` = vòng nằm ngang trên không (Hit 4); `CIRCLE_VERTICAL (0)` = vòng dựng đứng;
+ *   `param1 = startScale`, `param2 = endScale`, `durationTicks` = thời gian mở trước khi tan `7t (0.35s)`.
+ * - `EVENT_AOE_RING = 3`: Vòng nổ nước AOE mảnh (`param1 = radius`) khi mũi đinh ba Hit 4 / Aerial Rain chạm đích.
+ * - `EVENT_TIDAL_WAVE = 4`: Triệu hồi **Sóng Thần 3D cuộn ống (`Tidal Wave`)** từ `(x, y, z)` theo `yawDeg`,
+ *   `param1 = rangeBlocks (22.0)`, `param2 = widthBlocks (9.6)`, `durationTicks = 28.0`.
+ * - `EVENT_DECA_START = 5`: Khởi phát **Thập Thương Thần Phạt** (`18t`), bung vòng phép lớn `0.4 -> 2.8` sau/trên lưng.
  */
 public record SeaWeaponsSyncPayload(
         byte eventType,
@@ -27,12 +30,18 @@ public record SeaWeaponsSyncPayload(
         float param1,
         float param2
 ) implements CustomPacketPayload {
-    public static final byte EVENT_SLASH = 0;
-    public static final byte EVENT_TIDAL_WAVE = 1;
-    public static final byte EVENT_WHIRLPOOL = 2;
-    public static final byte EVENT_MAELSTROM_BURST = 3;
-    public static final byte EVENT_HIT_STOP = 4;
-    public static final byte EVENT_TRIDENT_VOLLEY = 5;
+    public static final byte EVENT_CAST_COMMAND = 0;
+    public static final byte EVENT_HIT_STOP = 1;
+    public static final byte EVENT_MAGIC_CIRCLE = 2;
+    public static final byte EVENT_AOE_RING = 3;
+    public static final byte EVENT_TIDAL_WAVE = 4;
+    public static final byte EVENT_DECA_START = 5;
+
+    public static final byte CIRCLE_VERTICAL = 0;
+    public static final byte CIRCLE_HORIZONTAL = 1;
+    public static final byte CIRCLE_GRAND_REAR = 2;
+    public static final byte CIRCLE_TSUNAMI_PORTAL = 3;
+    public static final byte CIRCLE_NORMAL_EMERGE = 4;
 
     public static final Type<SeaWeaponsSyncPayload> TYPE =
             new Type<>(AbyssalRpgMod.id("sea_weapons_sync"));

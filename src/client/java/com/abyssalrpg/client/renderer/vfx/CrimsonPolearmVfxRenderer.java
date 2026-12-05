@@ -2,12 +2,13 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.combat.CrimsonPolearmMoveType;
 import com.abyssalrpg.config.WeaponsConfig;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -18,6 +19,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -134,6 +136,8 @@ public final class CrimsonPolearmVfxRenderer {
     private static final List<PaleArc> ARCS = new ArrayList<>();
     private static final List<PaleThrust> THRUSTS = new ArrayList<>();
     private static final List<FairyTailCircle> CIRCLES = new ArrayList<>();
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final float HALF_PI_RAD = 90.0F * Mth.DEG_TO_RAD;
 
     private CrimsonPolearmVfxRenderer() {}
 
@@ -281,7 +285,8 @@ public final class CrimsonPolearmVfxRenderer {
             return;
         }
         float pt = ctx.tickCounter().getGameTimeDeltaPartialTick(true);
-        Vec3 camPos = ctx.camera().getPosition();
+        Camera camera = ctx.camera();
+        Vec3 camPos = camera.getPosition();
 
         // 1. Fairy Tail 2D Pale Crimson Magic Circles (Vertical Aiming Circle & 7-Block Ground Circle)
         if (!CIRCLES.isEmpty()) {
@@ -297,7 +302,9 @@ public final class CrimsonPolearmVfxRenderer {
                 if (rawAge < 0.0F) {
                     continue;
                 }
-                renderFairyTailCircle(ps, circleVc, camPos, c, rawAge);
+                if (VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, c.radius + 1.0, 96.0)) {
+                    renderFairyTailCircle(ps, circleVc, camPos, c, rawAge);
+                }
             }
         }
 
@@ -315,7 +322,7 @@ public final class CrimsonPolearmVfxRenderer {
                 if (rawAge < 0.0F) {
                     continue;
                 }
-                renderPaleArc(ps, slashVc, camPos, a, rawAge / a.durationTicks);
+                renderPaleArc(ps, slashVc, camera, camPos, a, rawAge / a.durationTicks, pt);
             }
 
             Iterator<PaleThrust> tit = THRUSTS.iterator();
@@ -329,7 +336,9 @@ public final class CrimsonPolearmVfxRenderer {
                 if (rawAge < 0.0F) {
                     continue;
                 }
-                renderPaleThrust(ps, slashVc, camPos, t, rawAge / t.durationTicks);
+                if (VfxRenderHelper.isSphereInRange(camera, camPos, t.x, t.y, t.z, t.length + 1.5, 84.0)) {
+                    renderPaleThrust(ps, slashVc, camPos, t, rawAge / t.durationTicks);
+                }
             }
         }
     }
@@ -337,13 +346,13 @@ public final class CrimsonPolearmVfxRenderer {
     private static void renderFairyTailCircle(PoseStack ps, VertexConsumer vc, Vec3 camPos,
                                               FairyTailCircle c, float age) {
         float prog = Mth.clamp(age / c.durationTicks, 0.0F, 1.0F);
-        float fadeIn = Mth.clamp(prog / 0.18F, 0.0F, 1.0F);
-        float fadeOut = 1.0F - Mth.clamp((prog - 0.72F) / 0.28F, 0.0F, 1.0F);
+        float fadeIn = SmoothAnimMath.smoothstep(Mth.clamp(prog / 0.18F, 0.0F, 1.0F));
+        float fadeOut = SmoothAnimMath.smoothstep(1.0F - Mth.clamp((prog - 0.72F) / 0.28F, 0.0F, 1.0F));
         float alpha = fadeIn * fadeOut;
         if (alpha <= 0.01F) {
             return;
         }
-        float pop = 0.78F + 0.22F * (1.0F - (1.0F - fadeIn) * (1.0F - fadeIn));
+        float pop = 0.78F + 0.22F * SmoothAnimMath.easeOutQuad(fadeIn);
         float rOuter = c.radius * pop;
         float rInner = rOuter * 0.64F;
 
@@ -356,33 +365,34 @@ public final class CrimsonPolearmVfxRenderer {
         ps.translate(c.x - camPos.x, c.y - camPos.y, c.z - camPos.z);
         if (c.verticalAim) {
             // Đứng dọc đối diện hướng nhìn mũi thương!
-            ps.mulPose(Axis.YP.rotationDegrees(-c.yawDeg));
-            ps.mulPose(Axis.XP.rotationDegrees(90.0F));
+            ps.mulPose(SCRATCH_Q.rotationY(-c.yawDeg * Mth.DEG_TO_RAD));
+            ps.mulPose(SCRATCH_Q.rotationX(HALF_PI_RAD));
         }
 
-        // Outer rotating rune ring (clockwise slow)
+        // FAIRY_CIRCLE uses NO_CULL -> single-sided quad cuts overdraw in half!
         ps.pushPose();
-        ps.mulPose(Axis.YP.rotationDegrees(age * c.spinDegPerTick));
-        VfxRenderHelper.drawHorizontalQuad(vc, ps.last(), 0.0F, rOuter, cr, cg, cb, alOuter);
+        ps.mulPose(SCRATCH_Q.rotationY(age * c.spinDegPerTick * Mth.DEG_TO_RAD));
+        VfxRenderHelper.drawSingleHorizontalQuad(vc, ps.last(), 0.0F, rOuter, cr, cg, cb, alOuter);
         ps.popPose();
 
         // Counter-rotating inscribed inner sigil ring (signature Fairy Tail dual-layer geometry!)
         ps.pushPose();
-        ps.mulPose(Axis.YP.rotationDegrees(-age * c.spinDegPerTick * 1.45F));
-        VfxRenderHelper.drawHorizontalQuad(vc, ps.last(), 0.015F, rInner, 248, 128, 138, alInner);
+        ps.mulPose(SCRATCH_Q.rotationY(-age * c.spinDegPerTick * 1.45F * Mth.DEG_TO_RAD));
+        VfxRenderHelper.drawSingleHorizontalQuad(vc, ps.last(), 0.015F, rInner, 248, 128, 138, alInner);
         ps.popPose();
 
         ps.popPose();
     }
 
-    private static void renderPaleArc(PoseStack ps, VertexConsumer vc, Vec3 camPos, PaleArc a, float p) {
-        float head = 1.0F - (float) Math.pow(1.0F - Math.min(1.0F, p * 1.85F), 3.0);
+    private static void renderPaleArc(PoseStack ps, VertexConsumer vc, Camera camera, Vec3 camPos,
+                                      PaleArc a, float p, float pt) {
+        float head = SmoothAnimMath.easeOutCubic(Math.min(1.0F, p * 1.85F));
         float tail = Mth.clamp((p - 0.16F) / 0.84F, 0.0F, 1.0F);
         tail = tail * tail;
         if (head - tail <= 0.02F) {
             return;
         }
-        float fade = (p < 0.16F) ? (p / 0.16F) : (1.0F - Mth.clamp((p - 0.50F) / 0.50F, 0.0F, 1.0F));
+        float fade = SmoothAnimMath.envelope(p, 0.16F, 0.50F);
 
         double ax = a.x, ay = a.y, az = a.z;
         if (a.followPlayer && a.attackerId >= 0) {
@@ -390,19 +400,21 @@ public final class CrimsonPolearmVfxRenderer {
             if (mc.level != null) {
                 Entity ent = mc.level.getEntity(a.attackerId);
                 if (ent != null) {
-                    float pt = mc.getTimer().getGameTimeDeltaPartialTick(true);
-                    ax = Mth.lerp(pt, ent.xo, ent.getX());
-                    ay = Mth.lerp(pt, ent.yo, ent.getY()) + ent.getBbHeight() * 0.60;
-                    az = Mth.lerp(pt, ent.zo, ent.getZ());
+                    ax = SmoothAnimMath.lerp(pt, ent.xo, ent.getX());
+                    ay = SmoothAnimMath.lerp(pt, ent.yo, ent.getY()) + ent.getBbHeight() * 0.60;
+                    az = SmoothAnimMath.lerp(pt, ent.zo, ent.getZ());
                 }
             }
+        }
+        if (!VfxRenderHelper.isSphereInRange(camera, camPos, ax, ay, az, a.tipR + 0.8, 80.0)) {
+            return;
         }
 
         ps.pushPose();
         ps.translate(ax - camPos.x, ay - camPos.y, az - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(-a.yawDeg));
-        ps.mulPose(Axis.XP.rotationDegrees(a.pitchDeg));
-        ps.mulPose(Axis.ZP.rotationDegrees(a.rollDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(-a.yawDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationX(a.pitchDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationZ(a.rollDeg * Mth.DEG_TO_RAD));
 
         Matrix4f m = ps.last().pose();
         int segs = Math.abs(a.endDeg - a.startDeg) > 220.0F ? 28 : 16;
@@ -441,13 +453,13 @@ public final class CrimsonPolearmVfxRenderer {
     }
 
     private static void renderPaleThrust(PoseStack ps, VertexConsumer vc, Vec3 camPos, PaleThrust t, float p) {
-        float head = 1.0F - (float) Math.pow(1.0F - Math.min(1.0F, p * 2.2F), 3.0);
+        float head = SmoothAnimMath.easeOutCubic(Math.min(1.0F, p * 2.2F));
         float tail = Mth.clamp((p - 0.14F) / 0.86F, 0.0F, 1.0F);
         tail = tail * tail;
         if (head - tail <= 0.02F) {
             return;
         }
-        float fade = (p < 0.15F) ? (p / 0.15F) : (1.0F - Mth.clamp((p - 0.48F) / 0.52F, 0.0F, 1.0F));
+        float fade = SmoothAnimMath.envelope(p, 0.15F, 0.52F);
         float z0 = 0.45F + tail * t.length;
         float z1 = 0.45F + head * t.length;
         float w = t.halfWidth * (0.65F + 0.35F * fade);
@@ -458,7 +470,7 @@ public final class CrimsonPolearmVfxRenderer {
 
         ps.pushPose();
         ps.translate(t.x - camPos.x, t.y - camPos.y, t.z - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(-t.yawDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(-t.yawDeg * Mth.DEG_TO_RAD));
         ps.translate(-t.offRight, t.offUp, 0.0F);
         Matrix4f m = ps.last().pose();
 

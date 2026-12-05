@@ -2,6 +2,7 @@ package com.abyssalrpg.client.model;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.entity.mythic.CinderDragonBossEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import software.bernie.geckolib.animation.AnimationState;
@@ -45,6 +46,10 @@ public class CinderDragonGeoModel extends GeoModel<CinderDragonBossEntity> {
         return animatable.isEnragedVisual() ? TEX_ENRAGED : TEX_NORMAL;
     }
 
+    private static final String[] TAIL_BONES = {
+            "tail_1", "tail_2", "tail_3", "tail_4", "tail_5", "tail_6", "tail_7", "tail_8", "tail_9"
+    };
+
     @Override
     public ResourceLocation getAnimationResource(CinderDragonBossEntity animatable) {
         return ANIMATION;
@@ -54,6 +59,7 @@ public class CinderDragonGeoModel extends GeoModel<CinderDragonBossEntity> {
     public void setCustomAnimations(CinderDragonBossEntity animatable, long instanceId,
                                     AnimationState<CinderDragonBossEntity> animationState) {
         super.setCustomAnimations(animatable, instanceId, animationState);
+        float dtSec = animatable.consumeClientAnimDtSec(animationState.getPartialTick());
 
         GeoBone mouthFlame = getAnimationProcessor().getBone(CinderDragonBossEntity.MOUTH_FLAME_BONE);
         if (mouthFlame != null) {
@@ -65,17 +71,17 @@ public class CinderDragonGeoModel extends GeoModel<CinderDragonBossEntity> {
                 && !animatable.isDeadOrDying();
         float yawDelta = Mth.wrapDegrees(animatable.yBodyRot - animatable.yBodyRotO);
         float targetBankDeg = canBank ? Mth.clamp(yawDelta * 4.5f, -24.0f, 24.0f) : 0.0f;
-        float bankDeg = animatable.stepClientFlightBank(targetBankDeg);
+        float bankDeg = animatable.stepClientFlightBank(targetBankDeg, dtSec);
         if (Math.abs(bankDeg) > 0.25f) {
             GeoBone bodyRoot = getAnimationProcessor().getBone("body_root");
             if (bodyRoot != null) {
                 bodyRoot.setRotZ(bodyRoot.getRotZ() + bankDeg * Mth.DEG_TO_RAD);
             }
             float rudderStepRad = (bankDeg * 0.20f) * Mth.DEG_TO_RAD;
-            for (int i = 1; i <= 9; i++) {
-                GeoBone tb = getAnimationProcessor().getBone("tail_" + i);
+            for (int i = 0; i < TAIL_BONES.length; i++) {
+                GeoBone tb = getAnimationProcessor().getBone(TAIL_BONES[i]);
                 if (tb != null) {
-                    tb.setRotY(tb.getRotY() + rudderStepRad * (0.45f + i * 0.08f));
+                    tb.setRotY(tb.getRotY() + rudderStepRad * (0.45f + (i + 1) * 0.08f));
                 }
             }
         }
@@ -85,20 +91,23 @@ public class CinderDragonGeoModel extends GeoModel<CinderDragonBossEntity> {
         GeoBone n3 = getAnimationProcessor().getBone(CinderDragonBossEntity.NECK_3_BONE);
         GeoBone n4 = getAnimationProcessor().getBone(CinderDragonBossEntity.NECK_4_BONE);
         GeoBone head = getAnimationProcessor().getBone(CinderDragonBossEntity.HEAD_BONE);
-        // Quy tắc I: Khi đang thi triển bất kỳ skill/đòn nào -> ép netHeadPitch = 0 tức thì, tuyệt đối không cắm đầu!
-        if (head == null || animatable.isCastingSkill()) {
-            animatable.snapZeroClientHeadTracking();
+        if (head == null) {
             return;
         }
 
+        boolean locked = animatable.isCastingSkill();
         EntityModelData modelData = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
-        float targetYaw = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -28.0f, 28.0f) : 0.0f;
+        float targetYaw = (!locked && modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.netHeadYaw()), -28.0f, 28.0f) : 0.0f;
         // Kẹp cứng góc cúi xuống <= +6° ngay cả khi đi bộ/đứng yên để cổ dài 10 block không bao giờ chạm cỏ!
-        float targetPitch = (modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), -22.0f, 6.0f) : 0.0f;
-        animatable.stepClientHeadTracking(targetYaw, targetPitch);
+        float targetPitch = (!locked && modelData != null) ? Mth.clamp(Mth.wrapDegrees(modelData.headPitch()), -22.0f, 6.0f) : 0.0f;
+        animatable.stepClientHeadTracking(targetYaw, targetPitch, locked, dtSec);
 
-        float yawRad = animatable.getClientHeadYawDeg() * Mth.DEG_TO_RAD;
-        float pitchRad = animatable.getClientHeadPitchDeg() * Mth.DEG_TO_RAD;
+        float w = SmoothAnimMath.smoothstep(animatable.getClientHeadTrackWeight());
+        if (w <= 0.002f) {
+            return;
+        }
+        float yawRad = animatable.getClientHeadYawDeg() * w * Mth.DEG_TO_RAD;
+        float pitchRad = animatable.getClientHeadPitchDeg() * w * Mth.DEG_TO_RAD;
 
         if (n1 != null) n1.setRotY(n1.getRotY() + yawRad * 0.16f);
         if (n2 != null) n2.setRotY(n2.getRotY() + yawRad * 0.18f);

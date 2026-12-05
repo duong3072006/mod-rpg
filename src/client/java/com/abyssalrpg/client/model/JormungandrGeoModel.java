@@ -3,6 +3,7 @@ package com.abyssalrpg.client.model;
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.config.JormungandrConfig;
 import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -37,8 +38,6 @@ public class JormungandrGeoModel extends GeoModel<JormungandrBossEntity> {
             new DustParticleOptions(new Vector3f(0.68f, 0.34f, 0.96f), 0.76f);
     private static final DustParticleOptions TAIL_SPARK_P2 =
             new DustParticleOptions(new Vector3f(0.86f, 0.44f, 1.00f), 0.72f);
-
-    private long lastFxTick = -1L;
 
     @Override
     public ResourceLocation getModelResource(JormungandrBossEntity animatable, GeoRenderer<JormungandrBossEntity> renderer) {
@@ -83,59 +82,56 @@ public class JormungandrGeoModel extends GeoModel<JormungandrBossEntity> {
         }
 
         float partialTick = animationState.getPartialTick();
+        float dtSec = animatable.consumeClientAnimDtSec(partialTick);
         JormungandrBossEntity.SkillState skill = animatable.getSkillState();
 
-        // 1. Theo dõi hướng nhìn tự nhiên cho cổ trên & đầu khi không bị khóa bởi animation skill / ngủ
-        if (!animatable.isHeadLockedByAnimation() && !animatable.isSerpentSleeping()) {
-            EntityModelData data = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
-            if (data != null) {
-                float clampedYawDeg = Mth.clamp(Mth.wrapDegrees(data.netHeadYaw()), -35.0f, 35.0f);
-                // EntityModelData.headPitch() = -entity.xRot -> đổi sang lookDownDeg (+ cúi xuống, - ngẩng lên)
-                float rawLookDownDeg = -Mth.wrapDegrees(data.headPitch());
-                float clampedLookDownDeg = Mth.clamp(rawLookDownDeg, -22.0f, 18.0f);
+        boolean headLocked = animatable.isHeadLockedByAnimation() || animatable.isSerpentSleeping();
+        EntityModelData data = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
+        float targetYawDeg = (!headLocked && data != null) ? Mth.clamp(Mth.wrapDegrees(data.netHeadYaw()), -35.0f, 35.0f) : 0.0f;
+        float targetLookDownDeg = (!headLocked && data != null) ? Mth.clamp(-Mth.wrapDegrees(data.headPitch()), -22.0f, 18.0f) : 0.0f;
+        boolean rattle = !animatable.isSerpentSleeping() && animatable.isAlive() && (animatable.isEnragedVisual()
+                || skill == JormungandrBossEntity.SkillState.TAIL_WHIP
+                || skill == JormungandrBossEntity.SkillState.TAIL_SPEAR_SLAM
+                || skill == JormungandrBossEntity.SkillState.CONSTRICTOR_SPIN);
+        animatable.stepClientHeadAndRattle(targetYawDeg, targetLookDownDeg, headLocked, rattle, dtSec);
 
-                // Với Rig S-Curve v6/v7, `neck_2`, `neck_3` & `neck_4` nằm ngang theo `-Z` ở bind pose rồi nâng `-90°`,
-                // chia nhẹ góc nhìn qua `neck_3` (30%), `neck_4` (20%) và `head` (50%) để tầng mang trên `hood_left/right_1` xoay mượt cùng đầu!
-                GeoBone neck3 = getAnimationProcessor().getBone(JormungandrBossEntity.NECK_3_BONE);
-                if (neck3 != null) {
-                    neck3.setRotZ(neck3.getRotZ() - (clampedYawDeg * 0.30f) * Mth.DEG_TO_RAD);
-                }
+        // 1. Theo dõi hướng nhìn tự nhiên cross-fade mượt cho cổ trên & đầu (0 giật khi đổi skill / ngủ!)
+        float w = SmoothAnimMath.smoothstep(animatable.getClientHeadTrackWeight());
+        if (w > 0.002f) {
+            float clampedYawDeg = animatable.getClientTrackedYawDeg() * w;
+            float clampedLookDownDeg = animatable.getClientTrackedLookDownDeg() * w;
 
-                GeoBone neck4 = getAnimationProcessor().getBone(JormungandrBossEntity.NECK_4_BONE);
-                if (neck4 != null) {
-                    neck4.setRotZ(neck4.getRotZ() - (clampedYawDeg * 0.20f) * Mth.DEG_TO_RAD);
-                }
-
-                GeoBone head = getAnimationProcessor().getBone(JormungandrBossEntity.HEAD_BONE);
-                if (head != null) {
-                    // `head` đã bù `+90°` về phương ngang thế giới -> dùng `rotY` quay trái/phải & `-rotX` cúi/ngẩng!
-                    head.setRotY(head.getRotY() + (clampedYawDeg * 0.50f) * Mth.DEG_TO_RAD);
-                    head.setRotX(head.getRotX() - clampedLookDownDeg * Mth.DEG_TO_RAD);
-                }
+            // Với Rig S-Curve v6/v7, chia nhẹ góc nhìn qua `neck_3` (30%), `neck_4` (20%) và `head` (50%)!
+            GeoBone neck3 = getAnimationProcessor().getBone(JormungandrBossEntity.NECK_3_BONE);
+            if (neck3 != null) {
+                neck3.setRotZ(neck3.getRotZ() - (clampedYawDeg * 0.30f) * Mth.DEG_TO_RAD);
+            }
+            GeoBone neck4 = getAnimationProcessor().getBone(JormungandrBossEntity.NECK_4_BONE);
+            if (neck4 != null) {
+                neck4.setRotZ(neck4.getRotZ() - (clampedYawDeg * 0.20f) * Mth.DEG_TO_RAD);
+            }
+            GeoBone head = getAnimationProcessor().getBone(JormungandrBossEntity.HEAD_BONE);
+            if (head != null) {
+                head.setRotY(head.getRotY() + (clampedYawDeg * 0.50f) * Mth.DEG_TO_RAD);
+                head.setRotX(head.getRotX() - clampedLookDownDeg * Mth.DEG_TO_RAD);
             }
         }
 
-        // 2. Rung nhẹ chóp đuôi đầy sát khí khi Phase 2 hoặc thi triển đòn quật đuôi
+        // 2. Rung nhẹ chóp đuôi có envelope mượt khi Phase 2 hoặc thi triển đòn quật đuôi
         GeoBone tailBone = getAnimationProcessor().getBone(JormungandrBossEntity.TAIL_TIP_BONE);
-        if (tailBone != null && !animatable.isSerpentSleeping() && animatable.isAlive()) {
-            boolean rattle = animatable.isEnragedVisual()
-                    || skill == JormungandrBossEntity.SkillState.TAIL_WHIP
-                    || skill == JormungandrBossEntity.SkillState.TAIL_SPEAR_SLAM
-                    || skill == JormungandrBossEntity.SkillState.CONSTRICTOR_SPIN;
-            if (rattle) {
-                float shake = Mth.sin((animatable.tickCount + partialTick) * 1.45f) * 0.20f;
-                tailBone.setRotY(tailBone.getRotY() + shake);
-            }
+        float rattleW = SmoothAnimMath.smoothstep(animatable.getClientRattleBlend());
+        if (tailBone != null && rattleW > 0.005f) {
+            float shake = Mth.sin((float) SmoothAnimMath.exactTime(animatable.tickCount, partialTick) * 1.45f) * 0.20f * rattleW;
+            tailBone.setRotY(tailBone.getRotY() + shake);
         }
 
-        // 3. Hạt độc & tia tím siêu gọn neo đúng locator `mouth_venom` / `tail_tip_fx` (0 khói mù)
+        // 3. Hạt độc & tia tím siêu gọn neo đúng locator `mouth_venom` / `tail_tip_fx` (theo từng entity!)
         long gameTick = animatable.level().getGameTime();
         if (JormungandrConfig.get().jormungandrFancyEffects
-                && gameTick != this.lastFxTick
                 && animatable.isAlive()
                 && !animatable.isBurrowed()
-                && !animatable.isSerpentSleeping()) {
-            this.lastFxTick = gameTick;
+                && !animatable.isSerpentSleeping()
+                && animatable.consumeClientLocatorFxTick(gameTick)) {
             emitLocatorEffects(animatable, gameTick);
         }
     }

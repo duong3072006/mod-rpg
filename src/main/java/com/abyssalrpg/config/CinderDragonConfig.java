@@ -132,17 +132,17 @@ public final class CinderDragonConfig {
     public int ultimateCooldownTicks = 600;        // Hồi 30s để người chơi chắc chắn thấy Tuyệt Kỹ trong trận Phase 2
 
     // --- IV. Hệ Thống 3 Kiểu Đỡ Đòn & Phản Công ---
-    public int aegisWingDurationTicks = 36;        // 1.80s giữ Thiết Dực Bích
+    public int aegisWingDurationTicks = 30;        // 1.50s giữ Thiết Dực Bích
     public float aegisWingDotThreshold = 0.25f;
-    public float aegisWingDamageMultiplier = 0.20f;// Chặn 80% sát thương cận chiến & phản ngược mọi đạn/kiếm khí!
-    public int aegisWingCooldown = 110;
+    public float aegisWingDamageMultiplier = 0.20f;// Chặn 80% sát thương cận chiến & phản ngược đạn
+    public int aegisWingCooldown = 240;
 
     public int parryRequiredMeleeHits = 3;         // 3 hit cận chiến liên tục trong 1.5s
     public int parryWindowTicks = 30;              // 1.5s
-    public float parryChance = 0.30f;              // 30% gạt đòn bằng sừng
+    public float parryChance = 0.22f;              // 22% gạt đòn bằng sừng
     public float parryCounterSpeedMultiplier = 1.40f;// Nối thẳng Long Hàm Xé Xác nhanh hơn 1.4x
-    public int parryPlayerStaggerTicks = 12;       // Làm khựng đòn người chơi 0.6s (12t)
-    public int parryInternalCooldown = 45;
+    public int parryPlayerStaggerTicks = 8;        // Làm khựng nhẹ người chơi 0.4s (8t)
+    public int parryInternalCooldown = 150;
 
     public float repulseHpLossThreshold = 0.15f;   // Mất > 15% máu trong 2.0s
     public int repulseWindowTicks = 40;            // 2.0s (40t)

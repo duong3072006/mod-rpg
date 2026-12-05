@@ -80,12 +80,13 @@ public final class NightmareKnightGeoRenderer extends GeoEntityRenderer<Nightmar
                             int packedLight, int packedOverlay, int colour) {
         super.renderFinal(poseStack, animatable, model, bufferSource, buffer, partialTick, packedLight, packedOverlay, colour);
 
-        model.getBone(NightmareKnightBossEntity.SWORD_TIP_BONE).ifPresent(bone -> {
+        var bone = model.getBone(NightmareKnightBossEntity.SWORD_TIP_BONE).orElse(null);
+        if (bone != null) {
             Vector3d wp = bone.getWorldPosition();
             if (Double.isFinite(wp.x) && Double.isFinite(wp.y) && Double.isFinite(wp.z)) {
                 animatable.updateClientSwordTipPos(wp.x, wp.y, wp.z);
             }
-        });
+        }
     }
 
     private static final class NightmareEmissiveLayer extends AutoGlowingGeoLayer<NightmareKnightBossEntity> {
@@ -108,9 +109,10 @@ public final class NightmareKnightGeoRenderer extends GeoEntityRenderer<Nightmar
                     || st == NightmareKnightBossEntity.SkillState.SKILL_DARK_DOMAIN
                     || st == NightmareKnightBossEntity.SkillState.SKILL_ECLIPSE
                     || st == NightmareKnightBossEntity.SkillState.SKILL_SWORD_RAIN;
-            float pulse = animatable.isRestingKneel()
+            float targetPulse = animatable.isRestingKneel()
                     ? Mth.lerp(breath, 0.42f, 0.62f)
                     : (hot ? Mth.lerp(breath, 0.90f, 1.00f) : Mth.lerp(breath, 0.70f, 0.96f));
+            float pulse = animatable.stepClientEmissiveIntensity(targetPulse, animatable.getClientLastAnimDtSec());
 
             int ch = Mth.clamp(Math.round(pulse * 255.0f), 96, 255);
             int packedColor = (ch << 24) | (ch << 16) | (ch << 8) | ch;

@@ -21,6 +21,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.Tool;
 import net.minecraft.world.level.Level;
@@ -31,28 +32,26 @@ import software.bernie.geckolib.animatable.SingletonGeoAnimatable;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
- * Song Đao Hai Tay Netherite–Kim Cương (`abyssalrpg:dual_blade`) — Cầm Thẳng
- * Tay Phải + Cầm Ngược Tay Trái:
- * - Chỉ số cơ bản: `30.0` Attack Damage, `2.5` Attack Speed (`8` ticks/đòn), độ
- * bền `1561`, Bleeding `abyssalrpg:bleeding`.
- * - Chuột Trái: Combo 5 nhịp EpicFight-Nightfall + Hold-to-Slash + 4 Enchant
- * chuyên biệt (`Lifesteal`, `Armor Pierce`, `Critical Strike`, `Deep Wounds`).
- * - Chuột Phải (`use`): Chiêu thức "Lướt Chém 10 Nhát" (`Netherite–Diamond
- * Flash Dash`) — nén đà, phóng `18` block
- * xuyên kẻ địch/boss (chặn tường rắn), nổ 10 hit tức thì `×1.5` dame cơ bản +
- * xuyên `10%` phòng thủ (cộng dồn `Armor Pierce`).
+ * **Dual Knife — Hybrid Grip Style** (Tay phải cầm thuận dao đỏ – tay trái cầm ngược dao xanh):
+ * - **Chuột Trái (`LMB`)**: Chuỗi 6 đòn linh hoạt (`COMBO_1..6`) + 4 nhánh mở rộng (`GUILLOTINE_DROP`,
+ *   `LOW_SLIP_LUNGE` nối tiếp Hit 3, `Shift+W` `TWIN_SPIRAL_PIERCE`, `Shift+S` `REVERSE_SWEEPING_RETREAT`).
+ * - **Chuột Phải (`RMB`)**: **Deflect Stance** (nón 120°, giảm 55% sát thương, Perfect Parry 5 ticks -> Riposte 2.2x xuyên 50% giáp).
+ * - **Phím Kỹ Năng (`[R]`)**: Tuyệt kỹ **Spinning Slash (Levi Ackerman)** (`8s` CD): lướt cưa xích 7.5b / 14t -> X-Finisher 1.6x xuyên 50% giáp!
  */
 public final class DualBladeItem extends Item implements GeoItem {
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("dual_knife.idle");
 
     public static volatile BooleanSupplier clientIsOffhandOccupied = () -> false;
+    public static volatile Supplier<String> clientSkillKeyName = () -> "R";
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
@@ -100,9 +99,19 @@ public final class DualBladeItem extends Item implements GeoItem {
                 2);
     }
 
+    @Override
+    public int getUseDuration(ItemStack stack, LivingEntity entity) {
+        return 72000;
+    }
+
+    @Override
+    public UseAnim getUseAnimation(ItemStack stack) {
+        return UseAnim.NONE;
+    }
+
     /**
-     * Kích hoạt chiêu Chuột Phải: Lướt Chém 10 Block — 10 Hit Tức Thì
-     * (`Crimson-Gold Flash Dash`).
+     * Giữ Chuột Phải: Vào tư thế phòng thủ sát thủ (**Shadow Cross Block** / `Shift` **Low Reverse Sweep Guard**),
+     * đồng thời mở cửa sổ `0.18s` chuẩn nhịp cho **Dagger Deflect Parry** & **Shadow Mirage Dodge**!
      */
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
@@ -119,17 +128,22 @@ public final class DualBladeItem extends Item implements GeoItem {
             }
             return InteractionResultHolder.fail(stack);
         }
-        if (player.getCooldowns().isOnCooldown(this) || DualBladeCombatHandler.isPlayerDashing(player)) {
+        if (DualBladeCombatHandler.isPlayerDashing(player)) {
             return InteractionResultHolder.pass(stack);
         }
 
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-            boolean started = DualBladeCombatHandler.startFlashDash(serverPlayer, stack);
-            if (!started) {
-                return InteractionResultHolder.pass(stack);
-            }
+            DualBladeCombatHandler.onStartGuard(serverPlayer);
         }
-        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        player.startUsingItem(hand);
+        return InteractionResultHolder.consume(stack);
+    }
+
+    @Override
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeCharged) {
+        if (!level.isClientSide && entity instanceof ServerPlayer sp) {
+            DualBladeCombatHandler.onReleaseGuard(sp);
+        }
     }
 
     @Override
@@ -160,19 +174,19 @@ public final class DualBladeItem extends Item implements GeoItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         WeaponsConfig cfg = WeaponsConfig.get();
+        String skillKey = clientSkillKeyName != null ? clientSkillKeyName.get() : "R";
         tooltip.add(Component.translatable("tooltip.abyssalrpg.dual_knife.two_handed")
-                .withStyle(ChatFormatting.AQUA));
+                .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
         tooltip.add(Component.translatable("tooltip.abyssalrpg.dual_knife.bleeding")
                 .withStyle(ChatFormatting.DARK_RED));
         tooltip.add(Component.translatable("tooltip.abyssalrpg.dual_knife.combo")
                 .withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("tooltip.abyssalrpg.dual_knife.guard")
+                .withStyle(ChatFormatting.YELLOW));
         tooltip.add(Component.translatable("tooltip.abyssalrpg.dual_knife.flash_dash",
-                Math.round(cfg.dashDistance),
-                cfg.dashHitCount,
-                String.format(java.util.Locale.ROOT, "%.1f", cfg.dashDamageMultiplier),
-                Math.round(cfg.dashArmorPierceBonus * 100.0F),
-                String.format(java.util.Locale.ROOT, "%.0f", cfg.dashCooldownTicks / 20.0))
-                .withStyle(ChatFormatting.AQUA));
+                skillKey,
+                String.format(java.util.Locale.ROOT, "%.0f", DualBladeCombatHandler.SPINNING_SLASH_COOLDOWN_TICKS / 20.0))
+                .withStyle(ChatFormatting.LIGHT_PURPLE));
 
         if (cfg.requireEmptyOffhand) {
             boolean occupied = false;
@@ -194,8 +208,7 @@ public final class DualBladeItem extends Item implements GeoItem {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers
-                .add(new AnimationController<>(this, "idle_controller", 2, state -> state.setAndContinue(ANIM_IDLE)));
+        controllers.add(new AnimationController<>(this, "idle_controller", 0, state -> PlayState.STOP));
     }
 
     @Override

@@ -12,6 +12,7 @@ import com.abyssalrpg.registry.ModItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -35,7 +36,7 @@ public abstract class MinecraftAttackMixin {
     @Nullable
     public Screen screen;
 
-    @Inject(method = "startAttack", at = @At("HEAD"))
+    @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void abyssalrpg$onDualKnifeAirAttackStart(CallbackInfoReturnable<Boolean> cir) {
         if (this.player == null || this.screen != null || this.player.isSpectator() || this.player.isHandsBusy()) {
             return;
@@ -62,12 +63,8 @@ public abstract class MinecraftAttackMixin {
             return;
         }
         if (isSeaTrident) {
-            if (this.hitResult == null
-                    || this.hitResult.getType() == HitResult.Type.MISS
-                    || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
-                SeaWeaponsClientState.onClientAirSwing((Minecraft) (Object) this);
-            } else {
-                SeaWeaponsClientState.onClientEntitySwing((Minecraft) (Object) this);
+            if (SeaWeaponsClientState.onClientAttackStart((Minecraft) (Object) this, this.hitResult)) {
+                cir.setReturnValue(false);
             }
             return;
         }
@@ -83,6 +80,12 @@ public abstract class MinecraftAttackMixin {
             } else {
                 MuramasaClientState.onClientAirSwing((Minecraft) (Object) this);
             }
+        } else if (isDualKnife && this.hitResult instanceof EntityHitResult ehr) {
+            if (DualBladeClientState.onClientEntityAttackStart((Minecraft) (Object) this, ehr.getEntity().getId())) {
+                cir.setReturnValue(false);
+            }
+        } else if (isDualKnife && DualBladeClientState.onClientAirBlockAttackStart((Minecraft) (Object) this)) {
+            cir.setReturnValue(false);
         }
     }
 

@@ -17,6 +17,8 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
  *   và các **đường khắc cổ ngữ (Runes) màu đỏ rực loang quầng đỏ thẫm (`#7A121B`)** trên lưng mũ, giáp vai & cẳng tay.
  */
 public final class NightmareArmorRenderer extends GeoArmorRenderer<NightmareArmorItem> {
+    private static final RenderType BASE_RENDER_TYPE = RenderType.entityCutoutNoCull(NightmareArmorModel.TEXTURE);
+
     public NightmareArmorRenderer() {
         super(new NightmareArmorModel());
         this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
@@ -25,6 +27,6 @@ public final class NightmareArmorRenderer extends GeoArmorRenderer<NightmareArmo
     @Override
     public RenderType getRenderType(NightmareArmorItem animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityCutoutNoCull(texture);
+        return NightmareArmorModel.TEXTURE.equals(texture) ? BASE_RENDER_TYPE : RenderType.entityCutoutNoCull(texture);
     }
 }

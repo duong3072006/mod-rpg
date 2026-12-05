@@ -61,7 +61,7 @@ import java.util.function.Supplier;
  */
 public final class TogetsuItem extends Item implements GeoItem {
     public static final double DUAL_DAMAGE = 32.0;
-    public static final double FUSED_DAMAGE = 48.0; // 32.0 * 1.5
+    public static final double FUSED_DAMAGE = 45.0; // Sát thương Dạng 2 (Song Nguyệt) = 45.0
     public static final double DUAL_ATTACK_SPEED = 2.4;
     public static final double FUSED_ATTACK_SPEED = 3.3333; // 20 / 3.3333 = đúng 6 ticks (0.30 giây / nhát chém cắm xuống!)
     public static final double FUSED_BONUS_REACH = 1.5; // 3.0 -> 4.5 blocks
@@ -134,27 +134,30 @@ public final class TogetsuItem extends Item implements GeoItem {
 
     // --- State Helpers trên ItemStack (đồng bộ tự động Client/Server qua DataComponents.CUSTOM_DATA!) ---
 
+    @SuppressWarnings("deprecation")
     public static boolean isFused(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) return false;
-        CompoundTag tag = cd.copyTag();
+        CompoundTag tag = cd.getUnsafe();
         return tag.contains(TAG_FUSED) ? tag.getBoolean(TAG_FUSED) : tag.getBoolean(TAG_FUSED_LEGACY);
     }
 
+    @SuppressWarnings("deprecation")
     public static float getFusionGauge(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return 0.0F;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) return 0.0F;
-        CompoundTag tag = cd.copyTag();
+        CompoundTag tag = cd.getUnsafe();
         float val = tag.contains(TAG_GAUGE) ? tag.getFloat(TAG_GAUGE) : tag.getFloat(TAG_GAUGE_LEGACY);
         return Mth.clamp(val, 0.0F, 100.0F);
     }
 
+    @SuppressWarnings("deprecation")
     public static long getFusionEndTick(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return 0L;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null ? cd.copyTag().getLong(TAG_FUSION_END_TICK) : 0L;
+        return cd != null ? cd.getUnsafe().getLong(TAG_FUSION_END_TICK) : 0L;
     }
 
     public static int getFusionTicksRemaining(ItemStack stack, long nowGameTime) {
@@ -167,16 +170,18 @@ public final class TogetsuItem extends Item implements GeoItem {
         return (int) diff;
     }
 
+    @SuppressWarnings("deprecation")
     public static boolean isWaxingEmpowered(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null && cd.copyTag().getBoolean(TAG_EMPOWERED);
+        return cd != null && cd.getUnsafe().getBoolean(TAG_EMPOWERED);
     }
 
+    @SuppressWarnings("deprecation")
     public static float getWaxingEmpowerBonus(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return 0.0F;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null ? Mth.clamp(cd.copyTag().getFloat(TAG_EMPOWER_BONUS), 0.0F, 1.0F) : 0.0F;
+        return cd != null ? Mth.clamp(cd.getUnsafe().getFloat(TAG_EMPOWER_BONUS), 0.0F, 1.0F) : 0.0F;
     }
 
     public static void setFusionState(ItemStack stack, boolean fused, float gauge) {
@@ -200,23 +205,28 @@ public final class TogetsuItem extends Item implements GeoItem {
         }
     }
 
-    /** Đảm bảo vật phẩm Togetsu đã hợp nhất từ save cũ cũng được cập nhật tốc đánh 1.5 ngay lập tức. */
+    /** Đảm bảo vật phẩm Togetsu đã hợp nhất từ save cũ cũng được cập nhật sát thương 45.0 & tốc đánh ngay lập tức. */
     public static void ensureFusedAttributesUpToDate(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !isFused(stack)) return;
         ItemAttributeModifiers mods = stack.get(DataComponents.ATTRIBUTE_MODIFIERS);
+        double expectedDmgMod = FUSED_DAMAGE - 1.0;
         double expectedSpdMod = FUSED_ATTACK_SPEED - 4.0;
+        boolean dmgOk = false;
+        boolean spdOk = false;
         if (mods != null) {
             for (ItemAttributeModifiers.Entry entry : mods.modifiers()) {
-                if (entry.attribute().equals(Attributes.ATTACK_SPEED)
+                if (entry.attribute().equals(Attributes.ATTACK_DAMAGE)
+                        && entry.modifier().id().equals(Item.BASE_ATTACK_DAMAGE_ID)) {
+                    dmgOk = Math.abs(entry.modifier().amount() - expectedDmgMod) <= 1e-4;
+                } else if (entry.attribute().equals(Attributes.ATTACK_SPEED)
                         && entry.modifier().id().equals(Item.BASE_ATTACK_SPEED_ID)) {
-                    if (Math.abs(entry.modifier().amount() - expectedSpdMod) > 1e-4) {
-                        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, createAttributeModifiers(true));
-                    }
-                    return;
+                    spdOk = Math.abs(entry.modifier().amount() - expectedSpdMod) <= 1e-4;
                 }
             }
         }
-        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, createAttributeModifiers(true));
+        if (!dmgOk || !spdOk) {
+            stack.set(DataComponents.ATTRIBUTE_MODIFIERS, createAttributeModifiers(true));
+        }
     }
 
     public static void setWaxingEmpower(ItemStack stack, boolean active, float bonusFraction) {
@@ -231,10 +241,11 @@ public final class TogetsuItem extends Item implements GeoItem {
         setFusionState(stack, isFused(stack), getFusionGauge(stack) + delta, getFusionEndTick(stack));
     }
 
+    @SuppressWarnings("deprecation")
     public static long getTransformCooldownUntil(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return 0L;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null ? cd.copyTag().getLong(TAG_TRANSFORM_CD_UNTIL) : 0L;
+        return cd != null ? cd.getUnsafe().getLong(TAG_TRANSFORM_CD_UNTIL) : 0L;
     }
 
     public static void setTransformCooldownUntil(ItemStack stack, long untilGameTime) {
@@ -256,11 +267,12 @@ public final class TogetsuItem extends Item implements GeoItem {
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_PIN_CD_UNTIL, untilGameTime));
     }
 
+    @SuppressWarnings("deprecation")
     public static int getPinCooldownRemainingTicks(ItemStack stack, long nowGameTime) {
         if (stack == null || stack.isEmpty()) return 0;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) return 0;
-        long diff = cd.copyTag().getLong(TAG_PIN_CD_UNTIL) - nowGameTime;
+        long diff = cd.getUnsafe().getLong(TAG_PIN_CD_UNTIL) - nowGameTime;
         if (diff <= 0L || diff > TogetsuCombatHandler.PIN_FLURRY_COOLDOWN_TICKS + 40L) {
             return 0;
         }
@@ -272,11 +284,12 @@ public final class TogetsuItem extends Item implements GeoItem {
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_VORPAL_CD_UNTIL, untilGameTime));
     }
 
+    @SuppressWarnings("deprecation")
     public static int getVorpalCooldownRemainingTicks(ItemStack stack, long nowGameTime) {
         if (stack == null || stack.isEmpty()) return 0;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) return 0;
-        long diff = cd.copyTag().getLong(TAG_VORPAL_CD_UNTIL) - nowGameTime;
+        long diff = cd.getUnsafe().getLong(TAG_VORPAL_CD_UNTIL) - nowGameTime;
         if (diff <= 0L || diff > TogetsuCombatHandler.VORPAL_CHARGE_TICKS + TogetsuCombatHandler.VORPAL_COOLDOWN_TICKS + 40L) {
             return 0;
         }
@@ -288,43 +301,47 @@ public final class TogetsuItem extends Item implements GeoItem {
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putLong(TAG_WAVE_CD_UNTIL, untilGameTime));
     }
 
+    @SuppressWarnings("deprecation")
     public static int getWaveCooldownRemainingTicks(ItemStack stack, long nowGameTime) {
         if (stack == null || stack.isEmpty()) return 0;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) return 0;
-        long diff = cd.copyTag().getLong(TAG_WAVE_CD_UNTIL) - nowGameTime;
+        long diff = cd.getUnsafe().getLong(TAG_WAVE_CD_UNTIL) - nowGameTime;
         if (diff <= 0L || diff > TogetsuCombatHandler.WAVE_SLASH_COOLDOWN_TICKS + 40L) {
             return 0;
         }
         return (int) diff;
     }
 
-    // --- Màu Điểm Sáng Nổi 3D (đồng bộ tự động Client/Server & Multiplayer qua CUSTOM_DATA!) ---
+    // --- Màu Điểm Sáng Nổi 3D (đồng bộ tự động Client/Server & Multiplayer qua CUSTOM_DATA, 0 cấp phát!) ---
 
+    @SuppressWarnings("deprecation")
     public static TogetsuGlowStyle getGlowStyle(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return TogetsuGlowStyle.YIN_YANG;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) return TogetsuGlowStyle.YIN_YANG;
-        CompoundTag tag = cd.copyTag();
+        CompoundTag tag = cd.getUnsafe();
         if (!tag.contains(TAG_GLOW_STYLE)) {
             return TogetsuGlowStyle.YIN_YANG;
         }
         return TogetsuGlowStyle.byId(tag.getByte(TAG_GLOW_STYLE));
     }
 
+    @SuppressWarnings("deprecation")
     public static int getCustomPrimaryRgb(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return TogetsuGlowStyle.YIN_YANG.defaultPrimaryRgb;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) return TogetsuGlowStyle.YIN_YANG.defaultPrimaryRgb;
-        CompoundTag tag = cd.copyTag();
+        CompoundTag tag = cd.getUnsafe();
         return tag.contains(TAG_GLOW_PRIMARY) ? (tag.getInt(TAG_GLOW_PRIMARY) & 0xFFFFFF) : getGlowStyle(stack).defaultPrimaryRgb;
     }
 
+    @SuppressWarnings("deprecation")
     public static int getCustomSecondaryRgb(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return TogetsuGlowStyle.YIN_YANG.defaultSecondaryRgb;
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) return TogetsuGlowStyle.YIN_YANG.defaultSecondaryRgb;
-        CompoundTag tag = cd.copyTag();
+        CompoundTag tag = cd.getUnsafe();
         return tag.contains(TAG_GLOW_SECONDARY) ? (tag.getInt(TAG_GLOW_SECONDARY) & 0xFFFFFF) : getGlowStyle(stack).defaultSecondaryRgb;
     }
 
@@ -432,8 +449,6 @@ public final class TogetsuItem extends Item implements GeoItem {
                     .withStyle(ChatFormatting.AQUA));
             tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.pin_flurry", skillKey)
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
-            tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.wave_skill", skillKey)
-                    .withStyle(ChatFormatting.AQUA));
             tooltip.add(Component.translatable("tooltip.abyssalrpg.togetsu.fuse_hint", fuseKey)
                     .withStyle(ChatFormatting.GOLD));
         }

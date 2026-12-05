@@ -27,6 +27,8 @@ import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 public final class SpiritHydraArmorRenderer extends GeoArmorRenderer<SpiritHydraArmorItem> {
     private static final ResourceLocation GLOW_TEXTURE =
             AbyssalRpgMod.id("textures/armor/spirit_hydra_armor_glowmask.png");
+    private static final RenderType BASE_RENDER_TYPE = RenderType.entityTranslucent(SpiritHydraArmorModel.TEXTURE);
+    private static final RenderType GLOW_RENDER_TYPE = RenderType.entityTranslucentEmissive(GLOW_TEXTURE);
 
     private final SpiritHydraArmorModel hydraModel;
 
@@ -43,7 +45,7 @@ public final class SpiritHydraArmorRenderer extends GeoArmorRenderer<SpiritHydra
     @Override
     public RenderType getRenderType(SpiritHydraArmorItem animatable, ResourceLocation texture,
             @Nullable MultiBufferSource bufferSource, float partialTick) {
-        return RenderType.entityTranslucent(texture);
+        return SpiritHydraArmorModel.TEXTURE.equals(texture) ? BASE_RENDER_TYPE : RenderType.entityTranslucent(texture);
     }
 
     private final class HydraArmorEmissiveLayer extends GeoRenderLayer<SpiritHydraArmorItem> {
@@ -64,9 +66,8 @@ public final class SpiritHydraArmorRenderer extends GeoArmorRenderer<SpiritHydra
             int b = Mth.clamp(Math.round(Mth.lerp(glow, 0xE6, 0xFF)), 0, 255);
             int argb = (a << 24) | (r << 16) | (g << 8) | b;
 
-            RenderType glowType = RenderType.entityTranslucentEmissive(GLOW_TEXTURE);
-            getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, glowType,
-                    bufferSource.getBuffer(glowType), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, argb);
+            getRenderer().reRender(bakedModel, poseStack, bufferSource, animatable, GLOW_RENDER_TYPE,
+                    bufferSource.getBuffer(GLOW_RENDER_TYPE), partialTick, LightTexture.FULL_BRIGHT, packedOverlay, argb);
         }
     }
 }

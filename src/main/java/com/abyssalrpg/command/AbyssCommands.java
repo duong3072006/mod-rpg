@@ -1813,7 +1813,7 @@ public final class AbyssCommands {
                                         comboMapOk, String.format("%.2f", penalizedSpeed),
                                         enchMechanicsOk ? "PASS" : "FAIL");
 
-                        // 6. Test Tuyệt Kỹ Chuột Phải: Tử Vong Liên Kích (Mutilation — 1.80s / 36 ticks)
+                        // 6. Test Tuyệt Kỹ Spinning Slash (Levi Ackerman — 14t/7.5b dash + X-Finisher xuyên 50% giáp)
                         int ox = origin.getX();
                         int oy = origin.getY();
                         int oz = origin.getZ();
@@ -1856,7 +1856,7 @@ public final class AbyssCommands {
 
                         float mobHpBeforeDash = dashMob != null ? dashMob.getHealth() : 0.0F;
                         float bossHpBeforeDash = boss.getHealth();
-                        boolean dashStarted = DualBladeCombatHandler.startFlashDash(tester, dashBlade);
+                        boolean dashStarted = DualBladeCombatHandler.startSpinningSlash(tester, dashBlade);
                         boolean dashCooldownSet = tester.getCooldowns().isOnCooldown(ModItems.DUAL_KNIFE);
                         int dashDurUsed = dashBlade.getDamageValue();
 
@@ -1877,13 +1877,13 @@ public final class AbyssCommands {
                         boolean flashDashOk = dashStarted
                                         && dashCooldownSet
                                         && dashDurUsed == wCfg.dashDurabilityCost
-                                        && mobDashDmg > 100.0F
-                                        && bossDashDmg > 40.0F
+                                        && mobDashDmg > 35.0F
+                                        && bossDashDmg > 20.0F
                                         && dashHealed > 0.5F
                                         && visibleRestored
                                         && dashBleedOk;
                         AbyssalRpgMod.LOGGER.info(
-                                        "[DUALKNIFE_AUDIT] 6. MUTILATION (36t Shadow Vanish + Phantom Blitz + Execution Drop): mobDmg={} | bossDmg={} | heal=+{} | visibleRestored={} | cd={} dur={} bleed={} -> {}",
+                                        "[DUALKNIFE_AUDIT] 6. SPINNING SLASH (14t/7.5b Levi Dash + 50% Armor-Bypass X-Finisher): mobDmg={} | bossDmg={} | heal=+{} | visibleRestored={} | cd={} dur={} bleed={} -> {}",
                                         String.format("%.1f", mobDashDmg),
                                         String.format("%.1f", bossDashDmg),
                                         String.format("%.2f", dashHealed), visibleRestored,

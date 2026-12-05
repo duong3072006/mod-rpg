@@ -33,6 +33,8 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
 
     private static final float DEG_TO_RAD = Mth.DEG_TO_RAD;
     private static final float TWO_PI = Mth.TWO_PI;
+    private static final String[] TAIL_NAMES = { "tail_1", "tail_2", "tail_3", "tail_4", "tail_5", "tail_6" };
+    private static final float[] TAIL_YAW_BASE_DEG = { 2.4F, 3.0F, 3.6F, 4.2F, 4.6F, 4.8F };
 
     private final Map<Entity, EntityAnimState> entityStates = new WeakHashMap<>();
 
@@ -40,13 +42,16 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
         double lastTimeSec = Double.NaN;
         double crestPhase = 0.0;
         double wingPhase = 0.0;
+        double capePhase = 0.0;
         double tabardPhase = 0.0;
         double heartPhase = 0.0;
         float lastHeartPulse = 0.0F;
         float smoothMove = 0.0F;
+        float smoothSprint = 0.0F;
         float smoothAir = 0.0F;
         float smoothFall = 0.0F;
         float smoothCrouch = 0.0F;
+        float smoothLateralSway = 0.0F;
         float lowHpStress = 0.0F;
     }
 
@@ -139,19 +144,11 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
             walkSpeed = Mth.clamp(living.walkAnimation.speed(partialTick), 0.0F, 1.0F);
             walkPos = living.walkAnimation.position(partialTick);
             sprinting = living.isSprinting();
-            if (sprinting) {
-                sprintBoost = 0.28F;
-            }
+            float targetSprint = sprinting ? 1.0F : 0.0F;
             double vy = living.getDeltaMovement().y;
-            if (!living.onGround() && vy < -0.05) {
-                fallLift = (float) Mth.clamp(-vy * 0.42, 0.0, 0.42);
-            }
             float targetFall = (!living.onGround() && vy < -0.04) ? (float) Mth.clamp(-vy * 0.85, 0.0, 0.85) : 0.0F;
-            if (living.isCrouching()) {
-                crouchClearance = 0.24F;
-            }
             float rawBodyYawDelta = Mth.wrapDegrees(living.yBodyRot - living.yBodyRotO);
-            lateralSway = Mth.clamp(rawBodyYawDelta * 0.012F, -0.22F, 0.22F);
+            float targetSway = Mth.clamp(rawBodyYawDelta * 0.012F, -0.22F, 0.22F);
 
             double dt;
             if (Double.isNaN(st.lastTimeSec)) {
@@ -170,8 +167,7 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
                 }
             }
 
-            float rawWalk = Mth.clamp(living.walkAnimation.speed(partialTick), 0.0F, 1.0F);
-            float targetMove = Mth.clamp(rawWalk * (sprinting ? 1.0F : 0.78F), 0.0F, 1.0F);
+            float targetMove = Mth.clamp(walkSpeed * (sprinting ? 1.0F : 0.78F), 0.0F, 1.0F);
             float targetAir = living.onGround() ? 0.0F : 1.0F;
             float targetCrouch = living.isCrouching() ? 1.0F : 0.0F;
             float maxHp = Math.max(1.0F, living.getMaxHealth());
@@ -182,9 +178,11 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
                 float alphaMove = 1.0F - (float) Math.exp(-dt / 0.22);
                 float alphaAir = 1.0F - (float) Math.exp(-dt / 0.14);
                 st.smoothMove = Mth.lerp(alphaMove, st.smoothMove, targetMove);
+                st.smoothSprint = Mth.lerp(alphaMove, st.smoothSprint, targetSprint);
                 st.smoothAir = Mth.lerp(alphaAir, st.smoothAir, targetAir);
                 st.smoothFall = Mth.lerp(alphaAir, st.smoothFall, targetFall);
                 st.smoothCrouch = Mth.lerp(alphaMove, st.smoothCrouch, targetCrouch);
+                st.smoothLateralSway = Mth.lerp(alphaAir, st.smoothLateralSway, targetSway);
 
                 float crestOmega = Mth.lerp(st.smoothMove, TWO_PI / 3.4F, TWO_PI / 1.9F);
                 st.crestPhase = (st.crestPhase + dt * crestOmega) % (TWO_PI * 1024.0);
@@ -192,6 +190,9 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
                 float wingGroundOmega = Mth.lerp(st.smoothMove, TWO_PI / 3.2F, TWO_PI / 1.45F);
                 float wingOmega = Mth.lerp(st.smoothAir, wingGroundOmega, TWO_PI / 1.12F);
                 st.wingPhase = (st.wingPhase + dt * wingOmega) % (TWO_PI * 1024.0);
+
+                float windFreq = 2.8F + st.smoothMove * 3.8F;
+                st.capePhase = (st.capePhase + dt * windFreq) % (TWO_PI * 1024.0);
 
                 float tabardGroundOmega = Mth.lerp(st.smoothMove, TWO_PI / 2.6F, TWO_PI / 1.15F);
                 float tabardOmega = Mth.lerp(st.smoothAir, tabardGroundOmega, TWO_PI / 0.85F);
@@ -202,9 +203,13 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
             }
 
             move = st.smoothMove;
+            sprintBoost = st.smoothSprint * 0.28F;
+            fallLift = st.smoothFall * 0.49F;
             air = st.smoothAir;
             smoothFall = st.smoothFall;
             crouch = st.smoothCrouch;
+            crouchClearance = crouch * 0.24F;
+            lateralSway = st.smoothLateralSway;
             crestPhase = (float) st.crestPhase;
             wingPhase = (float) st.wingPhase;
             tabardPhase = (float) st.tabardPhase;
@@ -221,11 +226,13 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
             soulCore.setScaleZ(1.0F + p * 0.24F);
         }
 
-        // Áo Choàng Thủy Vương xẻ đôi 3 đoạn (`cape_upper -> cape_mid -> cape_lower`) bay lượn mượt chống xuyên chân!
-        float windFreq = 2.8F + walkSpeed * 3.8F;
-        float capeWave1 = Mth.sin(timeSec * windFreq) * (0.028F + walkSpeed * 0.045F);
-        float capeWave2 = Mth.sin(timeSec * windFreq - 0.85F) * (0.042F + walkSpeed * 0.072F);
-        float capeWave3 = Mth.sin(timeSec * windFreq - 1.70F) * (0.060F + walkSpeed * 0.100F);
+        // Áo Choàng Thủy Vương xẻ đôi 3 đoạn (pha tích phân đơn điệu — 0 nhảy pha sin!)
+        float capeP = (entity instanceof LivingEntity living)
+                ? (float) this.entityStates.get(living).capePhase
+                : (timeSec * 2.8F);
+        float capeWave1 = Mth.sin(capeP) * (0.028F + walkSpeed * 0.045F);
+        float capeWave2 = Mth.sin(capeP - 0.85F) * (0.042F + walkSpeed * 0.072F);
+        float capeWave3 = Mth.sin(capeP - 1.70F) * (0.060F + walkSpeed * 0.100F);
         float baseLift = 0.05F + walkSpeed * 0.34F + sprintBoost + fallLift + crouchClearance;
         if (capeUpper != null) {
             capeUpper.setRotX(-(baseLift * 0.55F + Math.max(0.0F, capeWave1)));
@@ -308,18 +315,16 @@ public final class SpiritHydraArmorModel extends GeoModel<SpiritHydraArmorItem> 
     }
 
     private void applyTailVisualSway(float phase, float move, float air, float crouch, float lateralSway) {
-        String[] tailNames = { "tail_1", "tail_2", "tail_3", "tail_4", "tail_5", "tail_6" };
-        float[] yawBaseDeg = { 2.4F, 3.0F, 3.6F, 4.2F, 4.6F, 4.8F };
         float tailLiftDeg = move * 5.0F + air * 7.0F + crouch * 3.5F;
-        for (int i = 0; i < tailNames.length; i++) {
-            GeoBone seg = getAnimationProcessor().getBone(tailNames[i]);
+        for (int i = 0; i < TAIL_NAMES.length; i++) {
+            GeoBone seg = getAnimationProcessor().getBone(TAIL_NAMES[i]);
             if (seg == null) {
                 continue;
             }
             float lag = i * 0.58F;
             float moveScale = 1.0F + move * 0.65F + air * 0.25F;
-            // Sóng ngang chữ S mềm mại + quán tính khi rẽ hướng (0 gập móc câu, 0 xuyên áo choàng!)
-            float yawDeg = Mth.sin(phase * 0.90F - lag) * (yawBaseDeg[i] * moveScale)
+            // Sóng ngang chữ S mềm mại + quán tính khi rẽ hướng (0 cấp phát mảng!)
+            float yawDeg = Mth.sin(phase * 0.90F - lag) * (TAIL_YAW_BASE_DEG[i] * moveScale)
                     - lateralSway * (3.2F + i * 1.4F);
             // Nhấc nhẹ đuôi khi chạy/nhảy/cúi (rotX âm = nhấc ra sau & lên trên +Y/+Z) + nhịp thở dịu
             float pitchDeg = -(tailLiftDeg * (i == 0 ? 0.45F : 0.16F)

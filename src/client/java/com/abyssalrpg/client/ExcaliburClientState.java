@@ -177,32 +177,12 @@ public final class ExcaliburClientState {
             return;
         }
 
-        ExcaliburMoveType move;
-        // 1. Nhánh C: Không Chiến — Aerial Judgment (`!player.onGround()`)
-        if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.isPassenger()) {
-            if (tick - lastLocalAirTick > 22L) {
-                localAirStep = 0;
-            }
-            move = ExcaliburMoveType.aerialByStep(localAirStep);
-            localAirStep = Math.min(2, localAirStep + 1);
-            lastLocalAirTick = tick;
+        long sinceLast = tick - lastAirSwingTick;
+        if (sinceLast > 36L) {
             localPredictedStep = 0;
-        } else {
-            long sinceLast = tick - lastAirSwingTick;
-            // 2. Nhánh B: Delay Combo (Hit 1 -> Đợi 0.30s [7–26t] -> Đánh -> Golden Crescent Wave!)
-            if (lastLocalMove == ExcaliburMoveType.HIT_1_SWEEP
-                    && sinceLast >= ExcaliburCombatHandler.DELAY_CRESCENT_MIN_TICKS
-                    && sinceLast <= ExcaliburCombatHandler.DELAY_CRESCENT_MAX_TICKS) {
-                move = ExcaliburMoveType.GOLDEN_CRESCENT;
-                localPredictedStep = 0;
-            } else {
-                if (sinceLast > 36L) {
-                    localPredictedStep = 0;
-                }
-                move = ExcaliburMoveType.comboByStep(localPredictedStep);
-                localPredictedStep = (localPredictedStep + 1) % 4;
-            }
         }
+        ExcaliburMoveType move = ExcaliburMoveType.comboByStep(localPredictedStep);
+        localPredictedStep = (localPredictedStep + 1) % 4;
 
         lastLocalMove = move;
         lastAirSwingTick = tick;
@@ -315,22 +295,8 @@ public final class ExcaliburClientState {
             strikeAirTriggeredThisHold = false;
         }
 
-        // Nhánh A (Strike Air Thrust — Hold Attack): Sau Hit 1/2 giữ chuột trái >= 4 ticks -> Lấy đà + Đâm phóng vòng xung kích 5 blocks!
-        boolean strikeAirEligible = player.onGround() && !player.isUsingItem()
-                && !ExcaliburAnimManager.isCastingUltimate(player.getId())
-                && !ExcaliburAnimManager.isFallingStarDiving(player.getId())
-                && (lastLocalMove == ExcaliburMoveType.HIT_1_SWEEP || lastLocalMove == ExcaliburMoveType.HIT_2_RISING)
-                && (tick - lastAirSwingTick) >= lastLocalMove.cancelAfterTicks
-                && (tick - lastAirSwingTick) <= 24L;
-
-        if (attackDown && !strikeAirTriggeredThisHold && strikeAirEligible && attackHoldTicks >= 4) {
-            triggerLocalStrikeAir(player, tick);
-            return;
-        }
-
         HitResult hit = mc.hitResult;
-        boolean allowAutoHold = WeaponsConfig.get().enableHoldToSlash
-                && !(lastLocalMove == ExcaliburMoveType.HIT_1_SWEEP || lastLocalMove == ExcaliburMoveType.HIT_2_RISING);
+        boolean allowAutoHold = WeaponsConfig.get().enableHoldToSlash;
         if (attackDown && !justPressed && !player.isUsingItem() && allowAutoHold
                 && (hit == null || hit.getType() == HitResult.Type.MISS)) {
             onClientAirSwing(mc);
@@ -406,7 +372,7 @@ public final class ExcaliburClientState {
             }
             case ExcaliburSyncPayload.EVENT_FALLING_STAR_IMPACT -> {
                 ExcaliburAnimManager.triggerFallingStarLanded(p.playerId());
-                ExcaliburVfxRenderer.spawnAirImpactMagicCircle(pos, p.rangeBlocks(), tick, p.durationTicks());
+                ExcaliburVfxRenderer.spawnAirImpactShockwave(pos, p.rangeBlocks(), tick, p.durationTicks());
             }
             case ExcaliburSyncPayload.EVENT_ROYAL_PARRY -> {
                 ExcaliburAnimManager.triggerMove(p.playerId(), ExcaliburMoveType.ROYAL_PARRY_COUNTER, p.durationTicks());

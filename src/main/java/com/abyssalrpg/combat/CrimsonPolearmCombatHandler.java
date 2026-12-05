@@ -61,6 +61,10 @@ public final class CrimsonPolearmCombatHandler {
     public static final long SPEAR_SKILL_COOLDOWN_TICKS = 120L;  // 6.0s
     public static final long SCYTHE_SKILL_COOLDOWN_TICKS = 160L; // 8.0s
     public static final long PARRY_WINDOW_TICKS = 5L;            // 0.25s
+    /** Nón phía trước 120° (±60°, cos 60° = 0.50) cho thế đỡ cắm thương chống đẩy lùi. */
+    public static final double SPEAR_GUARD_FRONTAL_MIN_DOT = 0.50;
+    /** Giữ lại 8% lực đẩy lùi (= giảm 92% knockback, nằm giữa 85%–100%) khi đang ghì cắm thương chắn đòn phía trước! */
+    public static final double SPEAR_GUARD_KNOCKBACK_MULT = 0.08;
 
     private static final Map<UUID, PlayerPolearmState> STATES = new HashMap<>();
     private static final ThreadLocal<ActiveHitContext> ACTIVE_HIT = new ThreadLocal<>();
@@ -134,6 +138,37 @@ public final class CrimsonPolearmCombatHandler {
 
     public static boolean isHoldingCrimsonPolearm(@Nullable LivingEntity entity) {
         return entity != null && entity.getMainHandItem().is(ModItems.CRIMSON_POLEARM);
+    }
+
+    /** Kiểm tra người chơi có đang giữ tư thế đỡ cắm thương xuống đất (Dạng Thương [RMB], không ảnh hưởng Scythe). */
+    public static boolean isSpearGroundGuardActive(@Nullable LivingEntity entity) {
+        if (!(entity instanceof Player player) || !player.isAlive()) {
+            return false;
+        }
+        ItemStack main = player.getMainHandItem();
+        return player.isUsingItem()
+                && player.getUsedItemHand() == InteractionHand.MAIN_HAND
+                && main.is(ModItems.CRIMSON_POLEARM)
+                && !CrimsonPolearmItem.isScytheForm(main);
+    }
+
+    /**
+     * Hệ số nhân lực đẩy lùi (`knockback`) khi người chơi đang đỡ trong tư thế cắm thương xuống đất:
+     * - Trong góc 120° phía trước (`dot >= cos(60°) = 0.50`): giảm **92%** lực đẩy lùi (`0.08`).
+     * - Đòn từ sau lưng hoặc ngoài góc 120° / dạng Lưỡi Hái: giữ nguyên `1.0`.
+     */
+    public static double getGuardKnockbackMultiplier(@Nullable LivingEntity entity, double ratioX, double ratioZ) {
+        if (!isSpearGroundGuardActive(entity)) {
+            return 1.0;
+        }
+        double lenSq = ratioX * ratioX + ratioZ * ratioZ;
+        if (lenSq < 1e-6) {
+            return 1.0;
+        }
+        double invLen = 1.0 / Math.sqrt(lenSq);
+        Vec3 look = horizontalLook((Player) entity);
+        double dot = (ratioX * invLen) * look.x + (ratioZ * invLen) * look.z;
+        return (dot >= SPEAR_GUARD_FRONTAL_MIN_DOT) ? SPEAR_GUARD_KNOCKBACK_MULT : 1.0;
     }
 
     public static void onPlayerDisconnect(@Nullable ServerPlayer player) {
@@ -795,11 +830,15 @@ public final class CrimsonPolearmCombatHandler {
 
         Vec3 origin = source.getSourcePosition() != null ? source.getSourcePosition()
                 : (direct != null ? direct.position() : (root != null ? root.position() : null));
+        double attackForwardDot = 1.0;
         if (origin != null) {
             Vec3 toAtk = origin.subtract(player.position());
             Vec3 flat = new Vec3(toAtk.x, 0.0, toAtk.z);
-            if (flat.lengthSqr() > 1e-4 && flat.normalize().dot(horizontalLook(player)) < -0.15) {
-                return false;
+            if (flat.lengthSqr() > 1e-4) {
+                attackForwardDot = flat.normalize().dot(horizontalLook(player));
+                if (attackForwardDot < -0.15) {
+                    return false;
+                }
             }
         }
 
@@ -877,15 +916,27 @@ public final class CrimsonPolearmCombatHandler {
         }
 
         // Đỡ thường (giữ RMB sau cửa sổ Parry): giảm 70% sát thương, KHÔNG hiệu ứng VFX lòe loẹt!
+        // Riêng tư thế cắm thương xuống đất (Dạng Thương) kháng 92% lực đẩy lùi với mọi đòn trong góc 120° phía trước!
         level.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
                 SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 0.85F, 1.15F);
         float reduced = incomingAmount * 0.30F;
         if (reduced > 0.25F) {
+            boolean braceFront = !scythe && attackForwardDot >= SPEAR_GUARD_FRONTAL_MIN_DOT;
+            Vec3 velBefore = player.getDeltaMovement();
             REENTRANT_GUARD_DAMAGE.set(Boolean.TRUE);
             try {
                 player.hurt(source, reduced);
             } finally {
                 REENTRANT_GUARD_DAMAGE.set(Boolean.FALSE);
+            }
+            if (braceFront) {
+                Vec3 velAfter = player.getDeltaMovement();
+                Vec3 added = velAfter.subtract(velBefore);
+                player.setDeltaMovement(
+                        velBefore.x + added.x * SPEAR_GUARD_KNOCKBACK_MULT,
+                        velBefore.y + Math.max(0.0, added.y) * SPEAR_GUARD_KNOCKBACK_MULT,
+                        velBefore.z + added.z * SPEAR_GUARD_KNOCKBACK_MULT);
+                player.hurtMarked = true;
             }
         }
         return true;

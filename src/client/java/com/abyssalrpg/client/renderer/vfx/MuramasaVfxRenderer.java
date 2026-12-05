@@ -2,11 +2,11 @@ package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.combat.MuramasaMoveType;
 import com.abyssalrpg.config.WeaponsConfig;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -155,6 +155,8 @@ public final class MuramasaVfxRenderer {
     private static final List<SlashArc> ARCS = new ArrayList<>();
     private static final List<IaiWave> WAVES = new ArrayList<>();
     private static final List<Sparkle> SPARKLES = new ArrayList<>();
+    private static final Quaternionf SCRATCH_Q = new Quaternionf();
+    private static final float WAVE_TILT_RAD = 4.0F * Mth.DEG_TO_RAD;
 
     private MuramasaVfxRenderer() {}
 
@@ -219,41 +221,44 @@ public final class MuramasaVfxRenderer {
         Camera cam = ctx.camera();
         Vec3 camPos = cam.getPosition();
 
-        // Pass 1: Dark-Crimson / Steel Slash Body
-        VertexConsumer bodyVc = consumers.getBuffer(MuramasaRenderTypes.BODY);
-        Iterator<SlashArc> arcIt = ARCS.iterator();
-        while (arcIt.hasNext()) {
-            SlashArc a = arcIt.next();
-            float age = (clientTick - a.startTick) + pt;
-            if (age < 0.0F || age >= a.durationTicks) {
-                arcIt.remove();
-                continue;
+        // Pass 1 & 2: Slash Body + Additive Glow (skipped cleanly when only Sparkles are active!)
+        if (!ARCS.isEmpty() || !WAVES.isEmpty()) {
+            VertexConsumer bodyVc = consumers.getBuffer(MuramasaRenderTypes.BODY);
+            Iterator<SlashArc> arcIt = ARCS.iterator();
+            while (arcIt.hasNext()) {
+                SlashArc a = arcIt.next();
+                float age = (clientTick - a.startTick) + pt;
+                if (age < 0.0F || age >= a.durationTicks) {
+                    arcIt.remove();
+                    continue;
+                }
+                renderArc(ps, bodyVc, cam, camPos, a, age / a.durationTicks, pt, false);
             }
-            renderArc(ps, bodyVc, camPos, a, age / a.durationTicks, false);
-        }
-        Iterator<IaiWave> wIt = WAVES.iterator();
-        while (wIt.hasNext()) {
-            IaiWave w = wIt.next();
-            float age = (clientTick - w.startTick) + pt;
-            if (age < 0.0F || age >= w.durationTicks) {
-                wIt.remove();
-                continue;
+            Iterator<IaiWave> wIt = WAVES.iterator();
+            while (wIt.hasNext()) {
+                IaiWave w = wIt.next();
+                float age = (clientTick - w.startTick) + pt;
+                if (age < 0.0F || age >= w.durationTicks) {
+                    wIt.remove();
+                    continue;
+                }
+                renderWave(ps, bodyVc, cam, camPos, w, age / w.durationTicks, false);
             }
-            renderWave(ps, bodyVc, camPos, w, age / w.durationTicks, false);
-        }
 
-        // Pass 2: Blazing Golden-Yellow (`#FFE820`) + Crimson Additive Glow
-        VertexConsumer glowVc = consumers.getBuffer(MuramasaRenderTypes.GLOW);
-        for (SlashArc a : ARCS) {
-            float age = (clientTick - a.startTick) + pt;
-            if (age >= 0.0F && age < a.durationTicks) {
-                renderArc(ps, glowVc, camPos, a, age / a.durationTicks, true);
-            }
-        }
-        for (IaiWave w : WAVES) {
-            float age = (clientTick - w.startTick) + pt;
-            if (age >= 0.0F && age < w.durationTicks) {
-                renderWave(ps, glowVc, camPos, w, age / w.durationTicks, true);
+            if (!ARCS.isEmpty() || !WAVES.isEmpty()) {
+                VertexConsumer glowVc = consumers.getBuffer(MuramasaRenderTypes.GLOW);
+                for (SlashArc a : ARCS) {
+                    float age = (clientTick - a.startTick) + pt;
+                    if (age >= 0.0F && age < a.durationTicks) {
+                        renderArc(ps, glowVc, cam, camPos, a, age / a.durationTicks, pt, true);
+                    }
+                }
+                for (IaiWave w : WAVES) {
+                    float age = (clientTick - w.startTick) + pt;
+                    if (age >= 0.0F && age < w.durationTicks) {
+                        renderWave(ps, glowVc, cam, camPos, w, age / w.durationTicks, true);
+                    }
+                }
             }
         }
 
@@ -269,13 +274,19 @@ public final class MuramasaVfxRenderer {
                     spIt.remove();
                     continue;
                 }
+                double sx = s.x + s.vx * age;
+                double sy = s.y + s.vy * age;
+                double szPos = s.z + s.vz * age;
+                if (!VfxRenderHelper.isSphereInRange(cam, camPos, sx, sy, szPos, s.size + 0.4, 64.0)) {
+                    continue;
+                }
                 float f = age / s.lifeTicks;
                 float env = Mth.sin(f * Mth.PI);
                 float sz = s.size * (0.55F + 0.55F * env);
                 int al = Mth.clamp(Math.round(235.0F * env), 0, 255);
 
                 ps.pushPose();
-                ps.translate(s.x + s.vx * age - camPos.x, s.y + s.vy * age - camPos.y, s.z + s.vz * age - camPos.z);
+                ps.translate(sx - camPos.x, sy - camPos.y, szPos - camPos.z);
                 ps.mulPose(camRot);
                 Matrix4f m = ps.last().pose();
                 spVc.addVertex(m, -sz, -sz, 0).setColor(s.r, s.g, s.b, al).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0, 0, 1);
@@ -287,36 +298,39 @@ public final class MuramasaVfxRenderer {
         }
     }
 
-    private static void renderArc(PoseStack ps, VertexConsumer vc, Vec3 camPos, SlashArc a, float alpha, boolean glow) {
+    private static void renderArc(PoseStack ps, VertexConsumer vc, Camera cam, Vec3 camPos,
+                                  SlashArc a, float alpha, float pt, boolean glow) {
         if (alpha < a.delayFrac) {
             return;
         }
         float p = Mth.clamp((alpha - a.delayFrac) / (1.0F - a.delayFrac), 0.0F, 1.0F);
-        float head = 1.0F - (float) Math.pow(1.0F - Math.min(1.0F, p * 1.9F), 3.0);
+        float head = SmoothAnimMath.easeOutCubic(Math.min(1.0F, p * 1.9F));
         float tail = Mth.clamp((p - 0.14F) / 0.86F, 0.0F, 1.0F);
         tail = tail * tail;
         if (head - tail <= 0.02F) {
             return;
         }
-        float fade = (p < 0.15F) ? (p / 0.15F) : (1.0F - Mth.clamp((p - 0.55F) / 0.45F, 0.0F, 1.0F));
+        float fade = SmoothAnimMath.envelope(p, 0.15F, 0.45F);
 
         double ax = a.x, ay = a.y, az = a.z;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {
             Entity ent = mc.level.getEntity(a.attackerId);
             if (ent != null) {
-                float pt = mc.getTimer().getGameTimeDeltaPartialTick(true);
-                ax = Mth.lerp(pt, ent.xo, ent.getX());
-                ay = Mth.lerp(pt, ent.yo, ent.getY()) + ent.getBbHeight() * 0.62;
-                az = Mth.lerp(pt, ent.zo, ent.getZ());
+                ax = SmoothAnimMath.lerp(pt, ent.xo, ent.getX());
+                ay = SmoothAnimMath.lerp(pt, ent.yo, ent.getY()) + ent.getBbHeight() * 0.62;
+                az = SmoothAnimMath.lerp(pt, ent.zo, ent.getZ());
             }
+        }
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, ax, ay, az, a.tipR + 1.0, 80.0)) {
+            return;
         }
 
         ps.pushPose();
         ps.translate(ax - camPos.x, ay - camPos.y, az - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(-a.yawDeg));
-        ps.mulPose(Axis.XP.rotationDegrees(Mth.clamp(a.pitchDeg * 0.45F, -28.0F, 28.0F)));
-        ps.mulPose(Axis.ZP.rotationDegrees(a.rollDeg));
+        ps.mulPose(SCRATCH_Q.rotationY(-a.yawDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationX(Mth.clamp(a.pitchDeg * 0.45F, -28.0F, 28.0F) * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationZ(a.rollDeg * Mth.DEG_TO_RAD));
 
         Matrix4f m = ps.last().pose();
         int segs = 16;
@@ -361,16 +375,22 @@ public final class MuramasaVfxRenderer {
         ps.popPose();
     }
 
-    private static void renderWave(PoseStack ps, VertexConsumer vc, Vec3 camPos, IaiWave w, float alpha, boolean glow) {
-        float dist = (1.0F - (1.0F - alpha) * (1.0F - alpha)) * w.range;
-        float fade = (alpha < 0.12F) ? (alpha / 0.12F) : (1.0F - Mth.clamp((alpha - 0.52F) / 0.48F, 0.0F, 1.0F));
+    private static void renderWave(PoseStack ps, VertexConsumer vc, Camera cam, Vec3 camPos,
+                                   IaiWave w, float alpha, boolean glow) {
+        float dist = SmoothAnimMath.easeOutQuad(alpha) * w.range;
+        double wx = w.ox + w.dx * dist;
+        double wz = w.oz + w.dz * dist;
+        if (!VfxRenderHelper.isSphereInRange(cam, camPos, wx, w.oy, wz, 4.2, 96.0)) {
+            return;
+        }
+        float fade = SmoothAnimMath.envelope(alpha, 0.12F, 0.48F);
         float radOut = (w.awakened ? 3.2F : 2.6F) * (0.75F + 0.35F * alpha) * (glow ? 1.08F : 1.0F);
         float radIn = radOut * (glow ? 0.66F : 0.48F);
 
         ps.pushPose();
-        ps.translate(w.ox + w.dx * dist - camPos.x, w.oy - camPos.y, w.oz + w.dz * dist - camPos.z);
-        ps.mulPose(Axis.YP.rotationDegrees(-w.yawDeg));
-        ps.mulPose(Axis.ZP.rotationDegrees(glow ? 4.0F : -4.0F));
+        ps.translate(wx - camPos.x, w.oy - camPos.y, wz - camPos.z);
+        ps.mulPose(SCRATCH_Q.rotationY(-w.yawDeg * Mth.DEG_TO_RAD));
+        ps.mulPose(SCRATCH_Q.rotationZ(glow ? WAVE_TILT_RAD : -WAVE_TILT_RAD));
 
         Matrix4f m = ps.last().pose();
         int segs = 14;

@@ -86,7 +86,7 @@ public final class SpiritHydraConfig {
     // --- 3 Cơ Chế Đỡ Đòn & Phản Dame ---
     public float phalanxDamageMultiplier = 0.20f;     // Bức Tường Tứ Cổ: giảm 80% sát thương nhận vào
     public float phalanxReflectFraction = 0.45f;      // Phản ngược 45% sát thương dưới dạng gai xanh
-    public float fangParryChance = 0.35f;             // Gạt Kiếm Độc Nha: 35% đỡ cận chiến phía trước
+    public float fangParryChance = 0.22f;             // Gạt Kiếm Độc Nha: 22% đỡ cận chiến phía trước sau 3 hit liên tiếp
     public float fangParryCounterDamage = 28.0f;      // Đầu giữa cắn phản công tốc độ +50%
     public float tailCounterLashDamage = 22.0f;       // Quật Đuôi Phản Kích (3 hit sau lưng -> hất 12b ra trước)
 

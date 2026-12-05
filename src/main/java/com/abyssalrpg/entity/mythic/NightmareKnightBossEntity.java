@@ -9,6 +9,7 @@ import com.abyssalrpg.entity.mythic.nightmare.NightmareSkillGoals;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.network.NightmareVfxPayload;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -272,6 +273,10 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
     // --- Trạng thái Guard / Parry / Counter ---
     private boolean wingAegisWindowActive = false;
     private boolean shadowVanishInvulnerable = false;
+    private int wingAegisReflectDebounceTicks = 0;
+    private int consecutiveMeleeHits = 0;
+    private long lastMeleeHitTick = -100L;
+    private int activeSkillWatchdogTicks = 0;
     @Nullable
     private UUID parryTargetUuid = null;
     @Nullable
@@ -288,8 +293,10 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
     private int stuckRecoveryCooldown = 0;
     private int walkStrideTicks = 0;
 
-    // --- Theo dõi đầu & mũi kiếm phía Client ---
+    // --- Theo dõi đầu & mũi kiếm phía Client (0 cấp phát) ---
     private volatile Vec3 clientSwordTipPos = Vec3.ZERO;
+    private double clientSwordTipX, clientSwordTipY, clientSwordTipZ;
+    private boolean clientSwordTipValid = false, clientSwordTipDirty = false;
     private float clientTrackedHeadYawDeg = 0.0f;
     private float clientTrackedHeadPitchDeg = 0.0f;
 
@@ -338,7 +345,6 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
         super(type, level, BossEvent.BossBarColor.PURPLE);
         this.moveControl = new NightmareSmoothMoveControl(this);
         this.xpReward = 2500;
-        this.noCulling = true;
         applyConfiguredPhase1BaseStats();
         this.refreshDimensions();
     }
@@ -577,6 +583,13 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
         int ticks;
         if (state == SkillState.SKILL_ECLIPSE) {
             ticks = Math.max(240, phase1Ticks);
+        } else if (state == SkillState.GUARD_WING_AEGIS) {
+            // Không rút ngắn hồi chiêu Khiên Cánh quá đà ở Phase 2 để tránh boss liên tục bật thủ!
+            ticks = Math.max(240, phase1Ticks);
+        } else if (state == SkillState.PARRY_DEFLECT) {
+            ticks = Math.max(150, phase1Ticks);
+        } else if (state == SkillState.COUNTER_SHADOW) {
+            ticks = Math.max(200, phase1Ticks);
         } else if (isInPhase2()) {
             ticks = Math.max(24, (int) Math.round(phase1Ticks / NightmareKnightConfig.get().phase2StatMultiplier));
         } else {
@@ -622,8 +635,14 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
     }
 
     public Vec3 getSwordTipWorldPos() {
-        if (this.level().isClientSide && this.clientSwordTipPos.lengthSqr() > 1.0) {
-            return this.clientSwordTipPos;
+        if (this.level().isClientSide && this.clientSwordTipValid) {
+            if (this.clientSwordTipDirty) {
+                this.clientSwordTipPos = new Vec3(this.clientSwordTipX, this.clientSwordTipY, this.clientSwordTipZ);
+                this.clientSwordTipDirty = false;
+            }
+            if (this.clientSwordTipPos.lengthSqr() > 1.0) {
+                return this.clientSwordTipPos;
+            }
         }
         return modelPointToWorld(-18.67f, 3.82f, -37.51f, getConfiguredScale());
     }
@@ -637,16 +656,22 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
     }
 
     public void updateClientSwordTipPos(double x, double y, double z) {
-        this.clientSwordTipPos = new Vec3(x, y, z);
+        this.clientSwordTipX = x;
+        this.clientSwordTipY = y;
+        this.clientSwordTipZ = z;
+        this.clientSwordTipValid = true;
+        this.clientSwordTipDirty = true;
     }
 
-    public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg) {
-        float maxStep = 3.8f;
+    public void stepClientHeadTracking(float targetYawDeg, float targetPitchDeg, boolean locked, float dtSec) {
+        stepClientHeadTrackWeight(locked, dtSec);
+        float goalYaw = locked ? 0.0f : targetYawDeg;
+        float goalPitch = locked ? 0.0f : targetPitchDeg;
         this.clientTrackedHeadYawDeg = Mth.clamp(
-                Mth.approachDegrees(this.clientTrackedHeadYawDeg, targetYawDeg, maxStep), -40.0f, 40.0f);
+                SmoothAnimMath.expDampAngle(this.clientTrackedHeadYawDeg, goalYaw, 11.0f, dtSec), -40.0f, 40.0f);
         // Kẹp góc nhìn đầu: không bao giờ gục đầu cắm xuống ngực! (+4° cúi rất nhẹ nhìn người chơi)
         this.clientTrackedHeadPitchDeg = Mth.clamp(
-                Mth.approachDegrees(this.clientTrackedHeadPitchDeg, targetPitchDeg, maxStep), -14.0f, 22.0f);
+                SmoothAnimMath.expDamp(this.clientTrackedHeadPitchDeg, goalPitch, 11.0f, dtSec), -14.0f, 22.0f);
     }
 
     public float getClientTrackedHeadYawDeg() { return this.clientTrackedHeadYawDeg; }
@@ -748,37 +773,50 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
             if (frontal) {
                 float rawIncoming = amount;
                 amount *= (1.0f - cfg.wingAegisDamageReduction); // Giảm 80% sát thương!
-                Vec3 fwd = horizontalLookDir();
-                Vec3 shieldPos = this.position().add(fwd.scale(4.2)).add(0.0, 4.0, 0.0);
-                ModNetworking.sendNightmareVfxNearby(sl, NightmareVfxPayload.KIND_AEGIS_REFLECT,
-                        shieldPos, fwd, 6.5f, 14);
-                sl.playSound(null, this.getX(), this.getY() + 4.0, this.getZ(),
-                        SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.2f, 0.72f);
-                playScaledSound(sl, ModSounds.NIGHTMARE_SLAM, 1.3f, 1.35f);
-                if (attacker != null && attacker.isAlive() && isValidBossVictim(attacker)) {
-                    float reflected = Mth.clamp(rawIncoming * cfg.wingAegisReflectRatio, 3.0f, 36.0f);
-                    KatanaCombatHandler.runUnparryableMagic(() ->
-                            attacker.hurt(sl.damageSources().magic(), reflected));
-                    Vec3 push = attacker.position().subtract(this.position());
-                    Vec3 pushH = new Vec3(push.x, 0.0, push.z);
-                    Vec3 pDir = pushH.lengthSqr() > 1e-4 ? pushH.normalize() : fwd;
-                    // Đẩy bật người chơi ra xa ~6 blocks
-                    attacker.setDeltaMovement(pDir.x * 1.48, 0.42, pDir.z * 1.48);
-                    attacker.hurtMarked = true;
+                if (this.wingAegisReflectDebounceTicks <= 0) {
+                    this.wingAegisReflectDebounceTicks = 14;
+                    Vec3 fwd = horizontalLookDir();
+                    Vec3 shieldPos = this.position().add(fwd.scale(4.2)).add(0.0, 4.0, 0.0);
+                    ModNetworking.sendNightmareVfxNearby(sl, NightmareVfxPayload.KIND_AEGIS_REFLECT,
+                            shieldPos, fwd, 6.5f, 14);
+                    sl.playSound(null, this.getX(), this.getY() + 4.0, this.getZ(),
+                            SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.2f, 0.72f);
+                    playScaledSound(sl, ModSounds.NIGHTMARE_SLAM, 1.3f, 1.35f);
+                    if (attacker != null && attacker.isAlive() && isValidBossVictim(attacker)) {
+                        float reflected = Mth.clamp(rawIncoming * cfg.wingAegisReflectRatio, 3.0f, 24.0f);
+                        KatanaCombatHandler.runUnparryableMagic(() ->
+                                attacker.hurt(sl.damageSources().magic(), reflected));
+                        Vec3 push = attacker.position().subtract(this.position());
+                        Vec3 pushH = new Vec3(push.x, 0.0, push.z);
+                        Vec3 pDir = pushH.lengthSqr() > 1e-4 ? pushH.normalize() : fwd;
+                        // Đẩy bật vừa phải có debounce 14t để không bắn văng liên hoàn
+                        attacker.setDeltaMovement(pDir.x * 0.95, 0.32, pDir.z * 0.95);
+                        attacker.hurtMarked = true;
+                    }
                 }
             }
         }
 
-        // === PARRY 2: ĐẠI KIẾM GẠT ĐÒN (40% khi bị đánh cận chiến -> "CLANG!" + nối thẳng Hit 4 tốc độ +50%!) ===
+        // === PARRY 2: ĐẠI KIẾM GẠT ĐÒN (chỉ kích khi bị đánh liên tiếp >= 3 hit -> "CLANG!" + nối Hit 4!) ===
         if (!this.level().isClientSide && !bypassInvuln && attacker != null
                 && source.getDirectEntity() == attacker
                 && this.distanceTo(attacker) <= 13.0
                 && getSkillState() == SkillState.IDLE
                 && isSkillReady(SkillState.PARRY_DEFLECT)
                 && this.level() instanceof ServerLevel sl) {
-            if (this.random.nextFloat() < cfg.parryChance) {
+            long now = sl.getGameTime();
+            if (now - this.lastMeleeHitTick <= 50L) {
+                this.consecutiveMeleeHits++;
+            } else {
+                this.consecutiveMeleeHits = 1;
+            }
+            this.lastMeleeHitTick = now;
+
+            float effectiveParryChance = Math.min(0.24f, cfg.parryChance);
+            if (this.consecutiveMeleeHits >= 3 && this.random.nextFloat() < effectiveParryChance) {
+                this.consecutiveMeleeHits = 0;
                 this.parryTargetUuid = attacker.getUUID();
-                this.setSkillCooldown(SkillState.PARRY_DEFLECT, cfg.parryCooldown);
+                this.setSkillCooldown(SkillState.PARRY_DEFLECT, Math.max(160, cfg.parryCooldown));
                 this.facePositionImmediately(attacker.position());
                 this.startSkill(SkillState.PARRY_DEFLECT, 1.0f);
 
@@ -792,11 +830,11 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
                         SoundEvents.ANVIL_PLACE, SoundSource.HOSTILE, 1.8f, 1.55f);
                 triggerScaledShake(sl, 18.0, 1.2f, 8);
 
-                // Gạt văng vũ khí người chơi lên trời + đẩy nhẹ
+                // Gạt vũ khí + đẩy nhẹ
                 Vec3 push = attacker.position().subtract(this.position());
                 Vec3 pushH = new Vec3(push.x, 0.0, push.z);
                 Vec3 pDir = pushH.lengthSqr() > 1e-4 ? pushH.normalize() : fwd;
-                attacker.setDeltaMovement(pDir.x * 0.65, 0.55, pDir.z * 0.65);
+                attacker.setDeltaMovement(pDir.x * 0.65, 0.42, pDir.z * 0.65);
                 attacker.hurtMarked = true;
                 return false; // Chặn 100% sát thương đòn bị gạt!
             }
@@ -979,8 +1017,16 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
             return;
         }
 
-        if (getSkillState() == SkillState.IDLE && !this.isTransitioningPhase()) {
+        SkillState curSkill = getSkillState();
+        if (this.wingAegisReflectDebounceTicks > 0) this.wingAegisReflectDebounceTicks--;
+        if (curSkill == SkillState.IDLE && !this.isTransitioningPhase()) {
+            this.activeSkillWatchdogTicks = 0;
             if (this.globalSkillRestTicks > 0) this.globalSkillRestTicks--;
+        } else if (curSkill != SkillState.PHASE_CHANGE && curSkill != SkillState.DEATH && !this.isTransitioningPhase()) {
+            if (++this.activeSkillWatchdogTicks > 120) {
+                this.activeSkillWatchdogTicks = 0;
+                finishSkill(8);
+            }
         }
         if (this.stuckRecoveryCooldown > 0) this.stuckRecoveryCooldown--;
         if (!this.skillCooldowns.isEmpty()) {
@@ -1288,6 +1334,9 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
         } else if (getBossDefense() <= 0.0f) {
             setBossDefense(NightmareKnightConfig.get().defense);
         }
+        if (!this.isTransitioningPhase() && this.isAlive()) {
+            finishSkill(10);
+        }
         this.snapSyncPrevAngles();
     }
 
@@ -1297,7 +1346,7 @@ public class NightmareKnightBossEntity extends AbstractGeoMythicBoss {
      */
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 1, state -> {
+        controllers.add(new AnimationController<>(this, "main", 3, state -> {
             if (!this.isAlive() || getSkillState() == SkillState.DEATH) {
                 return state.setAndContinue(ANIM_DEATH);
             }

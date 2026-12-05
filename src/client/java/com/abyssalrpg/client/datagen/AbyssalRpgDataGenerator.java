@@ -51,10 +51,20 @@ public final class AbyssalRpgDataGenerator implements DataGeneratorEntrypoint {
 
     @Override
     public void buildRegistry(RegistrySetBuilder registryBuilder) {
-        registryBuilder.add(Registries.DAMAGE_TYPE, context -> context.register(
-                ModDamageTypes.BLEEDING,
-                new DamageType("abyssalrpg.bleeding", DamageScaling.NEVER, 0.0F, DamageEffects.HURT)
-        ));
+        registryBuilder.add(Registries.DAMAGE_TYPE, context -> {
+                context.register(
+                        ModDamageTypes.BLEEDING,
+                        new DamageType("abyssalrpg.bleeding", DamageScaling.NEVER, 0.0F, DamageEffects.HURT)
+                );
+                context.register(
+                        ModDamageTypes.SPINNING_SLASH_PIERCE,
+                        new DamageType("abyssalrpg.spinning_slash_pierce", DamageScaling.NEVER, 0.0F, DamageEffects.HURT)
+                );
+                context.register(
+                        ModDamageTypes.ABYSSAL_LANCE_PIERCE,
+                        new DamageType("abyssalrpg.abyssal_lance_pierce", DamageScaling.NEVER, 0.0F, DamageEffects.HURT)
+                );
+        });
 
         registryBuilder.add(Registries.ENCHANTMENT, context -> {
             HolderGetter<Item> items = context.lookup(Registries.ITEM);
@@ -282,11 +292,15 @@ public final class AbyssalRpgDataGenerator implements DataGeneratorEntrypoint {
         @Override
         protected void addTags(HolderLookup.Provider wrapperLookup) {
             getOrCreateTagBuilder(DamageTypeTags.BYPASSES_ARMOR)
-                    .add(ModDamageTypes.BLEEDING);
+                    .add(ModDamageTypes.BLEEDING)
+                    .add(ModDamageTypes.SPINNING_SLASH_PIERCE)
+                    .add(ModDamageTypes.ABYSSAL_LANCE_PIERCE);
             getOrCreateTagBuilder(DamageTypeTags.NO_KNOCKBACK)
                     .add(ModDamageTypes.BLEEDING);
             getOrCreateTagBuilder(DamageTypeTags.BYPASSES_COOLDOWN)
-                    .add(ModDamageTypes.BLEEDING);
+                    .add(ModDamageTypes.BLEEDING)
+                    .add(ModDamageTypes.SPINNING_SLASH_PIERCE)
+                    .add(ModDamageTypes.ABYSSAL_LANCE_PIERCE);
         }
     }
 

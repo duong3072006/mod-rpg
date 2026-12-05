@@ -68,21 +68,22 @@ public abstract class GameRendererMixin {
         if (player == null) {
             return original;
         }
-        FullBodyPose pose = DualBladeAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
-        if (pose == null) {
-            pose = TogetsuAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
-        }
-        if (pose == null) {
-            pose = ExcaliburAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
-        }
-        if (pose == null) {
-            pose = KatanaAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
-        }
-        if (pose == null) {
-            pose = MuramasaAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
-        }
-        if (pose == null) {
-            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
+        // Kiểm tra nhanh vũ khí đang cầm trên tay chính: 0 lookup & 0 tính pose khi cầm vật phẩm vanilla!
+        ItemStack main = player.getMainHandItem();
+        FullBodyPose pose = null;
+        float age = player.tickCount + partialTicks;
+        if (main.is(ModItems.DUAL_KNIFE)) {
+            pose = DualBladeAnimManager.evaluatePose(player, partialTicks, 0.0F, age);
+        } else if (main.is(ModItems.TOGETSU)) {
+            pose = TogetsuAnimManager.evaluatePose(player, partialTicks, 0.0F, age);
+        } else if (main.is(ModItems.EXCALIBUR)) {
+            pose = ExcaliburAnimManager.evaluatePose(player, partialTicks, 0.0F, age);
+        } else if (main.is(ModItems.KATANA)) {
+            pose = KatanaAnimManager.evaluatePose(player, partialTicks, 0.0F, age);
+        } else if (main.is(ModItems.MURAMASA)) {
+            pose = MuramasaAnimManager.evaluatePose(player, partialTicks, 0.0F, age);
+        } else if (main.is(ModItems.CRIMSON_POLEARM)) {
+            pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTicks, 0.0F, age);
         }
         if (pose == null || Math.abs(pose.fovOffsetDeg) < 0.05F) {
             return original;

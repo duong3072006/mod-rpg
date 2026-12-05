@@ -4,6 +4,7 @@ import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.api.BossDefenseHolder;
 import com.abyssalrpg.api.BossHealthHolder;
 import com.abyssalrpg.entity.AbstractAbyssalBoss;
+import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
@@ -183,7 +184,9 @@ public abstract class AbstractGeoMythicBoss extends AbstractAbyssalBoss implemen
                 Math.max(
                         com.abyssalrpg.combat.DualBladeCombatHandler.getActiveArmorPierceFraction(this, source),
                         com.abyssalrpg.combat.TogetsuCombatHandler.getActiveArmorPierceFraction(this, source)),
-                com.abyssalrpg.combat.KatanaCombatHandler.getActiveArmorPierceFraction(this, source));
+                Math.max(
+                        com.abyssalrpg.combat.KatanaCombatHandler.getActiveArmorPierceFraction(this, source),
+                        com.abyssalrpg.combat.SeaWeaponsCombatHandler.getActiveArmorPierceFraction(this, source)));
         float reduction = computeEffectiveDefensePoints(rawDamage, pierce) / 25.0f;
         float reduced = rawDamage * (1.0f - reduction);
         float minDmg = Math.max(0.0f, getMinDamagePerHit());
@@ -221,6 +224,48 @@ public abstract class AbstractGeoMythicBoss extends AbstractAbyssalBoss implemen
     // --- Trạng thái đồng bộ Phase 2 & Khóa xoay ---
     public int getPhaseTransitionTicks() {
         return this.entityData.get(DATA_PHASE_TRANS_TICKS);
+    }
+
+    // --- Bộ đo thời gian thực độc lập FPS & hòa trộn trạng thái phía Client (0 cấp phát) ---
+    private double clientLastAnimTimeSec = Double.NaN;
+    private float clientLastDtSec = 0.0f;
+    private float clientHeadTrackWeight = 1.0f;
+    private float clientSmoothEmissive = 1.0f;
+
+    /**
+     * Tính {@code dtSec} giữa 2 khung hình liên tục theo {@code tickCount + partialTick}.
+     * Tự động trả về {@code 0.0f} khi render lại cùng khung hình (shadow pass shader) để không bao giờ nhảy gấp đôi tốc độ!
+     */
+    public float consumeClientAnimDtSec(float partialTick) {
+        double nowSec = SmoothAnimMath.exactTime(this.tickCount, partialTick) * 0.05;
+        float dt = Double.isNaN(this.clientLastAnimTimeSec) ? 0.0f : (float) (nowSec - this.clientLastAnimTimeSec);
+        if (dt < 0.0f || dt > 0.25f) {
+            dt = 0.0f;
+        }
+        this.clientLastAnimTimeSec = nowSec;
+        this.clientLastDtSec = dt;
+        return dt;
+    }
+
+    public float getClientLastAnimDtSec() {
+        return this.clientLastDtSec;
+    }
+
+    /** Trọng số cross-fade 2–4 ticks (0..1) để bật/tắt head-tracking mượt khi vào/ra skill (không giật 1 frame). */
+    public float stepClientHeadTrackWeight(boolean locked, float dtSec) {
+        this.clientHeadTrackWeight = SmoothAnimMath.expDamp(
+                this.clientHeadTrackWeight, locked ? 0.0f : 1.0f, 12.0f, dtSec);
+        return this.clientHeadTrackWeight;
+    }
+
+    public float getClientHeadTrackWeight() {
+        return this.clientHeadTrackWeight;
+    }
+
+    /** Làm mượt cường độ phát sáng khi chuyển đổi Ngủ <-> Chiến đấu <-> Cuồng nộ. */
+    public float stepClientEmissiveIntensity(float targetIntensity, float dtSec) {
+        this.clientSmoothEmissive = SmoothAnimMath.expDamp(this.clientSmoothEmissive, targetIntensity, 8.0f, dtSec);
+        return this.clientSmoothEmissive;
     }
 
     public boolean isTransitioningPhase() {

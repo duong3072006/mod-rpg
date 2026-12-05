@@ -108,11 +108,16 @@ public final class ExcaliburItem extends Item implements GeoItem {
     }
 
     /** Mặc định bằng `0` khi mới sở hữu Excalibur -> kiếm lập tức ở trạng thái tàng hình! */
+    @SuppressWarnings("deprecation")
     public static float getEnergy(ItemStack stack) {
         if (stack.isEmpty()) {
             return 0.0F;
         }
-        CompoundTag tag = readTag(stack);
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd == null) {
+            return 0.0F;
+        }
+        CompoundTag tag = cd.getUnsafe();
         if (!tag.contains(TAG_ENERGY)) {
             return 0.0F;
         }
@@ -133,12 +138,13 @@ public final class ExcaliburItem extends Item implements GeoItem {
     }
 
     /** Trạng thái rút kiếm (`is_unsheathed` trong DataComponent 1.21.1): `false` = đang tra gọn trong vỏ Avalon. */
+    @SuppressWarnings("deprecation")
     public static boolean isUnsheathed(ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
         }
-        CompoundTag tag = readTag(stack);
-        return tag.getBoolean(TAG_UNSHEATHED);
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        return cd != null && cd.getUnsafe().getBoolean(TAG_UNSHEATHED);
     }
 
     public static void setUnsheathed(ItemStack stack, boolean unsheathed) {
