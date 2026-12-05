@@ -14,6 +14,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -264,10 +265,26 @@ public final class DualBladeAnimManager {
                     st.sprintBlend = Math.max(0.0F, st.sprintBlend - IDLE_RUN_TRANSITION_STEP);
                 }
             } else {
-                st.stanceBlend = Math.max(0.0F, st.stanceBlend - STANCE_BLEND_OUT);
-                st.sprintBlend = Math.max(0.0F, st.sprintBlend - 0.22F);
-                st.guardBlend = Math.max(0.0F, st.guardBlend - GUARD_BLEND_OUT);
-                st.lowGuardBlend = Math.max(0.0F, st.lowGuardBlend - GUARD_BLEND_OUT);
+                ItemStack main = player.getMainHandItem();
+                if (main.is(ModItems.TOGETSU) || main.is(ModItems.EXCALIBUR)
+                        || main.is(ModItems.KATANA) || main.is(ModItems.SEA_TRIDENT)
+                        || main.is(ModItems.MURAMASA) || main.is(ModItems.CRIMSON_POLEARM)
+                        || main.is(ModItems.NIGHT_SKY_BLADE) || main.is(ModItems.BLUE_ROSE_SWORD)) {
+                    st.stanceBlend = 0.0F;
+                    st.prevStanceBlend = 0.0F;
+                    st.sprintBlend = 0.0F;
+                    st.prevSprintBlend = 0.0F;
+                    st.guardBlend = 0.0F;
+                    st.prevGuardBlend = 0.0F;
+                    st.lowGuardBlend = 0.0F;
+                    st.prevLowGuardBlend = 0.0F;
+                    st.lastComputedPose.reset();
+                } else {
+                    st.stanceBlend = Math.max(0.0F, st.stanceBlend - STANCE_BLEND_OUT);
+                    st.sprintBlend = Math.max(0.0F, st.sprintBlend - 0.22F);
+                    st.guardBlend = Math.max(0.0F, st.guardBlend - GUARD_BLEND_OUT);
+                    st.lowGuardBlend = Math.max(0.0F, st.lowGuardBlend - GUARD_BLEND_OUT);
+                }
                 st.attacking = false;
                 st.hasTransitionFrom = false;
                 st.hitStopTicksLeft = 0.0F;

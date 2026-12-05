@@ -16,6 +16,7 @@ public final class DualBladeAnimState {
     public static final class FullBodyPose {
         public boolean isAttacking;
         public boolean overrideVanilla;
+        public boolean preserveVanillaLeftArm;
 
         public float rootYawDeg;
         public float rootPitchDeg;
@@ -36,7 +37,6 @@ public final class DualBladeAnimState {
 
         public float manualBodyOffsetWeight;
         public float legSwingScale = 1.0F;
-        public boolean preserveVanillaLeftArm;
 
         public void rightArmRollSafeFlip(float spinFraction) {
             this.rightArmZ += Mth.sin(spinFraction * Mth.TWO_PI * 2.0F) * 0.08F;
@@ -105,12 +105,12 @@ public final class DualBladeAnimState {
         public void reset() {
             isAttacking = false;
             overrideVanilla = false;
+            preserveVanillaLeftArm = false;
             rootYawDeg = rootPitchDeg = rootRollDeg = rootTranslateY = rootTranslateZ = 0.0F;
             bodyX = bodyY = bodyZ = bodyPosY = 0.0F;
             headAddX = headAddY = headAddZ = headPosY = headPosZ = 0.0F;
             manualBodyOffsetWeight = 0.0F;
             legSwingScale = 1.0F;
-            preserveVanillaLeftArm = false;
             rightArmX = rightArmY = rightArmZ = rightArmPosX = rightArmPosY = rightArmPosZ = 0.0F;
             leftArmX = leftArmY = leftArmZ = leftArmPosX = leftArmPosY = leftArmPosZ = 0.0F;
             rightElbowX = rightElbowY = rightElbowZ = 0.0F;
@@ -131,6 +131,7 @@ public final class DualBladeAnimState {
         public void copyFrom(FullBodyPose src) {
             this.isAttacking = src.isAttacking;
             this.overrideVanilla = src.overrideVanilla;
+            this.preserveVanillaLeftArm = src.preserveVanillaLeftArm;
             this.rootYawDeg = src.rootYawDeg;
             this.rootPitchDeg = src.rootPitchDeg;
             this.rootRollDeg = src.rootRollDeg;
@@ -147,7 +148,6 @@ public final class DualBladeAnimState {
             this.headPosZ = src.headPosZ;
             this.manualBodyOffsetWeight = src.manualBodyOffsetWeight;
             this.legSwingScale = src.legSwingScale;
-            this.preserveVanillaLeftArm = src.preserveVanillaLeftArm;
             this.rightArmX = src.rightArmX;
             this.rightArmY = src.rightArmY;
             this.rightArmZ = src.rightArmZ;

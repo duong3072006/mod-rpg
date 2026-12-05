@@ -2,6 +2,7 @@ package com.abyssalrpg.mixin;
 
 import com.abyssalrpg.api.BossDefenseHolder;
 import com.abyssalrpg.api.BossHealthHolder;
+import com.abyssalrpg.combat.BlueRoseCombatHandler;
 import com.abyssalrpg.combat.BossCombatEnhancer;
 import com.abyssalrpg.combat.CerberusArmorHandler;
 import com.abyssalrpg.combat.CinderDragonArmorHandler;
@@ -9,7 +10,9 @@ import com.abyssalrpg.combat.CrimsonPolearmCombatHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
+import com.abyssalrpg.combat.KiritoDualBladesHandler;
 import com.abyssalrpg.combat.MuramasaCombatHandler;
+import com.abyssalrpg.combat.NightSkyCombatHandler;
 import com.abyssalrpg.combat.SeaWeaponsCombatHandler;
 import com.abyssalrpg.combat.SpiritHydraArmorHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
@@ -97,7 +100,10 @@ public abstract class LivingEntityMixin {
                 || SeaWeaponsCombatHandler.isSkillOrPlungeInvulnerable(self, source)
                 || KatanaCombatHandler.tryParryIncomingDamage(self, source, amount)
                 || ExcaliburCombatHandler.tryRoyalParryIncomingDamage(self, source, amount)
-                || CrimsonPolearmCombatHandler.tryParryIncomingDamage(self, source, amount))) {
+                || CrimsonPolearmCombatHandler.tryParryIncomingDamage(self, source, amount)
+                || NightSkyCombatHandler.tryGuardOrParryIncomingDamage(self, source, amount)
+                || BlueRoseCombatHandler.tryGuardOrParryIncomingDamage(self, source, amount)
+                || KiritoDualBladesHandler.tryMitigateSkillDamage(self, source, amount))) {
             cir.setReturnValue(false);
         }
     }

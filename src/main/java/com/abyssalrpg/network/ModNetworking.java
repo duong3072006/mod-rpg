@@ -1,11 +1,13 @@
 package com.abyssalrpg.network;
 
+import com.abyssalrpg.combat.BlueRoseCombatHandler;
 import com.abyssalrpg.combat.CerberusArmorHandler;
 import com.abyssalrpg.combat.CrimsonPolearmCombatHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
 import com.abyssalrpg.combat.MuramasaCombatHandler;
+import com.abyssalrpg.combat.NightSkyCombatHandler;
 import com.abyssalrpg.combat.SeaWeaponsCombatHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -16,7 +18,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class ModNetworking {
-    private ModNetworking() {}
+    private ModNetworking() {
+    }
 
     public static void registerPayloads() {
         PayloadTypeRegistry.playS2C().register(ScreenShakePayload.TYPE, ScreenShakePayload.CODEC);
@@ -39,42 +42,54 @@ public final class ModNetworking {
         PayloadTypeRegistry.playS2C().register(MuramasaSyncPayload.TYPE, MuramasaSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CrimsonPolearmSyncPayload.TYPE, CrimsonPolearmSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CerberusArmorSyncPayload.TYPE, CerberusArmorSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(NightSkySyncPayload.TYPE, NightSkySyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(BlueRoseSyncPayload.TYPE, BlueRoseSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(KiritoSkillVfxPayload.TYPE, KiritoSkillVfxPayload.CODEC);
 
         PayloadTypeRegistry.playC2S().register(DualBladeSlashC2SPayload.TYPE, DualBladeSlashC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(DualBladeSlashC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> DualBladeCombatHandler.handleSlashPacket(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(DualBladeSlashC2SPayload.TYPE, (payload, context) -> context
+                .server().execute(() -> DualBladeCombatHandler.handleSlashPacket(context.player(), payload)));
 
         PayloadTypeRegistry.playC2S().register(TogetsuActionC2SPayload.TYPE, TogetsuActionC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(TogetsuActionC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> TogetsuCombatHandler.handleActionPacket(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(TogetsuActionC2SPayload.TYPE, (payload, context) -> context.server()
+                .execute(() -> TogetsuCombatHandler.handleActionPacket(context.player(), payload)));
 
         PayloadTypeRegistry.playC2S().register(TogetsuColorC2SPayload.TYPE, TogetsuColorC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(TogetsuColorC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> TogetsuCombatHandler.handleColorPacket(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(TogetsuColorC2SPayload.TYPE, (payload, context) -> context.server()
+                .execute(() -> TogetsuCombatHandler.handleColorPacket(context.player(), payload)));
 
         PayloadTypeRegistry.playC2S().register(ExcaliburActionC2SPayload.TYPE, ExcaliburActionC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(ExcaliburActionC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> ExcaliburCombatHandler.handleActionPacket(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(ExcaliburActionC2SPayload.TYPE, (payload, context) -> context
+                .server().execute(() -> ExcaliburCombatHandler.handleActionPacket(context.player(), payload)));
 
         PayloadTypeRegistry.playC2S().register(KatanaActionC2SPayload.TYPE, KatanaActionC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(KatanaActionC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> KatanaCombatHandler.handleActionPacket(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(KatanaActionC2SPayload.TYPE, (payload, context) -> context.server()
+                .execute(() -> KatanaCombatHandler.handleActionPacket(context.player(), payload)));
 
         PayloadTypeRegistry.playC2S().register(SeaWeaponsActionC2SPayload.TYPE, SeaWeaponsActionC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(SeaWeaponsActionC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> SeaWeaponsCombatHandler.handleActionPacket(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(SeaWeaponsActionC2SPayload.TYPE, (payload, context) -> context
+                .server().execute(() -> SeaWeaponsCombatHandler.handleActionPacket(context.player(), payload)));
 
         PayloadTypeRegistry.playC2S().register(MuramasaActionC2SPayload.TYPE, MuramasaActionC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(MuramasaActionC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> MuramasaCombatHandler.handleActionPacket(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(MuramasaActionC2SPayload.TYPE, (payload, context) -> context
+                .server().execute(() -> MuramasaCombatHandler.handleActionPacket(context.player(), payload)));
 
-        PayloadTypeRegistry.playC2S().register(CrimsonPolearmActionC2SPayload.TYPE, CrimsonPolearmActionC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(CrimsonPolearmActionC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> CrimsonPolearmCombatHandler.handleActionPacket(context.player(), payload)));
+        PayloadTypeRegistry.playC2S().register(CrimsonPolearmActionC2SPayload.TYPE,
+                CrimsonPolearmActionC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(CrimsonPolearmActionC2SPayload.TYPE, (payload, context) -> context
+                .server().execute(() -> CrimsonPolearmCombatHandler.handleActionPacket(context.player(), payload)));
 
         PayloadTypeRegistry.playC2S().register(CerberusArmorActionC2SPayload.TYPE, CerberusArmorActionC2SPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(CerberusArmorActionC2SPayload.TYPE, (payload, context) ->
-                context.server().execute(() -> CerberusArmorHandler.handleActionPacket(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(CerberusArmorActionC2SPayload.TYPE, (payload, context) -> context
+                .server().execute(() -> CerberusArmorHandler.handleActionPacket(context.player(), payload)));
+
+        PayloadTypeRegistry.playC2S().register(NightSkyActionC2SPayload.TYPE, NightSkyActionC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(NightSkyActionC2SPayload.TYPE, (payload, context) -> context
+                .server().execute(() -> NightSkyCombatHandler.handleActionPacket(context.player(), payload)));
+
+        PayloadTypeRegistry.playC2S().register(BlueRoseActionC2SPayload.TYPE, BlueRoseActionC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(BlueRoseActionC2SPayload.TYPE, (payload, context) -> context
+                .server().execute(() -> BlueRoseCombatHandler.handleActionPacket(context.player(), payload)));
     }
 
     public static void sendShakeNearby(ServerLevel level, Vec3 center, double radius, float intensity, int ticks) {
@@ -159,9 +174,12 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi 1 gói tin VFX siêu gọn của Cinder Dragon sang Client (0 vòng lặp sendParticles trên server). */
+    /**
+     * Gửi 1 gói tin VFX siêu gọn của Cinder Dragon sang Client (0 vòng lặp
+     * sendParticles trên server).
+     */
     public static void sendCinderDragonVfxNearby(ServerLevel level, byte kind, Vec3 pos, Vec3 dir,
-                                                 float radius, boolean enraged) {
+            float radius, boolean enraged) {
         double syncDist = 88.0;
         AABB box = new AABB(pos.x - syncDist, pos.y - 44.0, pos.z - syncDist,
                 pos.x + syncDist, pos.y + 54.0, pos.z + syncDist);
@@ -236,7 +254,10 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi gói tin đồng bộ animation toàn thân (`DualBladeComboPayload`) tới player & mọi người chơi xung quanh (56 block). */
+    /**
+     * Gửi gói tin đồng bộ animation toàn thân (`DualBladeComboPayload`) tới player
+     * & mọi người chơi xung quanh (56 block).
+     */
     public static void sendDualBladeComboNearby(ServerLevel level, Vec3 center, DualBladeComboPayload payload) {
         double syncDist = 56.0;
         AABB box = new AABB(center.x - syncDist, center.y - 28.0, center.z - syncDist,
@@ -260,7 +281,10 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi gói tin đồng bộ animation, slash & luồng ánh sáng EXCALIBUR! trong bán kính 68 block. */
+    /**
+     * Gửi gói tin đồng bộ animation, slash & luồng ánh sáng EXCALIBUR! trong bán
+     * kính 68 block.
+     */
     public static void sendExcaliburSyncNearby(ServerLevel level, Vec3 center, ExcaliburSyncPayload payload) {
         double syncDist = 68.0;
         AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
@@ -272,7 +296,10 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi gói tin đồng bộ animation, Sóng Triều (Đèn Lồng) & Xoáy Nước (Đinh Ba) trong bán kính 72 block. */
+    /**
+     * Gửi gói tin đồng bộ animation, Sóng Triều (Đèn Lồng) & Xoáy Nước (Đinh Ba)
+     * trong bán kính 72 block.
+     */
     public static void sendSeaWeaponsSyncNearby(ServerLevel level, Vec3 center, SeaWeaponsSyncPayload payload) {
         double syncDist = 72.0;
         AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
@@ -284,7 +311,10 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi gói tin đồng bộ animation, vệt chém vàng-đỏ, sóng Iaijutsu & Huyết Thệ Muramasa trong bán kính 64 block. */
+    /**
+     * Gửi gói tin đồng bộ animation, vệt chém vàng-đỏ, sóng Iaijutsu & Huyết Thệ
+     * Muramasa trong bán kính 64 block.
+     */
     public static void sendMuramasaSyncNearby(ServerLevel level, Vec3 center, MuramasaSyncPayload payload) {
         double syncDist = 64.0;
         AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
@@ -296,7 +326,10 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi gói tin đồng bộ biến hình & combo 2 dạng của Crimson Moon's Semblance trong bán kính 64 block. */
+    /**
+     * Gửi gói tin đồng bộ biến hình & combo 2 dạng của Crimson Moon's Semblance
+     * trong bán kính 64 block.
+     */
     public static void sendCrimsonPolearmSyncNearby(ServerLevel level, Vec3 center, CrimsonPolearmSyncPayload payload) {
         double syncDist = 64.0;
         AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
@@ -308,8 +341,12 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi trạng thái co/bung 2 thanh đao cánh tay Giáp Cerberus tới chủ nhân & người chơi xung quanh (72 block). */
-    public static void sendCerberusArmorSyncNearby(ServerLevel level, ServerPlayer owner, CerberusArmorSyncPayload payload) {
+    /**
+     * Gửi trạng thái co/bung 2 thanh đao cánh tay Giáp Cerberus tới chủ nhân &
+     * người chơi xung quanh (72 block).
+     */
+    public static void sendCerberusArmorSyncNearby(ServerLevel level, ServerPlayer owner,
+            CerberusArmorSyncPayload payload) {
         double syncDist = 72.0;
         Vec3 center = owner.position();
         AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
@@ -339,7 +376,10 @@ public final class ModNetworking {
         }
     }
 
-    /** Gửi gói đồng bộ HUD ma lực / đếm ngược Excalibur trực tiếp cho riêng người cầm kiếm (giảm băng thông mạng). */
+    /**
+     * Gửi gói đồng bộ HUD ma lực / đếm ngược Excalibur trực tiếp cho riêng người
+     * cầm kiếm (giảm băng thông mạng).
+     */
     public static void sendExcaliburPassiveToPlayer(ServerPlayer player, ExcaliburPassiveSyncPayload payload) {
         ServerPlayNetworking.send(player, payload);
     }
@@ -348,9 +388,52 @@ public final class ModNetworking {
     public static void sendTogetsuSyncToPlayer(ServerPlayer player, TogetsuSyncPayload payload) {
         ServerPlayNetworking.send(player, payload);
     }
+
     /** Gửi gói tin đồng bộ rút/tra kiếm, chém & gạt đòn phản công Katana trong bán kính 64 block. */
     public static void sendKatanaSyncNearby(ServerLevel level, Vec3 center, KatanaSyncPayload payload) {
         double syncDist = 64.0;
+        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
+                center.x + syncDist, center.y + 32.0, center.z + syncDist);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /**
+     * Gửi gói tin đồng bộ kiếm kỹ & hiệu ứng tinh tú của Night-Sky Blade trong bán
+     * kính 64 block.
+     */
+    public static void sendNightSkySyncNearby(ServerLevel level, Vec3 center, NightSkySyncPayload payload) {
+        double syncDist = 64.0;
+        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
+                center.x + syncDist, center.y + 32.0, center.z + syncDist);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /**
+     * Gửi gói tin đồng bộ kiếm kỹ & hiệu ứng băng giá của Blue Rose Sword trong bán
+     * kính 64 block.
+     */
+    public static void sendBlueRoseSyncNearby(ServerLevel level, Vec3 center, BlueRoseSyncPayload payload) {
+        double syncDist = 64.0;
+        AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
+                center.x + syncDist, center.y + 32.0, center.z + syncDist);
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (p.position().distanceToSqr(center) <= syncDist * syncDist) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Gửi gói tin VFX 3D từng nhát chém Song Kiếm Kirito (`Starburst Stream`, `Double Circular`, `Sonic Leap`). */
+    public static void sendKiritoSkillVfxNearby(ServerLevel level, Vec3 center, KiritoSkillVfxPayload payload) {
+        double syncDist = 72.0;
         AABB box = new AABB(center.x - syncDist, center.y - 32.0, center.z - syncDist,
                 center.x + syncDist, center.y + 32.0, center.z + syncDist);
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box)) {

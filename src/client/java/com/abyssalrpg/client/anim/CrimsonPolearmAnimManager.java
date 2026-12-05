@@ -408,7 +408,8 @@ public final class CrimsonPolearmAnimManager {
                 ItemStack main = player.getMainHandItem();
                 if (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU)
                         || main.is(ModItems.EXCALIBUR) || main.is(ModItems.SEA_TRIDENT)
-                        || main.is(ModItems.MURAMASA) || main.is(ModItems.KATANA)) {
+                        || main.is(ModItems.MURAMASA) || main.is(ModItems.KATANA)
+                        || main.is(ModItems.NIGHT_SKY_BLADE)) {
                     st.stanceBlend = st.prevStanceBlend = 0.0F;
                     st.sprintBlend = st.prevSprintBlend = 0.0F;
                     st.guardBlend = st.prevGuardBlend = 0.0F;

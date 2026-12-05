@@ -9,6 +9,8 @@ import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.anim.TogetsuBentArmRig;
 import com.abyssalrpg.client.anim.abyssal.AbyssalMixinBridge;
+import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
+import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
 import com.abyssalrpg.client.renderer.CerberusArmorRenderer;
 import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.registry.ModItems;
@@ -29,21 +31,23 @@ import software.bernie.geckolib.animatable.client.GeoRenderProvider;
 
 /**
  * Full-Body Root Transform Mixin (`PlayerRenderer.setupRotations`):
- * - Áp dụng xoay toàn thân 360° (`Axis.YP`), độ nghiêng dồn lực (`Axis.XP / Axis.ZP`) và hạ trọng tâm (`translate Y`)
- *   trực tiếp lên `PoseStack` gốc của `PlayerRenderer`.
+ * - Áp dụng xoay toàn thân 360° (`Axis.YP`), độ nghiêng dồn lực (`Axis.XP /
+ * Axis.ZP`) và hạ trọng tâm (`translate Y`)
+ * trực tiếp lên `PoseStack` gốc của `PlayerRenderer`.
  */
 @Mixin(PlayerRenderer.class)
 public abstract class PlayerRendererMixin {
-    @Inject(
-            method = "setupRotations(Lnet/minecraft/client/player/AbstractClientPlayer;Lcom/mojang/blaze3d/vertex/PoseStack;FFFF)V",
-            at = @At("TAIL")
-    )
+    @Inject(method = "setupRotations(Lnet/minecraft/client/player/AbstractClientPlayer;Lcom/mojang/blaze3d/vertex/PoseStack;FFFF)V", at = @At("TAIL"))
     private void abyssalrpg$applyEpicFightRootTransforms(AbstractClientPlayer player, PoseStack poseStack,
-                                                         float bob, float yBodyRot, float partialTick,
-                                                         float scale, CallbackInfo ci) {
+            float bob, float yBodyRot, float partialTick,
+            float scale, CallbackInfo ci) {
         ItemStack heldMain = player.getMainHandItem();
         FullBodyPose pose = null;
-        if (heldMain.is(ModItems.MURAMASA)) {
+        if (heldMain.is(ModItems.BLUE_ROSE_SWORD)) {
+            pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTick, 0.0F, bob);
+        } else if (heldMain.is(ModItems.NIGHT_SKY_BLADE)) {
+            pose = NightSkyMixinBridge.evaluateFullBodyPose(player, partialTick, 0.0F, bob);
+        } else if (heldMain.is(ModItems.MURAMASA)) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         } else if (heldMain.is(ModItems.CRIMSON_POLEARM)) {
             pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
@@ -80,6 +84,15 @@ public abstract class PlayerRendererMixin {
             pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, 0.0F, bob);
         }
         if (pose == null) {
+            pose = NightSkyMixinBridge.evaluateFullBodyPose(player, partialTick, 0.0F, bob);
+        }
+        if (pose == null) {
+            pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTick, 0.0F, bob);
+        }
+        if (pose == null) {
+            pose = NightSkyMixinBridge.evaluateUnarmedBackSheathedPose(player, partialTick, 0.0F, bob);
+        }
+        if (pose == null) {
             return;
         }
         if (Math.abs(pose.rootTranslateY) > 1e-4F || Math.abs(pose.rootTranslateZ) > 1e-4F) {
@@ -96,16 +109,13 @@ public abstract class PlayerRendererMixin {
         }
     }
 
-    @Inject(
-            method = "renderHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/model/geom/ModelPart;Lnet/minecraft/client/model/geom/ModelPart;)V",
-            at = @At("HEAD"),
-            cancellable = true
-    )
+    @Inject(method = "renderHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/model/geom/ModelPart;Lnet/minecraft/client/model/geom/ModelPart;)V", at = @At("HEAD"), cancellable = true)
     private void abyssalrpg$beginFirstPersonHandOrCerberusArm(PoseStack poseStack, MultiBufferSource buffer,
-                                                              int combinedLight, AbstractClientPlayer player,
-                                                              ModelPart rendererArm, ModelPart rendererArmwear,
-                                                              CallbackInfo ci) {
-        // Ngăn HumanoidModelMixin / PlayerModelMixin ẩn hoặc xoay cánh tay vanilla bằng rig F5 khi vẽ tay góc nhìn thứ nhất!
+            int combinedLight, AbstractClientPlayer player,
+            ModelPart rendererArm, ModelPart rendererArmwear,
+            CallbackInfo ci) {
+        // Ngăn HumanoidModelMixin / PlayerModelMixin ẩn hoặc xoay cánh tay vanilla bằng
+        // rig F5 khi vẽ tay góc nhìn thứ nhất!
         TogetsuBentArmRig.setRenderingFirstPersonHand(true);
         ItemStack chestStack = player.getItemBySlot(EquipmentSlot.CHEST);
         if (!(chestStack.getItem() instanceof CerberusArmorItem)) {
@@ -135,14 +145,10 @@ public abstract class PlayerRendererMixin {
         }
     }
 
-    @Inject(
-            method = "renderHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/model/geom/ModelPart;Lnet/minecraft/client/model/geom/ModelPart;)V",
-            at = @At("RETURN")
-    )
+    @Inject(method = "renderHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/model/geom/ModelPart;Lnet/minecraft/client/model/geom/ModelPart;)V", at = @At("RETURN"))
     private void abyssalrpg$endFirstPersonHandRender(PoseStack poseStack, MultiBufferSource buffer, int combinedLight,
-                                                     AbstractClientPlayer player, ModelPart rendererArm,
-                                                     ModelPart rendererArmwear, CallbackInfo ci) {
+            AbstractClientPlayer player, ModelPart rendererArm,
+            ModelPart rendererArmwear, CallbackInfo ci) {
         TogetsuBentArmRig.setRenderingFirstPersonHand(false);
     }
 }
-

@@ -1,6 +1,8 @@
 package com.abyssalrpg.client.anim;
 
 import com.abyssalrpg.client.anim.DualBladeAnimState.FullBodyPose;
+import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
+import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
 import com.google.common.collect.ImmutableList;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -20,11 +22,15 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Hệ thống khớp nối 2 khúc toàn thân (Khuỷu tay: Upper Arm 6px + Bent Forearm 6px; Đầu gối: Thigh 6px + Bent Shin 6px)
+ * Hệ thống khớp nối 2 khúc toàn thân (Khuỷu tay: Upper Arm 6px + Bent Forearm
+ * 6px; Đầu gối: Thigh 6px + Bent Shin 6px)
  * dùng chung cho **Togetsu** và **Katana**!
- * - Hỗ trợ đầy đủ cả skin Classic (4px) lẫn Slim Alex (3px), lớp áo tay/quần ngoài (`rightSleeve`/`leftSleeve`/`rightPants`/`leftPants`)
- *   và giáp vanilla (`HumanoidArmorLayer`) với UV chính xác 100% không tràn pixel!
- * - Có khớp đệm trong khuỷu/gối (`plug`) nên khi gập sâu hoàn toàn liền khối, không hở khe!
+ * - Hỗ trợ đầy đủ cả skin Classic (4px) lẫn Slim Alex (3px), lớp áo tay/quần
+ * ngoài (`rightSleeve`/`leftSleeve`/`rightPants`/`leftPants`)
+ * và giáp vanilla (`HumanoidArmorLayer`) với UV chính xác 100% không tràn
+ * pixel!
+ * - Có khớp đệm trong khuỷu/gối (`plug`) nên khi gập sâu hoàn toàn liền khối,
+ * không hở khe!
  */
 public final class TogetsuBentArmRig {
     private static final Set<Direction> NO_DOWN = EnumSet.of(
@@ -47,10 +53,25 @@ public final class TogetsuBentArmRig {
         renderingFirstPersonHand = active;
     }
 
-    /** Lấy dáng khớp nối đang hoạt động theo đúng vũ khí người chơi đang cầm (ưu tiên tuyệt đối vũ khí trên tay phải). */
+    /**
+     * Lấy dáng khớp nối đang hoạt động theo đúng vũ khí người chơi đang cầm (ưu
+     * tiên tuyệt đối vũ khí trên tay phải).
+     */
     @Nullable
     public static FullBodyPose getActiveArticulatedPose(Player player) {
         int playerId = player.getId();
+        if (BlueRoseMixinBridge.isHoldingBlueRose(player)) {
+            FullBodyPose pose = BlueRoseMixinBridge.getLastComputedPose(playerId);
+            if (pose != null && (pose.elbowWeight > 0.003F || pose.kneeWeight > 0.003F)) {
+                return pose;
+            }
+        }
+        if (NightSkyMixinBridge.isHoldingNightSky(player)) {
+            FullBodyPose pose = NightSkyMixinBridge.getLastComputedPose(playerId);
+            if (pose != null && (pose.elbowWeight > 0.003F || pose.kneeWeight > 0.003F)) {
+                return pose;
+            }
+        }
         if (MuramasaAnimManager.isHoldingMuramasa(player)) {
             FullBodyPose pose = MuramasaAnimManager.getLastComputedPose(playerId);
             if (pose != null && (pose.elbowWeight > 0.003F || pose.kneeWeight > 0.003F)) {
@@ -96,9 +117,20 @@ public final class TogetsuBentArmRig {
         return getActiveArticulatedPose(playerId);
     }
 
-    /** Lấy dáng khớp nối đang hoạt động để mọi Mixin & giáp đồng bộ 1 nguồn duy nhất. */
+    /**
+     * Lấy dáng khớp nối đang hoạt động để mọi Mixin & giáp đồng bộ 1 nguồn duy
+     * nhất.
+     */
     @Nullable
     public static FullBodyPose getActiveArticulatedPose(int playerId) {
+        FullBodyPose blueRosePose = BlueRoseMixinBridge.getLastComputedPose(playerId);
+        if (blueRosePose != null && (blueRosePose.elbowWeight > 0.003F || blueRosePose.kneeWeight > 0.003F)) {
+            return blueRosePose;
+        }
+        FullBodyPose nightSkyPose = NightSkyMixinBridge.getLastComputedPose(playerId);
+        if (nightSkyPose != null && (nightSkyPose.elbowWeight > 0.003F || nightSkyPose.kneeWeight > 0.003F)) {
+            return nightSkyPose;
+        }
         FullBodyPose muramasaPose = MuramasaAnimManager.getLastComputedPose(playerId);
         if (muramasaPose != null && (muramasaPose.elbowWeight > 0.003F || muramasaPose.kneeWeight > 0.003F)) {
             return muramasaPose;
@@ -119,6 +151,10 @@ public final class TogetsuBentArmRig {
         if (seaPose != null && (seaPose.elbowWeight > 0.003F || seaPose.kneeWeight > 0.003F)) {
             return seaPose;
         }
+        FullBodyPose unarmedKiritoPose = NightSkyMixinBridge.getLastUnarmedPose(playerId);
+        if (unarmedKiritoPose != null && (unarmedKiritoPose.elbowWeight > 0.003F || unarmedKiritoPose.kneeWeight > 0.003F)) {
+            return unarmedKiritoPose;
+        }
         FullBodyPose excaliburPose = ExcaliburAnimManager.getLastComputedPose(playerId);
         if (excaliburPose != null && (excaliburPose.elbowWeight > 0.003F || excaliburPose.kneeWeight > 0.003F)) {
             return excaliburPose;
@@ -127,11 +163,20 @@ public final class TogetsuBentArmRig {
         if (katanaPose != null && (katanaPose.elbowWeight > 0.003F || katanaPose.kneeWeight > 0.003F)) {
             return katanaPose;
         }
-        if (muramasaPose != null) return muramasaPose;
-        if (crimsonPose != null) return crimsonPose;
-        if (pose != null) return pose;
-        if (dualPose != null) return dualPose;
-        if (seaPose != null) return seaPose;
+        if (blueRosePose != null)
+            return blueRosePose;
+        if (nightSkyPose != null)
+            return nightSkyPose;
+        if (muramasaPose != null)
+            return muramasaPose;
+        if (crimsonPose != null)
+            return crimsonPose;
+        if (pose != null)
+            return pose;
+        if (dualPose != null)
+            return dualPose;
+        if (seaPose != null)
+            return seaPose;
         return excaliburPose != null ? excaliburPose : katanaPose;
     }
 
@@ -157,8 +202,7 @@ public final class TogetsuBentArmRig {
             this.leftForeSleeve = this.leftUpperSleeve.getChild("left_fore_sleeve");
             this.rootParts = ImmutableList.of(
                     this.rightUpperArm, this.rightUpperSleeve,
-                    this.leftUpperArm, this.leftUpperSleeve
-            );
+                    this.leftUpperArm, this.leftUpperSleeve);
             setVisible(false);
         }
 
@@ -174,10 +218,10 @@ public final class TogetsuBentArmRig {
         }
 
         public void syncFrom(ModelPart vanillaRightArm, ModelPart vanillaLeftArm,
-                             boolean showRightArm, boolean showLeftArm,
-                             boolean showRightSleeve, boolean showLeftSleeve,
-                             float rElbX, float rElbY, float rElbZ,
-                             float lElbX, float lElbY, float lElbZ) {
+                boolean showRightArm, boolean showLeftArm,
+                boolean showRightSleeve, boolean showLeftSleeve,
+                float rElbX, float rElbY, float rElbZ,
+                float lElbX, float lElbY, float lElbZ) {
             this.rightUpperArm.copyFrom(vanillaRightArm);
             this.rightUpperSleeve.copyFrom(vanillaRightArm);
             this.leftUpperArm.copyFrom(vanillaLeftArm);
@@ -243,8 +287,8 @@ public final class TogetsuBentArmRig {
     }
 
     private static void addSegmentedSkinArm(PartDefinition root, String upperName, String foreName,
-                                            int u, int v, float boxX, float w, float pivotX, float pivotY,
-                                            CubeDeformation deform, boolean exactSkinCaps) {
+            int u, int v, float boxX, float w, float pivotX, float pivotY,
+            CubeDeformation deform, boolean exactSkinCaps) {
         CubeListBuilder upperCubes = CubeListBuilder.create();
         if (exactSkinCaps) {
             upperCubes.texOffs(u, v).addBox(boxX, -2.0F, -2.0F, w, 6.0F, 4.0F, NO_DOWN);
@@ -256,7 +300,8 @@ public final class TogetsuBentArmRig {
 
         CubeListBuilder foreCubes = CubeListBuilder.create();
         if (exactSkinCaps) {
-            // 4 mặt bên + nắp khuỷu dùng đúng vùng cẳng tay dưới (v+6 -> v+10..v+16), lòng bàn tay dưới dùng đúng nắp gốc (v)!
+            // 4 mặt bên + nắp khuỷu dùng đúng vùng cẳng tay dưới (v+6 -> v+10..v+16), lòng
+            // bàn tay dưới dùng đúng nắp gốc (v)!
             foreCubes.texOffs(u, v + 6).addBox(boxX, 0.0F, -2.0F, w, 6.0F, 4.0F, NO_DOWN);
             foreCubes.texOffs(u, v).addBox(boxX, 0.0F, -2.0F, w, 6.0F, 4.0F, ONLY_DOWN);
             // Khớp đệm khuỷu chìm 0.03px giữ khuỷu tay hoàn toàn kín khối ở mọi góc gập!
@@ -286,7 +331,8 @@ public final class TogetsuBentArmRig {
                 PartPose.offset(0.0F, 4.0F, 0.0F));
 
         PartDefinition lUpper = root.addOrReplaceChild("armor_left_upper",
-                CubeListBuilder.create().texOffs(40, 16).mirror().addBox(-1.0F, -2.0F, -2.0F, 4.0F, 6.0F, 4.0F, armorDeform),
+                CubeListBuilder.create().texOffs(40, 16).mirror().addBox(-1.0F, -2.0F, -2.0F, 4.0F, 6.0F, 4.0F,
+                        armorDeform),
                 PartPose.offset(5.0F, 2.0F, 0.0F));
         lUpper.addOrReplaceChild("armor_left_forearm",
                 CubeListBuilder.create()
@@ -299,9 +345,9 @@ public final class TogetsuBentArmRig {
     }
 
     public static void renderBentArmorSleeves(PoseStack poseStack, VertexConsumer vc, int packedLight,
-                                              int packedOverlay, int color,
-                                              ModelPart armorRightArm, ModelPart armorLeftArm,
-                                              FullBodyPose pose) {
+            int packedOverlay, int color,
+            ModelPart armorRightArm, ModelPart armorLeftArm,
+            FullBodyPose pose) {
         ArmorBentArms arms = getArmorBentArms();
         float ew = pose.elbowWeight;
 
@@ -346,8 +392,7 @@ public final class TogetsuBentArmRig {
             this.leftLowerPants = this.leftUpperPants.getChild("left_lower_pants");
             this.rootParts = ImmutableList.of(
                     this.rightThigh, this.rightUpperPants,
-                    this.leftThigh, this.leftUpperPants
-            );
+                    this.leftThigh, this.leftUpperPants);
             setVisible(false);
         }
 
@@ -363,9 +408,9 @@ public final class TogetsuBentArmRig {
         }
 
         public void syncFrom(ModelPart vanillaRightLeg, ModelPart vanillaLeftLeg,
-                             boolean showRightLeg, boolean showLeftLeg,
-                             boolean showRightPants, boolean showLeftPants,
-                             float rKneeX, float lKneeX) {
+                boolean showRightLeg, boolean showLeftLeg,
+                boolean showRightPants, boolean showLeftPants,
+                float rKneeX, float lKneeX) {
             this.rightThigh.copyFrom(vanillaRightLeg);
             this.rightUpperPants.copyFrom(vanillaRightLeg);
             this.leftThigh.copyFrom(vanillaLeftLeg);
@@ -426,8 +471,8 @@ public final class TogetsuBentArmRig {
     }
 
     private static void addSegmentedSkinLeg(PartDefinition root, String thighName, String shinName,
-                                            int u, int v, float pivotX,
-                                            CubeDeformation deform, boolean exactSkinCaps) {
+            int u, int v, float pivotX,
+            CubeDeformation deform, boolean exactSkinCaps) {
         CubeListBuilder thighCubes = CubeListBuilder.create();
         if (exactSkinCaps) {
             thighCubes.texOffs(u, v).addBox(-2.0F, 0.0F, -2.0F, 4.0F, 6.0F, 4.0F, NO_DOWN);
@@ -463,7 +508,8 @@ public final class TogetsuBentArmRig {
 
         PartDefinition rThigh = root.addOrReplaceChild("armor_right_thigh",
                 boots ? CubeListBuilder.create()
-                        : CubeListBuilder.create().texOffs(0, 16).addBox(-2.0F, 0.0F, -2.0F, 4.0F, 6.0F, 4.0F, legDeform),
+                        : CubeListBuilder.create().texOffs(0, 16).addBox(-2.0F, 0.0F, -2.0F, 4.0F, 6.0F, 4.0F,
+                                legDeform),
                 PartPose.offset(-1.9F, 12.0F, 0.0F));
         CubeListBuilder rShinCubes = CubeListBuilder.create()
                 .texOffs(0, 22).addBox(-2.0F, 0.0F, -2.0F, 4.0F, 6.0F, 4.0F, legDeform);
@@ -474,7 +520,8 @@ public final class TogetsuBentArmRig {
 
         PartDefinition lThigh = root.addOrReplaceChild("armor_left_thigh",
                 boots ? CubeListBuilder.create()
-                        : CubeListBuilder.create().texOffs(0, 16).mirror().addBox(-2.0F, 0.0F, -2.0F, 4.0F, 6.0F, 4.0F, legDeform),
+                        : CubeListBuilder.create().texOffs(0, 16).mirror().addBox(-2.0F, 0.0F, -2.0F, 4.0F, 6.0F, 4.0F,
+                                legDeform),
                 PartPose.offset(1.9F, 12.0F, 0.0F));
         CubeListBuilder lShinCubes = CubeListBuilder.create()
                 .texOffs(0, 22).mirror().addBox(-2.0F, 0.0F, -2.0F, 4.0F, 6.0F, 4.0F, legDeform);
@@ -493,9 +540,9 @@ public final class TogetsuBentArmRig {
     }
 
     public static void renderBentArmorLegs(PoseStack poseStack, VertexConsumer vc, int packedLight,
-                                           int packedOverlay, int color,
-                                           ModelPart armorRightLeg, ModelPart armorLeftLeg,
-                                           FullBodyPose pose, boolean boots) {
+            int packedOverlay, int color,
+            ModelPart armorRightLeg, ModelPart armorLeftLeg,
+            FullBodyPose pose, boolean boots) {
         ArmorBentLegs legs = getArmorBentLegs(boots);
         float kw = pose.kneeWeight;
 

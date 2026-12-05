@@ -10,6 +10,8 @@ import com.abyssalrpg.client.hud.MuramasaHudRenderer;
 import com.abyssalrpg.client.hud.SeaWeaponsHudRenderer;
 import com.abyssalrpg.client.hud.TogetsuHudRenderer;
 import com.abyssalrpg.client.renderer.AltarEyeRenderer;
+import com.abyssalrpg.client.renderer.BlueRoseScabbardFeatureRenderer;
+import com.abyssalrpg.client.renderer.BlueRoseSwordGeoRenderer;
 import com.abyssalrpg.client.renderer.CerberusArmorRenderer;
 import com.abyssalrpg.client.renderer.CerberusGeoRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonArmorRenderer;
@@ -26,6 +28,7 @@ import com.abyssalrpg.client.renderer.JormungandrHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.KatanaItemRenderer;
 import com.abyssalrpg.client.renderer.LeviathanGeoRenderer;
 import com.abyssalrpg.client.renderer.MuramasaGeoRenderer;
+import com.abyssalrpg.client.renderer.NightSkyBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.NightmareArmorRenderer;
 import com.abyssalrpg.client.renderer.NightmareHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.NightmareKnightGeoRenderer;
@@ -40,6 +43,8 @@ import com.abyssalrpg.client.anim.KatanaAnimManager;
 import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.SeaWeaponsAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
+import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
+import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
 import com.abyssalrpg.client.renderer.vfx.AbyssalOrbRenderer;
 import com.abyssalrpg.client.renderer.vfx.CerberusVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.CinderDragonVfxRenderer;
@@ -52,6 +57,7 @@ import com.abyssalrpg.client.renderer.vfx.ExcaliburVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.FenrirVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.JormungandrVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.KatanaVfxRenderer;
+import com.abyssalrpg.client.renderer.vfx.KiritoVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.LaserBeamRenderer;
 import com.abyssalrpg.client.renderer.vfx.LeviathanVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.MagicCircleRenderer;
@@ -71,6 +77,7 @@ import com.abyssalrpg.config.LeviathanConfig;
 import com.abyssalrpg.config.NightmareKnightConfig;
 import com.abyssalrpg.config.SpiritHydraConfig;
 import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
+import com.abyssalrpg.item.BlueRoseSwordItem;
 import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.item.CinderDragonArmorItem;
 import com.abyssalrpg.item.CrimsonPolearmItem;
@@ -78,10 +85,12 @@ import com.abyssalrpg.item.DualBladeItem;
 import com.abyssalrpg.item.ExcaliburItem;
 import com.abyssalrpg.item.KatanaItem;
 import com.abyssalrpg.item.MuramasaItem;
+import com.abyssalrpg.item.NightSkyBladeItem;
 import com.abyssalrpg.item.NightmareArmorItem;
 import com.abyssalrpg.item.SeaTridentItem;
 import com.abyssalrpg.item.SpiritHydraArmorItem;
 import com.abyssalrpg.item.TogetsuItem;
+import com.abyssalrpg.network.BlueRoseSyncPayload;
 import com.abyssalrpg.network.CerberusArmorSyncPayload;
 import com.abyssalrpg.network.CerberusVfxPayload;
 import com.abyssalrpg.network.CinderDragonVfxPayload;
@@ -96,8 +105,10 @@ import com.abyssalrpg.network.HydraVfxPayload;
 import com.abyssalrpg.network.JormungandrPathSyncPayload;
 import com.abyssalrpg.network.JormungandrVfxPayload;
 import com.abyssalrpg.network.KatanaSyncPayload;
+import com.abyssalrpg.network.KiritoSkillVfxPayload;
 import com.abyssalrpg.network.LeviathanVfxPayload;
 import com.abyssalrpg.network.MuramasaSyncPayload;
+import com.abyssalrpg.network.NightSkySyncPayload;
 import com.abyssalrpg.network.NightmareVfxPayload;
 import com.abyssalrpg.network.ScreenShakePayload;
 import com.abyssalrpg.network.SeaWeaponsSyncPayload;
@@ -114,6 +125,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -121,6 +133,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -158,6 +171,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         SeaWeaponsVfxRenderer.clear();
         MuramasaVfxRenderer.clear();
         CrimsonPolearmVfxRenderer.clear();
+        KiritoVfxRenderer.clearAll();
     }
 
     @Override
@@ -259,15 +273,49 @@ public class AbyssalRpgClient implements ClientModInitializer {
                     if (crimsonPolearmRendererHolder[0] == null) {
                         crimsonPolearmRendererHolder[0] = new CrimsonPolearmGeoRenderer();
                     }
-                    crimsonPolearmRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
+                    crimsonPolearmRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light,
+                            overlay);
                 });
         CrimsonPolearmItem.clientTransformKeyName = TogetsuClientState::getFuseKeyDisplayName;
         CrimsonPolearmItem.clientSkillKeyName = KatanaClientState::getSheathKeyDisplayName;
 
+        final NightSkyBladeGeoRenderer[] nightSkyRendererHolder = new NightSkyBladeGeoRenderer[1];
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.NIGHT_SKY_BLADE,
+                (stack, mode, matrices, vertexConsumers, light, overlay) -> {
+                    if (nightSkyRendererHolder[0] == null) {
+                        nightSkyRendererHolder[0] = new NightSkyBladeGeoRenderer();
+                    }
+                    nightSkyRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
+                });
+        NightSkyBladeItem.clientArt2KeyName = TogetsuClientState::getFuseKeyDisplayName;
+        NightSkyBladeItem.clientSheathKeyName = KatanaClientState::getSheathKeyDisplayName;
+        NightSkyBladeItem.clientClipResolver = stack -> NightSkyMixinBridge.resolveGeckoClipName(stack,
+                NightSkyBladeGeoRenderer.getCurrentRenderEntityId());
+
+        final BlueRoseSwordGeoRenderer[] blueRoseRendererHolder = new BlueRoseSwordGeoRenderer[1];
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.BLUE_ROSE_SWORD,
+                (stack, mode, matrices, vertexConsumers, light, overlay) -> {
+                    if (blueRoseRendererHolder[0] == null) {
+                        blueRoseRendererHolder[0] = new BlueRoseSwordGeoRenderer();
+                    }
+                    blueRoseRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
+                });
+        BlueRoseSwordItem.clientArtKeyName = TogetsuClientState::getFuseKeyDisplayName;
+        BlueRoseSwordItem.clientSheathKeyName = KatanaClientState::getSheathKeyDisplayName;
+        BlueRoseSwordItem.clientClipResolver = stack -> BlueRoseMixinBridge.resolveGeckoClipName(stack,
+                BlueRoseSwordGeoRenderer.getCurrentRenderEntityId());
+
+        // Đăng ký RenderLayer Vỏ Kiếm Hoa Hồng Xanh (`BlueRoseScabbardFeatureRenderer`) lên PlayerRenderer (Classic & Slim)!
+        LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, entityRenderer, registrationHelper, context) -> {
+            if (entityRenderer instanceof PlayerRenderer playerRenderer) {
+                registrationHelper.register(new BlueRoseScabbardFeatureRenderer(playerRenderer));
+            }
+        });
+
         final KatanaItemRenderer katanaRenderer = new KatanaItemRenderer();
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.KATANA,
-                (stack, mode, matrices, vertexConsumers, light, overlay) ->
-                        katanaRenderer.renderByItem(stack, mode, matrices, vertexConsumers, light, overlay));
+                (stack, mode, matrices, vertexConsumers, light, overlay) -> katanaRenderer.renderByItem(stack, mode,
+                        matrices, vertexConsumers, light, overlay));
         KatanaItem.clientSheathKeyName = KatanaClientState::getSheathKeyDisplayName;
         KatanaItem.clientIaidoKeyName = TogetsuClientState::getFuseKeyDisplayName;
         KatanaItem.clientIaidoOnCooldown = KatanaClientState::isIaidoOnCooldown;
@@ -286,7 +334,8 @@ public class AbyssalRpgClient implements ClientModInitializer {
         TogetsuItem.clientFuseKeyName = TogetsuClientState::getFuseKeyDisplayName;
         TogetsuItem.clientColorKeyName = TogetsuClientState::getColorKeyDisplayName;
 
-        // Bơm GeoArmorRenderer 3D + selective glowmask cho bộ 4 món Giáp Nightmare Knight (split-sourceSet an toàn 100%)
+        // Bơm GeoArmorRenderer 3D + selective glowmask cho bộ 4 món Giáp Nightmare
+        // Knight (split-sourceSet an toàn 100%)
         NightmareArmorItem.clientRenderProviderFactory = () -> new GeoRenderProvider() {
             private NightmareArmorRenderer renderer;
 
@@ -301,7 +350,8 @@ public class AbyssalRpgClient implements ClientModInitializer {
             }
         };
 
-        // Bơm GeoArmorRenderer 3D + AutoGlowingGeoLayer chọn lọc cho bộ 4 món Giáp Cinder Dragon
+        // Bơm GeoArmorRenderer 3D + AutoGlowingGeoLayer chọn lọc cho bộ 4 món Giáp
+        // Cinder Dragon
         CinderDragonArmorItem.clientRenderProviderFactory = () -> new GeoRenderProvider() {
             private CinderDragonArmorRenderer renderer;
 
@@ -316,7 +366,8 @@ public class AbyssalRpgClient implements ClientModInitializer {
             }
         };
 
-        // Bơm GeoArmorRenderer 3D + AutoGlowingGeoLayer chọn lọc cho bộ 4 món Giáp Spirit Hydra
+        // Bơm GeoArmorRenderer 3D + AutoGlowingGeoLayer chọn lọc cho bộ 4 món Giáp
+        // Spirit Hydra
         SpiritHydraArmorItem.clientRenderProviderFactory = () -> new GeoRenderProvider() {
             private SpiritHydraArmorRenderer renderer;
 
@@ -346,14 +397,16 @@ public class AbyssalRpgClient implements ClientModInitializer {
             }
         };
 
-        // Hiển thị ngay mô tả % rõ ràng trên Sách Enchant, Dual Knife, Nightmare Knight, Cinder Dragon, Spirit Hydra & Cerberus Armor
+        // Hiển thị ngay mô tả % rõ ràng trên Sách Enchant, Dual Knife, Nightmare
+        // Knight, Cinder Dragon, Spirit Hydra & Cerberus Armor
         ItemTooltipCallback.EVENT.register(DualBladeTooltipHandler::onItemTooltip);
         ItemTooltipCallback.EVENT.register(NightmareArmorTooltipHandler::onItemTooltip);
         ItemTooltipCallback.EVENT.register(CinderDragonArmorTooltipHandler::onItemTooltip);
         ItemTooltipCallback.EVENT.register(SpiritHydraArmorTooltipHandler::onItemTooltip);
         ItemTooltipCallback.EVENT.register(CerberusArmorTooltipHandler::onItemTooltip);
 
-        // Render vệt kiếm thư pháp đôi Catmull-Rom (`DualBladeTrailRenderer`), Song Nguyệt (`TogetsuVfxRenderer`) & Excalibur (`ExcaliburVfxRenderer`)
+        // Render vệt kiếm thư pháp đôi Catmull-Rom (`DualBladeTrailRenderer`), Song
+        // Nguyệt (`TogetsuVfxRenderer`) & Excalibur (`ExcaliburVfxRenderer`)
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
             DualBladeTrailRenderer.renderWorld(context, DualBladeAnimManager.getClientTick());
             TogetsuVfxRenderer.renderWorld(context, TogetsuAnimManager.getClientTick());
@@ -370,6 +423,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
             SeaWeaponsVfxRenderer.renderWorld(context, SeaWeaponsAnimManager.getClientTick());
             MuramasaVfxRenderer.renderWorld(context, MuramasaAnimManager.getClientTick());
             CrimsonPolearmVfxRenderer.renderWorld(context, CrimsonPolearmAnimManager.getClientTick());
+            KiritoVfxRenderer.renderWorld(context, NightSkyMixinBridge.getClientTick());
         });
 
         ClientPlayNetworking.registerGlobalReceiver(TogetsuSyncPayload.TYPE,
@@ -387,8 +441,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
                 }));
 
         ClientPlayNetworking.registerGlobalReceiver(ExcaliburPassiveSyncPayload.TYPE,
-                (payload, context) -> context.client().execute(() ->
-                        ExcaliburClientState.handlePassiveSync(payload)));
+                (payload, context) -> context.client().execute(() -> ExcaliburClientState.handlePassiveSync(payload)));
 
         ClientPlayNetworking.registerGlobalReceiver(KatanaSyncPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> {
@@ -422,6 +475,27 @@ public class AbyssalRpgClient implements ClientModInitializer {
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {
                         CerberusArmorClientState.handleSyncPayload(context.client().level, payload);
+                    }
+                }));
+        ClientPlayNetworking.registerGlobalReceiver(NightSkySyncPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        NightSkyClientState.handleSyncPayload(context.client().level, payload);
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(BlueRoseSyncPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        BlueRoseClientState.handleSyncPayload(context.client().level, payload);
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(KiritoSkillVfxPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> {
+                    if (context.client().level != null) {
+                        KiritoVfxRenderer.handlePayload(context.client().level, payload,
+                                NightSkyMixinBridge.getClientTick());
                     }
                 }));
         ClientPlayNetworking.registerGlobalReceiver(DualBladeComboPayload.TYPE,
@@ -522,6 +596,8 @@ public class AbyssalRpgClient implements ClientModInitializer {
             SeaWeaponsClientState.tickClient(client);
             MuramasaClientState.tickClient(client);
             CrimsonPolearmClientState.tickClient(client);
+            NightSkyClientState.tickClient(client);
+            BlueRoseClientState.tickClient(client);
             CerberusArmorClientState.tickClient(client);
 
             LocalPlayer player = client.player;

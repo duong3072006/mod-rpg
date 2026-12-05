@@ -45,27 +45,25 @@ public final class TogetsuClientState {
     private static int localLeftVariant = 0;
     private static int localRightVariant = 0;
 
-    private TogetsuClientState() {}
+    private TogetsuClientState() {
+    }
 
     public static void initKeybinds() {
         fuseKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.abyssalrpg.togetsu_fuse",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_R,
-                "key.categories.abyssalrpg"
-        ));
+                "key.categories.abyssalrpg"));
         skillKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.abyssalrpg.togetsu_skill",
                 InputConstants.Type.MOUSE,
                 GLFW.GLFW_MOUSE_BUTTON_4,
-                "key.categories.abyssalrpg"
-        ));
+                "key.categories.abyssalrpg"));
         colorKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.abyssalrpg.togetsu_color",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_C,
-                "key.categories.abyssalrpg"
-        ));
+                "key.categories.abyssalrpg"));
     }
 
     public static String getFuseKeyDisplayName() {
@@ -115,7 +113,8 @@ public final class TogetsuClientState {
         TogetsuMoveType move = fused
                 ? TogetsuMoveType.fusedByStep(localPredictedStep)
                 : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep, localLeftVariant);
+                        player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep,
+                        localLeftVariant);
         float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
         TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
         if (!fused) {
@@ -129,7 +128,8 @@ public final class TogetsuClientState {
         if (!fused && move.isContextualDualMove()) {
             localPredictedStep = 1;
         } else {
-            localPredictedStep = (localPredictedStep + 1) % (fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
+            localPredictedStep = (localPredictedStep + 1)
+                    % (fused ? TogetsuMoveType.FUSED_COMBO_COUNT : TogetsuMoveType.DUAL_COMBO_COUNT);
         }
     }
 
@@ -145,11 +145,13 @@ public final class TogetsuClientState {
             return;
         }
 
-        // 1. Xử lý phím [R] Hợp Nhất / Tách Song Nguyệt (Togetsu), Nhất Kiếm Tất Sát (Katana) hoặc Tuyệt Kỹ Excalibur!
+        // 1. Xử lý phím [R] Hợp Nhất / Tách Song Nguyệt (Togetsu), Nhất Kiếm Tất Sát
+        // (Katana) hoặc Tuyệt Kỹ Excalibur!
         while (fuseKey != null && fuseKey.consumeClick()) {
             if (mc.screen == null && !player.isSpectator()) {
                 if (player.getMainHandItem().is(ModItems.TOGETSU)) {
-                    ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_TOGGLE_FUSE, -1));
+                    ClientPlayNetworking
+                            .send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_TOGGLE_FUSE, -1));
                 } else if (player.getMainHandItem().is(ModItems.KATANA)) {
                     KatanaClientState.onIaidoBlinkKeyPressed(mc);
                 } else if (player.getMainHandItem().is(ModItems.EXCALIBUR)) {
@@ -162,6 +164,10 @@ public final class TogetsuClientState {
                     CrimsonPolearmClientState.onTransformKeyPressed(player);
                 } else if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
                     DualBladeClientState.onSpecialSkillKeyPressed(mc);
+                } else if (player.getMainHandItem().is(ModItems.NIGHT_SKY_BLADE)) {
+                    NightSkyClientState.onWeaponArtKeyPressed(player, player.isShiftKeyDown() ? 2 : 1);
+                } else if (player.getMainHandItem().is(ModItems.BLUE_ROSE_SWORD)) {
+                    BlueRoseClientState.onWeaponArtKeyPressed(player, player.isShiftKeyDown() ? 2 : 1);
                 }
             }
         }
@@ -179,11 +185,16 @@ public final class TogetsuClientState {
                     SeaWeaponsClientState.onWeaponArtKeyPressed(player);
                 } else if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
                     DualBladeClientState.onSpecialSkillKeyPressed(mc);
+                } else if (player.getMainHandItem().is(ModItems.NIGHT_SKY_BLADE)) {
+                    NightSkyClientState.onWeaponArtKeyPressed(player, player.isShiftKeyDown() ? 2 : 1);
+                } else if (player.getMainHandItem().is(ModItems.BLUE_ROSE_SWORD)) {
+                    BlueRoseClientState.onWeaponArtKeyPressed(player, player.isShiftKeyDown() ? 2 : 1);
                 }
             }
         }
 
-        // 1c. Xử lý phím [C] Mở bảng chọn & tự pha màu điểm sáng Togetsu (Shift + [C] đổi nhanh preset kế tiếp!)
+        // 1c. Xử lý phím [C] Mở bảng chọn & tự pha màu điểm sáng Togetsu (Shift + [C]
+        // đổi nhanh preset kế tiếp!)
         while (colorKey != null && colorKey.consumeClick()) {
             if (mc.screen == null && !player.isSpectator() && player.getMainHandItem().is(ModItems.TOGETSU)) {
                 if (player.isShiftKeyDown()) {
@@ -226,9 +237,10 @@ public final class TogetsuClientState {
                 }
                 lastRightSlashTick = tick;
                 lastAnyDualSlashTick = tick;
-                int rightTargetId = (hit instanceof EntityHitResult ehr && ehr.getEntity().isAlive() && ehr.getEntity().isAttackable())
-                        ? ehr.getEntity().getId()
-                        : -1;
+                int rightTargetId = (hit instanceof EntityHitResult ehr && ehr.getEntity().isAlive()
+                        && ehr.getEntity().isAttackable())
+                                ? ehr.getEntity().getId()
+                                : -1;
                 TogetsuMoveType rMove = TogetsuMoveType.resolveDualHandMove(
                         true, player.onGround(), player.isInWater(), player.fallDistance,
                         player.isSprinting(), player.isCrouching(), localPredictedStep, localRightVariant);
@@ -236,11 +248,13 @@ public final class TogetsuClientState {
                 TogetsuAnimManager.triggerLocalOptimistic(player, rMove, rDur);
                 localRightVariant = (localRightVariant + 1) & 1;
                 advanceLocalStep(rMove, false);
-                ClientPlayNetworking.send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_RIGHT_SLASH, rightTargetId));
+                ClientPlayNetworking
+                        .send(new TogetsuActionC2SPayload(TogetsuActionC2SPayload.ACTION_RIGHT_SLASH, rightTargetId));
             }
         }
 
-        // 3b. CHUỘT TRÁI (Dạng Song Đao = Kiếm Trái Trăng Non | Dạng Song Nguyệt = 3-hit combo 0.3s)
+        // 3b. CHUỘT TRÁI (Dạng Song Đao = Kiếm Trái Trăng Non | Dạng Song Nguyệt =
+        // 3-hit combo 0.3s)
         boolean attackDown = mc.options.keyAttack.isDown();
         boolean justPressed = attackDown && !wasAttackKeyDown;
         wasAttackKeyDown = attackDown;
@@ -266,8 +280,10 @@ public final class TogetsuClientState {
             TogetsuMoveType move = fused
                     ? TogetsuMoveType.fusedByStep(localPredictedStep)
                     : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                            player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep, localLeftVariant);
-            float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
+                            player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep,
+                            localLeftVariant);
+            float dur = fused ? move.baseDisplayTicks
+                    : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
             TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
             if (!fused) {
                 localLeftVariant = (localLeftVariant + 1) & 1;
@@ -280,7 +296,8 @@ public final class TogetsuClientState {
             return;
         }
         long holdMinTicks = fused ? 6L : 3L;
-        if (player.getAttackStrengthScale(0.0F) < (fused ? 0.92F : 0.95F) || (tick - lastHoldPacketTick) < holdMinTicks) {
+        if (player.getAttackStrengthScale(0.0F) < (fused ? 0.92F : 0.95F)
+                || (tick - lastHoldPacketTick) < holdMinTicks) {
             return;
         }
 
@@ -296,7 +313,8 @@ public final class TogetsuClientState {
         TogetsuMoveType move = fused
                 ? TogetsuMoveType.fusedByStep(localPredictedStep)
                 : TogetsuMoveType.resolveDualHandMove(false, player.onGround(), player.isInWater(),
-                        player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep, localLeftVariant);
+                        player.fallDistance, player.isSprinting(), player.isCrouching(), localPredictedStep,
+                        localLeftVariant);
         float dur = fused ? move.baseDisplayTicks : TogetsuCombatHandler.computeDualComboDurationTicks(actualSpd, move);
         TogetsuAnimManager.triggerLocalOptimistic(player, move, dur);
         if (!fused) {

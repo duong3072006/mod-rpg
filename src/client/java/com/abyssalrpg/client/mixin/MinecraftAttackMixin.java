@@ -1,11 +1,13 @@
 package com.abyssalrpg.client.mixin;
 
+import com.abyssalrpg.client.BlueRoseClientState;
 import com.abyssalrpg.client.CerberusArmorClientState;
 import com.abyssalrpg.client.CrimsonPolearmClientState;
 import com.abyssalrpg.client.DualBladeClientState;
 import com.abyssalrpg.client.ExcaliburClientState;
 import com.abyssalrpg.client.KatanaClientState;
 import com.abyssalrpg.client.MuramasaClientState;
+import com.abyssalrpg.client.NightSkyClientState;
 import com.abyssalrpg.client.SeaWeaponsClientState;
 import com.abyssalrpg.client.TogetsuClientState;
 import com.abyssalrpg.registry.ModItems;
@@ -48,7 +50,30 @@ public abstract class MinecraftAttackMixin {
         boolean isSeaTrident = this.player.getMainHandItem().is(ModItems.SEA_TRIDENT);
         boolean isMuramasa = this.player.getMainHandItem().is(ModItems.MURAMASA);
         boolean isCrimsonPolearm = this.player.getMainHandItem().is(ModItems.CRIMSON_POLEARM);
-        if (!isDualKnife && !isTogetsu && !isExcalibur && !isKatana && !isSeaTrident && !isMuramasa && !isCrimsonPolearm) {
+        boolean isNightSkyBlade = this.player.getMainHandItem().is(ModItems.NIGHT_SKY_BLADE);
+        boolean isBlueRoseSword = this.player.getMainHandItem().is(ModItems.BLUE_ROSE_SWORD);
+        if (!isDualKnife && !isTogetsu && !isExcalibur && !isKatana && !isSeaTrident
+                && !isMuramasa && !isCrimsonPolearm && !isNightSkyBlade && !isBlueRoseSword) {
+            return;
+        }
+        if (isBlueRoseSword) {
+            if (this.hitResult == null
+                    || this.hitResult.getType() == HitResult.Type.MISS
+                    || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
+                BlueRoseClientState.onClientAirSwing((Minecraft) (Object) this);
+            } else {
+                BlueRoseClientState.onClientEntitySwing((Minecraft) (Object) this);
+            }
+            return;
+        }
+        if (isNightSkyBlade) {
+            if (this.hitResult == null
+                    || this.hitResult.getType() == HitResult.Type.MISS
+                    || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
+                NightSkyClientState.onClientAirSwing((Minecraft) (Object) this);
+            } else {
+                NightSkyClientState.onClientEntitySwing((Minecraft) (Object) this);
+            }
             return;
         }
         if (isCrimsonPolearm) {
@@ -57,7 +82,8 @@ public abstract class MinecraftAttackMixin {
                     || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
                 CrimsonPolearmClientState.onClientAirSwing((Minecraft) (Object) this);
             } else {
-                // Kích hoạt animation 3D mượt ngay lập tức cả khi chém mục tiêu (ENTITY) lẫn chạm cỏ/block trong Survival!
+                // Kích hoạt animation 3D mượt ngay lập tức cả khi chém mục tiêu (ENTITY) lẫn
+                // chạm cỏ/block trong Survival!
                 CrimsonPolearmClientState.onClientEntitySwing((Minecraft) (Object) this);
             }
             return;

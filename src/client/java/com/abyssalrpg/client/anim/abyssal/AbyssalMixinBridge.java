@@ -25,7 +25,8 @@ public final class AbyssalMixinBridge {
     private static long clientTick = 0L;
     private static ClientLevel lastLevel = null;
 
-    private AbyssalMixinBridge() {}
+    private AbyssalMixinBridge() {
+    }
 
     public static long getClientTick() {
         return clientTick;
@@ -39,6 +40,7 @@ public final class AbyssalMixinBridge {
         return AbyssalLoadout.resolve(player).isActive();
     }
 
+    /** Chặn hoàn toàn dáng giơ tay ném đinh ba mặc định (`UseAnim.SPEAR` / `ArmPose.THROW_SPEAR`) & `attackTime` vanilla! */
     public static boolean shouldSuppressVanillaSpearPose(@Nullable Player player) {
         return AbyssalLoadout.resolve(player).isActive();
     }
@@ -239,7 +241,8 @@ public final class AbyssalMixinBridge {
                 var main = player.getMainHandItem();
                 if (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU)
                         || main.is(ModItems.EXCALIBUR) || main.is(ModItems.KATANA)
-                        || main.is(ModItems.MURAMASA) || main.is(ModItems.CRIMSON_POLEARM)) {
+                        || main.is(ModItems.MURAMASA) || main.is(ModItems.CRIMSON_POLEARM)
+                        || main.is(ModItems.NIGHT_SKY_BLADE) || main.is(ModItems.BLUE_ROSE_SWORD)) {
                     st.resetAll();
                 } else {
                     st.stance = Math.max(0.0F, st.stance - STANCE_FADE_OUT);
@@ -261,9 +264,9 @@ public final class AbyssalMixinBridge {
                             || (e.getValue().stance <= 0.001F && e.getValue().prevStance <= 0.001F && !e.getValue().attacking));
         }
     }
-
     @Nullable
-    public static FullBodyPose applyPlayerPose(Player player, float partialTick, float limbSwingAmount, float ageInTicks) {
+    public static FullBodyPose applyPlayerPose(Player player, float partialTick, float limbSwingAmount,
+            float ageInTicks) {
         AbyssalLoadout loadout = AbyssalLoadout.resolve(player);
         boolean holding = loadout.isActive();
         AbyssalComboState st = STATES.get(player.getId());

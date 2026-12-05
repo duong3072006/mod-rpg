@@ -16,19 +16,28 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Hệ thống Rig Animation Toàn Thân 2 Khớp (Khuỷu tay + Đầu gối) đồng bộ 1:1 với **Damascus Katana**
+ * Hệ thống Rig Animation Toàn Thân 2 Khớp (Khuỷu tay + Đầu gối) đồng bộ 1:1 với
+ * **Damascus Katana**
  * cho **Yêu Đao Muramasa Katana (`abyssalrpg:muramasa`)** + Chống Rung 0%:
- * - **Sheathed Idle (`KP_SHEATHED_IDLE`):** Tư thế Iaido tay trái giữ vỏ kiếm rồng đỏ, tay phải đặt trên chuôi sẵn sàng rút.
- * - **Drawn Combat Idle (`KP_CHUDAN_STANCE`):** Tư thế 2 tay Samurai Chudan-no-kamae (tay trái ôm Kashira, vỏ kiếm rồng đỏ đeo gọn hông trái).
- * - **Sprint (`fillUprightSprintPose`):** Dáng chạy nước rút 2 tay chuẩn Damascus Katana.
- * - **Combo 4 Đòn Liền Mạch (`COMBO_1..4`):** Khớp 1:1 `HIT_1_DRAW`, `HIT_2_DOWN_DIAG`, `HIT_3_UP_DIAG`, `HIT_4_FINISHER`.
- * - **Chiburi & Noto (`CHIBURI_SHEATHE`):** Tự động vẩy máu & tra kiếm vào vỏ sau `1.8s` (36 ticks) rời giao tranh hoặc bấm phím `[G]`.
+ * - **Sheathed Idle (`KP_SHEATHED_IDLE`):** Tư thế Iaido tay trái giữ vỏ kiếm
+ * rồng đỏ, tay phải đặt trên chuôi sẵn sàng rút.
+ * - **Drawn Combat Idle (`KP_CHUDAN_STANCE`):** Tư thế 2 tay Samurai
+ * Chudan-no-kamae (tay trái ôm Kashira, vỏ kiếm rồng đỏ đeo gọn hông trái).
+ * - **Sprint (`fillUprightSprintPose`):** Dáng chạy nước rút 2 tay chuẩn
+ * Damascus Katana.
+ * - **Combo 4 Đòn Liền Mạch (`COMBO_1..4`):** Khớp 1:1 `HIT_1_DRAW`,
+ * `HIT_2_DOWN_DIAG`, `HIT_3_UP_DIAG`, `HIT_4_FINISHER`.
+ * - **Chiburi & Noto (`CHIBURI_SHEATHE`):** Tự động vẩy máu & tra kiếm vào vỏ
+ * sau `1.8s` (36 ticks) rời giao tranh hoặc bấm phím `[G]`.
  * - **Skills Muramasa (giữ nguyên toàn bộ cơ chế):**
- *   - RMB `IAIJUTSU_DRAW` (Nhất Đao Huyết Nguyện + Flash trắng mù lòa 10s): Coiled draw → Iaido Blink pose → Noto tra kiếm.
- *   - `[R]` `BLOOD_OATH_AWAKEN` (Huyết Thệ Yêu Đao 12s): Vung cao tụ huyết quang → trả mượt về Chudan-no-kamae.
+ * - RMB `IAIJUTSU_DRAW` (Nhất Đao Huyết Nguyện + Flash trắng mù lòa 10s):
+ * Coiled draw → Iaido Blink pose → Noto tra kiếm.
+ * - `[R]` `BLOOD_OATH_AWAKEN` (Huyết Thệ Yêu Đao 12s): Vung cao tụ huyết quang
+ * → trả mượt về Chudan-no-kamae.
  */
 public final class MuramasaAnimManager {
-    public static final long AUTO_SHEATH_IDLE_TICKS = 36L; // 1.8s rời giao tranh tự Chiburi & Noto giống Damascus Katana!
+    public static final long AUTO_SHEATH_IDLE_TICKS = 36L; // 1.8s rời giao tranh tự Chiburi & Noto giống Damascus
+                                                           // Katana!
 
     private record KeyPose(
             float rootY,
@@ -37,8 +46,8 @@ public final class MuramasaAnimManager {
             float rLegX, float lLegX, float rKneeX, float lKneeX,
             float rArmX, float rArmY, float rArmZ, float rElbX, float rElbY, float rElbZ, float rPosX, float rPosZ,
             float lArmX, float lArmY, float lArmZ, float lElbX, float lElbY, float lElbZ, float lPosX, float lPosZ,
-            float bladeP, float bladeR, float bladeY, float bladeOffY
-    ) {}
+            float bladeP, float bladeR, float bladeY, float bladeOffY) {
+    }
 
     // --- 0. Dáng nền (Sheathed Idle & Chudan-no-kamae — 1:1 Damascus Katana) ---
     private static final KeyPose KP_SHEATHED_IDLE = new KeyPose(
@@ -172,7 +181,8 @@ public final class MuramasaAnimManager {
             +0.287F, +0.856F, +0.069F, -1.260F, +0.000F, -0.040F, +0.02F, +0.18F,
             +174.96F, +50.41F, -124.11F, +0.000F);
 
-    // --- 6. Nhất Đao Huyết Nguyện (Iaido Blink Snap Pose) & Huyết Thệ Awaken Pose ---
+    // --- 6. Nhất Đao Huyết Nguyện (Iaido Blink Snap Pose) & Huyết Thệ Awaken Pose
+    // ---
     private static final KeyPose KP_IAIDO_BLINK_POSE = new KeyPose(
             -0.0750F, +0.105F, +0.663F, +0.000F, +0.000F, -0.524F,
             -0.489F, +0.454F, +0.24F, +0.22F,
@@ -226,7 +236,8 @@ public final class MuramasaAnimManager {
     private static final Int2ObjectOpenHashMap<MuramasaState> STATES = new Int2ObjectOpenHashMap<>();
     private static long clientTickCounter = 0L;
 
-    private MuramasaAnimManager() {}
+    private MuramasaAnimManager() {
+    }
 
     public static long getClientTick() {
         return clientTickCounter;
@@ -245,7 +256,10 @@ public final class MuramasaAnimManager {
                 && !player.isFallFlying();
     }
 
-    /** Vỏ kiếm Muramasa đeo hông trái khi đã rút (1:1 Damascus Katana), không nhân bản vào tay phụ! */
+    /**
+     * Vỏ kiếm Muramasa đeo hông trái khi đã rút (1:1 Damascus Katana), không nhân
+     * bản vào tay phụ!
+     */
     public static boolean shouldMirrorScabbardOffhand(@Nullable Player player) {
         return false;
     }
@@ -280,7 +294,8 @@ public final class MuramasaAnimManager {
             if (!st.hit1FromSheathed) {
                 return 1.0F;
             }
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = Mth.clamp(
+                    ((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
             if (alpha < 0.30F) {
                 return smootherstep(alpha / 0.30F) * 0.09F;
             }
@@ -290,7 +305,8 @@ public final class MuramasaAnimManager {
             return 1.0F;
         }
         if (st.active && st.move == MuramasaMoveType.IAIJUTSU_DRAW) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = Mth.clamp(
+                    ((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
             if (alpha < 0.30F) {
                 return smootherstep(alpha / 0.30F) * 0.095F;
             }
@@ -306,7 +322,8 @@ public final class MuramasaAnimManager {
             return Mth.lerp(smootherstep((alpha - 0.92F) / 0.08F), 0.085F, 0.0F);
         }
         if (st.active && st.move == MuramasaMoveType.CHIBURI_SHEATHE) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = Mth.clamp(
+                    ((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
             if (alpha < 0.611F) {
                 return 1.0F;
             }
@@ -326,7 +343,8 @@ public final class MuramasaAnimManager {
         if (!st.active) {
             return st.drawn ? 1.0F : 0.0F;
         }
-        float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+        float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks),
+                0.0F, 1.0F);
         if (st.move == MuramasaMoveType.COMBO_1 && st.hit1FromSheathed) {
             if (alpha < 0.30F) {
                 return smootherstep(alpha / 0.30F) * 0.09F;
@@ -372,11 +390,13 @@ public final class MuramasaAnimManager {
             return false;
         }
         if (st.active && st.move == MuramasaMoveType.CHIBURI_SHEATHE) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = Mth.clamp(
+                    ((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
             return alpha < 0.611F;
         }
         if (st.active && st.move == MuramasaMoveType.IAIJUTSU_DRAW) {
-            float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+            float alpha = Mth.clamp(
+                    ((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
             return alpha >= 0.40F && alpha < 0.72F;
         }
         if (getBladeRevealFraction(player.getId(), partialTick) < 0.995F) {
@@ -390,7 +410,8 @@ public final class MuramasaAnimManager {
         if (st == null || !st.active) {
             return 0.0F;
         }
-        float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+        float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks),
+                0.0F, 1.0F);
         if (st.move == MuramasaMoveType.COMBO_1 && st.hit1FromSheathed) {
             if (alpha < 0.72F) {
                 return +40.0F;
@@ -419,7 +440,8 @@ public final class MuramasaAnimManager {
         if (st == null || !st.active) {
             return 0.0F;
         }
-        float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks), 0.0F, 1.0F);
+        float alpha = Mth.clamp(((clientTickCounter - st.startTick) + partialTick) / Math.max(1.0F, st.durationTicks),
+                0.0F, 1.0F);
         if (st.move == MuramasaMoveType.COMBO_1 && st.hit1FromSheathed) {
             if (alpha < 0.72F) {
                 return +0.12F;
@@ -530,14 +552,18 @@ public final class MuramasaAnimManager {
         }
     }
 
-    /** Đảo trạng thái Rút (`Nukitsuke`) / Vẩy máu & Tra vỏ (`Chiburi & Noto`) khi bấm phím `[G]`. */
+    /**
+     * Đảo trạng thái Rút (`Nukitsuke`) / Vẩy máu & Tra vỏ (`Chiburi & Noto`) khi
+     * bấm phím `[G]`.
+     */
     public static void toggleSheathManual(Player player) {
         MuramasaState st = STATES.computeIfAbsent(player.getId(), k -> new MuramasaState());
         if (st.active && st.move.lockedSkill) {
             return;
         }
         if (st.drawn) {
-            triggerMove(player.getId(), MuramasaMoveType.CHIBURI_SHEATHE, MuramasaMoveType.CHIBURI_SHEATHE.baseDisplayTicks, false);
+            triggerMove(player.getId(), MuramasaMoveType.CHIBURI_SHEATHE,
+                    MuramasaMoveType.CHIBURI_SHEATHE.baseDisplayTicks, false);
         } else {
             triggerMove(player.getId(), MuramasaMoveType.COMBO_1, MuramasaMoveType.COMBO_1.baseDisplayTicks, true);
             if (player.level() != null) {
@@ -601,7 +627,8 @@ public final class MuramasaAnimManager {
                 ItemStack held = player.getMainHandItem();
                 if (held.is(ModItems.DUAL_KNIFE) || held.is(ModItems.TOGETSU)
                         || held.is(ModItems.EXCALIBUR) || held.is(ModItems.KATANA)
-                        || held.is(ModItems.SEA_TRIDENT) || held.is(ModItems.CRIMSON_POLEARM)) {
+                        || held.is(ModItems.SEA_TRIDENT) || held.is(ModItems.CRIMSON_POLEARM)
+                        || held.is(ModItems.NIGHT_SKY_BLADE)) {
                     st.stance = 0.0F;
                     st.prevStance = 0.0F;
                 } else {
@@ -610,7 +637,8 @@ public final class MuramasaAnimManager {
                 continue;
             }
 
-            boolean drawnNow = (st.active && st.move != MuramasaMoveType.CHIBURI_SHEATHE && st.move != MuramasaMoveType.IAIJUTSU_DRAW)
+            boolean drawnNow = (st.active && st.move != MuramasaMoveType.CHIBURI_SHEATHE
+                    && st.move != MuramasaMoveType.IAIJUTSU_DRAW)
                     || st.drawn;
             st.drawBlend = drawnNow
                     ? Math.min(1.0F, st.drawBlend + 0.26F)
@@ -663,8 +691,10 @@ public final class MuramasaAnimManager {
                     st.hasBlendFrom = false;
                 }
             } else if (st.drawn && (clientTickCounter - st.lastCombatTick) >= AUTO_SHEATH_IDLE_TICKS) {
-                // Tự vẩy máu Chiburi & tra kiếm vào vỏ rồng đỏ sau 1.8s ngừng đánh — 1:1 Damascus Katana!
-                triggerMove(player.getId(), MuramasaMoveType.CHIBURI_SHEATHE, MuramasaMoveType.CHIBURI_SHEATHE.baseDisplayTicks, false);
+                // Tự vẩy máu Chiburi & tra kiếm vào vỏ rồng đỏ sau 1.8s ngừng đánh — 1:1
+                // Damascus Katana!
+                triggerMove(player.getId(), MuramasaMoveType.CHIBURI_SHEATHE,
+                        MuramasaMoveType.CHIBURI_SHEATHE.baseDisplayTicks, false);
             }
         }
 
@@ -785,7 +815,8 @@ public final class MuramasaAnimManager {
             out.leftLegPosZ *= out.legWeight;
         }
 
-        // Tuân thủ Zero-Jitter Weapon Standard: không bao giờ nghiêng lắc camera roll trên các đòn đánh!
+        // Tuân thủ Zero-Jitter Weapon Standard: không bao giờ nghiêng lắc camera roll
+        // trên các đòn đánh!
         out.firstPersonCameraRollDeg = 0.0F;
 
         st.lastPose.copyFrom(out);
@@ -796,10 +827,12 @@ public final class MuramasaAnimManager {
         p.reset();
         switch (move) {
             case COMBO_1, DRAW_STANCE -> {
-                // HIT 1: Rút kiếm chém lướt ngang hơi chếch lên (1:1 Damascus HIT_1_DRAW, 0.40s / 8 ticks)
+                // HIT 1: Rút kiếm chém lướt ngang hơi chếch lên (1:1 Damascus HIT_1_DRAW, 0.40s
+                // / 8 ticks)
                 if (alpha < 0.30F) {
                     float u = smootherstep(alpha / 0.30F);
-                    lerpKeyPose(p, hit1FromSheathed ? KP_SHEATHED_IDLE : KP_CHUDAN_STANCE, KP_H1_UNLOCK, u, 1.0F, 0.90F, 0.94F);
+                    lerpKeyPose(p, hit1FromSheathed ? KP_SHEATHED_IDLE : KP_CHUDAN_STANCE, KP_H1_UNLOCK, u, 1.0F, 0.90F,
+                            0.94F);
                 } else if (alpha < 0.45F) {
                     float u = easeOutExpo((alpha - 0.30F) / 0.15F);
                     lerpKeyPose(p, KP_H1_UNLOCK, KP_H1_MID, u, 1.0F, 0.96F, 0.96F);
@@ -818,7 +851,8 @@ public final class MuramasaAnimManager {
                 }
             }
             case COMBO_2 -> {
-                // HIT 2: Chém chéo Trên Phải -> Dưới Trái (1:1 Damascus HIT_2_DOWN_DIAG, 0.35s / 7 ticks, 0 rung!)
+                // HIT 2: Chém chéo Trên Phải -> Dưới Trái (1:1 Damascus HIT_2_DOWN_DIAG, 0.35s
+                // / 7 ticks, 0 rung!)
                 if (alpha < 0.286F) {
                     float u = smootherstep(alpha / 0.286F);
                     lerpKeyPose(p, KP_H1_END_HOLD, KP_H2_WINDUP, u, 1.0F, 0.92F, 0.94F);
@@ -840,7 +874,8 @@ public final class MuramasaAnimManager {
                 }
             }
             case COMBO_3 -> {
-                // HIT 3: Hất ngược Dưới Trái -> Trên Phải (1:1 Damascus HIT_3_UP_DIAG, 0.35s / 7 ticks)
+                // HIT 3: Hất ngược Dưới Trái -> Trên Phải (1:1 Damascus HIT_3_UP_DIAG, 0.35s /
+                // 7 ticks)
                 if (alpha < 0.229F) {
                     float u = smootherstep(alpha / 0.229F);
                     lerpKeyPose(p, KP_H2_END, KP_H3_DIP_FLIP, u, 1.0F, 0.98F, 0.96F);
@@ -862,7 +897,8 @@ public final class MuramasaAnimManager {
                 }
             }
             case COMBO_4 -> {
-                // HIT 4: Bổ dọc dứt điểm toàn lực (1:1 Damascus HIT_4_FINISHER, 0.55s / 11 ticks, 0 rung!)
+                // HIT 4: Bổ dọc dứt điểm toàn lực (1:1 Damascus HIT_4_FINISHER, 0.55s / 11
+                // ticks, 0 rung!)
                 if (alpha < 0.327F) {
                     float u = smootherstep(alpha / 0.327F);
                     lerpKeyPose(p, KP_H3_END_HIGH, KP_H4_OVERHEAD, u, 1.0F, 0.88F, 0.95F);
@@ -885,7 +921,8 @@ public final class MuramasaAnimManager {
             }
             case IAIJUTSU_DRAW -> {
                 // RMB — Nhất Đao Huyết Nguyện (Flash Trắng Mù Lòa 10s + Lướt Chém 14 block):
-                // Gồng rút Iaido (0..30%) -> Bùng nổ Iaido Blink pose (30..56%) -> Trượt Noto tra kiếm vào vỏ (56..100%)!
+                // Gồng rút Iaido (0..30%) -> Bùng nổ Iaido Blink pose (30..56%) -> Trượt Noto
+                // tra kiếm vào vỏ (56..100%)!
                 if (alpha < 0.30F) {
                     float u = smootherstep(alpha / 0.30F);
                     lerpKeyPose(p, KP_SHEATHED_IDLE, KP_H1_UNLOCK, u, 1.0F, 0.92F, 0.94F);
@@ -911,7 +948,8 @@ public final class MuramasaAnimManager {
                 }
             }
             case BLOOD_OATH_AWAKEN -> {
-                // [R] — Huyết Thệ Yêu Đao: Dựng cao 2 tay tụ huyết quang -> trả mượt về Chudan-no-kamae!
+                // [R] — Huyết Thệ Yêu Đao: Dựng cao 2 tay tụ huyết quang -> trả mượt về
+                // Chudan-no-kamae!
                 if (alpha < 0.34F) {
                     float u = easeOutQuart(alpha / 0.34F);
                     lerpKeyPose(p, KP_CHUDAN_STANCE, KP_BLOOD_OATH_RAISE, u, 1.0F, 0.92F, 0.94F);
@@ -927,7 +965,8 @@ public final class MuramasaAnimManager {
                 }
             }
             case CHIBURI_SHEATHE -> {
-                // Vẩy máu Chiburi & Tra kiếm vào vỏ Koiguchi (1:1 Damascus CHIBURI_NOTO, 0.90s / 18 ticks)
+                // Vẩy máu Chiburi & Tra kiếm vào vỏ Koiguchi (1:1 Damascus CHIBURI_NOTO, 0.90s
+                // / 18 ticks)
                 if (alpha < 0.089F) {
                     float u = smootherstep(alpha / 0.089F);
                     lerpKeyPose(p, KP_CHUDAN_STANCE, KP_CHIB_P1A_TEMPLE, u, 1.0F, 0.70F, 0.78F);
@@ -946,7 +985,8 @@ public final class MuramasaAnimManager {
                     lerpKeyPose(p, KP_CHIB_P2_NOTO_TIP, KP_CHIB_P3A_PAUSE, push, 1.0F, 0.35F, 0.68F);
                 } else {
                     float lock = smootherstep((alpha - 0.889F) / 0.111F);
-                    lerpKeyPose(p, KP_CHIB_P3A_PAUSE, KP_SHEATHED_IDLE, lock, 1.0F, (1.0F - lock) * 0.25F, 0.65F * (1.0F - lock * 0.5F));
+                    lerpKeyPose(p, KP_CHIB_P3A_PAUSE, KP_SHEATHED_IDLE, lock, 1.0F, (1.0F - lock) * 0.25F,
+                            0.65F * (1.0F - lock * 0.5F));
                 }
             }
         }
@@ -995,7 +1035,7 @@ public final class MuramasaAnimManager {
     }
 
     private static void lerpKeyPose(FullBodyPose p, KeyPose a, KeyPose b, float t,
-                                    float elbowW, float kneeW, float legW) {
+            float elbowW, float kneeW, float legW) {
         p.reset();
         p.armWeight = 1.0F;
         p.legWeight = legW;

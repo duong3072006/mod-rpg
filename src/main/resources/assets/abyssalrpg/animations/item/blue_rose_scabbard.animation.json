@@ -1,0 +1,18 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.blue_rose_scabbard.idle": {
+      "loop": true,
+      "animation_length": 2.000,
+      "bones": {}
+    },
+    "animation.blue_rose_scabbard.draw": {
+      "animation_length": 0.300,
+      "bones": {}
+    },
+    "animation.blue_rose_scabbard.sheath": {
+      "animation_length": 0.280,
+      "bones": {}
+    }
+  }
+}

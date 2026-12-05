@@ -1,0 +1,73 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.blue_rose_sword.draw": {
+      "animation_length": 0.300,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.sheath": {
+      "animation_length": 0.280,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.idle": {
+      "loop": true,
+      "animation_length": 2.400,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.sprint": {
+      "loop": true,
+      "animation_length": 0.800,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.airborne": {
+      "loop": true,
+      "animation_length": 1.000,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.sneak": {
+      "loop": true,
+      "animation_length": 1.200,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.attack_1": {
+      "animation_length": 0.280,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.attack_2": {
+      "animation_length": 0.280,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.attack_3": {
+      "animation_length": 0.300,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.attack_4": {
+      "animation_length": 0.340,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.attack_5": {
+      "animation_length": 0.440,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.air_slash": {
+      "animation_length": 0.360,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.dash_thrust": {
+      "animation_length": 0.300,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.crouch_uppercut": {
+      "animation_length": 0.320,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.weapon_art_1": {
+      "animation_length": 0.560,
+      "bones": {}
+    },
+    "animation.blue_rose_sword.weapon_art_2": {
+      "animation_length": 0.640,
+      "bones": {}
+    }
+  }
+}

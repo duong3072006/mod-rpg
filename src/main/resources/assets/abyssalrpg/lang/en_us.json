@@ -325,5 +325,17 @@
   "tooltip.abyssalrpg.crimson_polearm.scythe_perk": "Crimson Harvest · Balemoon Cross · 360° Orbit · Crimson Guillotine",
   "tooltip.abyssalrpg.crimson_polearm.controls": "[%s] Transform · [%s] Signature Skill · [RMB] Guard & Parry",
   "message.abyssalrpg.crimson_polearm.to_scythe": "Crimson Moon's Semblance — BLOOD SCYTHE UNLEASHED!",
-  "message.abyssalrpg.crimson_polearm.to_spear": "Crimson Moon's Semblance — Retracted to Spear Form."
+  "message.abyssalrpg.crimson_polearm.to_spear": "Crimson Moon's Semblance — Retracted to Spear Form.",
+  "item.abyssalrpg.night_sky_blade": "Night-Sky Blade",
+  "tooltip.abyssalrpg.night_sky_blade.subtitle": "Black Swordsman (One-Handed · Dual-Wield Ready: +15%% DMG with any offhand sword)",
+  "tooltip.abyssalrpg.night_sky_blade.combo": "[LMB] 5-Hit Sword Skill Combo: Vertical · Horizontal · Slant · Sonic Leap · Vorpal Strike",
+  "tooltip.abyssalrpg.night_sky_blade.contextual": "Contextual Skills: Air Slash · Dash Thrust · Crouch Uppercut",
+  "tooltip.abyssalrpg.night_sky_blade.guard": "[Hold RMB] Sword Guard (-70%% DMG) & 0.20s Timed Parry · [%s] Sheathe / Draw Scabbard",
+  "tooltip.abyssalrpg.night_sky_blade.arts": "[%s] Enhance Armament (Dual: Double Circular) · [Shift+%s] Release Recollection (Dual: Starburst Stream 16-Hit!)",
+  "item.abyssalrpg.blue_rose_sword": "Blue Rose Sword",
+  "tooltip.abyssalrpg.blue_rose_sword.subtitle": "Eternal Ice Blade (One-Handed · Dual-Wield Ready: +15%% DMG with Night-Sky or any sword)",
+  "tooltip.abyssalrpg.blue_rose_sword.combo": "[LMB] 5-Hit Glacial Swordplay Combo: Chill Slash · Frost Sweep · Ice Slant · Crystal Leap · Glacial Piercer",
+  "tooltip.abyssalrpg.blue_rose_sword.contextual": "Contextual Skills: Air Slash (Sprint+Jump: Sonic Leap) · Dash Thrust · Crouch Uppercut",
+  "tooltip.abyssalrpg.blue_rose_sword.guard": "[Hold RMB] Glacial Guard (-70%% DMG) & 0.20s Frost Parry · [%s] Sheathe / Draw Left-Hip Scabbard",
+  "tooltip.abyssalrpg.blue_rose_sword.arts": "[%s] Frost Bloom (Dual: Double Circular) · [Shift+%s] Blue Rose Freeze (Dual: Starburst Stream 16-Hit!)"
 }

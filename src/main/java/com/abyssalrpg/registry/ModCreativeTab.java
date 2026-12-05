@@ -19,9 +19,11 @@ public final class ModCreativeTab {
             AbyssalRpgMod.id("abyssal_tab"),
             FabricItemGroup.builder()
                     .title(Component.translatable("itemGroup.abyssalrpg.main"))
-                    .icon(() -> new ItemStack(ModItems.DUAL_KNIFE != null ? ModItems.DUAL_KNIFE : ModItems.OVERLORD_CROWN))
+                    .icon(() -> new ItemStack(
+                            ModItems.DUAL_KNIFE != null ? ModItems.DUAL_KNIFE : ModItems.OVERLORD_CROWN))
                     .displayItems((params, output) -> {
-                        // Signature Two-Handed Weapons (`abyssalrpg:dual_knife`, `abyssalrpg:togetsu`) & Endgame Nightmare Knight Armor Set
+                        // Signature Two-Handed Weapons (`abyssalrpg:dual_knife`, `abyssalrpg:togetsu`)
+                        // & Endgame Nightmare Knight Armor Set
                         if (ModItems.DUAL_KNIFE != null) {
                             output.accept(ModItems.DUAL_KNIFE);
                         }
@@ -42,6 +44,12 @@ public final class ModCreativeTab {
                         }
                         if (ModItems.CRIMSON_POLEARM != null) {
                             output.accept(ModItems.CRIMSON_POLEARM);
+                        }
+                        if (ModItems.NIGHT_SKY_BLADE != null) {
+                            output.accept(ModItems.NIGHT_SKY_BLADE);
+                        }
+                        if (ModItems.BLUE_ROSE_SWORD != null) {
+                            output.accept(ModItems.BLUE_ROSE_SWORD);
                         }
                         if (ModItems.NIGHTMARE_HELMET != null) {
                             output.accept(ModItems.NIGHTMARE_HELMET);
@@ -80,7 +88,8 @@ public final class ModCreativeTab {
                                 enchantRegistry.get(key).ifPresent(holder -> {
                                     int maxLv = holder.value().getMaxLevel();
                                     for (int lv = 1; lv <= maxLv; lv++) {
-                                        output.accept(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(holder, lv)));
+                                        output.accept(EnchantedBookItem
+                                                .createForEnchantment(new EnchantmentInstance(holder, lv)));
                                     }
                                 });
                             }
@@ -110,11 +119,11 @@ public final class ModCreativeTab {
                         output.accept(ModItems.NIGHTMARE_KNIGHT_SPAWN_EGG);
                         output.accept(ModItems.CYCLOPS_WARDEN_SPAWN_EGG);
                     })
-                    .build()
-    );
+                    .build());
 
     public static void init() {
     }
 
-    private ModCreativeTab() {}
+    private ModCreativeTab() {
+    }
 }

@@ -1,10 +1,12 @@
 package com.abyssalrpg.mixin;
 
+import com.abyssalrpg.combat.BlueRoseCombatHandler;
 import com.abyssalrpg.combat.CrimsonPolearmCombatHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
 import com.abyssalrpg.combat.MuramasaCombatHandler;
+import com.abyssalrpg.combat.NightSkyCombatHandler;
 import com.abyssalrpg.combat.SeaWeaponsCombatHandler;
 import com.abyssalrpg.combat.TogetsuCombatHandler;
 import net.minecraft.world.entity.Entity;
@@ -17,7 +19,8 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Móc nối an toàn vào `Player.attack(Entity)` cho Dual Blade, Togetsu, Excalibur & Katana.
+ * Móc nối an toàn vào `Player.attack(Entity)` cho Dual Blade, Togetsu,
+ * Excalibur & Katana.
  */
 @Mixin(Player.class)
 public abstract class PlayerMixin {
@@ -42,6 +45,12 @@ public abstract class PlayerMixin {
     @Unique
     private KatanaCombatHandler.ActiveHitContext abyssalrpg$activeKatanaHit;
 
+    @Unique
+    private NightSkyCombatHandler.ActiveHitContext abyssalrpg$activeNightSkyHit;
+
+    @Unique
+    private BlueRoseCombatHandler.ActiveHitContext abyssalrpg$activeBlueRoseHit;
+
     @Inject(method = "attack", at = @At("HEAD"))
     private void abyssalrpg$beginDualBladeAttack(Entity target, CallbackInfo ci) {
         Player self = (Player) (Object) this;
@@ -52,16 +61,11 @@ public abstract class PlayerMixin {
         this.abyssalrpg$activeMuramasaHit = MuramasaCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeCrimsonPolearmHit = CrimsonPolearmCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeKatanaHit = KatanaCombatHandler.beginPlayerAttack(self, target);
+        this.abyssalrpg$activeNightSkyHit = NightSkyCombatHandler.beginPlayerAttack(self, target);
+        this.abyssalrpg$activeBlueRoseHit = BlueRoseCombatHandler.beginPlayerAttack(self, target);
     }
 
-    @ModifyArg(
-            method = "attack",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/Entity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"
-            ),
-            index = 1
-    )
+    @ModifyArg(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"), index = 1)
     private float abyssalrpg$scaleDualBladeAttackDamage(float amount) {
         if (this.abyssalrpg$activeDualBladeHit != null) {
             return DualBladeCombatHandler.modifyAttackDamage(amount);
@@ -83,6 +87,12 @@ public abstract class PlayerMixin {
         }
         if (this.abyssalrpg$activeKatanaHit != null) {
             return KatanaCombatHandler.modifyAttackDamage(amount);
+        }
+        if (this.abyssalrpg$activeNightSkyHit != null) {
+            return NightSkyCombatHandler.modifyAttackDamage(amount);
+        }
+        if (this.abyssalrpg$activeBlueRoseHit != null) {
+            return BlueRoseCombatHandler.modifyAttackDamage(amount);
         }
         return amount;
     }
@@ -124,6 +134,15 @@ public abstract class PlayerMixin {
             this.abyssalrpg$activeKatanaHit = null;
             KatanaCombatHandler.finishPlayerAttack(ctx);
         }
+        if (this.abyssalrpg$activeNightSkyHit != null) {
+            NightSkyCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeNightSkyHit;
+            this.abyssalrpg$activeNightSkyHit = null;
+            NightSkyCombatHandler.finishPlayerAttack(ctx);
+        }
+        if (this.abyssalrpg$activeBlueRoseHit != null) {
+            BlueRoseCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeBlueRoseHit;
+            this.abyssalrpg$activeBlueRoseHit = null;
+            BlueRoseCombatHandler.finishPlayerAttack(ctx);
+        }
     }
 }
-

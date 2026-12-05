@@ -325,5 +325,17 @@
   "tooltip.abyssalrpg.crimson_polearm.scythe_perk": "Hoành Trảm · Chém Chéo · Viên Vũ 360° · Chém Dứt Điểm",
   "tooltip.abyssalrpg.crimson_polearm.controls": "[%s] Đổi Dạng · [%s] Skill Đặc Trưng · [Chuột Phải] Đỡ & Parry",
   "message.abyssalrpg.crimson_polearm.to_scythe": "Hình Dạng Xích Nguyệt — GIẢI PHÓNG LƯỠI HÁI HUYẾT NGUYỆT!",
-  "message.abyssalrpg.crimson_polearm.to_spear": "Hình Dạng Xích Nguyệt — Thu về Dạng Thương."
+  "message.abyssalrpg.crimson_polearm.to_spear": "Hình Dạng Xích Nguyệt — Thu về Dạng Thương.",
+  "item.abyssalrpg.night_sky_blade": "Kiếm Bầu Trời Đêm (Night-Sky Blade)",
+  "tooltip.abyssalrpg.night_sky_blade.subtitle": "Hắc Kiếm Sĩ (1 Tay · Hỗ Trợ Song Kiếm +15%% ST khi cầm thêm kiếm ở tay phụ)",
+  "tooltip.abyssalrpg.night_sky_blade.combo": "[Chuột Trái] Combo 5 Nhịp Kiếm Kỹ: Vertical · Horizontal · Slant · Sonic Leap · Vorpal Strike",
+  "tooltip.abyssalrpg.night_sky_blade.contextual": "Đòn Ngữ Cảnh: Air Slash (Trên không) · Dash Thrust (Chạy đâm) · Crouch Uppercut (Ngồi hất)",
+  "tooltip.abyssalrpg.night_sky_blade.guard": "[Giữ Chuột Phải] Đỡ Kiếm (-70%% ST) & Parry 0.20s · [%s] Thu Kiếm Về Vỏ / Rút Kiếm",
+  "tooltip.abyssalrpg.night_sky_blade.arts": "[%s] Enhance Armament (Song Kiếm: Double Circular) · [Shift+%s] Release Recollection (Song Kiếm: STARBURST STREAM 16 Liên Trảm!)",
+  "item.abyssalrpg.blue_rose_sword": "Băng Kiếm Hoa Hồng Xanh (Blue Rose Sword)",
+  "tooltip.abyssalrpg.blue_rose_sword.subtitle": "Kiếm Băng Vĩnh Cửu (1 Tay · Hỗ Trợ Song Kiếm +15%% ST cùng Night-Sky hoặc bất kỳ kiếm nào)",
+  "tooltip.abyssalrpg.blue_rose_sword.combo": "[Chuột Trái] Combo 5 Nhịp Băng Kiếm: Băng Trảm · Quét Tuyết · Chéo Sương · Băng Đột · Hoa Hồng Xuyên Tâm",
+  "tooltip.abyssalrpg.blue_rose_sword.contextual": "Đòn Ngữ Cảnh: Air Slash (Chạy+Nhảy: Sonic Leap) · Dash Thrust · Crouch Uppercut",
+  "tooltip.abyssalrpg.blue_rose_sword.guard": "[Giữ Chuột Phải] Đỡ Băng (-70%% ST) & Parry Đóng Băng 0.20s · [%s] Thu Vỏ / Rút Kiếm",
+  "tooltip.abyssalrpg.blue_rose_sword.arts": "[%s] Frost Bloom (Song Kiếm: Double Circular) · [Shift+%s] Blue Rose Freeze (Song Kiếm: STARBURST STREAM 16 Liên Trảm!)"
 }
