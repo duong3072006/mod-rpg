@@ -53,20 +53,22 @@ public final class BlueRoseScabbardFeatureRenderer
         } else if (main.is(ModItems.BLUE_ROSE_SWORD)) {
             sprintBlend = BlueRoseMixinBridge.getSprintBlend(player.getId(), partialTicks);
         } else {
-            sprintBlend = Math.max(
-                    NightSkyMixinBridge.getUnarmedSprintBlend(player.getId(), partialTicks),
-                    player.isSprinting() ? 1.0F : 0.0F);
+            sprintBlend = NightSkyMixinBridge.getUnarmedSprintBlend(player.getId(), partialTicks);
         }
 
         poseStack.pushPose();
         this.getParentModel().body.translateAndRotate(poseStack);
 
-        // 1. Vỏ Night-Sky Blade sau lưng (chỉ vẽ chuôi trong vỏ khi kiếm KHÔNG đang cầm rút trên tay chính/phụ!)
+        // 1. Vỏ Night-Sky Blade sau lưng (ẩn tuyệt đối lưỡi/chuôi trong bao khi đang cầm rút hoặc cắm kiếm [R]!)
         if (!nightSkyStack.isEmpty()) {
-            boolean nsHeldDrawn = (main.is(ModItems.NIGHT_SKY_BLADE)
-                    && !NightSkyMixinBridge.isSwordInHipScabbard(player, partialTicks))
+            boolean nsPlantingR = main.is(ModItems.NIGHT_SKY_BLADE)
+                    && NightSkyMixinBridge.getActiveAction(player, partialTicks)
+                            == com.abyssalrpg.client.anim.nightsky.NightSkyActionType.WEAPON_ART_2;
+            boolean nsHeldDrawn = nsPlantingR
+                    || (main.is(ModItems.NIGHT_SKY_BLADE)
+                            && !NightSkyMixinBridge.isSwordInHipScabbard(player, partialTicks))
                     || (off.is(ModItems.NIGHT_SKY_BLADE)
-                    && !NightSkyMixinBridge.shouldHideOffhandNightSky(player, partialTicks));
+                            && !NightSkyMixinBridge.shouldHideOffhandNightSky(player, partialTicks));
             boolean nsSheathed = !nsHeldDrawn;
             NightSkyBladeGeoRenderer.renderBackScabbard(
                     nightSkyStack, poseStack, bufferSource, packedLight, OverlayTexture.NO_OVERLAY,
@@ -78,12 +80,16 @@ public final class BlueRoseScabbardFeatureRenderer
             }
         }
 
-        // 2. Vỏ Blue Rose Sword sau lưng (chỉ vẽ chuôi trong vỏ khi kiếm KHÔNG đang cầm rút trên tay chính/phụ!)
+        // 2. Vỏ Blue Rose Sword sau lưng (ẩn tuyệt đối lưỡi/chuôi trong bao khi đang cầm rút hoặc cắm kiếm [R]!)
         if (!blueRoseStack.isEmpty()) {
-            boolean brHeldDrawn = (main.is(ModItems.BLUE_ROSE_SWORD)
-                    && !BlueRoseMixinBridge.isSwordInHipScabbard(player, partialTicks))
+            boolean brPlantingR = main.is(ModItems.BLUE_ROSE_SWORD)
+                    && BlueRoseMixinBridge.getActiveAction(player, partialTicks)
+                            == com.abyssalrpg.client.anim.bluerose.BlueRoseActionType.WEAPON_ART_2;
+            boolean brHeldDrawn = brPlantingR
+                    || (main.is(ModItems.BLUE_ROSE_SWORD)
+                            && !BlueRoseMixinBridge.isSwordInHipScabbard(player, partialTicks))
                     || (off.is(ModItems.BLUE_ROSE_SWORD)
-                    && !BlueRoseMixinBridge.shouldHideOffhandBlueRose(player, partialTicks));
+                            && !BlueRoseMixinBridge.shouldHideOffhandBlueRose(player, partialTicks));
             boolean brSheathed = !brHeldDrawn && BlueRoseScabbardRenderHelper.isSwordSheathed(player, partialTicks);
             BlueRoseSwordGeoRenderer.renderBackScabbard(
                     blueRoseStack, poseStack, bufferSource, packedLight, OverlayTexture.NO_OVERLAY,
@@ -94,6 +100,11 @@ public final class BlueRoseScabbardFeatureRenderer
                         brSheathed, true, sprintBlend);
             }
         }
+
+        // 3. Đôi Cánh Ý Niệm (Incarnation Wings — #FFD54F -> #FFF8E1, alpha 0.45, FULL_BRIGHT)
+        //    gắn trực tiếp lên lưng playerModel.body nên uốn lượn mềm mại theo mọi chuyển động nhân vật!
+        com.abyssalrpg.client.renderer.vfx.KiritoVfxRenderer.renderIncarnationWings(
+                poseStack, bufferSource, player, partialTicks, sprintBlend, limbSwingAmount);
 
         poseStack.popPose();
     }

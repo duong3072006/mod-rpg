@@ -13,6 +13,7 @@ import com.abyssalrpg.config.WeaponsConfig;
 import com.abyssalrpg.registry.ModItems;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -66,6 +67,32 @@ public abstract class GameRendererMixin {
         LocalPlayer player = this.minecraft.player;
         if (player != null && abyssalrpg$isHoldingCustomWeapon(player)) {
             ci.cancel();
+        }
+    }
+
+    /**
+     * Độ nghiêng camera cực nhẹ (±1.2° camera roll) ở các đòn kết liễu góc nhìn thứ nhất
+     * CHỈ dành cho Night Sky Sword & Blue Rose Sword (không ảnh hưởng bất kỳ vũ khí nào khác!).
+     */
+    @Inject(method = "bobHurt", at = @At("TAIL"))
+    private void abyssalrpg$applyKiritoFinisherCameraRoll(PoseStack poseStack, float partialTicks, CallbackInfo ci) {
+        LocalPlayer player = this.minecraft.player;
+        if (player == null || !this.minecraft.options.getCameraType().isFirstPerson()) {
+            return;
+        }
+        ItemStack main = player.getMainHandItem();
+        FullBodyPose pose = null;
+        float age = player.tickCount + partialTicks;
+        float limbPos = player.walkAnimation.position(partialTicks);
+        float limbSpd = player.walkAnimation.speed(partialTicks);
+        if (main.is(ModItems.NIGHT_SKY_BLADE)) {
+            pose = NightSkyMixinBridge.evaluateFullBodyPose(player, partialTicks, limbPos, limbSpd, age);
+        } else if (main.is(ModItems.BLUE_ROSE_SWORD)) {
+            pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTicks, limbPos, limbSpd, age);
+        }
+        if (pose != null && Math.abs(pose.firstPersonCameraRollDeg) > 0.02F) {
+            float clampedRoll = Mth.clamp(pose.firstPersonCameraRollDeg, -1.2F, +1.2F);
+            poseStack.mulPose(Axis.ZP.rotationDegrees(clampedRoll));
         }
     }
 

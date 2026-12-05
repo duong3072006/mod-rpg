@@ -186,7 +186,9 @@ public abstract class AbstractGeoMythicBoss extends AbstractAbyssalBoss implemen
                         com.abyssalrpg.combat.TogetsuCombatHandler.getActiveArmorPierceFraction(this, source)),
                 Math.max(
                         com.abyssalrpg.combat.KatanaCombatHandler.getActiveArmorPierceFraction(this, source),
-                        com.abyssalrpg.combat.SeaWeaponsCombatHandler.getActiveArmorPierceFraction(this, source)));
+                        Math.max(
+                                com.abyssalrpg.combat.SeaWeaponsCombatHandler.getActiveArmorPierceFraction(this, source),
+                                com.abyssalrpg.combat.KiritoDualBladesHandler.getActiveArmorPierceFraction(this, source))));
         float reduction = computeEffectiveDefensePoints(rawDamage, pierce) / 25.0f;
         float reduced = rawDamage * (1.0f - reduction);
         float minDmg = Math.max(0.0f, getMinDamagePerHit());

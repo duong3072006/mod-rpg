@@ -57,22 +57,30 @@ public abstract class MinecraftAttackMixin {
             return;
         }
         if (isBlueRoseSword) {
+            boolean blocked;
             if (this.hitResult == null
                     || this.hitResult.getType() == HitResult.Type.MISS
                     || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
-                BlueRoseClientState.onClientAirSwing((Minecraft) (Object) this);
+                blocked = BlueRoseClientState.onClientAirSwing((Minecraft) (Object) this);
             } else {
-                BlueRoseClientState.onClientEntitySwing((Minecraft) (Object) this);
+                blocked = BlueRoseClientState.onClientEntitySwing((Minecraft) (Object) this);
+            }
+            if (blocked) {
+                cir.setReturnValue(false);
             }
             return;
         }
         if (isNightSkyBlade) {
+            boolean blocked;
             if (this.hitResult == null
                     || this.hitResult.getType() == HitResult.Type.MISS
                     || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
-                NightSkyClientState.onClientAirSwing((Minecraft) (Object) this);
+                blocked = NightSkyClientState.onClientAirSwing((Minecraft) (Object) this);
             } else {
-                NightSkyClientState.onClientEntitySwing((Minecraft) (Object) this);
+                blocked = NightSkyClientState.onClientEntitySwing((Minecraft) (Object) this);
+            }
+            if (blocked) {
+                cir.setReturnValue(false);
             }
             return;
         }

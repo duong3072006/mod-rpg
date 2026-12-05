@@ -51,9 +51,13 @@ public abstract class PlayerMixin {
     @Unique
     private BlueRoseCombatHandler.ActiveHitContext abyssalrpg$activeBlueRoseHit;
 
-    @Inject(method = "attack", at = @At("HEAD"))
+    @Inject(method = "attack", at = @At("HEAD"), cancellable = true)
     private void abyssalrpg$beginDualBladeAttack(Entity target, CallbackInfo ci) {
         Player self = (Player) (Object) this;
+        if (com.abyssalrpg.combat.KiritoDualBladesHandler.isServerAttackBlocked(self)) {
+            ci.cancel();
+            return;
+        }
         this.abyssalrpg$activeDualBladeHit = DualBladeCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeTogetsuHit = TogetsuCombatHandler.beginPlayerAttack(self, target);
         this.abyssalrpg$activeExcaliburHit = ExcaliburCombatHandler.beginPlayerAttack(self, target);

@@ -278,6 +278,10 @@ public final class NightSkyBladeGeoRenderer extends GeoItemRenderer<NightSkyBlad
         this.hideSheathedBladeBone = hideBlade;
         try {
             super.renderByItem(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay);
+            if (variant == Variant.SWORD && !hideBlade && currentRenderEntityId != -1) {
+                com.abyssalrpg.client.renderer.vfx.KiritoVfxRenderer.renderIncarnationBladeAura(
+                        poseStack, bufferSource, currentRenderEntityId, 0.22F, 2.20F, 0.088F);
+            }
         } finally {
             this.activeVariant = prev;
             this.hideSheathedBladeBone = prevHide;

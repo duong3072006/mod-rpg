@@ -103,7 +103,8 @@ public abstract class LivingEntityMixin {
                 || CrimsonPolearmCombatHandler.tryParryIncomingDamage(self, source, amount)
                 || NightSkyCombatHandler.tryGuardOrParryIncomingDamage(self, source, amount)
                 || BlueRoseCombatHandler.tryGuardOrParryIncomingDamage(self, source, amount)
-                || KiritoDualBladesHandler.tryMitigateSkillDamage(self, source, amount))) {
+                || KiritoDualBladesHandler.tryMitigateSkillDamage(self, source, amount)
+                || KiritoDualBladesHandler.isAttackerIncapacitated(source))) {
             cir.setReturnValue(false);
         }
     }
@@ -156,7 +157,9 @@ public abstract class LivingEntityMixin {
                                 SeaWeaponsCombatHandler.getActiveArmorPierceFraction(self, source),
                                 Math.max(
                                         ExcaliburCombatHandler.getActiveArmorPierceFraction(self, source),
-                                        KatanaCombatHandler.getActiveArmorPierceFraction(self, source)))));
+                                        Math.max(
+                                                KatanaCombatHandler.getActiveArmorPierceFraction(self, source),
+                                                KiritoDualBladesHandler.getActiveArmorPierceFraction(self, source))))));
         float current = cir.getReturnValueF();
         if (pierce > 0.0f) {
             float armor = self.getArmorValue();

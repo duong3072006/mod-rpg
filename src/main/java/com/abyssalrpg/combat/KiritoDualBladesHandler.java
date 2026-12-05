@@ -1,5 +1,6 @@
 package com.abyssalrpg.combat;
 
+import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.item.BlueRoseSwordItem;
 import com.abyssalrpg.item.NightSkyBladeItem;
 import com.abyssalrpg.network.BlueRoseSyncPayload;
@@ -8,7 +9,12 @@ import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.network.NightSkySyncPayload;
 import com.abyssalrpg.registry.ModItems;
 import com.abyssalrpg.registry.ModSounds;
+import com.abyssalrpg.util.SmoothAnimMath;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,13 +25,24 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -34,32 +51,167 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Hệ thống Tuyệt Kỹ Song Kiếm **Kirito Dual Blades (`Starburst Stream` 16 Liên Trảm + `Double Circular` 360° Kép)**
- * kích hoạt tự động khi người chơi cầm Song Kiếm với **Night-Sky Blade** và/hoặc **Blue Rose Sword**:
- * - **`[R]` (`DOUBLE CIRCULAR` — 2 Nhát Xoáy 360° Kép, 6s CD):** Lướt lao tới kèm 2 vòng chém 360° ngược chiều
- *   liên tiếp (`1.45×` + `1.70×` ATK), có dash i-frame `0.4s` & tự động đóng băng nếu có Blue Rose Sword!
- * - **`Shift + [R]` (`STARBURST STREAM` — 16 Liên Trảm Huyền Thoại, 12s CD):** Chuỗi **16 nhát chém liên thanh thực thụ**
- *   trong `2.40 giây` (`48 ticks`), nhịp tăng tốc dần đúng chuẩn anime SAO, mỗi nhát đều phá i-frame mục tiêu,
- *   lướt bám sát đối thủ, âm thanh thép tăng cao độ từng nhát, kết liễu bằng **Nhát 15 Hất X-Uppercut** và
- *   **Nhát 16 Song Kiếm Xuyên Phá Bùng Nổ (`2.60×` ATK + Sóng Băng Tinh Tú)**!
+ * Hệ thống chiến đấu + chống spam + VFX hợp nhất cho **Night Sky Sword** & **Blue Rose Sword** (*SAO: Alicization*):
+ * - **Anti-Spam Timing & Global Cast Lock:**
+ *   * Song Kiếm (10-Hit Combo): giãn cách `6 ticks` (`0.30s`), cửa sổ `40 ticks` (`2.0s`), hồi thế sau Hit 10 `18 ticks` (`0.90s`).
+ *   * Cầm lẻ 1 Kiếm (5-Hit Combo): giãn cách `11 ticks` (`0.55s`), cửa sổ `45 ticks` (`2.25s`), hồi thế sau Hit 5 `20 ticks` (`1.00s`).
+ *   * Guard / Perfect Parry: cửa sổ `5 ticks` đầu; nhả nút hoặc hụt Parry áp `parryCooldown = 24 ticks` (`1.20s`).
+ *   * Global Cast Lock: `[RMB]` Skill khóa `12–14 ticks` (CD cố định `6.0s` = `120t`); `[R]` Ultimate khóa `26–30 ticks` (CD cố định `14.0s` = `280t`).
+ *   * Action Bar HUD: hiển thị liên tục `[RMB] ...s | [R] ...s` khi cầm kiếm.
  */
 public final class KiritoDualBladesHandler {
-    private static final long DOUBLE_CIRCULAR_CD_TICKS = 120L;   // 6.0s
-    private static final long STARBURST_STREAM_CD_TICKS = 240L;  // 12.0s
+    // Anti-spam pacing & combo windows (ticks)
+    public static final long DUAL_ATTACK_PACING_TICKS = 6L;        // 0.30s
+    public static final long DUAL_COMBO_WINDOW_TICKS = 40L;        // 2.00s
+    public static final long DUAL_FINISHER_RECOVERY_TICKS = 18L;   // 0.90s sau Hit 10
 
-    // 16 nhịp Starburst Stream tăng tốc dần -> khoảng dừng kịch tính trước Nhát 15 (X-Uppercut) & Nhát 16 (Finisher)!
+    public static final long SOLO_ATTACK_PACING_TICKS = 11L;       // 0.55s
+    public static final long SOLO_COMBO_WINDOW_TICKS = 45L;        // 2.25s
+    public static final long SOLO_FINISHER_RECOVERY_TICKS = 20L;   // 1.00s sau Hit 5
+
+    public static final long PERFECT_PARRY_WINDOW_TICKS = 5L;
+    public static final long PARRY_COOLDOWN_TICKS = 24L;           // 1.20s chống spam Parry
+    public static final long PARRY_CDR_REDUCE_TICKS = 30L;         // -1.50s hồi chiêu [RMB]/[R] khi Perfect Parry!
+
+    // Fixed Skill Cooldowns & Global Cast Locks (ticks)
+    private static final long RMB_SKILL_CD_TICKS = 120L;           // 6.0s cố định
+    private static final long R_ULTIMATE_CD_TICKS = 280L;          // 14.0s cố định
+
+    private static final int VORPAL_CAST_TICKS = 12;               // 0.60s
+    private static final int SONIC_LEAP_CAST_TICKS = 12;           // 0.60s
+    private static final int DOUBLE_CIRCULAR_TOTAL_TICKS = 8;      // 0.40s (lao 6t easeOutQuart, Hit 1 @t2, Hit 2 @t5, mở khóa @t8!)
+    private static final int NIGHT_SKY_EXPANSION_CAST_TICKS = 26;  // 1.30s
+    private static final int BLUE_ROSE_BLOOM_CAST_TICKS = 30;      // 1.50s (nổ vỡ băng đúng lúc 1.5s!)
+    private static final int STARBURST_TOTAL_TICKS = 18;           // 0.90s = 2t lao áp sát + 13t 16 liên trảm (1-2 hit/t) + 3t chốt hạ X!
+    private static final int ECLIPSE_TOTAL_TICKS = 22;             // 1.10s = 2t lao áp sát + 27 liên trảm siêu tốc + chốt hạ bổ chéo kép @t20-22!
+
+    // Passives & Buffs
+    private static final int MEMORY_MAX_STACKS = 10;
+    private static final long MEMORY_DURATION_TICKS = 120L;        // 6.0s
+    private static final float MEMORY_BONUS_PER_STACK = 0.03F;     // +3%/stack -> max +30%
+    private static final float NIGHT_SKY_BASE_PIERCE = 0.25F;      // 25% armor pierce
+    private static final float VORPAL_STRIKE_PIERCE = 0.50F;       // 50% armor pierce
+    private static final float STARBURST_PIERCE = 0.40F;           // 40% armor pierce
+    private static final float ECLIPSE_PIERCE = 0.60F;             // 60% armor pierce (The Eclipse 27-Hit!)
+
+    private static final int FROST_TRIGGER_STACKS = 4;
+    private static final long FROST_DECAY_TICKS = 160L;            // 8.0s
+    private static final long FROST_HARD_FREEZE_TICKS = 30L;       // 1.5s
+    private static final double FROST_BURST_RADIUS = 2.5;
+    private static final long EXPANSION_ROOT_TICKS = 30L;          // 1.5s trói chân
+    private static final long BLOOM_FREEZE_TICKS = 50L;            // 2.5s đóng băng cứng
+    private static final int BLOOM_SHATTER_DELAY_TICKS = 30;       // 1.5s nổ vỡ hoa hồng băng!
+
+    private static final long INCARNATION_DURATION_TICKS = 160L;   // 8.0s
+    private static final float INCARNATION_CDR_MULT = 0.80F;       // -20% CD
+    private static final double INCARNATION_WAVE_RANGE = 4.5;
+
+    // Starburst Stream (18 ticks): Pha 1 (0-2t lao) + Pha 2 (2-15t tung 1-2 hit/tick) + Pha 3 (15-18t chốt hạ X Hit 16)!
     private static final int[] STARBURST_HIT_TICKS = {
-            2, 5, 8, 10, 13, 16, 18, 21, 23, 26, 28, 31, 33, 36, 40, 46
+            2, 3, 4, 5, 5, 6, 7, 8, 9, 9, 10, 11, 12, 13, 14, 16
     };
-    private static final int STARBURST_TOTAL_TICKS = 48;
+    // The Eclipse (22 ticks): Pha 1 (0-2t lao) + 26 liên trảm siêu tốc (ticks 2..19, 1-2 hit/tick) + Hit 27 Bổ Chéo Kép ở tick 20 (20-22t)!
+    private static final int[] ECLIPSE_HIT_TICKS = {
+            2, 2, 3, 4, 4, 5, 6, 7, 7, 8, 9, 9, 10, 11,
+            12, 12, 13, 14, 14, 15, 16, 17, 17, 18, 19, 19, 20
+    };
+    // Double Circular (8 ticks): Hit 1 tại tick 2, Hit 2 tại tick 5 (lao 6.0b trong 6 ticks đầu easeOutQuart)!
+    private static final int[] DOUBLE_CIRCULAR_HIT_TICKS = { 2, 5 };
 
-    private static final int[] DOUBLE_CIRCULAR_HIT_TICKS = { 4, 11 };
-    private static final int DOUBLE_CIRCULAR_TOTAL_TICKS = 18;
+    // Attribute modifiers
+    private static final ResourceLocation DUAL_BLADES_AS_ID = AbyssalRpgMod.id("kirito_dual_blades_attack_speed");
+    private static final ResourceLocation INCARNATION_MS_ID = AbyssalRpgMod.id("kirito_incarnation_move_speed");
+    private static final AttributeModifier DUAL_BLADES_AS_MOD = new AttributeModifier(
+            DUAL_BLADES_AS_ID, 0.25, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+    private static final AttributeModifier INCARNATION_MS_MOD = new AttributeModifier(
+            INCARNATION_MS_ID, 0.20, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
     private static final Map<UUID, ActiveSkill> ACTIVE = new HashMap<>();
-    private static final ThreadLocal<Boolean> REENTRANT_MITIGATION = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final Map<UUID, PlayerBuffState> PLAYER_BUFFS = new HashMap<>();
+    private static final Map<UUID, FrostTracker> FROST_STACKS = new HashMap<>();
+    private static final Map<UUID, IncapacitateEntry> INCAPACITATED = new HashMap<>();
+    private static final List<PendingBloomShatter> PENDING_SHATTERS = new ArrayList<>();
+
+    private static final ThreadLocal<Float> ACTIVE_PIERCE = new ThreadLocal<>();
 
     private KiritoDualBladesHandler() {}
+
+    private static final class PlayerBuffState {
+        int memoryStacks = 0;
+        long memoryExpireTick = -1L;
+        long incarnationUntilTick = -1L;
+        int dualComboNextStep = 0;
+        long lastDualSwingTick = -100L;
+        long nextAllowedAttackTick = -100L;
+        long globalCastLockUntilTick = -100L;
+        long parryCooldownUntilTick = -100L;
+        long bannerHoldUntilTick = -100L;
+        // Lưu hồi chiêu trên Server PlayerBuffState thay vì sửa ItemStack CUSTOM_DATA
+        // -> Tránh 100% vanilla popup tên kiếm màu tím đè lên chữ [RMB] trên Action Bar!
+        long nightSkyArt1CdUntil = 0L;
+        long nightSkyArt2CdUntil = 0L;
+        long blueRoseArt1CdUntil = 0L;
+        long blueRoseArt2CdUntil = 0L;
+        String lastHudSignature = "";
+        long lastHudSentTick = -100L;
+        boolean showingKiritoHud = false;
+    }
+
+    private static long getSkillCooldownUntil(ServerPlayer sp, boolean isNightSky, boolean isArt2) {
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        if (st == null) return 0L;
+        if (isNightSky) return isArt2 ? st.nightSkyArt2CdUntil : st.nightSkyArt1CdUntil;
+        return isArt2 ? st.blueRoseArt2CdUntil : st.blueRoseArt1CdUntil;
+    }
+
+    private static void setSkillCooldownUntil(ServerPlayer sp, boolean isNightSky, boolean isArt2, long untilTick) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        if (isNightSky) {
+            if (isArt2) st.nightSkyArt2CdUntil = untilTick;
+            else st.nightSkyArt1CdUntil = untilTick;
+        } else {
+            if (isArt2) st.blueRoseArt2CdUntil = untilTick;
+            else st.blueRoseArt1CdUntil = untilTick;
+        }
+    }
+
+    private static final class FrostTracker {
+        int stacks = 0;
+        long expireTick = 0L;
+    }
+
+    private static final class IncapacitateEntry {
+        final WeakReference<LivingEntity> ref;
+        long untilTick;
+        boolean iceFreeze;
+
+        IncapacitateEntry(LivingEntity entity, long untilTick, boolean iceFreeze) {
+            this.ref = new WeakReference<>(entity);
+            this.untilTick = untilTick;
+            this.iceFreeze = iceFreeze;
+        }
+    }
+
+    private static final class PendingBloomShatter {
+        final UUID playerId;
+        final ServerLevel level;
+        final Vec3 center;
+        final float damage;
+        final double radius;
+        final byte style;
+        int ticksRemaining;
+
+        PendingBloomShatter(UUID playerId, ServerLevel level, Vec3 center, float damage,
+                            double radius, byte style, int ticksRemaining) {
+            this.playerId = playerId;
+            this.level = level;
+            this.center = center;
+            this.damage = damage;
+            this.radius = radius;
+            this.style = style;
+            this.ticksRemaining = ticksRemaining;
+        }
+    }
 
     private static final class ActiveSkill {
         final UUID playerId;
@@ -68,20 +220,40 @@ public final class KiritoDualBladesHandler {
         final int[] hitTicks;
         final byte rightStyle;
         final byte leftStyle;
-        final boolean hasBlueRose;
+        final Vec3 dashStart;
+        final Vec3 dashEnd;
+        final int dashTicks;
+        @Nullable
+        UUID lockedTargetId;
         int elapsedTicks = 0;
         int nextHitIdx = 0;
+        boolean landedAnyHit = false;
 
         ActiveSkill(UUID playerId, byte skillType, int totalTicks, int[] hitTicks,
-                    byte rightStyle, byte leftStyle, boolean hasBlueRose) {
+                    byte rightStyle, byte leftStyle, @Nullable UUID lockedTargetId,
+                    Vec3 dashStart, Vec3 dashEnd, int dashTicks) {
             this.playerId = playerId;
             this.skillType = skillType;
             this.totalTicks = totalTicks;
             this.hitTicks = hitTicks;
             this.rightStyle = rightStyle;
             this.leftStyle = leftStyle;
-            this.hasBlueRose = hasBlueRose;
+            this.lockedTargetId = lockedTargetId;
+            this.dashStart = dashStart;
+            this.dashEnd = dashEnd;
+            this.dashTicks = dashTicks;
         }
+    }
+
+    /** Trả về `true` khi người chơi cầm ĐỒNG THỜI cả **Night Sky Sword** và **Blue Rose Sword** trên 2 tay! */
+    public static boolean isKiritoTwinBlades(@Nullable Player player) {
+        if (player == null) {
+            return false;
+        }
+        ItemStack main = player.getMainHandItem();
+        ItemStack off = player.getOffhandItem();
+        return (main.is(ModItems.NIGHT_SKY_BLADE) && off.is(ModItems.BLUE_ROSE_SWORD))
+                || (main.is(ModItems.BLUE_ROSE_SWORD) && off.is(ModItems.NIGHT_SKY_BLADE));
     }
 
     public static byte resolveBladeStyle(ItemStack stack) {
@@ -94,98 +266,922 @@ public final class KiritoDualBladesHandler {
         return KiritoSkillVfxPayload.STYLE_GOLD_STEEL;
     }
 
-    public static boolean isSkillActive(LivingEntity entity) {
+    public static boolean isSkillActive(@Nullable LivingEntity entity) {
         return entity != null && ACTIVE.containsKey(entity.getUUID());
     }
 
     public static void onPlayerDisconnect(ServerPlayer player) {
-        ACTIVE.remove(player.getUUID());
+        UUID id = player.getUUID();
+        ACTIVE.remove(id);
+        PLAYER_BUFFS.remove(id);
+        removeTransientModifier(player, Attributes.ATTACK_SPEED, DUAL_BLADES_AS_ID);
+        removeTransientModifier(player, Attributes.MOVEMENT_SPEED, INCARNATION_MS_ID);
     }
 
-    /** Miễn sát thương trong pha lướt (`Double Circular` tick 0..8 & `Starburst Stream` Finisher tick 44..48) và giảm 50% ST khi đang múa 16 liên trảm! */
-    public static boolean tryMitigateSkillDamage(LivingEntity victim, DamageSource source, float amount) {
-        if (Boolean.TRUE.equals(REENTRANT_MITIGATION.get()) || amount <= 0.0F || source == null) {
+    // =========================================================================
+    // 1. GLOBAL CAST LOCK, ATTACK PACING & PARRY ANTI-SPAM
+    // =========================================================================
+
+    public static boolean isCastLocked(@Nullable Player player, long now) {
+        if (player == null) {
             return false;
         }
-        if (!(victim instanceof ServerPlayer sp)) {
-            return false;
-        }
-        ActiveSkill sk = ACTIVE.get(sp.getUUID());
-        if (sk == null) {
-            return false;
-        }
-        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            return false;
-        }
-        boolean dashIframe = (sk.skillType == KiritoSkillVfxPayload.SKILL_DOUBLE_CIRCULAR && sk.elapsedTicks <= 8)
-                || (sk.skillType == KiritoSkillVfxPayload.SKILL_STARBURST_STREAM && sk.elapsedTicks >= 43);
-        if (dashIframe) {
+        if (ACTIVE.containsKey(player.getUUID())) {
             return true;
         }
-        if (sk.skillType == KiritoSkillVfxPayload.SKILL_STARBURST_STREAM) {
-            float reduced = amount * 0.50F;
-            if (reduced > 0.05F) {
-                REENTRANT_MITIGATION.set(Boolean.TRUE);
-                try {
-                    sp.hurt(source, reduced);
-                } finally {
-                    REENTRANT_MITIGATION.set(Boolean.FALSE);
-                }
+        PlayerBuffState st = PLAYER_BUFFS.get(player.getUUID());
+        return st != null && now < st.globalCastLockUntilTick;
+    }
+
+    /** Kiểm tra chặn spam đòn đánh thường phía Server (gọi từ `PlayerMixin.attack` & `handleAirSlash`). */
+    public static boolean isServerAttackBlocked(@Nullable Player player) {
+        if (!(player instanceof ServerPlayer sp) || !(sp.level() instanceof ServerLevel sl)) {
+            return false;
+        }
+        ItemStack main = sp.getMainHandItem();
+        if (!main.is(ModItems.NIGHT_SKY_BLADE) && !main.is(ModItems.BLUE_ROSE_SWORD)) {
+            return false;
+        }
+        long now = sl.getGameTime();
+        if (isCastLocked(sp, now)) {
+            return true;
+        }
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        return st != null && now < st.nextAllowedAttackTick;
+    }
+
+    /** Ghi nhận nhịp giãn cách đánh thường / nghỉ hồi thế sau đòn kết liễu (`Hit 10` = `18t`, `Hit 5` = `20t`). */
+    public static void recordAttackPacing(ServerPlayer sp, long now, boolean isDual, boolean isFinisher) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        long delay = isDual
+                ? (isFinisher ? DUAL_FINISHER_RECOVERY_TICKS : DUAL_ATTACK_PACING_TICKS)
+                : (isFinisher ? SOLO_FINISHER_RECOVERY_TICKS : SOLO_ATTACK_PACING_TICKS);
+        st.nextAllowedAttackTick = Math.max(st.nextAllowedAttackTick, now + delay);
+    }
+
+    public static boolean isParryOffCooldown(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        return st == null || now >= st.parryCooldownUntilTick;
+    }
+
+    public static void triggerParryCooldown(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        st.parryCooldownUntilTick = Math.max(st.parryCooldownUntilTick, now + PARRY_COOLDOWN_TICKS);
+    }
+
+    /** Perfect Parry thành công: giảm ngay `1.5s` (`30 ticks`) hồi chiêu cho cả `[RMB]` và `[R]`! */
+    public static void reduceSkillCooldownsOnParry(ServerPlayer sp, long now, long reduceTicks) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        if (st.nightSkyArt1CdUntil > now) st.nightSkyArt1CdUntil = Math.max(now, st.nightSkyArt1CdUntil - reduceTicks);
+        if (st.nightSkyArt2CdUntil > now) st.nightSkyArt2CdUntil = Math.max(now, st.nightSkyArt2CdUntil - reduceTicks);
+        if (st.blueRoseArt1CdUntil > now) st.blueRoseArt1CdUntil = Math.max(now, st.blueRoseArt1CdUntil - reduceTicks);
+        if (st.blueRoseArt2CdUntil > now) st.blueRoseArt2CdUntil = Math.max(now, st.blueRoseArt2CdUntil - reduceTicks);
+        st.lastHudSignature = "";
+        st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 14L);
+        sp.displayClientMessage(Component.empty()
+                .append(Component.literal("✦ ").withStyle(ChatFormatting.GOLD))
+                .append(Component.literal("PERFECT PARRY · BĂNG PHẢN KÍCH 1.35x").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+                .append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
+                .append(Component.literal("-1.5s CD").withStyle(ChatFormatting.GREEN)), true);
+    }
+
+    /**
+     * Phản đòn **Riposte Slash (`1.2x` sát thương)** cho chế độ cầm lẻ 1 kiếm sau khi `Perfect Parry` thành công!
+     */
+    public static void executeSoloParryRiposte(ServerPlayer sp, ServerLevel sl, @Nullable LivingEntity attacker,
+                                               long now, boolean isNightSky) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 14L);
+        sp.displayClientMessage(Component.empty()
+                .append(Component.literal("✦ ").withStyle(isNightSky ? ChatFormatting.GOLD : ChatFormatting.AQUA))
+                .append(Component.literal("PERFECT PARRY · RIPOSTE SLASH 1.2x")
+                        .withStyle(isNightSky ? ChatFormatting.YELLOW : ChatFormatting.AQUA, ChatFormatting.BOLD)), true);
+
+        byte style = isNightSky ? KiritoSkillVfxPayload.STYLE_NIGHT_SKY : KiritoSkillVfxPayload.STYLE_BLUE_ROSE;
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_SOLO_SLASH, (byte) 2,
+                sp.getX(), sp.getY() + sp.getBbHeight() * 0.56, sp.getZ(),
+                sp.getYRot(), sp.getXRot(), style, style));
+        sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
+                SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 0.95F, isNightSky ? 1.22F : 1.35F);
+
+        if (attacker != null && attacker.isAlive() && attacker.distanceToSqr(sp) <= 25.0) {
+            double baseDmg = sp.getAttributeValue(Attributes.ATTACK_DAMAGE);
+            if (isNightSky) {
+                float dmg = (float) (baseDmg * 1.20F * getMemoryDamageMultiplier(sp, now));
+                dealPiercingHit(sp, attacker, dmg, NIGHT_SKY_BASE_PIERCE, 0);
+                onNightSkyHit(sp, now);
+            } else {
+                float dmg = (float) (baseDmg * 1.20F);
+                attacker.invulnerableTime = 0;
+                attacker.hurt(sp.damageSources().playerAttack(sp), dmg);
+                onBlueRoseHit(sp, sl, attacker, now);
             }
+        }
+    }
+
+    /**
+     * Phản đòn **Asymmetric Deflect** cho Song Kiếm:
+     * - *Night Sky Sword* gạt văng đòn đánh (lóe tia lửa vàng-đen).
+     * - *Blue Rose Sword* đâm xoáy phản kích (**`1.35x` sát thương băng** + tích Băng Giá + giảm **`1.5s` cooldown** `[RMB]`/`[R]`)!
+     */
+    public static void executeDualParryCounterThrust(ServerPlayer sp, ServerLevel sl,
+                                                     @Nullable LivingEntity attacker, long now) {
+        reduceSkillCooldownsOnParry(sp, now, PARRY_CDR_REDUCE_TICKS);
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_DUAL_COMBO, (byte) 5,
+                sp.getX(), sp.getY() + sp.getBbHeight() * 0.56, sp.getZ(),
+                sp.getYRot(), sp.getXRot(),
+                KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+        sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
+                SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 0.90F, 1.48F);
+
+        if (attacker != null && attacker.isAlive() && attacker.distanceToSqr(sp) <= 25.0) {
+            float dmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.35F);
+            attacker.invulnerableTime = 0;
+            attacker.hurt(sp.damageSources().freeze(), dmg);
+            onBlueRoseHit(sp, sl, attacker, now);
+            onNightSkyHit(sp, now);
+        }
+    }
+
+    private static void applyGlobalCastLock(ServerPlayer sp, ServerLevel sl, long now, int durationTicks) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        long lockUntil = now + durationTicks;
+        st.globalCastLockUntilTick = Math.max(st.globalCastLockUntilTick, lockUntil);
+        st.nextAllowedAttackTick = Math.max(st.nextAllowedAttackTick, lockUntil);
+        st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 18L);
+        sp.stopUsingItem();
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_CAST_LOCK, (byte) Math.min(120, durationTicks),
+                sp.getX(), sp.getY(), sp.getZ(), 0.0F, 0.0F, (byte) 0, (byte) 0));
+    }
+
+    // =========================================================================
+    // 2. ARMOR PIERCE & INCAPACITATION HOOKS (LivingEntityMixin & Bosses)
+    // =========================================================================
+
+    public static void setPrimaryHitPierce(float pierce) {
+        ACTIVE_PIERCE.set(pierce);
+    }
+
+    public static void clearPrimaryHitPierce() {
+        ACTIVE_PIERCE.remove();
+    }
+
+    public static float getActiveArmorPierceFraction(@Nullable LivingEntity victim, @Nullable DamageSource source) {
+        Float explicit = ACTIVE_PIERCE.get();
+        if (explicit != null) {
+            return explicit;
+        }
+        if (source == null || !(source.getEntity() instanceof Player player)) {
+            return 0.0F;
+        }
+        ItemStack main = player.getMainHandItem();
+        if (main.is(ModItems.NIGHT_SKY_BLADE)) {
+            return NIGHT_SKY_BASE_PIERCE;
+        }
+        return 0.0F;
+    }
+
+    /** Chặn mob/boss gây sát thương khi đang bị đóng băng cứng / trói chân / khựng Parry! */
+    public static boolean isAttackerIncapacitated(@Nullable DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        Entity attacker = source.getEntity();
+        if (!(attacker instanceof LivingEntity living) || attacker instanceof Player) {
+            return false;
+        }
+        IncapacitateEntry entry = INCAPACITATED.get(living.getUUID());
+        if (entry == null) {
+            return false;
+        }
+        long now = living.level().getGameTime();
+        if (now <= entry.untilTick) {
             return true;
         }
+        INCAPACITATED.remove(living.getUUID());
         return false;
     }
 
+    /** Đóng băng cứng (`iceFreeze = true`) hoặc trói rễ/khựng Parry (`iceFreeze = false`): khóa di chuyển & tấn công! */
+    public static void applyIncapacitate(LivingEntity target, long now, long durationTicks, boolean iceFreeze) {
+        if (target == null || !target.isAlive()) {
+            return;
+        }
+        long until = now + durationTicks;
+        IncapacitateEntry existing = INCAPACITATED.get(target.getUUID());
+        if (existing != null) {
+            existing.untilTick = Math.max(existing.untilTick, until);
+            existing.iceFreeze = existing.iceFreeze || iceFreeze;
+        } else {
+            INCAPACITATED.put(target.getUUID(), new IncapacitateEntry(target, until, iceFreeze));
+        }
+        target.setDeltaMovement(0.0, Math.min(target.getDeltaMovement().y, 0.0), 0.0);
+        target.hurtMarked = true;
+        if (target instanceof Mob mob) {
+            mob.getNavigation().stop();
+        }
+        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, (int) durationTicks, 6, false, false, true));
+        if (iceFreeze) {
+            target.setTicksFrozen(Math.max(target.getTicksFrozen(), 140));
+        }
+    }
+
+    /** Miễn sát thương hoàn toàn trong suốt thi triển **Starburst Stream**, **The Eclipse** & pha lướt **Double Circular**! */
+    public static boolean tryMitigateSkillDamage(LivingEntity victim, DamageSource source, float amount) {
+        if (amount <= 0.0F || source == null || !(victim instanceof ServerPlayer sp)) {
+            return false;
+        }
+        ActiveSkill sk = ACTIVE.get(sp.getUUID());
+        if (sk == null || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return false;
+        }
+        if (sk.skillType == KiritoSkillVfxPayload.SKILL_STARBURST_STREAM
+                || sk.skillType == KiritoSkillVfxPayload.SKILL_THE_ECLIPSE) {
+            return true;
+        }
+        return sk.skillType == KiritoSkillVfxPayload.SKILL_DOUBLE_CIRCULAR && sk.elapsedTicks <= 6;
+    }
+
+    // =========================================================================
+    // 3. PASSIVES: MEMORY ABSORPTION, ETERNAL ICE RESONANCE & INCARNATION
+    // =========================================================================
+
+    public static float getMemoryDamageMultiplier(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        if (st == null || st.memoryStacks <= 0 || now > st.memoryExpireTick) {
+            return 1.0F;
+        }
+        return 1.0F + st.memoryStacks * MEMORY_BONUS_PER_STACK;
+    }
+
+    public static void onNightSkyHit(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        if (now > st.memoryExpireTick) {
+            st.memoryStacks = 0;
+        }
+        st.memoryStacks = Math.min(MEMORY_MAX_STACKS, st.memoryStacks + 1);
+        st.memoryExpireTick = now + MEMORY_DURATION_TICKS;
+    }
+
+    public static void onBlueRoseHit(ServerPlayer sp, ServerLevel sl, LivingEntity target, long now) {
+        if (target == null || !target.isAlive()) {
+            return;
+        }
+        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 1, false, false, true));
+        FrostTracker ft = FROST_STACKS.computeIfAbsent(target.getUUID(), id -> new FrostTracker());
+        if (now > ft.expireTick) {
+            ft.stacks = 0;
+        }
+        ft.stacks++;
+        ft.expireTick = now + FROST_DECAY_TICKS;
+
+        if (ft.stacks >= FROST_TRIGGER_STACKS) {
+            ft.stacks = 0;
+            applyIncapacitate(target, now, FROST_HARD_FREEZE_TICKS, true);
+            float burstDmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.45);
+            Vec3 c = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
+            AABB box = new AABB(c.x - FROST_BURST_RADIUS, c.y - 1.5, c.z - FROST_BURST_RADIUS,
+                    c.x + FROST_BURST_RADIUS, c.y + 2.0, c.z + FROST_BURST_RADIUS);
+            for (LivingEntity nearby : sl.getEntitiesOfClass(LivingEntity.class, box,
+                    e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
+                if (nearby.distanceToSqr(target) <= FROST_BURST_RADIUS * FROST_BURST_RADIUS + 0.35) {
+                    nearby.invulnerableTime = 0;
+                    nearby.hurt(sp.damageSources().freeze(), burstDmg);
+                    nearby.setTicksFrozen(Math.max(nearby.getTicksFrozen(), 100));
+                }
+            }
+            sl.playSound(null, c.x, c.y, c.z, SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.85F, 1.45F);
+            sl.playSound(null, c.x, c.y, c.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.75F);
+            ModNetworking.sendKiritoSkillVfxNearby(sl, c, new KiritoSkillVfxPayload(
+                    sp.getId(), KiritoSkillVfxPayload.SKILL_MAGIC_CIRCLE,
+                    KiritoSkillVfxPayload.CIRCLE_ICE_RESONANCE_BURST,
+                    c.x, target.getY() + 0.08, c.z,
+                    sp.getYRot(), 0.0F, KiritoSkillVfxPayload.STYLE_BLUE_ROSE, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+        }
+    }
+
+    public static boolean isIncarnationActive(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        return st != null && now <= st.incarnationUntilTick;
+    }
+
+    public static void activateIncarnation(ServerPlayer sp, ServerLevel sl, long now) {
+        if (!isKiritoTwinBlades(sp)) {
+            return;
+        }
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        boolean wasActive = now <= st.incarnationUntilTick;
+        st.incarnationUntilTick = now + INCARNATION_DURATION_TICKS;
+        st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 18L);
+        syncPlayerAttributes(sp, now);
+        if (!wasActive) {
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.90F, 1.60F);
+        }
+        // Đồng bộ hào quang vàng kim #FFD54F phủ lên 2 lưỡi kiếm trong 8s (160 ticks)!
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_INCARNATION_SYNC, (byte) 160,
+                sp.getX(), sp.getY(), sp.getZ(), 0.0F, 0.0F,
+                KiritoSkillVfxPayload.STYLE_GOLD_STEEL, KiritoSkillVfxPayload.STYLE_GOLD_STEEL));
+        sp.displayClientMessage(Component.literal("§6✦ §e§lÝ NIỆM (INCARNATION) §7— §f8.0s §6✦"), true);
+    }
+
+    public static long scaleCooldown(ServerPlayer sp, long now, long baseTicks) {
+        return isIncarnationActive(sp, now) ? Math.max(20L, Math.round(baseTicks * INCARNATION_CDR_MULT)) : baseTicks;
+    }
+
+    public static void fireIncarnationWaveIfActive(ServerPlayer sp, ServerLevel sl, long now, byte style,
+                                                   @Nullable Entity excludePrimary) {
+        if (!isIncarnationActive(sp, now)) {
+            return;
+        }
+        Vec3 look = sp.getLookAngle().normalize();
+        Vec3 origin = sp.getEyePosition().add(0.0, -0.22, 0.0);
+        Vec3 end = origin.add(look.scale(INCARNATION_WAVE_RANGE));
+        AABB sweepBox = new AABB(origin, end).inflate(1.25);
+        float waveDmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.45
+                * (style == KiritoSkillVfxPayload.STYLE_NIGHT_SKY ? getMemoryDamageMultiplier(sp, now) : 1.0F));
+        float pierce = (style == KiritoSkillVfxPayload.STYLE_NIGHT_SKY) ? NIGHT_SKY_BASE_PIERCE : 0.0F;
+
+        for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, sweepBox,
+                e -> e != sp && e != excludePrimary && e.isAlive() && !e.isAlliedTo(sp))) {
+            Vec3 toT = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0).subtract(origin);
+            double proj = toT.dot(look);
+            if (proj < 0.0 || proj > INCARNATION_WAVE_RANGE + 0.5) {
+                continue;
+            }
+            if (toT.subtract(look.scale(proj)).lengthSqr() <= 1.35 * 1.35) {
+                dealPiercingHit(sp, target, waveDmg, pierce, 0);
+                if (style == KiritoSkillVfxPayload.STYLE_NIGHT_SKY) {
+                    onNightSkyHit(sp, now);
+                } else if (style == KiritoSkillVfxPayload.STYLE_BLUE_ROSE) {
+                    onBlueRoseHit(sp, sl, target, now);
+                }
+            }
+        }
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_INCARNATION_WAVE, (byte) 1,
+                origin.x, origin.y, origin.z,
+                sp.getYRot(), sp.getXRot(), style, style));
+    }
+
+    // =========================================================================
+    // 4. 10-HIT DUAL-BLADES NORMAL COMBO (PACING 6T, WINDOW 40T, RECOVERY 18T)
+    // =========================================================================
+
+    public static int advanceDualComboStep(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        if (now - st.lastDualSwingTick > DUAL_COMBO_WINDOW_TICKS) {
+            st.dualComboNextStep = 0;
+        }
+        int hitNumber = (st.dualComboNextStep % 10) + 1;
+        st.dualComboNextStep = hitNumber % 10;
+        st.lastDualSwingTick = now;
+        recordAttackPacing(sp, now, true, hitNumber == 10);
+        return hitNumber;
+    }
+
+    public static boolean isDualHitRightOnly(int hitNumber) {
+        return hitNumber == 1 || hitNumber == 4 || hitNumber == 6;
+    }
+
+    public static boolean isDualHitLeftOnly(int hitNumber) {
+        return hitNumber == 2 || hitNumber == 5 || hitNumber == 7;
+    }
+
+    public static boolean isDualHitBothBlades(int hitNumber) {
+        return hitNumber == 3 || hitNumber == 8 || hitNumber == 9 || hitNumber == 10;
+    }
+
+    public static float getDualComboSingleHitMultiplier(int hitNumber) {
+        return switch (hitNumber) {
+            case 1 -> 0.85F;
+            case 2 -> 0.85F;
+            case 3 -> 0.60F;
+            case 4 -> 0.90F;
+            case 5 -> 0.95F;
+            case 6 -> 1.00F;
+            case 7 -> 1.05F;
+            case 8 -> 0.70F;
+            case 9 -> 0.75F;
+            case 10 -> 1.35F;
+            default -> 0.85F;
+        };
+    }
+
+    public static float computeDualComboPrimaryDamage(ServerPlayer sp, long now, float vanillaAmount, int hitNumber) {
+        boolean rightIsNightSky = sp.getMainHandItem().is(ModItems.NIGHT_SKY_BLADE);
+        boolean primaryUsesNightSky = isDualHitRightOnly(hitNumber) ? rightIsNightSky
+                : (isDualHitLeftOnly(hitNumber) ? !rightIsNightSky : rightIsNightSky);
+        float mult = getDualComboSingleHitMultiplier(hitNumber);
+        float memBonus = primaryUsesNightSky ? getMemoryDamageMultiplier(sp, now) : 1.0F;
+        return vanillaAmount * mult * memBonus;
+    }
+
+    public static void finishDualComboHit(ServerPlayer sp, ServerLevel sl, int hitNumber, @Nullable Entity primaryTarget) {
+        long now = sl.getGameTime();
+        ItemStack main = sp.getMainHandItem();
+        ItemStack off = sp.getOffhandItem();
+        byte rStyle = resolveBladeStyle(main);
+        byte lStyle = resolveBladeStyle(off);
+        boolean rightIsNightSky = main.is(ModItems.NIGHT_SKY_BLADE);
+        boolean bothBlades = isDualHitBothBlades(hitNumber);
+        boolean rightOnly = isDualHitRightOnly(hitNumber);
+        boolean leftOnly = isDualHitLeftOnly(hitNumber);
+        boolean primaryIsNightSky = rightOnly ? rightIsNightSky : (leftOnly ? !rightIsNightSky : rightIsNightSky);
+        boolean secondaryIsNightSky = !primaryIsNightSky;
+
+        Vec3 flat = horizontalLook(sp);
+        double baseDmg = sp.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        float hitMult = getDualComboSingleHitMultiplier(hitNumber);
+        boolean hitAnyEnemy = false;
+
+        if (primaryTarget instanceof LivingEntity living && living.isAlive()) {
+            hitAnyEnemy = true;
+            if (primaryIsNightSky) {
+                onNightSkyHit(sp, now);
+            } else {
+                onBlueRoseHit(sp, sl, living, now);
+            }
+            if (bothBlades) {
+                float dmg2 = (float) (baseDmg * hitMult * (secondaryIsNightSky ? getMemoryDamageMultiplier(sp, now) : 1.0F));
+                dealPiercingHit(sp, living, dmg2, secondaryIsNightSky ? NIGHT_SKY_BASE_PIERCE : 0.0F, 0);
+                if (secondaryIsNightSky) {
+                    onNightSkyHit(sp, now);
+                } else {
+                    onBlueRoseHit(sp, sl, living, now);
+                }
+            }
+            applyDualComboHitImpulse(living, flat, hitNumber);
+            living.invulnerableTime = bothBlades ? 0 : 2;
+        }
+
+        boolean is360 = (hitNumber == 8);
+        double reach = (hitNumber == 5 || hitNumber == 9 || hitNumber == 10) ? 5.0 : 4.3;
+        double rad = is360 ? 4.4 : (hitNumber == 6 || hitNumber == 10 ? 3.2 : 2.5);
+        Vec3 center = is360
+                ? sp.position().add(0.0, 1.0, 0.0)
+                : sp.position().add(0.0, 1.0, 0.0).add(flat.scale(reach * 0.50));
+        AABB box = new AABB(center.x - rad, center.y - 1.5, center.z - rad,
+                center.x + rad, center.y + 2.2, center.z + rad);
+        List<LivingEntity> targets = sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e != primaryTarget && e.isAlive() && !e.isAlliedTo(sp));
+
+        for (LivingEntity t : targets) {
+            if (!is360) {
+                Vec3 toT = t.position().subtract(sp.position());
+                Vec3 fTo = new Vec3(toT.x, 0.0, toT.z);
+                if (fTo.lengthSqr() > 1e-4 && fTo.normalize().dot(flat) < (hitNumber == 6 ? -0.35 : -0.10)) {
+                    continue;
+                }
+            }
+            if (t.distanceToSqr(sp) > (reach + 0.8) * (reach + 0.8)) {
+                continue;
+            }
+            hitAnyEnemy = true;
+            float dmg1 = (float) (baseDmg * hitMult * (primaryIsNightSky ? getMemoryDamageMultiplier(sp, now) : 1.0F));
+            dealPiercingHit(sp, t, dmg1, primaryIsNightSky ? NIGHT_SKY_BASE_PIERCE : 0.0F, 0);
+            if (primaryIsNightSky) {
+                onNightSkyHit(sp, now);
+            } else {
+                onBlueRoseHit(sp, sl, t, now);
+            }
+            if (bothBlades && t.isAlive()) {
+                float dmg2 = (float) (baseDmg * hitMult * (secondaryIsNightSky ? getMemoryDamageMultiplier(sp, now) : 1.0F));
+                dealPiercingHit(sp, t, dmg2, secondaryIsNightSky ? NIGHT_SKY_BASE_PIERCE : 0.0F, 0);
+                if (secondaryIsNightSky) {
+                    onNightSkyHit(sp, now);
+                } else {
+                    onBlueRoseHit(sp, sl, t, now);
+                }
+            }
+            applyDualComboHitImpulse(t, flat, hitNumber);
+            t.invulnerableTime = bothBlades ? 0 : 2;
+        }
+
+        if (hitNumber == 5 || hitNumber == 9) {
+            sp.setDeltaMovement(sp.getDeltaMovement().add(flat.x * 0.42, 0.0, flat.z * 0.42));
+            sp.hurtMarked = true;
+        } else if (hitNumber == 10) {
+            sp.setDeltaMovement(flat.x * 0.34, Math.max(sp.getDeltaMovement().y, 0.26), flat.z * 0.34);
+            sp.hurtMarked = true;
+        }
+
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_DUAL_COMBO, (byte) hitNumber,
+                sp.getX(), sp.getY() + sp.getBbHeight() * 0.56, sp.getZ(),
+                sp.getYRot(), sp.getXRot(), rStyle, lStyle));
+
+        playDualComboSound(sl, sp, hitNumber);
+
+        byte waveStyle = primaryIsNightSky ? KiritoSkillVfxPayload.STYLE_NIGHT_SKY : KiritoSkillVfxPayload.STYLE_BLUE_ROSE;
+        fireIncarnationWaveIfActive(sp, sl, now, waveStyle, primaryTarget);
+
+        if (hitNumber == 10) {
+            if (hitAnyEnemy) {
+                sendHitStop(sl, sp, (byte) 3);
+            }
+            activateIncarnation(sp, sl, now);
+        }
+    }
+
+    private static void applyDualComboHitImpulse(LivingEntity target, Vec3 flat, int hitNumber) {
+        if (hitNumber == 7) {
+            Vec3 cur = target.getDeltaMovement();
+            target.setDeltaMovement(cur.x * 0.5 + flat.x * 0.18, Math.max(cur.y, 0.30), cur.z * 0.5 + flat.z * 0.18);
+            target.hurtMarked = true;
+        } else if (hitNumber == 10) {
+            target.push(flat.x * 0.65, 0.24, flat.z * 0.65);
+            target.hurtMarked = true;
+        } else if (hitNumber == 9) {
+            target.push(flat.x * 0.42, 0.10, flat.z * 0.42);
+            target.hurtMarked = true;
+        }
+    }
+
+    private static void playDualComboSound(ServerLevel sl, ServerPlayer sp, int hitNumber) {
+        if (hitNumber == 10) {
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.05F, 1.15F);
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    ModSounds.KATANA_PARRY, SoundSource.PLAYERS, 0.90F, 1.35F);
+        } else if (isDualHitBothBlades(hitNumber)) {
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.95F, 1.25F);
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.55F, 1.55F);
+        } else {
+            float pitch = 1.08F + (hitNumber * 0.04F);
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.85F, pitch);
+        }
+    }
+
+    // =========================================================================
+    // 5. SOLO SKILLS (NIGHT SKY & BLUE ROSE) — FIXED 6s / 14s CD & GLOBAL CAST LOCK
+    // =========================================================================
+
+    /** Night Sky `[RMB]`: **Vorpal Strike** (`12t` cast, `6.0s` CD, `7.0b` dash, `1.8x`, `50%` pierce, `2t` hitstop). */
+    public static boolean tryCastVorpalStrike(ServerPlayer sp, ServerLevel sl, ItemStack stack) {
+        long now = sl.getGameTime();
+        if (isCastLocked(sp, now)) {
+            return false;
+        }
+        long cdUntil = getSkillCooldownUntil(sp, true, false);
+        if (!sp.isCreative() && now < cdUntil) {
+            sendCooldownReminder(sp, now, stack, true);
+            return false;
+        }
+        unsheatheIfNeeded(sp, sl, stack, true);
+        setSkillCooldownUntil(sp, true, false, now + scaleCooldown(sp, now, RMB_SKILL_CD_TICKS));
+        applyGlobalCastLock(sp, sl, now, VORPAL_CAST_TICKS);
+
+        Vec3 flat = horizontalLook(sp);
+        Vec3 start = sp.position();
+        Vec3 targetPos = computeSafeDashEnd(sp, sl, flat, 7.0);
+        double actualDist = Math.max(2.0, targetPos.distanceTo(start));
+
+        sp.teleportTo(targetPos.x, targetPos.y, targetPos.z);
+        sp.setDeltaMovement(flat.x * 0.42, Math.max(sp.getDeltaMovement().y, 0.04), flat.z * 0.42);
+        sp.hurtMarked = true;
+
+        float dmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.80F * getMemoryDamageMultiplier(sp, now));
+        Vec3 midStart = start.add(0.0, 1.05, 0.0);
+        Vec3 midEnd = targetPos.add(0.0, 1.05, 0.0);
+        Vec3 seg = midEnd.subtract(midStart);
+        double segLen = Math.max(0.1, seg.length());
+        Vec3 segDir = seg.scale(1.0 / segLen);
+        AABB box = new AABB(midStart, midEnd).inflate(1.65);
+
+        boolean hitAny = false;
+        for (LivingEntity t : sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
+            Vec3 rel = t.position().add(0.0, t.getBbHeight() * 0.5, 0.0).subtract(midStart);
+            double proj = Mth.clamp(rel.dot(segDir), 0.0, segLen);
+            if (rel.subtract(segDir.scale(proj)).lengthSqr() <= 1.85 * 1.85) {
+                hitAny = true;
+                dealPiercingHit(sp, t, dmg, VORPAL_STRIKE_PIERCE, 0);
+                onNightSkyHit(sp, now);
+                t.push(flat.x * 0.55, 0.18, flat.z * 0.55);
+                t.hurtMarked = true;
+            }
+        }
+
+        ModNetworking.sendNightSkySyncNearby(sl, sp.position(), new NightSkySyncPayload(
+                NightSkySyncPayload.EVENT_WEAPON_ART_1, sp.getId(), (byte) NightSkyMoveType.WEAPON_ART_1.id,
+                NightSkyMoveType.WEAPON_ART_1.baseDisplayTicks,
+                sp.getX(), sp.getY() + 1.0, sp.getZ(), sp.getYRot()));
+
+        // Gửi 1 gói duy nhất mang điểm xuất phát + độ dài thực tế -> render vòng phép đen-tím + nón rỗng lõi đỏ thẫm #FF2A6D + 2 ruy-băng xoắn!
+        byte distDeci = (byte) Mth.clamp((int) Math.round(actualDist * 10.0), 20, 90);
+        ModNetworking.sendKiritoSkillVfxNearby(sl, midStart, new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_VORPAL_STRIKE, distDeci,
+                midStart.x, midStart.y, midStart.z, sp.getYRot(), 0.0F,
+                KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_NIGHT_SKY));
+
+        if (hitAny) {
+            sendHitStop(sl, sp, (byte) 2);
+        }
+        sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.05F, 1.20F);
+        sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                ModSounds.KATANA_DRAW, SoundSource.PLAYERS, 0.95F, 1.35F);
+        stack.hurtAndBreak(1, sp, EquipmentSlot.MAINHAND);
+        sp.displayClientMessage(Component.literal("§5✦ §d§lVORPAL STRIKE §5✦"), true);
+        return true;
+    }
+
+    /** Night Sky `[R]`: **Night Sky Expansion** (`26t` cast, `14.0s` CD, `6.0b`, `2.3x`, hút + trói chân `1.5s`, hồi `15%` HP tối đa). */
+    public static boolean tryCastNightSkyExpansion(ServerPlayer sp, ServerLevel sl, ItemStack stack) {
+        long now = sl.getGameTime();
+        if (isCastLocked(sp, now)) {
+            return false;
+        }
+        long cdUntil = getSkillCooldownUntil(sp, true, true);
+        if (!sp.isCreative() && now < cdUntil) {
+            sendCooldownReminder(sp, now, stack, true);
+            return false;
+        }
+        unsheatheIfNeeded(sp, sl, stack, true);
+        setSkillCooldownUntil(sp, true, true, now + scaleCooldown(sp, now, R_ULTIMATE_CD_TICKS));
+        applyGlobalCastLock(sp, sl, now, NIGHT_SKY_EXPANSION_CAST_TICKS);
+
+        double rad = 6.0;
+        Vec3 center = sp.position();
+        float dmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * 2.30F * getMemoryDamageMultiplier(sp, now));
+
+        AABB box = new AABB(center.x - rad, center.y - 1.5, center.z - rad,
+                center.x + rad, center.y + 3.2, center.z + rad);
+        int hits = 0;
+        for (LivingEntity t : sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
+            if (t.distanceToSqr(sp) > (rad + 0.5) * (rad + 0.5)) {
+                continue;
+            }
+            hits++;
+            Vec3 pull = center.subtract(t.position());
+            Vec3 flatPull = new Vec3(pull.x, 0.0, pull.z);
+            if (flatPull.lengthSqr() > 0.35) {
+                Vec3 dir = flatPull.normalize();
+                t.push(dir.x * 0.42, 0.10, dir.z * 0.42);
+                t.hurtMarked = true;
+            }
+            dealPiercingHit(sp, t, dmg, NIGHT_SKY_BASE_PIERCE, 0);
+            onNightSkyHit(sp, now);
+            // Trói chân 1.5s (30 ticks) bởi rễ cây hắc ám!
+            applyIncapacitate(t, now, EXPANSION_ROOT_TICKS, false);
+
+            // Gửi vị trí chân & chiều cao mục tiêu -> rễ Gigas Cedar đen tuyền góc cạnh cuộn quấn thân + luồng ký ức bay về kiếm!
+            if (hits <= 10) {
+                ModNetworking.sendKiritoSkillVfxNearby(sl, center, new KiritoSkillVfxPayload(
+                        sp.getId(), KiritoSkillVfxPayload.SKILL_DRAIN_STREAM, (byte) 28,
+                        t.getX(), t.getY(), t.getZ(),
+                        sp.getYRot(), t.getBbHeight(),
+                        KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_GOLD_STEEL));
+            }
+        }
+        if (hits > 0) {
+            sp.heal(sp.getMaxHealth() * 0.15F);
+        }
+
+        // Phủ hào quang vàng kim #FFD54F quanh lưỡi Night Sky Sword trong 8.0s (160 ticks)!
+        ModNetworking.sendKiritoSkillVfxNearby(sl, center, new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_INCARNATION_SYNC, (byte) 160,
+                center.x, center.y, center.z, 0.0F, 0.0F,
+                KiritoSkillVfxPayload.STYLE_GOLD_STEEL, KiritoSkillVfxPayload.STYLE_GOLD_STEEL));
+
+        ModNetworking.sendNightSkySyncNearby(sl, center, new NightSkySyncPayload(
+                NightSkySyncPayload.EVENT_WEAPON_ART_2, sp.getId(), (byte) NightSkyMoveType.WEAPON_ART_2.id,
+                NightSkyMoveType.WEAPON_ART_2.baseDisplayTicks,
+                center.x, center.y + 0.10, center.z, sp.getYRot()));
+        ModNetworking.sendKiritoSkillVfxNearby(sl, center, new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_MAGIC_CIRCLE, KiritoSkillVfxPayload.CIRCLE_NIGHT_SKY_EXPANSION,
+                center.x, center.y + 0.06, center.z, sp.getYRot(), 0.0F,
+                KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_NIGHT_SKY));
+
+        sl.playSound(null, center.x, center.y + 1.0, center.z,
+                SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.95F, 0.85F);
+        sl.playSound(null, center.x, center.y + 1.0, center.z,
+                SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 0.75F, 1.10F);
+        stack.hurtAndBreak(2, sp, EquipmentSlot.MAINHAND);
+        sp.displayClientMessage(Component.literal("§5✦ §d§lNIGHT SKY EXPANSION §5✦"), true);
+        return true;
+    }
+
+    /** Blue Rose `[RMB]`: **Sonic Leap** (`12t` cast, `6.0s` CD, `6.5b` leap cleave, `1.65x` + `Slowness III` `2.5s`). */
+    public static boolean tryCastSonicLeap(ServerPlayer sp, ServerLevel sl, ItemStack stack) {
+        long now = sl.getGameTime();
+        if (isCastLocked(sp, now)) {
+            return false;
+        }
+        long cdUntil = getSkillCooldownUntil(sp, false, false);
+        if (!sp.isCreative() && now < cdUntil) {
+            sendCooldownReminder(sp, now, stack, false);
+            return false;
+        }
+        unsheatheIfNeeded(sp, sl, stack, false);
+        setSkillCooldownUntil(sp, false, false, now + scaleCooldown(sp, now, RMB_SKILL_CD_TICKS));
+        applyGlobalCastLock(sp, sl, now, SONIC_LEAP_CAST_TICKS);
+
+        Vec3 flat = horizontalLook(sp);
+        Vec3 start = sp.position();
+        LivingEntity lockTarget = findNearestFrontTarget(sp, sl, flat, 6.5, 0.25);
+        Vec3 dest;
+        if (lockTarget != null) {
+            Vec3 toT = lockTarget.position().subtract(start);
+            double dist = Math.max(0.0, toT.horizontalDistance() - 1.35);
+            Vec3 dir = new Vec3(toT.x, 0.0, toT.z).normalize();
+            dest = computeSafeDashEnd(sp, sl, dir, Math.min(6.5, dist));
+        } else {
+            dest = computeSafeDashEnd(sp, sl, flat, 6.5);
+        }
+
+        sp.teleportTo(dest.x, dest.y + 0.35, dest.z);
+        sp.setDeltaMovement(flat.x * 0.42, -0.18, flat.z * 0.42);
+        sp.hurtMarked = true;
+
+        float dmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.65F);
+        Vec3 cleaveCenter = dest.add(0.0, 1.0, 0.0).add(flat.scale(1.1));
+        AABB box = new AABB(cleaveCenter.x - 2.6, cleaveCenter.y - 1.6, cleaveCenter.z - 2.6,
+                cleaveCenter.x + 2.6, cleaveCenter.y + 2.2, cleaveCenter.z + 2.6);
+        for (LivingEntity t : sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
+            t.invulnerableTime = 0;
+            t.hurt(sp.damageSources().playerAttack(sp), dmg);
+            t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 2, false, false, true));
+            onBlueRoseHit(sp, sl, t, now);
+            t.push(flat.x * 0.45, 0.14, flat.z * 0.45);
+            t.hurtMarked = true;
+        }
+
+        byte leapDistDeci = (byte) Mth.clamp((int) Math.round(Math.max(2.5, dest.distanceTo(start)) * 10.0), 25, 85);
+        ModNetworking.sendBlueRoseSyncNearby(sl, dest, new BlueRoseSyncPayload(
+                BlueRoseSyncPayload.EVENT_WEAPON_ART_1, sp.getId(), (byte) BlueRoseMoveType.WEAPON_ART_1.id,
+                BlueRoseMoveType.WEAPON_ART_1.baseDisplayTicks,
+                dest.x, dest.y + 1.0, dest.z, sp.getYRot()));
+        ModNetworking.sendKiritoSkillVfxNearby(sl, dest, new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_SONIC_LEAP, leapDistDeci,
+                dest.x, dest.y, dest.z, sp.getYRot(), sp.getXRot(),
+                KiritoSkillVfxPayload.STYLE_BLUE_ROSE, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+
+        sl.playSound(null, dest.x, dest.y + 1.0, dest.z,
+                SoundEvents.TRIDENT_RIPTIDE_2.value(), SoundSource.PLAYERS, 0.85F, 1.45F);
+        sl.playSound(null, dest.x, dest.y + 1.0, dest.z,
+                SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 0.90F, 1.35F);
+        stack.hurtAndBreak(1, sp, EquipmentSlot.MAINHAND);
+        sp.displayClientMessage(Component.literal("§b❄ §3§lSONIC LEAP §b❄"), true);
+        return true;
+    }
+
+    /** Blue Rose `[R]`: **Blue Rose Bloom** (`30t` cast, `14.0s` CD, `6.0b`, đóng băng cứng `2.5s`, sau `1.5s` nổ vỡ `2.5x` AOE). */
+    public static boolean tryCastBlueRoseBloom(ServerPlayer sp, ServerLevel sl, ItemStack stack) {
+        long now = sl.getGameTime();
+        if (isCastLocked(sp, now)) {
+            return false;
+        }
+        long cdUntil = getSkillCooldownUntil(sp, false, true);
+        if (!sp.isCreative() && now < cdUntil) {
+            sendCooldownReminder(sp, now, stack, false);
+            return false;
+        }
+        unsheatheIfNeeded(sp, sl, stack, false);
+        setSkillCooldownUntil(sp, false, true, now + scaleCooldown(sp, now, R_ULTIMATE_CD_TICKS));
+        applyGlobalCastLock(sp, sl, now, BLUE_ROSE_BLOOM_CAST_TICKS);
+
+        double rad = 6.0;
+        Vec3 center = sp.position();
+        AABB box = new AABB(center.x - rad, center.y - 1.5, center.z - rad,
+                center.x + rad, center.y + 3.2, center.z + rad);
+        int roseCount = 0;
+        for (LivingEntity t : sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
+            if (t.distanceToSqr(sp) <= (rad + 0.5) * (rad + 0.5)) {
+                applyIncapacitate(t, now, BLOOM_FREEZE_TICKS, true);
+                if (roseCount < 10) {
+                    roseCount++;
+                    // Mọc dây leo băng có gai bò từ tâm tới địch + nở hoa hồng xanh pha lê ngay ngang tầm ngực mục tiêu!
+                    ModNetworking.sendKiritoSkillVfxNearby(sl, center, new KiritoSkillVfxPayload(
+                            sp.getId(), KiritoSkillVfxPayload.SKILL_ICE_ROSE_TARGET, (byte) BLOOM_SHATTER_DELAY_TICKS,
+                            t.getX(), t.getY() + 0.04, t.getZ(), t.getYRot(), t.getBbHeight() * 0.58F,
+                            KiritoSkillVfxPayload.STYLE_BLUE_ROSE, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+                }
+            }
+        }
+
+        // Sau 1.5s (30 ticks), các cụm hoa hồng băng đồng loạt lóe sáng và vỡ tung gây 2.5x ST AOE!
+        float shatterDmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * 2.50F);
+        PENDING_SHATTERS.add(new PendingBloomShatter(sp.getUUID(), sl, center, shatterDmg, rad,
+                KiritoSkillVfxPayload.STYLE_BLUE_ROSE, BLOOM_SHATTER_DELAY_TICKS));
+
+        ModNetworking.sendBlueRoseSyncNearby(sl, center, new BlueRoseSyncPayload(
+                BlueRoseSyncPayload.EVENT_WEAPON_ART_2, sp.getId(), (byte) BlueRoseMoveType.WEAPON_ART_2.id,
+                BlueRoseMoveType.WEAPON_ART_2.baseDisplayTicks,
+                center.x, center.y + 0.10, center.z, sp.getYRot()));
+        ModNetworking.sendKiritoSkillVfxNearby(sl, center, new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_MAGIC_CIRCLE, KiritoSkillVfxPayload.CIRCLE_BLUE_ROSE_BLOOM,
+                center.x, center.y + 0.05, center.z, sp.getYRot(), 0.0F,
+                KiritoSkillVfxPayload.STYLE_BLUE_ROSE, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+
+        sl.playSound(null, center.x, center.y + 1.0, center.z,
+                SoundEvents.PLAYER_HURT_FREEZE, SoundSource.PLAYERS, 1.05F, 0.85F);
+        sl.playSound(null, center.x, center.y + 1.0, center.z,
+                SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.30F);
+        stack.hurtAndBreak(2, sp, EquipmentSlot.MAINHAND);
+        sp.displayClientMessage(Component.literal("§b❄ §3§lBLUE ROSE BLOOM §b❄"), true);
+        return true;
+    }
+
+    // =========================================================================
+    // 6. DUAL-WIELD SKILLS: DOUBLE CIRCULAR (6s CD) & STARBURST STREAM (14s CD)
+    // =========================================================================
+
     public static boolean tryCastDualSkill(ServerPlayer sp, ServerLevel sl, ItemStack mainStack, int artIndex) {
-        if (ACTIVE.containsKey(sp.getUUID())) {
+        long now = sl.getGameTime();
+        if (isCastLocked(sp, now)) {
             return false;
         }
         boolean isStarburst = (artIndex == 2);
-        long now = sl.getGameTime();
         boolean isNightSkyMain = mainStack.is(ModItems.NIGHT_SKY_BLADE);
-        long cdUntil = isNightSkyMain
-                ? (isStarburst ? NightSkyBladeItem.getArt2CooldownUntil(mainStack) : NightSkyBladeItem.getArt1CooldownUntil(mainStack))
-                : (isStarburst ? BlueRoseSwordItem.getArt2CooldownUntil(mainStack) : BlueRoseSwordItem.getArt1CooldownUntil(mainStack));
+        long cdUntil = getSkillCooldownUntil(sp, isNightSkyMain, isStarburst);
 
         if (!sp.isCreative() && now < cdUntil) {
-            float rem = (cdUntil - now) / 20.0F;
-            String label = isStarburst ? "Starburst Stream (16-Hit)" : "Double Circular";
-            sp.displayClientMessage(Component.literal(
-                    "§d✦ §b" + label + " recharging: §f" + String.format(Locale.ROOT, "%.1fs", rem)), true);
+            sendCooldownReminder(sp, now, mainStack, isNightSkyMain);
             return false;
         }
 
-        // Tự động rút kiếm nếu đang tra vỏ
-        if (isNightSkyMain && NightSkyBladeItem.isSheathed(mainStack)) {
-            NightSkyBladeItem.setSheathed(mainStack, false);
-        } else if (!isNightSkyMain && BlueRoseSwordItem.isSheathed(mainStack)) {
-            BlueRoseSwordItem.setSheathed(mainStack, false);
-        }
+        unsheatheIfNeeded(sp, sl, mainStack, isNightSkyMain);
 
-        long nextCd = now + (isStarburst ? STARBURST_STREAM_CD_TICKS : DOUBLE_CIRCULAR_CD_TICKS);
-        if (isNightSkyMain) {
-            if (isStarburst) NightSkyBladeItem.setArt2CooldownUntil(mainStack, nextCd);
-            else NightSkyBladeItem.setArt1CooldownUntil(mainStack, nextCd);
-        } else {
-            if (isStarburst) BlueRoseSwordItem.setArt2CooldownUntil(mainStack, nextCd);
-            else BlueRoseSwordItem.setArt1CooldownUntil(mainStack, nextCd);
-        }
+        long cdTicks = scaleCooldown(sp, now, isStarburst ? R_ULTIMATE_CD_TICKS : RMB_SKILL_CD_TICKS);
+        long nextCd = now + cdTicks;
+        setSkillCooldownUntil(sp, isNightSkyMain, isStarburst, nextCd);
+
+        int totalTicks = isStarburst ? STARBURST_TOTAL_TICKS : DOUBLE_CIRCULAR_TOTAL_TICKS;
+        applyGlobalCastLock(sp, sl, now, totalTicks);
 
         ItemStack offStack = sp.getOffhandItem();
         byte rStyle = resolveBladeStyle(mainStack);
         byte lStyle = resolveBladeStyle(offStack);
-        boolean hasBlueRose = mainStack.is(ModItems.BLUE_ROSE_SWORD) || offStack.is(ModItems.BLUE_ROSE_SWORD);
+
+        Vec3 flat = horizontalLook(sp);
+        Vec3 dashStart = sp.position();
+        Vec3 dashEnd = dashStart;
+        int dashTicks;
+        UUID lockedTargetId = null;
+
+        if (isStarburst) {
+            // Khởi ấn: 1 vòng ấn Sacred Arts nhị nguyên mỏng sau lưng + Đôi Cánh Ý Niệm (18 ticks nén siêu tốc!)
+            ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                    sp.getId(), KiritoSkillVfxPayload.SKILL_MAGIC_CIRCLE, KiritoSkillVfxPayload.CIRCLE_STARBURST_BACK,
+                    sp.getX(), sp.getY() + 1.05, sp.getZ(), sp.getYRot(), 0.0F,
+                    KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+            ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                    sp.getId(), KiritoSkillVfxPayload.SKILL_INCARNATION_SYNC, (byte) STARBURST_TOTAL_TICKS,
+                    sp.getX(), sp.getY(), sp.getZ(), 0.0F, 0.0F,
+                    KiritoSkillVfxPayload.STYLE_GOLD_STEEL, KiritoSkillVfxPayload.STYLE_GOLD_STEEL));
+
+            // Pha 1 (Ticks 0 - 2): Lao áp sát siêu tốc tới mục tiêu trong tầm 8.5 block (miễn sát thương lúc lao)!
+            dashTicks = 2;
+            LivingEntity target = findNearestFrontTarget(sp, sl, flat, 8.5, 0.10);
+            if (target != null) {
+                lockedTargetId = target.getUUID();
+                Vec3 toT = target.position().subtract(dashStart);
+                double dist = Math.max(0.0, toT.horizontalDistance() - 1.55);
+                Vec3 dir = new Vec3(toT.x, 0.0, toT.z);
+                if (dir.lengthSqr() > 1e-4) {
+                    dashEnd = computeSafeDashEnd(sp, sl, dir.normalize(), Math.min(8.5, dist));
+                }
+            } else {
+                dashEnd = computeSafeDashEnd(sp, sl, flat, 4.8);
+            }
+            sp.setDeltaMovement(flat.x * 0.42, 0.04, flat.z * 0.42);
+            sp.hurtMarked = true;
+            sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
+                    SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.90F, 1.55F);
+            sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
+                    ModSounds.KATANA_DRAW, SoundSource.PLAYERS, 1.0F, 1.28F);
+            sp.displayClientMessage(Component.literal("§6✦ §b§lSTARBURST STREAM (TINH BỘC LƯU) §6✦"), true);
+        } else {
+            // Double Circular (8 ticks): Lao vút 6.0 block trong 6 ticks đầu theo đường cong easeOutQuart!
+            dashTicks = 6;
+            dashEnd = computeSafeDashEnd(sp, sl, flat, 6.0);
+            sp.setDeltaMovement(flat.x * 0.72, Math.max(sp.getDeltaMovement().y, 0.08), flat.z * 0.72);
+            sp.hurtMarked = true;
+            sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
+                    SoundEvents.TRIDENT_RIPTIDE_2.value(), SoundSource.PLAYERS, 0.85F, 1.45F);
+            sp.displayClientMessage(Component.literal("§6✦ §b§lDOUBLE CIRCULAR (SONG LUÂN TRẢM) §6✦"), true);
+        }
 
         byte skillType = isStarburst
                 ? KiritoSkillVfxPayload.SKILL_STARBURST_STREAM
                 : KiritoSkillVfxPayload.SKILL_DOUBLE_CIRCULAR;
-        int totalTicks = isStarburst ? STARBURST_TOTAL_TICKS : DOUBLE_CIRCULAR_TOTAL_TICKS;
         int[] hitTicks = isStarburst ? STARBURST_HIT_TICKS : DOUBLE_CIRCULAR_HIT_TICKS;
 
-        ACTIVE.put(sp.getUUID(), new ActiveSkill(sp.getUUID(), skillType, totalTicks, hitTicks, rStyle, lStyle, hasBlueRose));
+        ACTIVE.put(sp.getUUID(), new ActiveSkill(sp.getUUID(), skillType, totalTicks, hitTicks,
+                rStyle, lStyle, lockedTargetId, dashStart, dashEnd, dashTicks));
 
-        // Đồng bộ animation 2 tay Song Kiếm tới Client (chủ nhân + mọi người chơi trong 64 block!)
         if (isNightSkyMain) {
             NightSkyMoveType move = isStarburst ? NightSkyMoveType.STARBURST_STREAM : NightSkyMoveType.DOUBLE_CIRCULAR;
             ModNetworking.sendNightSkySyncNearby(sl, sp.position(), new NightSkySyncPayload(
@@ -199,41 +1195,193 @@ public final class KiritoDualBladesHandler {
                     sp.getId(), (byte) move.id, move.baseDisplayTicks,
                     sp.getX(), sp.getY() + sp.getBbHeight() * 0.60, sp.getZ(), sp.getYRot()));
         }
+        return true;
+    }
 
-        // Lực phóng mở màn & âm thanh kích hoạt Sword Skill đặc trưng SAO!
+    /**
+     * Song Kiếm `[Shift + R]`: **The Eclipse (`Nhật Thực — 27 Liên Trảm`)** — Chỉ kích hoạt khi đang có hào quang `Incarnation`:
+     * - Tiêu hao trạng thái `Incarnation` hiện tại để tung **27 nhát chém tốc độ cực đại trong `28 ticks`**
+     *   (`0.35x` ST/hit xuyên `60%` giáp, reset `invulnerableTime = 0`).
+     * - Vẽ **vòng hào quang Nhật Thực** (lõi đen tuyền viền vàng rực & xanh băng) bao quanh mục tiêu
+     *   và dứt điểm bằng đòn bổ chéo kép (`2.2x` sát thương + Hitstop `4 ticks`).
+     */
+    public static boolean tryCastTheEclipse(ServerPlayer sp, ServerLevel sl, ItemStack mainStack) {
+        long now = sl.getGameTime();
+        if (!isKiritoTwinBlades(sp) || isCastLocked(sp, now)) {
+            return false;
+        }
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        if (!isIncarnationActive(sp, now)) {
+            st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 24L);
+            sp.displayClientMessage(Component.empty()
+                    .append(Component.literal("✦ ").withStyle(ChatFormatting.GOLD))
+                    .append(Component.literal("Cần trạng thái Ý Niệm (Incarnation) để kích hoạt THE ECLIPSE!")
+                            .withStyle(ChatFormatting.YELLOW)), true);
+            return false;
+        }
+
+        boolean isNightSkyMain = mainStack.is(ModItems.NIGHT_SKY_BLADE);
+        unsheatheIfNeeded(sp, sl, mainStack, isNightSkyMain);
+
+        // Tiêu hao trạng thái Ý Niệm (Incarnation) hiện tại!
+        st.incarnationUntilTick = -1L;
+        st.lastHudSignature = "";
+        syncPlayerAttributes(sp, now);
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_INCARNATION_SYNC, (byte) 0,
+                sp.getX(), sp.getY(), sp.getZ(), 0.0F, 0.0F,
+                KiritoSkillVfxPayload.STYLE_GOLD_STEEL, KiritoSkillVfxPayload.STYLE_GOLD_STEEL));
+
+        applyGlobalCastLock(sp, sl, now, ECLIPSE_TOTAL_TICKS);
+
+        ItemStack offStack = sp.getOffhandItem();
+        byte rStyle = resolveBladeStyle(mainStack);
+        byte lStyle = resolveBladeStyle(offStack);
         Vec3 flat = horizontalLook(sp);
-        if (isStarburst) {
-            sp.setDeltaMovement(flat.x * 0.52, Math.max(sp.getDeltaMovement().y, 0.04), flat.z * 0.52);
-            sp.hurtMarked = true;
-            sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
-                    SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.90F, 1.55F);
-            sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
-                    ModSounds.KATANA_DRAW, SoundSource.PLAYERS, 1.0F, 1.28F);
-            sp.displayClientMessage(Component.literal("§5✦ §b§lSTARBURST STREAM §5✦"), true);
+        Vec3 dashStart = sp.position();
+        Vec3 dashEnd = dashStart;
+        UUID lockedTargetId = null;
+
+        LivingEntity target = findNearestFrontTarget(sp, sl, flat, 8.5, 0.10);
+        Vec3 haloPos = dashStart.add(0.0, 1.10, 0.0).add(flat.scale(2.4));
+        if (target != null) {
+            lockedTargetId = target.getUUID();
+            haloPos = target.position().add(0.0, target.getBbHeight() * 0.52, 0.0);
+            Vec3 toT = target.position().subtract(dashStart);
+            double dist = Math.max(0.0, toT.horizontalDistance() - 1.55);
+            Vec3 dir = new Vec3(toT.x, 0.0, toT.z);
+            if (dir.lengthSqr() > 1e-4) {
+                dashEnd = computeSafeDashEnd(sp, sl, dir.normalize(), Math.min(8.5, dist));
+            }
         } else {
-            sp.setDeltaMovement(flat.x * 0.88, Math.max(sp.getDeltaMovement().y, 0.08), flat.z * 0.88);
-            sp.hurtMarked = true;
-            sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
-                    SoundEvents.TRIDENT_RIPTIDE_2.value(), SoundSource.PLAYERS, 0.85F, 1.40F);
-            sp.displayClientMessage(Component.literal("§d✦ §b§lDOUBLE CIRCULAR §d✦"), true);
+            dashEnd = computeSafeDashEnd(sp, sl, flat, 5.0);
+            haloPos = dashEnd.add(0.0, 1.10, 0.0).add(flat.scale(2.0));
+        }
+
+        sp.setDeltaMovement(flat.x * 0.45, 0.04, flat.z * 0.45);
+        sp.hurtMarked = true;
+
+        // 1 vòng ấn Sacred Arts nhị nguyên mỏng sau lưng + Vòng hào quang Nhật Thực bao quanh mục tiêu!
+        ModNetworking.sendKiritoSkillVfxNearby(sl, dashStart, new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_MAGIC_CIRCLE, KiritoSkillVfxPayload.CIRCLE_STARBURST_BACK,
+                dashStart.x, dashStart.y + 1.05, dashStart.z, sp.getYRot(), 0.0F,
+                KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+        ModNetworking.sendKiritoSkillVfxNearby(sl, haloPos, new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_MAGIC_CIRCLE, KiritoSkillVfxPayload.CIRCLE_ECLIPSE_HALO,
+                haloPos.x, haloPos.y, haloPos.z, sp.getYRot(), 0.0F,
+                KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+
+        sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
+                SoundEvents.END_PORTAL_SPAWN, SoundSource.PLAYERS, 0.55F, 1.65F);
+        sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
+                ModSounds.KATANA_DRAW, SoundSource.PLAYERS, 1.05F, 1.45F);
+        sp.displayClientMessage(Component.literal("§6✦ §e§lTHE ECLIPSE (NHẬT THỰC — 27 HITS) §b✦"), true);
+
+        ACTIVE.put(sp.getUUID(), new ActiveSkill(sp.getUUID(), KiritoSkillVfxPayload.SKILL_THE_ECLIPSE,
+                ECLIPSE_TOTAL_TICKS, ECLIPSE_HIT_TICKS, rStyle, lStyle, lockedTargetId, dashStart, dashEnd, 2));
+
+        if (isNightSkyMain) {
+            ModNetworking.sendNightSkySyncNearby(sl, sp.position(), new NightSkySyncPayload(
+                    NightSkySyncPayload.EVENT_WEAPON_ART_2, sp.getId(),
+                    (byte) NightSkyMoveType.THE_ECLIPSE.id, NightSkyMoveType.THE_ECLIPSE.baseDisplayTicks,
+                    sp.getX(), sp.getY() + sp.getBbHeight() * 0.60, sp.getZ(), sp.getYRot()));
+        } else {
+            ModNetworking.sendBlueRoseSyncNearby(sl, sp.position(), new BlueRoseSyncPayload(
+                    BlueRoseSyncPayload.EVENT_WEAPON_ART_2, sp.getId(),
+                    (byte) BlueRoseMoveType.THE_ECLIPSE.id, BlueRoseMoveType.THE_ECLIPSE.baseDisplayTicks,
+                    sp.getX(), sp.getY() + sp.getBbHeight() * 0.60, sp.getZ(), sp.getYRot()));
         }
         return true;
     }
 
-    /** Phát sóng VFX 3D Sonic Leap khi người chơi đang Chạy + Nhảy + Chém Song Kiếm! */
     public static void triggerSonicLeapVfx(ServerPlayer sp, ServerLevel sl, ItemStack mainStack) {
         Vec3 flat = horizontalLook(sp);
-        sp.setDeltaMovement(flat.x * 0.72, -0.18, flat.z * 0.72);
+        sp.setDeltaMovement(flat.x * 0.62, -0.16, flat.z * 0.62);
         sp.hurtMarked = true;
         byte rStyle = resolveBladeStyle(mainStack);
         byte lStyle = resolveBladeStyle(sp.getOffhandItem());
         ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
-                sp.getId(), KiritoSkillVfxPayload.SKILL_SONIC_LEAP, (byte) 1,
-                sp.getX(), sp.getY() + sp.getBbHeight() * 0.58, sp.getZ(),
+                sp.getId(), KiritoSkillVfxPayload.SKILL_SONIC_LEAP, (byte) 55,
+                sp.getX(), sp.getY(), sp.getZ(),
                 sp.getYRot(), sp.getXRot(), rStyle, lStyle));
     }
 
+    // =========================================================================
+    // 7. SERVER TICK LOOP (ATTRIBUTES, ACTION BAR HUD, FREEZE, BLOOM, SKILLS)
+    // =========================================================================
+
     public static void tickServer(MinecraftServer server) {
+        long now = server.overworld().getGameTime();
+        boolean updateHudTick = (server.getTickCount() & 1) == 0;
+
+        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            syncPlayerAttributes(sp, now);
+            if (updateHudTick && sp.isAlive() && !sp.isSpectator()) {
+                updateActionBarCooldownHud(sp, now);
+            }
+        }
+
+        // Duy trì đóng băng cứng / trói rễ / khựng Parry
+        if (!INCAPACITATED.isEmpty()) {
+            Iterator<Map.Entry<UUID, IncapacitateEntry>> it = INCAPACITATED.entrySet().iterator();
+            while (it.hasNext()) {
+                IncapacitateEntry entry = it.next().getValue();
+                LivingEntity target = entry.ref.get();
+                if (target == null || !target.isAlive() || target.level().getGameTime() > entry.untilTick) {
+                    it.remove();
+                    continue;
+                }
+                target.setDeltaMovement(0.0, Math.min(target.getDeltaMovement().y, 0.0), 0.0);
+                target.hurtMarked = true;
+                if (target instanceof Mob mob) {
+                    mob.getNavigation().stop();
+                }
+                if (entry.iceFreeze) {
+                    target.setTicksFrozen(Math.max(target.getTicksFrozen(), 140));
+                }
+            }
+        }
+
+        // Vụ nổ vỡ hoa hồng băng sau 1.5s (30 ticks) gây 2.5x AOE!
+        if (!PENDING_SHATTERS.isEmpty()) {
+            Iterator<PendingBloomShatter> sit = PENDING_SHATTERS.iterator();
+            while (sit.hasNext()) {
+                PendingBloomShatter ps = sit.next();
+                ps.ticksRemaining--;
+                if (ps.ticksRemaining > 0) {
+                    continue;
+                }
+                sit.remove();
+                ServerPlayer sp = server.getPlayerList().getPlayer(ps.playerId);
+                if (sp == null || !sp.isAlive()) {
+                    continue;
+                }
+                AABB box = new AABB(ps.center.x - ps.radius, ps.center.y - 1.5, ps.center.z - ps.radius,
+                        ps.center.x + ps.radius, ps.center.y + 3.2, ps.center.z + ps.radius);
+                for (LivingEntity t : ps.level.getEntitiesOfClass(LivingEntity.class, box,
+                        e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
+                    if (t.distanceToSqr(ps.center) <= (ps.radius + 0.5) * (ps.radius + 0.5)) {
+                        t.invulnerableTime = 0;
+                        t.hurt(sp.damageSources().freeze(), ps.damage);
+                        t.push(0.0, 0.28, 0.0);
+                        t.hurtMarked = true;
+                    }
+                }
+                ps.level.playSound(null, ps.center.x, ps.center.y + 1.0, ps.center.z,
+                        SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 1.25F, 0.95F);
+                ps.level.playSound(null, ps.center.x, ps.center.y + 1.0, ps.center.z,
+                        SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 1.15F, 1.25F);
+                ModNetworking.sendKiritoSkillVfxNearby(ps.level, ps.center, new KiritoSkillVfxPayload(
+                        sp.getId(), KiritoSkillVfxPayload.SKILL_MAGIC_CIRCLE,
+                        KiritoSkillVfxPayload.CIRCLE_BLUE_ROSE_SHATTER,
+                        ps.center.x, ps.center.y + 0.12, ps.center.z, 0.0F, 0.0F, ps.style, ps.style));
+            }
+        }
+
+        if ((server.getTickCount() & 63) == 0 && !FROST_STACKS.isEmpty()) {
+            FROST_STACKS.entrySet().removeIf(e -> now > e.getValue().expireTick);
+        }
+
         if (ACTIVE.isEmpty()) {
             return;
         }
@@ -245,66 +1393,188 @@ public final class KiritoDualBladesHandler {
                 it.remove();
                 continue;
             }
-            // Nếu người chơi cất hết song kiếm giữa chừng thì dừng sạch sẽ
-            if (!NightSkyCombatHandler.isDualWielding(sp) && !BlueRoseCombatHandler.isDualWielding(sp)) {
+            if (!isKiritoTwinBlades(sp)) {
                 it.remove();
                 continue;
             }
 
             sk.elapsedTicks++;
+
+            // Lao áp sát mượt theo đường cong easeOutQuart (Double Circular: 6 ticks 6.0b; Starburst / Eclipse: 2 ticks tới mục tiêu 8.5b)!
+            if (sk.dashTicks > 0 && sk.elapsedTicks <= sk.dashTicks && sk.dashEnd.distanceToSqr(sk.dashStart) > 0.04) {
+                float frac = SmoothAnimMath.easeOutQuart(sk.elapsedTicks / (float) sk.dashTicks);
+                Vec3 nextPos = sk.dashStart.lerp(sk.dashEnd, frac);
+                Vec3 stepVel = nextPos.subtract(sp.position());
+                sp.teleportTo(nextPos.x, nextPos.y, nextPos.z);
+                sp.setDeltaMovement(stepVel.x * 0.65, Math.max(0.02, stepVel.y * 0.35), stepVel.z * 0.65);
+                sp.hurtMarked = true;
+            }
+
             while (sk.nextHitIdx < sk.hitTicks.length && sk.elapsedTicks >= sk.hitTicks[sk.nextHitIdx]) {
                 int hitNumber = sk.nextHitIdx + 1;
                 sk.nextHitIdx++;
                 if (sk.skillType == KiritoSkillVfxPayload.SKILL_STARBURST_STREAM) {
                     executeStarburstHit(sp, sl, sk, hitNumber);
+                } else if (sk.skillType == KiritoSkillVfxPayload.SKILL_THE_ECLIPSE) {
+                    executeEclipseHit(sp, sl, sk, hitNumber);
                 } else {
                     executeDoubleCircularHit(sp, sl, sk, hitNumber);
                 }
             }
 
             if (sk.elapsedTicks >= sk.totalTicks) {
+                // Kết thúc Starburst Stream (hoặc Double Circular trúng địch) -> kích hoạt Ý Niệm 8s!
+                // (The Eclipse đã tiêu hao Ý Niệm nên KHÔNG tự kích hoạt lại Ý Niệm!)
+                if (sk.skillType == KiritoSkillVfxPayload.SKILL_STARBURST_STREAM
+                        || (sk.skillType == KiritoSkillVfxPayload.SKILL_DOUBLE_CIRCULAR && sk.landedAnyHit)) {
+                    activateIncarnation(sp, sl, sl.getGameTime());
+                }
                 it.remove();
             }
         }
     }
 
-    private static void executeDoubleCircularHit(ServerPlayer sp, ServerLevel sl, ActiveSkill sk, int hitNum) {
-        double baseDmg = sp.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        float mult = (hitNum == 1) ? 1.45F : 1.75F;
-        float dmg = (float) (baseDmg * mult * 1.15F);
-        double rad = (hitNum == 1) ? 4.8 : 5.4;
-        Vec3 flat = horizontalLook(sp);
-
-        if (hitNum == 2) {
-            sp.setDeltaMovement(flat.x * 0.48, Math.max(sp.getDeltaMovement().y, 0.04), flat.z * 0.48);
-            sp.hurtMarked = true;
+    /**
+     * Hiển thị 1 lớp Action Bar HUD duy nhất, sắc nét, chống gửi trùng packet cùng tick
+     * và dùng `MutableComponent` chuẩn `ChatFormatting` (0 mã `§`, 0 bóng tím/trắng đè chữ `[RMB]`)!
+     */
+    private static void updateActionBarCooldownHud(ServerPlayer sp, long now) {
+        ItemStack main = sp.getMainHandItem();
+        boolean isNightSky = main.is(ModItems.NIGHT_SKY_BLADE);
+        boolean isBlueRose = main.is(ModItems.BLUE_ROSE_SWORD);
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        if (!isNightSky && !isBlueRose) {
+            if (st != null && st.showingKiritoHud) {
+                st.showingKiritoHud = false;
+                st.lastHudSignature = "";
+                st.lastHudSentTick = now;
+                sp.displayClientMessage(Component.empty(), true);
+            }
+            return;
         }
+        if (ACTIVE.containsKey(sp.getUUID())) {
+            return;
+        }
+        st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        if (now < st.bannerHoldUntilTick || now == st.lastHudSentTick) {
+            return;
+        }
+
+        long cd1 = getSkillCooldownUntil(sp, isNightSky, false);
+        long cd2 = getSkillCooldownUntil(sp, isNightSky, true);
+        float rem1 = Math.max(0.0F, (cd1 - now) / 20.0F);
+        float rem2 = Math.max(0.0F, (cd2 - now) / 20.0F);
+
+        String rmbVal = rem1 > 0.05F ? String.format(Locale.ROOT, "%.1fs", rem1) : "Sẵn sàng";
+        String rVal   = rem2 > 0.05F ? String.format(Locale.ROOT, "%.1fs", rem2) : "Sẵn sàng";
+        String incVal = (now <= st.incarnationUntilTick)
+                ? String.format(Locale.ROOT, "%.1fs", (st.incarnationUntilTick - now) / 20.0F) : "";
+        int memVal    = (st.memoryStacks > 0 && now <= st.memoryExpireTick) ? st.memoryStacks : 0;
+        String parVal = (now < st.parryCooldownUntilTick)
+                ? String.format(Locale.ROOT, "%.1fs", (st.parryCooldownUntilTick - now) / 20.0F) : "";
+
+        String sig = (isNightSky ? "N|" : "B|") + rmbVal + "|" + rVal + "|" + incVal + "|" + memVal + "|" + parVal;
+        if (sig.equals(st.lastHudSignature) && (now - st.lastHudSentTick) < 24L) {
+            return;
+        }
+        st.lastHudSignature = sig;
+        st.lastHudSentTick = now;
+        st.showingKiritoHud = true;
+
+        ChatFormatting rKeyColor = isNightSky ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.AQUA;
+        MutableComponent msg = Component.empty()
+                .append(Component.literal("[RMB] ").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(rmbVal).withStyle(rem1 > 0.05F ? ChatFormatting.GOLD : ChatFormatting.GREEN))
+                .append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
+                .append(Component.literal("[R] ").withStyle(rKeyColor))
+                .append(Component.literal(rVal).withStyle(rem2 > 0.05F ? ChatFormatting.GOLD : ChatFormatting.GREEN));
+
+        if (!incVal.isEmpty()) {
+            msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(Component.literal("✦ Ý Niệm ").withStyle(ChatFormatting.GOLD))
+                    .append(Component.literal(incVal).withStyle(ChatFormatting.WHITE));
+            if (isKiritoTwinBlades(sp)) {
+                msg.append(Component.literal(" [Shift+R]").withStyle(ChatFormatting.YELLOW));
+            }
+        }
+        if (memVal > 0) {
+            msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(Component.literal("✦ ×" + memVal).withStyle(ChatFormatting.LIGHT_PURPLE));
+        }
+        if (!parVal.isEmpty()) {
+            msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(Component.literal("Parry " + parVal).withStyle(ChatFormatting.GRAY));
+        }
+        sp.displayClientMessage(msg, true);
+    }
+
+    private static void sendCooldownReminder(ServerPlayer sp, long now, ItemStack stack, boolean isNightSky) {
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        st.bannerHoldUntilTick = now;
+        st.lastHudSignature = "";
+        updateActionBarCooldownHud(sp, now);
+    }
+
+    private static void syncPlayerAttributes(ServerPlayer sp, long now) {
+        boolean twinBlades = isKiritoTwinBlades(sp);
+        setTransientModifier(sp, Attributes.ATTACK_SPEED, DUAL_BLADES_AS_MOD, twinBlades);
+        boolean incarnation = twinBlades && isIncarnationActive(sp, now);
+        setTransientModifier(sp, Attributes.MOVEMENT_SPEED, INCARNATION_MS_MOD, incarnation);
+    }
+
+    private static void setTransientModifier(ServerPlayer sp,
+                                             net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attr,
+                                             AttributeModifier mod, boolean active) {
+        AttributeInstance inst = sp.getAttribute(attr);
+        if (inst == null) {
+            return;
+        }
+        boolean has = inst.hasModifier(mod.id());
+        if (active && !has) {
+            inst.addTransientModifier(mod);
+        } else if (!active && has) {
+            inst.removeModifier(mod.id());
+        }
+    }
+
+    private static void removeTransientModifier(ServerPlayer sp,
+                                                net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attr,
+                                                ResourceLocation id) {
+        AttributeInstance inst = sp.getAttribute(attr);
+        if (inst != null && inst.hasModifier(id)) {
+            inst.removeModifier(id);
+        }
+    }
+
+    private static void executeDoubleCircularHit(ServerPlayer sp, ServerLevel sl, ActiveSkill sk, int hitNum) {
+        long now = sl.getGameTime();
+        double baseDmg = sp.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        boolean isNightSkyHit = (hitNum == 1);
+        float mult = 1.20F; // 1.2x × 2 hits!
+        float dmg = (float) (baseDmg * mult * (isNightSkyHit ? getMemoryDamageMultiplier(sp, now) : 1.0F));
+        float pierce = isNightSkyHit ? NIGHT_SKY_BASE_PIERCE : 0.0F;
+        double rad = 4.6;
+        Vec3 flat = horizontalLook(sp);
 
         Vec3 center = sp.position().add(0.0, 1.0, 0.0);
         AABB box = new AABB(center.x - rad, center.y - 1.6, center.z - rad,
                 center.x + rad, center.y + 2.2, center.z + rad);
-        List<LivingEntity> targets = sl.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp));
-
-        for (LivingEntity target : targets) {
-            if (target.distanceToSqr(sp) > (rad + 0.6) * (rad + 0.6)) {
+        for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
+            if (target.distanceToSqr(sp) > (rad + 0.5) * (rad + 0.5)) {
                 continue;
             }
-            target.invulnerableTime = 0;
-            target.hurt(sp.damageSources().playerAttack(sp), dmg);
+            sk.landedAnyHit = true;
+            dealPiercingHit(sp, target, dmg, pierce, 0);
+            if (isNightSkyHit) {
+                onNightSkyHit(sp, now);
+            } else {
+                onBlueRoseHit(sp, sl, target, now);
+            }
             Vec3 away = target.position().subtract(sp.position());
             Vec3 dir = new Vec3(away.x, 0.0, away.z);
             dir = dir.lengthSqr() > 1e-4 ? dir.normalize() : flat;
-            if (hitNum == 1) {
-                // Nhát 1 kéo nhẹ mục tiêu vào tầm xoáy của nhát 2!
-                target.push(-dir.x * 0.18 + flat.x * 0.25, 0.16, -dir.z * 0.18 + flat.z * 0.25);
-            } else {
-                target.push(dir.x * 0.78, 0.34, dir.z * 0.78);
-                if (sk.hasBlueRose) {
-                    target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 2, false, false, true));
-                    target.setTicksFrozen(Math.max(target.getTicksFrozen(), 90));
-                }
-            }
+            target.push(dir.x * 0.24, hitNum == 1 ? 0.28 : 0.38, dir.z * 0.24);
             target.hurtMarked = true;
         }
 
@@ -315,103 +1585,287 @@ public final class KiritoDualBladesHandler {
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
                     SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.0F, 1.18F);
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
-                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.90F, 1.65F);
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.65F);
             sp.getMainHandItem().hurtAndBreak(1, sp, EquipmentSlot.MAINHAND);
         }
 
         ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
                 sp.getId(), KiritoSkillVfxPayload.SKILL_DOUBLE_CIRCULAR, (byte) hitNum,
-                sp.getX(), sp.getY() + sp.getBbHeight() * 0.56, sp.getZ(),
+                sp.getX(), sp.getY() + 0.08, sp.getZ(),
                 sp.getYRot(), sp.getXRot(), sk.rightStyle, sk.leftStyle));
     }
 
     private static void executeStarburstHit(ServerPlayer sp, ServerLevel sl, ActiveSkill sk, int hitNum) {
+        long now = sl.getGameTime();
         double baseDmg = sp.getAttributeValue(Attributes.ATTACK_DAMAGE);
         Vec3 flat = horizontalLook(sp);
-        boolean isHit15 = (hitNum == 15);
         boolean isHit16 = (hitNum == 16);
+        boolean nightSkyBlade = (hitNum % 2 == 1) || isHit16;
+        boolean blueRoseBlade = (hitNum % 2 == 0) || isHit16;
 
-        // Bước trượt bám sát mục tiêu mượt mà từng nhát như Kirito ép góc The Gleam Eyes / Gabriel!
-        double stepBoost = isHit16 ? 0.56 : (isHit15 ? 0.24 : 0.16);
-        sp.setDeltaMovement(flat.x * stepBoost, isHit15 ? 0.14 : sp.getDeltaMovement().y * 0.4, flat.z * stepBoost);
-        sp.hurtMarked = true;
+        // Xác định tâm lồng ánh sáng (Spatial Slash Lattice) bao quanh mục tiêu!
+        Vec3 focalCenter = sp.position().add(0.0, 1.15, 0.0).add(flat.scale(2.2));
+        if (sk.lockedTargetId != null) {
+            Entity locked = sl.getEntity(sk.lockedTargetId);
+            if (locked instanceof LivingEntity lt && lt.isAlive() && lt.distanceToSqr(sp) <= 49.0) {
+                focalCenter = lt.position().add(0.0, lt.getBbHeight() * 0.55, 0.0);
+                if (lt.distanceToSqr(sp) > 3.5) {
+                    Vec3 step = lt.position().subtract(sp.position());
+                    Vec3 dir = new Vec3(step.x, 0.0, step.z).normalize();
+                    sp.setDeltaMovement(dir.x * 0.28, sp.getDeltaMovement().y * 0.3, dir.z * 0.28);
+                    sp.hurtMarked = true;
+                }
+            }
+        } else if (isHit16) {
+            sp.setDeltaMovement(flat.x * 0.48, 0.04, flat.z * 0.48);
+            sp.hurtMarked = true;
+        }
 
-        float mult = isHit16 ? 2.60F : (isHit15 ? 1.40F : 0.50F);
-        float dmg = (float) (baseDmg * mult * 1.15F);
-        double reach = isHit16 ? 6.6 : 5.8;
-        double sweepRad = isHit16 ? 5.6 : 4.2;
+        float mult = isHit16 ? 1.90F : 0.42F; // Hit 16 = 1.9x ST!
+        float dmg = (float) (baseDmg * mult * (nightSkyBlade ? getMemoryDamageMultiplier(sp, now) : 1.0F));
+        double reach = isHit16 ? 6.4 : 5.6;
+        double sweepRad = isHit16 ? 5.0 : 4.2;
 
-        Vec3 center = sp.position().add(0.0, 1.0, 0.0).add(flat.scale(isHit16 ? 2.4 : 1.9));
+        Vec3 center = sp.position().add(0.0, 1.0, 0.0).add(flat.scale(isHit16 ? 2.2 : 1.8));
         AABB box = new AABB(center.x - sweepRad, center.y - 1.8, center.z - sweepRad,
-                center.x + sweepRad, center.y + 2.6, center.z + sweepRad);
-        List<LivingEntity> targets = sl.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp));
+                center.x + sweepRad, center.y + 2.4, center.z + sweepRad);
 
-        for (LivingEntity target : targets) {
+        boolean hitThisTick = false;
+        for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
             Vec3 toTarget = target.position().subtract(sp.position());
             Vec3 flatTo = new Vec3(toTarget.x, 0.0, toTarget.z);
             if (!isHit16 && flatTo.lengthSqr() > 1e-4 && flatTo.normalize().dot(flat) < -0.15) {
                 continue;
             }
-            if (target.distanceToSqr(sp) > (reach + 0.8) * (reach + 0.8)) {
+            if (target.distanceToSqr(sp) > (reach + 0.6) * (reach + 0.6)) {
                 continue;
             }
-            // Phá i-frame giữa 16 nhát liên trảm -> đủ trọn vẹn 16 cú chém nổ sát thương liên hoàn!
-            target.invulnerableTime = 0;
-            target.hurt(sp.damageSources().playerAttack(sp), dmg);
+            hitThisTick = true;
+            sk.landedAnyHit = true;
+            if (sk.lockedTargetId == null) {
+                sk.lockedTargetId = target.getUUID();
+                focalCenter = target.position().add(0.0, target.getBbHeight() * 0.55, 0.0);
+            }
+            dealPiercingHit(sp, target, dmg, STARBURST_PIERCE, 0);
+            if (nightSkyBlade) {
+                onNightSkyHit(sp, now);
+            }
+            if (blueRoseBlade) {
+                onBlueRoseHit(sp, sl, target, now);
+            }
             if (isHit16) {
                 Vec3 dir = flatTo.lengthSqr() > 1e-4 ? flatTo.normalize() : flat;
-                target.push(dir.x * 1.15, 0.48, dir.z * 1.15);
-                if (sk.hasBlueRose) {
-                    target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 90, 3, false, false, true));
-                    target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 90, 1, false, false, true));
-                    target.setTicksFrozen(Math.max(target.getTicksFrozen(), 130));
-                }
-            } else if (isHit15) {
-                target.push(flat.x * 0.28, 0.42, flat.z * 0.28);
+                target.push(dir.x * 0.98, 0.38, dir.z * 0.98);
             } else {
-                // Giữ mục tiêu khựng lại đúng tầm kiếm trong 14 nhát đầu để không bị hất bay mất khỏi combo!
-                target.setDeltaMovement(flat.x * 0.14, Math.min(target.getDeltaMovement().y, 0.08), flat.z * 0.14);
-                if (sk.hasBlueRose && (hitNum % 2 == 0)) {
-                    target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 1, false, false, true));
-                }
+                target.setDeltaMovement(flat.x * 0.06, Math.min(target.getDeltaMovement().y, 0.05), flat.z * 0.06);
             }
             target.hurtMarked = true;
         }
 
-        // Âm thanh tăng cao độ dồn dập từng nhát (1 -> 15) -> Vỡ tinh thể + Sấm rền ở Nhát 16!
         if (isHit16) {
+            if (hitThisTick) {
+                sendHitStop(sl, sp, (byte) 2);
+            }
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
-                    SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 0.95F, 1.30F);
+                    SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 0.90F, 1.32F);
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
-                    SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.85F, 1.45F);
+                    SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.95F, 1.50F);
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
                     SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.10F, 1.15F);
             sp.getMainHandItem().hurtAndBreak(2, sp, EquipmentSlot.MAINHAND);
-            sp.displayClientMessage(Component.literal("§b§l✦✦ STARBURST STREAM — 16 HITS FINISHER!! ✦✦"), true);
-        } else if (isHit15) {
-            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
-                    ModSounds.KATANA_PARRY, SoundSource.PLAYERS, 1.05F, 1.65F);
-            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
-                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.95F, 1.90F);
-            sp.displayClientMessage(Component.literal("§d✦ §bSTARBURST STREAM §7— §e§l15 HITS §d✦"), true);
+            sp.displayClientMessage(Component.literal("§5✦ §b§lSTARBURST STREAM — 16 HITS!! §5✦"), true);
         } else {
-            float pitch = 1.05F + (hitNum - 1) * 0.055F;
+            float pitch = 1.06F + (hitNum - 1) * 0.055F;
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
-                    SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.85F, pitch);
-            if (hitNum % 3 == 0) {
-                sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
-                        ModSounds.KATANA_PARRY, SoundSource.PLAYERS, 0.65F, Math.min(2.0F, pitch + 0.12F));
-            }
+                    SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.80F, pitch);
             String accent = (hitNum % 2 == 1) ? "§5" : "§b";
             sp.displayClientMessage(Component.literal(
                     accent + "✦ §fSTARBURST STREAM §7— " + accent + "§l" + hitNum + " §fHITS " + accent + "✦"), true);
         }
 
+        // Gửi tâm lồng ánh sáng (focalCenter) để Spatial Slash Lattice đan quanh mục tiêu và nổ tung ở Nhát 16!
         ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
                 sp.getId(), KiritoSkillVfxPayload.SKILL_STARBURST_STREAM, (byte) hitNum,
-                sp.getX(), sp.getY() + sp.getBbHeight() * 0.58, sp.getZ(),
+                focalCenter.x, focalCenter.y, focalCenter.z,
                 sp.getYRot(), sp.getXRot(), sk.rightStyle, sk.leftStyle));
+    }
+
+    /**
+     * Thực thi 27 liên trảm cực tốc của **The Eclipse (`Nhật Thực`)**:
+     * - Nhát 1–26: `0.35x` sát thương/hit xuyên `60%` giáp, reset `invulnerableTime = 0`.
+     * - Nhát 27 (Đòn Bổ Chéo Kép): `2.2x` sát thương xuyên `60%` giáp + Hitstop `4 ticks` + vỡ tan hào quang Nhật Thực!
+     */
+    private static void executeEclipseHit(ServerPlayer sp, ServerLevel sl, ActiveSkill sk, int hitNum) {
+        long now = sl.getGameTime();
+        double baseDmg = sp.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        Vec3 flat = horizontalLook(sp);
+        boolean isHit27 = (hitNum == 27);
+        boolean nightSkyBlade = (hitNum % 2 == 1) || isHit27;
+        boolean blueRoseBlade = (hitNum % 2 == 0) || isHit27;
+
+        Vec3 focalCenter = sp.position().add(0.0, 1.15, 0.0).add(flat.scale(2.2));
+        if (sk.lockedTargetId != null) {
+            Entity locked = sl.getEntity(sk.lockedTargetId);
+            if (locked instanceof LivingEntity lt && lt.isAlive() && lt.distanceToSqr(sp) <= 56.0) {
+                focalCenter = lt.position().add(0.0, lt.getBbHeight() * 0.55, 0.0);
+                if (lt.distanceToSqr(sp) > 3.2) {
+                    Vec3 step = lt.position().subtract(sp.position());
+                    Vec3 dir = new Vec3(step.x, 0.0, step.z).normalize();
+                    sp.setDeltaMovement(dir.x * 0.34, sp.getDeltaMovement().y * 0.25, dir.z * 0.34);
+                    sp.hurtMarked = true;
+                }
+            }
+        } else if (isHit27) {
+            sp.setDeltaMovement(flat.x * 0.56, 0.06, flat.z * 0.56);
+            sp.hurtMarked = true;
+        }
+
+        float mult = isHit27 ? 2.20F : 0.35F; // Hit 1..26 = 0.35x | Hit 27 Double Cross Cleave = 2.2x!
+        float dmg = (float) (baseDmg * mult * (nightSkyBlade ? getMemoryDamageMultiplier(sp, now) : 1.0F));
+        double reach = isHit27 ? 6.8 : 5.8;
+        double sweepRad = isHit27 ? 5.4 : 4.4;
+
+        Vec3 center = sp.position().add(0.0, 1.0, 0.0).add(flat.scale(isHit27 ? 2.2 : 1.8));
+        AABB box = new AABB(center.x - sweepRad, center.y - 1.8, center.z - sweepRad,
+                center.x + sweepRad, center.y + 2.5, center.z + sweepRad);
+
+        boolean hitThisTick = false;
+        for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
+            Vec3 toTarget = target.position().subtract(sp.position());
+            Vec3 flatTo = new Vec3(toTarget.x, 0.0, toTarget.z);
+            if (!isHit27 && flatTo.lengthSqr() > 1e-4 && flatTo.normalize().dot(flat) < -0.20) {
+                continue;
+            }
+            if (target.distanceToSqr(sp) > (reach + 0.6) * (reach + 0.6)) {
+                continue;
+            }
+            hitThisTick = true;
+            sk.landedAnyHit = true;
+            if (sk.lockedTargetId == null) {
+                sk.lockedTargetId = target.getUUID();
+                focalCenter = target.position().add(0.0, target.getBbHeight() * 0.55, 0.0);
+            }
+            dealPiercingHit(sp, target, dmg, ECLIPSE_PIERCE, 0);
+            if (nightSkyBlade) {
+                onNightSkyHit(sp, now);
+            }
+            if (blueRoseBlade) {
+                onBlueRoseHit(sp, sl, target, now);
+            }
+            if (isHit27) {
+                Vec3 dir = flatTo.lengthSqr() > 1e-4 ? flatTo.normalize() : flat;
+                target.push(dir.x * 1.15, 0.42, dir.z * 1.15);
+            } else {
+                target.setDeltaMovement(flat.x * 0.05, Math.min(target.getDeltaMovement().y, 0.04), flat.z * 0.05);
+            }
+            target.hurtMarked = true;
+        }
+
+        if (isHit27) {
+            if (hitThisTick) {
+                sendHitStop(sl, sp, (byte) 2);
+            }
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 1.05F, 1.25F);
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 1.05F, 1.45F);
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.15F, 1.10F);
+            sp.getMainHandItem().hurtAndBreak(2, sp, EquipmentSlot.MAINHAND);
+            sp.displayClientMessage(Component.literal("§6✦ §e§lTHE ECLIPSE — 27 HITS!! §b✦"), true);
+        } else {
+            if ((hitNum & 1) == 1) {
+                float pitch = 1.15F + Math.min(0.80F, (hitNum - 1) * 0.032F);
+                sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                        SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.72F, pitch);
+            }
+            String accent = (hitNum % 2 == 1) ? "§6" : "§b";
+            sp.displayClientMessage(Component.literal(
+                    accent + "✦ §fTHE ECLIPSE §7— " + accent + "§l" + hitNum + " §fHITS " + accent + "✦"), true);
+        }
+
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_THE_ECLIPSE, (byte) hitNum,
+                focalCenter.x, focalCenter.y, focalCenter.z,
+                sp.getYRot(), sp.getXRot(), sk.rightStyle, sk.leftStyle));
+    }
+
+    // =========================================================================
+    // 8. SHARED UTILITIES
+    // =========================================================================
+
+    public static void dealPiercingHit(ServerPlayer sp, LivingEntity target, float dmg, float pierce, int resetInvuln) {
+        if (target == null || !target.isAlive() || dmg <= 0.0F) {
+            return;
+        }
+        target.invulnerableTime = resetInvuln;
+        Float prev = ACTIVE_PIERCE.get();
+        ACTIVE_PIERCE.set(pierce);
+        try {
+            target.hurt(sp.damageSources().playerAttack(sp), dmg);
+        } finally {
+            if (prev == null) ACTIVE_PIERCE.remove();
+            else ACTIVE_PIERCE.set(prev);
+        }
+    }
+
+    public static void sendHitStop(ServerLevel sl, ServerPlayer sp, byte ticks) {
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_HITSTOP, ticks,
+                sp.getX(), sp.getY(), sp.getZ(), 0.0F, 0.0F, (byte) 0, (byte) 0));
+    }
+
+    private static void unsheatheIfNeeded(ServerPlayer sp, ServerLevel sl, ItemStack stack, boolean isNightSky) {
+        if (isNightSky && NightSkyBladeItem.isSheathed(stack)) {
+            NightSkyBladeItem.setSheathed(stack, false);
+        } else if (!isNightSky && BlueRoseSwordItem.isSheathed(stack)) {
+            BlueRoseSwordItem.setSheathed(stack, false);
+        }
+    }
+
+    @Nullable
+    private static LivingEntity findNearestFrontTarget(ServerPlayer sp, ServerLevel sl, Vec3 flat,
+                                                       double maxRange, double minDot) {
+        AABB box = sp.getBoundingBox().inflate(maxRange, 3.0, maxRange);
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, box,
+                ent -> ent != sp && ent.isAlive() && !ent.isAlliedTo(sp))) {
+            double dSq = e.distanceToSqr(sp);
+            if (dSq > maxRange * maxRange) {
+                continue;
+            }
+            Vec3 toE = e.position().subtract(sp.position());
+            Vec3 f = new Vec3(toE.x, 0.0, toE.z);
+            double dot = f.lengthSqr() > 1e-4 ? f.normalize().dot(flat) : 1.0;
+            if (dot < minDot) {
+                continue;
+            }
+            double score = dSq * (1.5 - dot);
+            if (score < bestScore) {
+                bestScore = score;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    private static Vec3 computeSafeDashEnd(ServerPlayer sp, ServerLevel sl, Vec3 dirFlat, double distance) {
+        Vec3 eye = sp.position().add(0.0, 0.9, 0.0);
+        Vec3 goal = eye.add(dirFlat.scale(distance));
+        BlockHitResult hit = sl.clip(new ClipContext(eye, goal, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, sp));
+        double actualDist = (hit.getType() == HitResult.Type.BLOCK)
+                ? Math.max(0.0, hit.getLocation().distanceTo(eye) - 0.65)
+                : distance;
+        Vec3 dest = sp.position().add(dirFlat.scale(actualDist));
+        BlockPos feet = BlockPos.containing(dest.x, dest.y, dest.z);
+        if (!sl.getBlockState(feet).getCollisionShape(sl, feet).isEmpty()
+                && sl.getBlockState(feet.above()).getCollisionShape(sl, feet.above()).isEmpty()) {
+            dest = new Vec3(dest.x, feet.getY() + 1.02, dest.z);
+        }
+        return dest;
     }
 
     private static Vec3 horizontalLook(ServerPlayer sp) {

@@ -185,12 +185,13 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         // hotbar tức thì, 0 lọt dáng cũ!
         ItemStack heldMain = player.getMainHandItem();
         boolean isExcaliburPose = false;
+        boolean isKiritoWeapon = heldMain.is(ModItems.NIGHT_SKY_BLADE) || heldMain.is(ModItems.BLUE_ROSE_SWORD);
         FullBodyPose pose = null;
         if (heldMain.is(ModItems.BLUE_ROSE_SWORD)) {
-            pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwingAmount, ageInTicks);
+            pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwing, limbSwingAmount, ageInTicks);
             isExcaliburPose = (pose != null);
         } else if (heldMain.is(ModItems.NIGHT_SKY_BLADE)) {
-            pose = NightSkyMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwingAmount, ageInTicks);
+            pose = NightSkyMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwing, limbSwingAmount, ageInTicks);
             isExcaliburPose = (pose != null);
         } else if (heldMain.is(ModItems.MURAMASA)) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
@@ -351,6 +352,21 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.head.xRot = Mth.clamp(this.head.xRot + pose.headAddX, -1.25F, 1.25F);
             this.head.yRot = Mth.clamp(this.head.yRot + pose.headAddY, -1.35F, 1.35F);
         }
+        // Kirito Torso-Head Counter-Rotation: giữ ánh mắt khóa thẳng vào mục tiêu
+        // (0.90F khi xoay vặn thân nhanh ±0.42F trong Starburst Stream / The Eclipse, 0.85F khi đánh thường!)
+        if (isKiritoWeapon && Math.abs(this.body.yRot) > 1e-4F) {
+            boolean isDualFlurry = false;
+            if (heldMain.is(ModItems.NIGHT_SKY_BLADE)) {
+                var act = NightSkyMixinBridge.getActiveAction(player, partialTick);
+                isDualFlurry = (act != null && act.isDualSkill());
+            } else if (heldMain.is(ModItems.BLUE_ROSE_SWORD)) {
+                var act = BlueRoseMixinBridge.getActiveAction(player, partialTick);
+                isDualFlurry = (act != null && act.isDualSkill());
+            }
+            float counterFactor = isDualFlurry ? 0.90F : 0.85F;
+            float torsoLinkedHeadY = this.head.yRot + this.body.yRot;
+            this.head.yRot = Mth.clamp(torsoLinkedHeadY - this.body.yRot * counterFactor, -1.25F, 1.25F);
+        }
         this.head.zRot = pose.headAddZ;
         if (applyWaistPivot) {
             this.head.x += waistDx;
@@ -400,12 +416,24 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 }
             }
         }
-        this.rightArm.x += pose.rightArmPosX + waistDx;
+        // Kirito Shoulder Pivot Sync: khi xoay thân body.yRot != 0, đồng bộ lại tọa độ bả vai (±5.0px)
+        // theo Mth.cos(body.yRot) & Mth.sin(body.yRot) để 2 vai luôn gắn khít vào thân trên (0 trồi / 0 lún vào ngực!).
+        float rShoulderSyncX = 0.0F, rShoulderSyncZ = 0.0F;
+        float lShoulderSyncX = 0.0F, lShoulderSyncZ = 0.0F;
+        if (isKiritoWeapon && Math.abs(this.body.yRot) > 1e-4F) {
+            float cosBodyY = Mth.cos(this.body.yRot);
+            float sinBodyY = Mth.sin(this.body.yRot);
+            rShoulderSyncX = -5.0F * (cosBodyY - 1.0F);
+            rShoulderSyncZ = +5.0F * sinBodyY;
+            lShoulderSyncX = +5.0F * (cosBodyY - 1.0F);
+            lShoulderSyncZ = -5.0F * sinBodyY;
+        }
+        this.rightArm.x += pose.rightArmPosX + waistDx + rShoulderSyncX;
         this.rightArm.y += pose.rightArmPosY + waistDy;
-        this.rightArm.z += pose.rightArmPosZ + waistDz;
-        this.leftArm.x += (applyLeftArm ? pose.leftArmPosX : 0.0F) + waistDx;
+        this.rightArm.z += pose.rightArmPosZ + waistDz + rShoulderSyncZ;
+        this.leftArm.x += (applyLeftArm ? pose.leftArmPosX : 0.0F) + waistDx + lShoulderSyncX;
         this.leftArm.y += (applyLeftArm ? pose.leftArmPosY : 0.0F) + waistDy;
-        this.leftArm.z += (applyLeftArm ? pose.leftArmPosZ : 0.0F) + waistDz;
+        this.leftArm.z += (applyLeftArm ? pose.leftArmPosZ : 0.0F) + waistDz + lShoulderSyncZ;
 
         // 4. Cả 2 chân: khóa cứng chuẩn mặt đất khi giữ thế đỡ OVERRIDE đứng yên, hòa bước chạy mượt khi di chuyển
         if (pose.legSwingScale < 0.999F) {

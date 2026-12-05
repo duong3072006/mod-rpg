@@ -182,6 +182,61 @@ public final class SmoothAnimMath {
         return 1.0F + c3 * d * d * d + c1 * d * d;
     }
 
+    /** Nội suy tuyến tính KHÔNG kẹp [0..1] để hỗ trợ lấy đà nén lực (-0.14) và quán tính vượt ngưỡng (+1.08). */
+    public static float lerpUnclamped(float t, float a, float b) {
+        return a + (b - a) * t;
+    }
+
+    /** Nội suy góc (độ) theo cung ngắn nhất KHÔNG kẹp [0..1] cho đường cong lực anime. */
+    public static float rotLerpUnclamped(float t, float aDeg, float bDeg) {
+        return aDeg + Mth.wrapDegrees(bDeg - aDeg) * t;
+    }
+
+    /**
+     * Đường cong lực chuẩn anime 4 giai đoạn cho mọi đòn chém Kirito (`t` trong `[0..1]`):
+     * <ol>
+     *   <li>Lấy đà nén lực (`0.00 -> 0.22`): kéo ngược nhẹ về `-0.14` bằng {@link #easeInQuad(float)}.</li>
+     *   <li>Bùng nổ tốc độ (`0.22 -> 0.55`): quất cực nhanh `-0.14 -> +1.08` bằng {@link #easeOutExpo(float)}.</li>
+     *   <li>Quán tính vượt ngưỡng (`0.55 -> 0.72`): mũi kiếm vẩy lố `+8%` rồi thu hồi êm `+1.08 -> +1.00` bằng {@link #smoothstep(float)}.</li>
+     *   <li>Giữ thế nối đòn (`0.72 -> 1.00`): khóa ổn định ở `+1.00` sẵn sàng nối mượt sang đòn kế tiếp.</li>
+     * </ol>
+     */
+    public static float animeSlashCurve(float t) {
+        float u = Mth.clamp(t, 0.0F, 1.0F);
+        if (u < 0.22F) {
+            return -0.14F * easeInQuad(u / 0.22F);
+        }
+        if (u < 0.55F) {
+            return lerpUnclamped(easeOutExpo((u - 0.22F) / 0.33F), -0.14F, 1.08F);
+        }
+        if (u < 0.72F) {
+            return lerpUnclamped(smoothstep((u - 0.55F) / 0.17F), 1.08F, 1.00F);
+        }
+        return 1.00F;
+    }
+
+    /**
+     * Tín hiệu quán tính mũi kiếm trễ pha (`2 - 3 ticks`) tương ứng với {@link #animeSlashCurve(float)}:
+     * - Âm nhẹ khi tay bắt đầu vung mạnh (mũi kiếm bị kéo trễ lại phía sau).
+     * - Dương (+whip) ngay sau khi tay phanh dừng ở `0.55 -> 0.72` (mũi kiếm vẩy nhẹ tiếp rồi ổn định về `0`).
+     */
+    public static float animeBladeTipLag(float t) {
+        float u = Mth.clamp(t, 0.0F, 1.0F);
+        if (u < 0.22F) {
+            return 0.22F * smoothstep(u / 0.22F);
+        }
+        if (u < 0.50F) {
+            float p = (u - 0.22F) / 0.28F;
+            return Mth.lerp(smoothstep(p), 0.22F, -1.00F);
+        }
+        if (u < 0.74F) {
+            float p = (u - 0.50F) / 0.24F;
+            return Mth.lerp(easeOutCubic(p), -1.00F, +0.58F);
+        }
+        float p = (u - 0.74F) / 0.26F;
+        return +0.58F * (1.0F - smoothstep(p));
+    }
+
     /** Trọng số hòa trộn chuyển thế mượt (Cross-Fade trong {@code blendTicks}, chuẩn 2–4 ticks). */
     public static float crossFade(float elapsedTicks, float blendTicks) {
         if (blendTicks <= 1.0E-5F) {

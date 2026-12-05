@@ -139,6 +139,21 @@ public abstract class ItemInHandLayerMixin {
                 && !com.abyssalrpg.item.CrimsonPolearmItem.isScytheForm(entity.getMainHandItem())) {
             return ItemStack.EMPTY;
         }
+        // Tạm ẩn mesh kiếm tay phụ trong lúc cắm thanh Night Sky Sword hoặc Blue Rose Sword bằng 2 tay ([R]) để không xuyên hông!
+        if (entity instanceof Player player && !realOffhand.isEmpty()) {
+            ItemStack mainItem = entity.getMainHandItem();
+            if (mainItem.is(ModItems.NIGHT_SKY_BLADE)) {
+                float pt = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+                if (NightSkyMixinBridge.shouldHideOffhandSwordForSkill(player, pt)) {
+                    return ItemStack.EMPTY;
+                }
+            } else if (mainItem.is(ModItems.BLUE_ROSE_SWORD)) {
+                float pt = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+                if (BlueRoseMixinBridge.shouldHideOffhandSwordForSkill(player, pt)) {
+                    return ItemStack.EMPTY;
+                }
+            }
+        }
         if (realOffhand.isEmpty()) {
             ItemStack main = entity.getMainHandItem();
             if (main.is(ModItems.DUAL_KNIFE)) {

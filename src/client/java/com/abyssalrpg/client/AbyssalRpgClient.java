@@ -291,6 +291,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         NightSkyBladeItem.clientSheathKeyName = KatanaClientState::getSheathKeyDisplayName;
         NightSkyBladeItem.clientClipResolver = stack -> NightSkyMixinBridge.resolveGeckoClipName(stack,
                 NightSkyBladeGeoRenderer.getCurrentRenderEntityId());
+        NightSkyBladeItem.clientCastLockCheck = NightSkyClientState::isLocalCastLocked;
 
         final BlueRoseSwordGeoRenderer[] blueRoseRendererHolder = new BlueRoseSwordGeoRenderer[1];
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.BLUE_ROSE_SWORD,
@@ -304,6 +305,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         BlueRoseSwordItem.clientSheathKeyName = KatanaClientState::getSheathKeyDisplayName;
         BlueRoseSwordItem.clientClipResolver = stack -> BlueRoseMixinBridge.resolveGeckoClipName(stack,
                 BlueRoseSwordGeoRenderer.getCurrentRenderEntityId());
+        BlueRoseSwordItem.clientCastLockCheck = NightSkyClientState::isLocalCastLocked;
 
         // Đăng ký RenderLayer Vỏ Kiếm Hoa Hồng Xanh (`BlueRoseScabbardFeatureRenderer`) lên PlayerRenderer (Classic & Slim)!
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, entityRenderer, registrationHelper, context) -> {

@@ -292,7 +292,9 @@ public final class NightSkyMotionEvaluator {
                             -22.0f, 8.0f, 9.0f, 22.0f, -8.0f, -9.0f, -26.0f, -18.0f, -22.0f),
                     guardPose(), t, 0.25f, 0.60f, 0.72f);
 
-            case DOUBLE_CIRCULAR, STARBURST_STREAM -> base;
+            case DOUBLE_CIRCULAR, STARBURST_STREAM, THE_ECLIPSE,
+                 DUAL_1, DUAL_2, DUAL_3, DUAL_4, DUAL_5,
+                 DUAL_6, DUAL_7, DUAL_8, DUAL_9, DUAL_10 -> base;
         };
     }
 

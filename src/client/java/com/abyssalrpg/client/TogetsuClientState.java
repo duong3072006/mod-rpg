@@ -165,9 +165,9 @@ public final class TogetsuClientState {
                 } else if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
                     DualBladeClientState.onSpecialSkillKeyPressed(mc);
                 } else if (player.getMainHandItem().is(ModItems.NIGHT_SKY_BLADE)) {
-                    NightSkyClientState.onWeaponArtKeyPressed(player, player.isShiftKeyDown() ? 2 : 1);
+                    NightSkyClientState.onWeaponArtKeyPressed(player, 2);
                 } else if (player.getMainHandItem().is(ModItems.BLUE_ROSE_SWORD)) {
-                    BlueRoseClientState.onWeaponArtKeyPressed(player, player.isShiftKeyDown() ? 2 : 1);
+                    BlueRoseClientState.onWeaponArtKeyPressed(player, 2);
                 }
             }
         }
@@ -186,9 +186,9 @@ public final class TogetsuClientState {
                 } else if (player.getMainHandItem().is(ModItems.DUAL_KNIFE)) {
                     DualBladeClientState.onSpecialSkillKeyPressed(mc);
                 } else if (player.getMainHandItem().is(ModItems.NIGHT_SKY_BLADE)) {
-                    NightSkyClientState.onWeaponArtKeyPressed(player, player.isShiftKeyDown() ? 2 : 1);
+                    NightSkyClientState.onWeaponArtKeyPressed(player, 2);
                 } else if (player.getMainHandItem().is(ModItems.BLUE_ROSE_SWORD)) {
-                    BlueRoseClientState.onWeaponArtKeyPressed(player, player.isShiftKeyDown() ? 2 : 1);
+                    BlueRoseClientState.onWeaponArtKeyPressed(player, 2);
                 }
             }
         }

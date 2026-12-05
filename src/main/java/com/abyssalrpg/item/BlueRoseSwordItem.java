@@ -84,6 +84,7 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
     public static Supplier<String> clientArtKeyName = () -> "R";
     public static Supplier<String> clientSheathKeyName = () -> "G";
     public static Function<ItemStack, String> clientClipResolver = stack -> "idle";
+    public static java.util.function.BooleanSupplier clientCastLockCheck = () -> false;
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
@@ -127,9 +128,10 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
                 2);
     }
 
+    @SuppressWarnings("deprecation")
     public static long getArt1CooldownUntil(ItemStack stack) {
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null ? cd.copyTag().getLong(TAG_ART1_CD_UNTIL) : 0L;
+        return cd != null ? cd.getUnsafe().getLong(TAG_ART1_CD_UNTIL) : 0L;
     }
 
     public static void setArt1CooldownUntil(ItemStack stack, long tick) {
@@ -138,9 +140,10 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
+    @SuppressWarnings("deprecation")
     public static long getArt2CooldownUntil(ItemStack stack) {
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null ? cd.copyTag().getLong(TAG_ART2_CD_UNTIL) : 0L;
+        return cd != null ? cd.getUnsafe().getLong(TAG_ART2_CD_UNTIL) : 0L;
     }
 
     public static void setArt2CooldownUntil(ItemStack stack, long tick) {
@@ -149,12 +152,13 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
+    @SuppressWarnings("deprecation")
     public static boolean isSheathed(ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
         }
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null && cd.copyTag().getBoolean(TAG_SHEATHED);
+        return cd != null && cd.getUnsafe().getBoolean(TAG_SHEATHED);
     }
 
     public static void setSheathed(ItemStack stack, boolean sheathed) {
@@ -197,6 +201,22 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResultHolder.pass(stack);
         }
+        // Global Cast Lock: chặn hoàn toàn đỡ đòn hoặc bấm skill chồng khi đang thi triển chiêu!
+        if (!level.isClientSide && player instanceof ServerPlayer sp
+                && com.abyssalrpg.combat.KiritoDualBladesHandler.isCastLocked(sp, level.getGameTime())) {
+            return InteractionResultHolder.fail(stack);
+        }
+        if (level.isClientSide && clientCastLockCheck.getAsBoolean()) {
+            return InteractionResultHolder.fail(stack);
+        }
+        // Shift + RMB: tung ngay Skill 1 (Đơn kiếm: Sonic Leap | Song kiếm: Double Circular)
+        if (player.isShiftKeyDown()) {
+            if (!level.isClientSide && player instanceof ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel sl) {
+                BlueRoseCombatHandler.tryCastWeaponArt(sp, sl, stack, 1);
+            }
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
+        // Giữ RMB = Đỡ Kiếm & Perfect Parry (5 ticks); nhấp nhanh RMB (<= 4 ticks) = Skill 1!
         if (level.isClientSide) {
             player.startUsingItem(hand);
             return InteractionResultHolder.consume(stack);
@@ -206,6 +226,20 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
             player.startUsingItem(hand);
         }
         return InteractionResultHolder.consume(stack);
+    }
+
+    @Override
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeCharged) {
+        if (level.isClientSide || !(entity instanceof ServerPlayer sp) || !(level instanceof net.minecraft.server.level.ServerLevel sl)) {
+            return;
+        }
+        int heldTicks = getUseDuration(stack, entity) - timeCharged;
+        boolean didBlockOrParry = BlueRoseCombatHandler.consumeDidBlockDuringGuard(sp);
+        BlueRoseCombatHandler.onReleaseGuard(sp, sl, heldTicks, didBlockOrParry);
+        if (heldTicks <= 4 && !didBlockOrParry
+                && !com.abyssalrpg.combat.KiritoDualBladesHandler.isCastLocked(sp, sl.getGameTime())) {
+            BlueRoseCombatHandler.tryCastWeaponArt(sp, sl, stack, 1);
+        }
     }
 
     @Override
@@ -253,7 +287,7 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         AnimationController<BlueRoseSwordItem> controller = new AnimationController<>(
-                this, "blue_rose_controller", 0, state -> {
+                this, "blue_rose_controller", 3, state -> {
                     ItemStack stack = state.getData(DataTickets.ITEMSTACK);
                     String clip = (stack != null) ? clientClipResolver.apply(stack) : "idle";
                     return state.setAndContinue(resolveAnimation(clip));

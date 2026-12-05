@@ -1,6 +1,9 @@
 package com.abyssalrpg.client.anim.bluerose;
 
+import com.abyssalrpg.combat.KiritoDualBladesHandler;
 import com.abyssalrpg.registry.ModItems;
+import com.abyssalrpg.util.SmoothAnimMath;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -12,18 +15,29 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Bộ quản lý trạng thái Combo 5 nhịp + 3 đòn ngữ cảnh + 2 Tuyệt Kỹ + Rút/Tra kiếm (`draw`/`sheath`)
- * phía Client cho **Blue Rose Sword (`abyssalrpg:blue_rose_sword`)**.
+ * Bộ quản lý chuỗi Combo chuẩn 60+ FPS (`SmoothAnimMath` sub-tick `partialTick` + HitStop mượt) cho **Blue Rose Sword**:
+ * - Hỗ trợ cả Đơn Kiếm (5-Hit Combo) lẫn Song Kiếm kết hợp Night Sky (**10-Hit Dual-Blades Combo**, cửa sổ `45 ticks`).
+ * - Quét toàn bộ túi đồ (`0..35`) để hiển thị kiếm nằm trong bao đeo chéo trên lưng khi cất vào túi!
  */
 public final class BlueRoseComboState {
-    public static final long COMBO_WINDOW_MS = 1450L;
+    public static final float SOLO_COMBO_WINDOW_TICKS = 45.0F;
+    public static final float DUAL_COMBO_WINDOW_TICKS = 40.0F;
+    /** Giữ thế kết thúc sau mỗi đòn nối chuỗi để nối thẳng sang đòn tiếp theo (0 giật về Idle!). */
+    public static final float COMBO_HOLD_TICKS = 11.0F;
+    /** Thu hai tay mượt về tư thế chữ V ngược trong đúng 7 ticks khi hết chuỗi hoặc kết thúc đòn cuối! */
+    public static final float COMBO_BLEND_OUT_TICKS = 7.0F;
+    /** Cross-fade mượt 3 ticks về dáng đứng chữ V ngược sau khi kết thúc các Skill Song Kiếm (không khóa hành động!). */
+    public static final float DUAL_SKILL_BLEND_OUT_TICKS = 3.0F;
+
     private static final Map<UUID, Entry> PLAYER_STATES = new HashMap<>();
 
     private BlueRoseComboState() {}
 
     private static final class Entry {
         BlueRoseActionType action;
-        long startTimeMs;
+        long startTick;
+        float hitStopAccumulated = 0.0F;
+        float hitStopRemaining = 0.0F;
     }
 
     public static boolean isHoldingBlueRose(@Nullable Player player) {
@@ -36,7 +50,7 @@ public final class BlueRoseComboState {
         return main != null && !main.isEmpty() && main.is(ModItems.BLUE_ROSE_SWORD);
     }
 
-    /** Trả về `ItemStack` của Blue Rose Sword tìm thấy trên tay chính, tay phụ hoặc trên thanh Hotbar (slot 0..8). */
+    /** Trả về `ItemStack` của Blue Rose Sword trên tay chính, tay phụ hoặc toàn bộ túi đồ (`0..35`). */
     public static ItemStack findBlueRoseStack(@Nullable Player player) {
         if (player == null || !player.isAlive()) {
             return ItemStack.EMPTY;
@@ -50,8 +64,9 @@ public final class BlueRoseComboState {
             return off;
         }
         Inventory inv = player.getInventory();
-        for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
-            ItemStack st = inv.getItem(slot);
+        int size = inv.items.size();
+        for (int slot = 0; slot < size; slot++) {
+            ItemStack st = inv.items.get(slot);
             if (!st.isEmpty() && st.is(ModItems.BLUE_ROSE_SWORD)) {
                 return st;
             }
@@ -67,9 +82,7 @@ public final class BlueRoseComboState {
         if (!isHoldingBlueRose(player)) {
             return Optional.empty();
         }
-        Entry entry = PLAYER_STATES.computeIfAbsent(player.getUUID(), k -> new Entry());
-        entry.action = BlueRoseActionType.DRAW;
-        entry.startTimeMs = System.currentTimeMillis();
+        triggerExactAction(player.getUUID(), BlueRoseActionType.DRAW);
         return Optional.of(new TriggeredAction(BlueRoseActionType.DRAW, BlueRoseActionType.DRAW.clipName()));
     }
 
@@ -77,24 +90,36 @@ public final class BlueRoseComboState {
         if (!isHoldingBlueRose(player)) {
             return Optional.empty();
         }
-        long now = System.currentTimeMillis();
+        long nowTick = BlueRoseMixinBridge.getClientTick();
         Entry entry = PLAYER_STATES.computeIfAbsent(player.getUUID(), k -> new Entry());
 
         BlueRoseActionType chosen;
-        if (!player.onGround()) {
-            chosen = BlueRoseActionType.AIR_SLASH;
-        } else if (player.isSprinting()) {
-            chosen = BlueRoseActionType.DASH_THRUST;
-        } else if (player.isCrouching()) {
-            chosen = BlueRoseActionType.CROUCH_UPPERCUT;
-        } else if (entry.action == null || !entry.action.isGroundComboStep() || (now - entry.startTimeMs) > COMBO_WINDOW_MS) {
-            chosen = BlueRoseActionType.ATTACK_1;
+        if (KiritoDualBladesHandler.isKiritoTwinBlades(player)) {
+            float elapsed = SmoothAnimMath.exactElapsed(nowTick, entry.startTick, 0.0F);
+            if (entry.action == null || !entry.action.isDualComboStep() || elapsed > DUAL_COMBO_WINDOW_TICKS) {
+                chosen = BlueRoseActionType.DUAL_1;
+            } else {
+                chosen = BlueRoseActionType.nextDualStep(entry.action);
+            }
         } else {
-            chosen = BlueRoseActionType.nextGroundStep(entry.action);
+            float elapsed = SmoothAnimMath.exactElapsed(nowTick, entry.startTick, 0.0F);
+            if (!player.onGround()) {
+                chosen = BlueRoseActionType.AIR_SLASH;
+            } else if (player.isSprinting()) {
+                chosen = BlueRoseActionType.DASH_THRUST;
+            } else if (player.isCrouching()) {
+                chosen = BlueRoseActionType.CROUCH_UPPERCUT;
+            } else if (entry.action == null || !entry.action.isGroundComboStep() || elapsed > SOLO_COMBO_WINDOW_TICKS) {
+                chosen = BlueRoseActionType.ATTACK_1;
+            } else {
+                chosen = BlueRoseActionType.nextGroundStep(entry.action);
+            }
         }
 
         entry.action = chosen;
-        entry.startTimeMs = now;
+        entry.startTick = nowTick;
+        entry.hitStopAccumulated = 0.0F;
+        entry.hitStopRemaining = 0.0F;
         return Optional.of(new TriggeredAction(chosen, chosen.clipName()));
     }
 
@@ -104,7 +129,29 @@ public final class BlueRoseComboState {
         }
         Entry entry = PLAYER_STATES.computeIfAbsent(playerId, k -> new Entry());
         entry.action = action;
-        entry.startTimeMs = System.currentTimeMillis();
+        entry.startTick = BlueRoseMixinBridge.getClientTick();
+        entry.hitStopAccumulated = 0.0F;
+        entry.hitStopRemaining = 0.0F;
+    }
+
+    public static void applyHitStop(@Nullable UUID playerId, int ticks) {
+        if (playerId == null || ticks <= 0) {
+            return;
+        }
+        Entry entry = PLAYER_STATES.get(playerId);
+        if (entry != null) {
+            entry.hitStopRemaining = Math.max(entry.hitStopRemaining, (float) ticks);
+        }
+    }
+
+    public static void tickHitStops() {
+        for (Entry entry : PLAYER_STATES.values()) {
+            if (entry.hitStopRemaining > 0.0F) {
+                float step = Math.min(1.0F, entry.hitStopRemaining);
+                entry.hitStopAccumulated += step;
+                entry.hitStopRemaining = Math.max(0.0F, entry.hitStopRemaining - step);
+            }
+        }
     }
 
     public static Optional<TriggeredAction> triggerWeaponArt(Player player, int artIndex) {
@@ -112,13 +159,15 @@ public final class BlueRoseComboState {
             return Optional.empty();
         }
         BlueRoseActionType art = (artIndex == 2) ? BlueRoseActionType.WEAPON_ART_2 : BlueRoseActionType.WEAPON_ART_1;
-        Entry entry = PLAYER_STATES.computeIfAbsent(player.getUUID(), k -> new Entry());
-        entry.action = art;
-        entry.startTimeMs = System.currentTimeMillis();
+        triggerExactAction(player.getUUID(), art);
         return Optional.of(new TriggeredAction(art, art.clipName()));
     }
 
     public static Optional<ActiveAction> getActive(@Nullable UUID playerId) {
+        return getActive(playerId, 0.0F);
+    }
+
+    public static Optional<ActiveAction> getActive(@Nullable UUID playerId, float partialTick) {
         if (playerId == null) {
             return Optional.empty();
         }
@@ -126,14 +175,28 @@ public final class BlueRoseComboState {
         if (entry == null || entry.action == null) {
             return Optional.empty();
         }
-        long elapsed = System.currentTimeMillis() - entry.startTimeMs;
-        long dur = entry.action.durationMs();
-        if (elapsed > Math.max(COMBO_WINDOW_MS, dur + 200L)) {
+        float elapsed = SmoothAnimMath.exactElapsedWithHitStop(
+                BlueRoseMixinBridge.getClientTick(), entry.startTick, partialTick,
+                entry.hitStopAccumulated, entry.hitStopRemaining);
+        float dur = entry.action.durationTicks();
+        float holdTicks = entry.action.isComboChainableStep() ? COMBO_HOLD_TICKS : 0.0F;
+        float blendOutTicks = entry.action.isComboStep()
+                ? COMBO_BLEND_OUT_TICKS
+                : (entry.action.isDualSkill() ? DUAL_SKILL_BLEND_OUT_TICKS : 0.0F);
+        float poseTotal = dur + holdTicks + blendOutTicks;
+        float window = entry.action.isDualComboStep() ? DUAL_COMBO_WINDOW_TICKS : SOLO_COMBO_WINDOW_TICKS;
+        if (elapsed > Math.max(window, poseTotal + 4.0F)) {
             PLAYER_STATES.remove(playerId);
             return Optional.empty();
         }
-        float progress = elapsed >= dur ? 1.0f : (float) elapsed / (float) dur;
-        return Optional.of(new ActiveAction(entry.action, progress));
+        float progress = SmoothAnimMath.progress(elapsed, dur);
+        float blendOut = 0.0F;
+        if (blendOutTicks > 0.0F && elapsed > dur + holdTicks) {
+            blendOut = SmoothAnimMath.easeInOutCubic(Mth.clamp((elapsed - dur - holdTicks) / blendOutTicks, 0.0F, 1.0F));
+        } else if (blendOutTicks <= 0.0F && elapsed >= dur) {
+            blendOut = 1.0F;
+        }
+        return Optional.of(new ActiveAction(entry.action, progress, elapsed, blendOut));
     }
 
     public static void clearPlayer(@Nullable UUID playerId) {
@@ -147,5 +210,10 @@ public final class BlueRoseComboState {
     }
 
     public record TriggeredAction(BlueRoseActionType action, String clipName) {}
-    public record ActiveAction(BlueRoseActionType action, float progress) {}
+
+    public record ActiveAction(BlueRoseActionType action, float progress, float elapsedTicks, float recoveryBlendOut) {
+        public boolean isPoseActive() {
+            return progress < 0.999F || recoveryBlendOut < 0.999F;
+        }
+    }
 }
