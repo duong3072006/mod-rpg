@@ -14,11 +14,15 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Cầu nối trung tâm giữa toàn bộ hệ thống Mixin (`HumanoidModelMixin`, `PlayerRendererMixin`, `ItemInHandLayerMixin`,
- * `ItemInHandRendererMixin`) và bộ rig **Hải Thần Đinh Ba & Đèn Lồng Biển (`com.abyssalrpg.client.anim.abyssal`)**:
- * - Chặn đè dáng ném mặc định `UseAnim.SPEAR` / `ArmPose.THROW_SPEAR` ngay trước `HumanoidModel.setupAnim`.
+ * Cầu nối trung tâm giữa toàn bộ hệ thống Mixin (`HumanoidModelMixin`,
+ * `PlayerRendererMixin`, `ItemInHandLayerMixin`,
+ * `ItemInHandRendererMixin`) và bộ rig **Hải Thần Đinh Ba & Đèn Lồng Biển
+ * (`com.abyssalrpg.client.anim.abyssal`)**:
+ * - Chặn đè dáng ném mặc định `UseAnim.SPEAR` / `ArmPose.THROW_SPEAR` ngay
+ * trước `HumanoidModel.setupAnim`.
  * - Khóa `stance = 1.0F` tức thì tại frame 0 (chuẩn 0% rung `AGENTS.md`).
- * - Đồng bộ trạng thái 2 cấu hình `TRIDENT_ONLY` và `TRIDENT_WITH_LANTERN` ở cả F5 lẫn Góc nhìn thứ nhất.
+ * - Đồng bộ trạng thái 2 cấu hình `TRIDENT_ONLY` và `TRIDENT_WITH_LANTERN` ở cả
+ * F5 lẫn Góc nhìn thứ nhất.
  */
 public final class AbyssalMixinBridge {
     private static final float STANCE_FADE_OUT = 0.20F;
@@ -30,7 +34,8 @@ public final class AbyssalMixinBridge {
     private static long clientTick = 0L;
     private static ClientLevel lastLevel = null;
 
-    private AbyssalMixinBridge() {}
+    private AbyssalMixinBridge() {
+    }
 
     public static long getClientTick() {
         return clientTick;
@@ -44,7 +49,10 @@ public final class AbyssalMixinBridge {
         return AbyssalLoadout.resolve(player).isActive();
     }
 
-    /** Chặn hoàn toàn dáng giơ tay ném đinh ba mặc định (`UseAnim.SPEAR` / `ArmPose.THROW_SPEAR`) & `attackTime` vanilla! */
+    /**
+     * Chặn hoàn toàn dáng giơ tay ném đinh ba mặc định (`UseAnim.SPEAR` /
+     * `ArmPose.THROW_SPEAR`) & `attackTime` vanilla!
+     */
     public static boolean shouldSuppressVanillaSpearPose(@Nullable Player player) {
         return AbyssalLoadout.resolve(player).isActive();
     }
@@ -155,7 +163,8 @@ public final class AbyssalMixinBridge {
                 boolean crouching = player.isCrouching();
                 boolean airborne = !player.onGround() && !player.isInWater();
                 boolean sprinting = !crouching && !st.attacking && player.isSprinting()
-                        && (player.walkAnimation.speed() > 0.20F || player.getDeltaMovement().horizontalDistanceSqr() > 0.008);
+                        && (player.walkAnimation.speed() > 0.20F
+                                || player.getDeltaMovement().horizontalDistanceSqr() > 0.008);
                 st.stanceMode = AbyssalStance.resolve(player, player.walkAnimation.speed(), sprinting);
 
                 st.sprint = sprinting
@@ -181,7 +190,8 @@ public final class AbyssalMixinBridge {
                 var main = player.getMainHandItem();
                 if (main.is(ModItems.DUAL_KNIFE) || main.is(ModItems.TOGETSU)
                         || main.is(ModItems.EXCALIBUR) || main.is(ModItems.KATANA)
-                        || main.is(ModItems.MURAMASA) || main.is(ModItems.CRIMSON_POLEARM)) {
+                        || main.is(ModItems.MURAMASA) || main.is(ModItems.CRIMSON_POLEARM)
+                        || main.is(ModItems.NIGHT_SKY_BLADE)) {
                     st.resetAll();
                 } else {
                     st.stance = Math.max(0.0F, st.stance - STANCE_FADE_OUT);
@@ -197,18 +207,19 @@ public final class AbyssalMixinBridge {
         }
 
         if ((clientTick & 31L) == 0L && !STATES.isEmpty()) {
-            STATES.entrySet().removeIf(e ->
-                    (clientTick - e.getValue().lastSeenTick) > 60L
-                            || (e.getValue().stance <= 0.001F && e.getValue().prevStance <= 0.001F && !e.getValue().attacking));
+            STATES.entrySet().removeIf(e -> (clientTick - e.getValue().lastSeenTick) > 60L
+                    || (e.getValue().stance <= 0.001F && e.getValue().prevStance <= 0.001F && !e.getValue().attacking));
         }
     }
 
     /**
-     * Đánh giá đầy đủ pose toàn thân (đã khóa khuỷu 1 trục & đầu bù 0°) cho `HumanoidModelMixin`,
+     * Đánh giá đầy đủ pose toàn thân (đã khóa khuỷu 1 trục & đầu bù 0°) cho
+     * `HumanoidModelMixin`,
      * `PlayerRendererMixin` và `ItemInHandLayerMixin`.
      */
     @Nullable
-    public static FullBodyPose applyPlayerPose(Player player, float partialTick, float limbSwingAmount, float ageInTicks) {
+    public static FullBodyPose applyPlayerPose(Player player, float partialTick, float limbSwingAmount,
+            float ageInTicks) {
         AbyssalLoadout loadout = AbyssalLoadout.resolve(player);
         boolean holding = loadout.isActive();
         AbyssalComboState st = STATES.get(player.getId());
@@ -252,7 +263,8 @@ public final class AbyssalMixinBridge {
             frame.action = st.action;
             frame.actionAlpha = alpha;
             AbyssalMotionEvaluator.evaluateAction(frame.bodyPose, st.idlePose, st.action, loadout, alpha);
-            // Smooth cross-fade from previous pose during first 14% when chaining combos mid-swing!
+            // Smooth cross-fade from previous pose during first 14% when chaining combos
+            // mid-swing!
             if (st.hasTransitionFrom && alpha < 0.14F) {
                 float blend = AbyssalMotionEvaluator.smoothstep(alpha / 0.14F);
                 frame.bodyPose.blendFrom(st.blendFromPose, blend);

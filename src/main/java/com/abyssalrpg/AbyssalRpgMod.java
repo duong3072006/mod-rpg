@@ -1,5 +1,6 @@
 package com.abyssalrpg;
 
+import com.abyssalrpg.combat.BlueRoseCombatHandler;
 import com.abyssalrpg.combat.BossCombatEnhancer;
 import com.abyssalrpg.combat.CerberusArmorHandler;
 import com.abyssalrpg.combat.CinderDragonArmorHandler;
@@ -7,7 +8,9 @@ import com.abyssalrpg.combat.CrimsonPolearmCombatHandler;
 import com.abyssalrpg.combat.DualBladeCombatHandler;
 import com.abyssalrpg.combat.ExcaliburCombatHandler;
 import com.abyssalrpg.combat.KatanaCombatHandler;
+import com.abyssalrpg.combat.KiritoDualBladesHandler;
 import com.abyssalrpg.combat.MuramasaCombatHandler;
+import com.abyssalrpg.combat.NightSkyCombatHandler;
 import com.abyssalrpg.combat.NightmareArmorHandler;
 import com.abyssalrpg.combat.SeaWeaponsCombatHandler;
 import com.abyssalrpg.combat.SpiritHydraArmorHandler;
@@ -71,8 +74,8 @@ public class AbyssalRpgMod implements ModInitializer {
 
         ModNetworking.registerPayloads();
 
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-                AbyssCommands.register(dispatcher));
+        CommandRegistrationCallback.EVENT
+                .register((dispatcher, registryAccess, environment) -> AbyssCommands.register(dispatcher));
 
         ServerTickEvents.END_SERVER_TICK.register(CerberusGroupManager::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(DualBladeCombatHandler::tickServer);
@@ -82,6 +85,9 @@ public class AbyssalRpgMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(SeaWeaponsCombatHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(MuramasaCombatHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(CrimsonPolearmCombatHandler::tickServer);
+        ServerTickEvents.END_SERVER_TICK.register(NightSkyCombatHandler::tickServer);
+        ServerTickEvents.END_SERVER_TICK.register(BlueRoseCombatHandler::tickServer);
+        ServerTickEvents.END_SERVER_TICK.register(KiritoDualBladesHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(NightmareArmorHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(CinderDragonArmorHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(SpiritHydraArmorHandler::tickServer);
@@ -94,6 +100,9 @@ public class AbyssalRpgMod implements ModInitializer {
             ExcaliburCombatHandler.onPlayerDisconnect(handler.getPlayer());
             KatanaCombatHandler.onPlayerDisconnect(handler.getPlayer());
             CrimsonPolearmCombatHandler.onPlayerDisconnect(handler.getPlayer());
+            NightSkyCombatHandler.onPlayerDisconnect(handler.getPlayer());
+            BlueRoseCombatHandler.onPlayerDisconnect(handler.getPlayer());
+            KiritoDualBladesHandler.onPlayerDisconnect(handler.getPlayer());
         });
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -102,8 +111,8 @@ public class AbyssalRpgMod implements ModInitializer {
             SpiritHydraArmorHandler.syncPlayerImmediate(handler.getPlayer());
             CerberusArmorHandler.onPlayerJoin(handler.getPlayer());
         });
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                CerberusArmorHandler.onPlayerDisconnect(handler.getPlayer()));
+        ServerPlayConnectionEvents.DISCONNECT
+                .register((handler, server) -> CerberusArmorHandler.onPlayerDisconnect(handler.getPlayer()));
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             NightmareArmorHandler.syncPlayerImmediate(newPlayer);
             CinderDragonArmorHandler.syncPlayerImmediate(newPlayer);

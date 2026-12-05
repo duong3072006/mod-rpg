@@ -15,6 +15,7 @@ public final class DualBladeAnimState {
     public static final class FullBodyPose {
         public boolean isAttacking;
         public boolean overrideVanilla;
+        public boolean preserveVanillaLeftArm;
 
         public float rootYawDeg;
         public float rootPitchDeg;
@@ -92,6 +93,7 @@ public final class DualBladeAnimState {
         public void reset() {
             isAttacking = false;
             overrideVanilla = false;
+            preserveVanillaLeftArm = false;
             rootYawDeg = rootPitchDeg = rootRollDeg = rootTranslateY = rootTranslateZ = 0.0F;
             bodyX = bodyY = bodyZ = 0.0F;
             headAddX = headAddY = headAddZ = 0.0F;
@@ -115,6 +117,7 @@ public final class DualBladeAnimState {
         public void copyFrom(FullBodyPose src) {
             this.isAttacking = src.isAttacking;
             this.overrideVanilla = src.overrideVanilla;
+            this.preserveVanillaLeftArm = src.preserveVanillaLeftArm;
             this.rootYawDeg = src.rootYawDeg;
             this.rootPitchDeg = src.rootPitchDeg;
             this.rootRollDeg = src.rootRollDeg;

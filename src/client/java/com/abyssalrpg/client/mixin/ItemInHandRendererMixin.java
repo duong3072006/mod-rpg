@@ -7,11 +7,17 @@ import com.abyssalrpg.client.anim.KatanaAnimManager;
 import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.anim.abyssal.AbyssalMixinBridge;
+import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
+import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
+import com.abyssalrpg.client.renderer.BlueRoseFirstPersonRigRenderer;
+import com.abyssalrpg.client.renderer.BlueRoseSwordGeoRenderer;
 import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburFirstPersonRigRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
 import com.abyssalrpg.client.renderer.KatanaItemRenderer;
 import com.abyssalrpg.client.renderer.MuramasaGeoRenderer;
+import com.abyssalrpg.client.renderer.NightSkyBladeGeoRenderer;
+import com.abyssalrpg.client.renderer.NightSkyFirstPersonRigRenderer;
 import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
 import com.abyssalrpg.combat.DualBladeMoveType;
@@ -89,7 +95,9 @@ public abstract class ItemInHandRendererMixin {
                 || stack.is(ModItems.KATANA)
                 || stack.is(ModItems.SEA_TRIDENT)
                 || stack.is(ModItems.MURAMASA)
-                || stack.is(ModItems.CRIMSON_POLEARM);
+                || stack.is(ModItems.CRIMSON_POLEARM)
+                || stack.is(ModItems.NIGHT_SKY_BLADE)
+                || stack.is(ModItems.BLUE_ROSE_SWORD);
     }
 
     @Unique
@@ -123,6 +131,24 @@ public abstract class ItemInHandRendererMixin {
     private boolean abyssalrpg$lockSeaTridentEquip;
 
     @Unique
+    private boolean abyssalrpg$wasHoldingNightSky;
+
+    @Unique
+    private boolean abyssalrpg$wasOffhandNightSky;
+
+    @Unique
+    private boolean abyssalrpg$lockNightSkyEquip;
+
+    @Unique
+    private boolean abyssalrpg$wasHoldingBlueRose;
+
+    @Unique
+    private boolean abyssalrpg$wasOffhandBlueRose;
+
+    @Unique
+    private boolean abyssalrpg$lockBlueRoseEquip;
+
+    @Unique
     private int abyssalrpg$lastSelectedSlot = -1;
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "tick", at = @At("HEAD"))
@@ -135,6 +161,10 @@ public abstract class ItemInHandRendererMixin {
         this.abyssalrpg$wasHoldingCrimsonPolearm = this.mainHandItem.is(ModItems.CRIMSON_POLEARM);
         this.abyssalrpg$wasHoldingSeaTrident = this.mainHandItem.is(ModItems.SEA_TRIDENT);
         this.abyssalrpg$wasOffhandSeaTrident = this.offHandItem.is(ModItems.SEA_TRIDENT);
+        this.abyssalrpg$wasHoldingNightSky = this.mainHandItem.is(ModItems.NIGHT_SKY_BLADE);
+        this.abyssalrpg$wasOffhandNightSky = this.offHandItem.is(ModItems.NIGHT_SKY_BLADE);
+        this.abyssalrpg$wasHoldingBlueRose = this.mainHandItem.is(ModItems.BLUE_ROSE_SWORD);
+        this.abyssalrpg$wasOffhandBlueRose = this.offHandItem.is(ModItems.BLUE_ROSE_SWORD);
 
         // Chặn trước mọi xung tụt tay do đổi reference ItemStack ngay đầu tick!
         net.minecraft.client.player.LocalPlayer lp = net.minecraft.client.Minecraft.getInstance().player;
@@ -169,6 +199,16 @@ public abstract class ItemInHandRendererMixin {
                     this.oOffHandHeight = 1.0F;
                 }
             }
+            if (this.abyssalrpg$wasHoldingNightSky && held.is(ModItems.NIGHT_SKY_BLADE)) {
+                this.mainHandItem = held;
+                this.mainHandHeight = 1.0F;
+                this.oMainHandHeight = 1.0F;
+            }
+            if (this.abyssalrpg$wasHoldingBlueRose && held.is(ModItems.BLUE_ROSE_SWORD)) {
+                this.mainHandItem = held;
+                this.mainHandHeight = 1.0F;
+                this.oMainHandHeight = 1.0F;
+            }
             ItemStack offHeld = lp.getOffhandItem();
             if (this.abyssalrpg$wasOffhandExcalibur && offHeld.is(ModItems.EXCALIBUR)) {
                 this.offHandItem = offHeld;
@@ -176,6 +216,16 @@ public abstract class ItemInHandRendererMixin {
                 this.oOffHandHeight = 1.0F;
             }
             if (this.abyssalrpg$wasOffhandSeaTrident && offHeld.is(ModItems.SEA_TRIDENT)) {
+                this.offHandItem = offHeld;
+                this.offHandHeight = 1.0F;
+                this.oOffHandHeight = 1.0F;
+            }
+            if (this.abyssalrpg$wasOffhandNightSky && offHeld.is(ModItems.NIGHT_SKY_BLADE)) {
+                this.offHandItem = offHeld;
+                this.offHandHeight = 1.0F;
+                this.oOffHandHeight = 1.0F;
+            }
+            if (this.abyssalrpg$wasOffhandBlueRose && offHeld.is(ModItems.BLUE_ROSE_SWORD)) {
                 this.offHandItem = offHeld;
                 this.offHandHeight = 1.0F;
                 this.oOffHandHeight = 1.0F;
@@ -200,7 +250,8 @@ public abstract class ItemInHandRendererMixin {
         if (sameSlot && this.abyssalrpg$wasHoldingCustomWeapon
                 && abyssalrpg$isCustomWeapon(held)
                 && held.getItem() == this.mainHandItem.getItem()) {
-            // QUY TẮC CHỐNG RUNG 0%: Khóa cứng cả tay phải & tay phụ (0 tụt tay, 0 giật khi cập nhật cooldown/NBT!)
+            // QUY TẮC CHỐNG RUNG 0%: Khóa cứng cả tay phải & tay phụ (0 tụt tay, 0 giật khi
+            // cập nhật cooldown/NBT!)
             this.mainHandItem = held;
             this.mainHandHeight = 1.0F;
             this.oMainHandHeight = 1.0F;
@@ -212,11 +263,15 @@ public abstract class ItemInHandRendererMixin {
             this.abyssalrpg$lockMuramasaEquip = held.is(ModItems.MURAMASA);
             this.abyssalrpg$lockCrimsonPolearmEquip = held.is(ModItems.CRIMSON_POLEARM);
             this.abyssalrpg$lockSeaTridentEquip = held.is(ModItems.SEA_TRIDENT);
+            this.abyssalrpg$lockNightSkyEquip = held.is(ModItems.NIGHT_SKY_BLADE);
+            this.abyssalrpg$lockBlueRoseEquip = held.is(ModItems.BLUE_ROSE_SWORD);
         } else {
             this.abyssalrpg$lockKatanaEquip = false;
             this.abyssalrpg$lockMuramasaEquip = false;
             this.abyssalrpg$lockCrimsonPolearmEquip = false;
             this.abyssalrpg$lockSeaTridentEquip = false;
+            this.abyssalrpg$lockNightSkyEquip = false;
+            this.abyssalrpg$lockBlueRoseEquip = false;
         }
 
         if (this.abyssalrpg$wasOffhandExcalibur && offHeld.is(ModItems.EXCALIBUR)) {
@@ -229,6 +284,16 @@ public abstract class ItemInHandRendererMixin {
             this.offHandHeight = 1.0F;
             this.oOffHandHeight = 1.0F;
         }
+        if (this.abyssalrpg$wasOffhandNightSky && offHeld.is(ModItems.NIGHT_SKY_BLADE)) {
+            this.offHandItem = offHeld;
+            this.offHandHeight = 1.0F;
+            this.oOffHandHeight = 1.0F;
+        }
+        if (this.abyssalrpg$wasOffhandBlueRose && offHeld.is(ModItems.BLUE_ROSE_SWORD)) {
+            this.offHandItem = offHeld;
+            this.offHandHeight = 1.0F;
+            this.oOffHandHeight = 1.0F;
+        }
     }
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "itemUsed", at = @At("HEAD"), cancellable = true)
@@ -236,22 +301,28 @@ public abstract class ItemInHandRendererMixin {
             org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
         if (hand == InteractionHand.MAIN_HAND
                 && (this.mainHandItem.is(ModItems.EXCALIBUR)
-                || this.mainHandItem.is(ModItems.KATANA)
-                || this.mainHandItem.is(ModItems.MURAMASA)
-                || this.mainHandItem.is(ModItems.CRIMSON_POLEARM)
-                || this.mainHandItem.is(ModItems.SEA_TRIDENT))) {
+                        || this.mainHandItem.is(ModItems.KATANA)
+                        || this.mainHandItem.is(ModItems.MURAMASA)
+                        || this.mainHandItem.is(ModItems.CRIMSON_POLEARM)
+                        || this.mainHandItem.is(ModItems.SEA_TRIDENT)
+                        || this.mainHandItem.is(ModItems.NIGHT_SKY_BLADE)
+                        || this.mainHandItem.is(ModItems.BLUE_ROSE_SWORD))) {
             ci.cancel();
         } else if (hand == InteractionHand.OFF_HAND
                 && (this.offHandItem.is(ModItems.EXCALIBUR)
-                || this.offHandItem.is(ModItems.SEA_TRIDENT)
-                || (this.offHandItem.isEmpty() && this.mainHandItem.is(ModItems.SEA_TRIDENT)))) {
+                        || this.offHandItem.is(ModItems.SEA_TRIDENT)
+                        || this.offHandItem.is(ModItems.NIGHT_SKY_BLADE)
+                        || this.offHandItem.is(ModItems.BLUE_ROSE_SWORD)
+                        || (this.offHandItem.isEmpty() && this.mainHandItem.is(ModItems.SEA_TRIDENT)))) {
             ci.cancel();
         }
     }
 
     /**
-     * QUY TẮC CHỐNG RUNG 0%: Triệt tiêu hoàn toàn độ trễ lắc chuột (`xBob/yBob`) của Vanilla trong
-     * `renderHandsWithItems` khi đang cầm vũ khí custom -> vũ khí đứng im chắc tay khi xoay góc nhìn!
+     * QUY TẮC CHỐNG RUNG 0%: Triệt tiêu hoàn toàn độ trễ lắc chuột (`xBob/yBob`)
+     * của Vanilla trong
+     * `renderHandsWithItems` khi đang cầm vũ khí custom -> vũ khí đứng im chắc tay
+     * khi xoay góc nhìn!
      */
     @org.spongepowered.asm.mixin.injection.Inject(method = "renderHandsWithItems", at = @At("HEAD"))
     private void abyssalrpg$lockCameraSwayBeforeHands(
@@ -314,15 +385,82 @@ public abstract class ItemInHandRendererMixin {
                 || (hand == InteractionHand.OFF_HAND && stack.is(ModItems.SEA_TRIDENT));
         boolean muramasaActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.MURAMASA);
         boolean crimsonPolearmActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.CRIMSON_POLEARM);
+        boolean nightSkyActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.NIGHT_SKY_BLADE);
+        boolean blueRoseActive = (hand == InteractionHand.MAIN_HAND) && stack.is(ModItems.BLUE_ROSE_SWORD);
+
+        if (blueRoseActive) {
+            BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(player.getId());
+            if (player.getOffhandItem().is(ModItems.NIGHT_SKY_BLADE)) {
+                NightSkyBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            }
+            try {
+                BlueRoseFirstPersonRigRenderer.render(player, stack, partialTicks, pitch, poseStack, buffer,
+                        combinedLight);
+            } finally {
+                BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(-1);
+                NightSkyBladeGeoRenderer.setCurrentRenderEntityId(-1);
+            }
+            return;
+        }
+        if (hand == InteractionHand.OFF_HAND && BlueRoseMixinBridge.isDualWielding(player)) {
+            return;
+        }
+        if (hand == InteractionHand.OFF_HAND && stack.is(ModItems.BLUE_ROSE_SWORD)
+                && !NightSkyMixinBridge.isDualWielding(player)) {
+            BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(player.getId());
+            try {
+                original.call(instance, player, partialTicks, pitch, hand, 0.0F, stack,
+                        0.0F, poseStack, buffer, combinedLight);
+            } finally {
+                BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(-1);
+            }
+            return;
+        }
+
+        if (nightSkyActive) {
+            // Kiến trúc đồng bộ 100% F5 ↔ FPP giống ExcaliburFirstPersonRigRenderer nhưng cầm 1 tay + hỗ trợ Song Kiếm!
+            NightSkyBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            if (player.getOffhandItem().is(ModItems.BLUE_ROSE_SWORD)) {
+                BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(player.getId());
+            }
+            try {
+                NightSkyFirstPersonRigRenderer.render(player, stack, partialTicks, pitch, poseStack, buffer,
+                        combinedLight);
+            } finally {
+                NightSkyBladeGeoRenderer.setCurrentRenderEntityId(-1);
+                BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(-1);
+            }
+            return;
+        }
+        // Khi đang cầm Song Kiếm với Night-Sky Blade ở tay chính (tay phụ là kiếm thứ 2):
+        // NightSkyFirstPersonRigRenderer đã vẽ đồng bộ cả 2 thanh kiếm -> bỏ qua pass vanilla tay phụ để tránh trùng!
+        // (Nếu tay phụ cầm khiên/đuốc/vật phẩm thường -> giữ nguyên cho vanilla vẽ bình thường!)
+        if (hand == InteractionHand.OFF_HAND && NightSkyMixinBridge.isDualWielding(player)) {
+            return;
+        }
+        // Khi cầm Night-Sky Blade ở tay phụ kết hợp vũ khí khác ở tay chính: khóa swing/equip 0%!
+        if (hand == InteractionHand.OFF_HAND && stack.is(ModItems.NIGHT_SKY_BLADE)) {
+            NightSkyBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            try {
+                original.call(instance, player, partialTicks, pitch, hand, 0.0F, stack,
+                        0.0F, poseStack, buffer, combinedLight);
+            } finally {
+                NightSkyBladeGeoRenderer.setCurrentRenderEntityId(-1);
+            }
+            return;
+        }
 
         if (crimsonPolearmActive) {
-            // Toàn bộ Góc nhìn thứ nhất tự nhiên (Camera-Space 3D + 2 Tay Skin Thật cầm cán thương/lưỡi hái,
-            // Sprint, Đỡ đòn/Parry, Biến hình, Skill & Combo 5/6 nhịp) được render hợp nhất trong CrimsonPolearmGeoRenderer!
+            // Toàn bộ Góc nhìn thứ nhất tự nhiên (Camera-Space 3D + 2 Tay Skin Thật cầm cán
+            // thương/lưỡi hái,
+            // Sprint, Đỡ đòn/Parry, Biến hình, Skill & Combo 5/6 nhịp) được render hợp nhất
+            // trong CrimsonPolearmGeoRenderer!
             float alpha = CrimsonPolearmAnimManager.getActionProgress(player.getId(), partialTicks);
             float guard = CrimsonPolearmAnimManager.getGuardBlend(player.getId(), partialTicks);
             float effectiveSwing = 0.0F;
             float effectiveEquip = (this.abyssalrpg$lockCrimsonPolearmEquip || alpha > 0.001F || guard > 0.05F)
-                    ? 0.0F : equippedProgress;
+                    ? 0.0F
+                    : equippedProgress;
             CrimsonPolearmGeoRenderer.setCurrentRenderEntityId(player.getId());
             try {
                 original.call(instance, player, partialTicks, pitch, hand, effectiveSwing, stack,
@@ -334,8 +472,10 @@ public abstract class ItemInHandRendererMixin {
         }
 
         if (muramasaActive) {
-            // Đồng bộ 1:1 kiến trúc Damascus Katana: toàn bộ Camera-Space Quaternion Slerp, vỏ kiếm Saya & tay skin thật
-            // được render trực tiếp trong MuramasaGeoRenderer (0 xoay lệch tâm, 0 rung vanilla swing/equip)!
+            // Đồng bộ 1:1 kiến trúc Damascus Katana: toàn bộ Camera-Space Quaternion Slerp,
+            // vỏ kiếm Saya & tay skin thật
+            // được render trực tiếp trong MuramasaGeoRenderer (0 xoay lệch tâm, 0 rung
+            // vanilla swing/equip)!
             float alpha = MuramasaAnimManager.getActionProgress(player.getId(), partialTicks);
             float effectiveSwing = 0.0F;
             float effectiveEquip = (this.abyssalrpg$lockMuramasaEquip || alpha > 0.001F) ? 0.0F : equippedProgress;
@@ -350,8 +490,10 @@ public abstract class ItemInHandRendererMixin {
         }
 
         if (seaActive) {
-            // Toàn bộ Góc nhìn thứ nhất (Đinh Ba 52.6px bên phải giữ nguyên + Cánh tay trái skin thật nắm trực tiếp
-            // vòng quai Đèn Lồng bên trái trong 1 khối PoseStack cha, 0% che tâm ngắm, 0% rung vanilla swing/equip)
+            // Toàn bộ Góc nhìn thứ nhất (Đinh Ba 52.6px bên phải giữ nguyên + Cánh tay trái
+            // skin thật nắm trực tiếp
+            // vòng quai Đèn Lồng bên trái trong 1 khối PoseStack cha, 0% che tâm ngắm, 0%
+            // rung vanilla swing/equip)
             // được render hợp nhất thuần Camera-Space trong SeaTridentGeoRenderer!
             boolean isOffhand = (hand == InteractionHand.OFF_HAND);
             boolean directOffhand = isOffhand && stack.is(ModItems.SEA_TRIDENT);
@@ -361,7 +503,8 @@ public abstract class ItemInHandRendererMixin {
                     : equippedProgress;
             float alpha = AbyssalMixinBridge.getActionProgress(player.getId(), partialTicks);
             float effectiveSwing = 0.0F;
-            boolean lockEquip = directOffhand ? this.abyssalrpg$wasOffhandSeaTrident : this.abyssalrpg$lockSeaTridentEquip;
+            boolean lockEquip = directOffhand ? this.abyssalrpg$wasOffhandSeaTrident
+                    : this.abyssalrpg$lockSeaTridentEquip;
             float finalEquip = (lockEquip || alpha > 0.001F) ? 0.0F : effectiveEquip;
             SeaTridentGeoRenderer.setCurrentRenderEntityId(player.getId());
             try {
@@ -374,14 +517,17 @@ public abstract class ItemInHandRendererMixin {
         }
 
         if (katanaActive) {
-            // Toàn bộ dáng Đỡ Chéo Cao, Tra Vỏ Iaido, Rút Kiếm, Combo 3 nhịp & Gạt Đòn góc nhìn thứ 1
-            // được tính chuẩn trong Camera-Space quanh chuôi kiếm tại KatanaItemRenderer (không xoay lệch tâm Camera!).
+            // Toàn bộ dáng Đỡ Chéo Cao, Tra Vỏ Iaido, Rút Kiếm, Combo 3 nhịp & Gạt Đòn góc
+            // nhìn thứ 1
+            // được tính chuẩn trong Camera-Space quanh chuôi kiếm tại KatanaItemRenderer
+            // (không xoay lệch tâm Camera!).
             float alpha = KatanaAnimManager.getActionProgress(player.getId(), partialTicks);
             float guard = KatanaAnimManager.getGuardBlend(player.getId(), partialTicks);
             float sayaGuard = KatanaAnimManager.getSayaGuardBlend(player.getId(), partialTicks);
             float iaidoCharge = KatanaAnimManager.getIaidoChargeBlend(player.getId(), partialTicks);
             float effectiveSwing = 0.0F;
-            float effectiveEquip = (this.abyssalrpg$lockKatanaEquip || alpha > 0.001F || guard > 0.05F || sayaGuard > 0.05F || iaidoCharge > 0.05F) ? 0.0F : equippedProgress;
+            float effectiveEquip = (this.abyssalrpg$lockKatanaEquip || alpha > 0.001F || guard > 0.05F
+                    || sayaGuard > 0.05F || iaidoCharge > 0.05F) ? 0.0F : equippedProgress;
             KatanaItemRenderer.setCurrentRenderEntityId(player.getId());
             try {
                 original.call(instance, player, partialTicks, pitch, hand, effectiveSwing, stack,
@@ -394,23 +540,29 @@ public abstract class ItemInHandRendererMixin {
 
         if (excaliburActive) {
             // Kiến trúc đồng bộ 100% F5 ↔ Góc nhìn thứ nhất:
-            // Hủy render Item Display JSON mặc định; vẽ trực tiếp cây xương 2 tay gập khuỷu, Excalibur 3D & vỏ Avalon 3D
-            // của góc nhìn thứ ba ngay trước tầm mắt (ẩn đầu & thân, bù trừ offset Combat Idle/Blocking & Pitch Clamp 0.75f)!
+            // Hủy render Item Display JSON mặc định; vẽ trực tiếp cây xương 2 tay gập
+            // khuỷu, Excalibur 3D & vỏ Avalon 3D
+            // của góc nhìn thứ ba ngay trước tầm mắt (ẩn đầu & thân, bù trừ offset Combat
+            // Idle/Blocking & Pitch Clamp 0.75f)!
             ExcaliburGeoRenderer.setCurrentRenderEntityId(player.getId());
             try {
-                ExcaliburFirstPersonRigRenderer.render(player, stack, partialTicks, pitch, poseStack, buffer, combinedLight);
+                ExcaliburFirstPersonRigRenderer.render(player, stack, partialTicks, pitch, poseStack, buffer,
+                        combinedLight);
             } finally {
                 ExcaliburGeoRenderer.setCurrentRenderEntityId(-1);
             }
             return;
         }
-        // Khi tay chính đang cầm Excalibur hoặc Crimson Polearm và tay phụ trống -> không vẽ thêm cánh tay trái vanilla
-        // trùng lặp vì bộ render FPP của chúng đã vẽ trực tiếp đủ cả 2 cánh tay skin thật nắm vũ khí!
+        // Khi tay chính đang cầm Excalibur hoặc Crimson Polearm và tay phụ trống ->
+        // không vẽ thêm cánh tay trái vanilla
+        // trùng lặp vì bộ render FPP của chúng đã vẽ trực tiếp đủ cả 2 cánh tay skin
+        // thật nắm vũ khí!
         if (hand == InteractionHand.OFF_HAND && stack.isEmpty()
                 && (mainStack.is(ModItems.EXCALIBUR) || mainStack.is(ModItems.CRIMSON_POLEARM))) {
             return;
         }
-        // Khi cầm Excalibur ở tay phụ: hủy hiệu ứng vung/nâng tay mặc định của vanilla (tương đương applyForgeHandTransform = true)!
+        // Khi cầm Excalibur ở tay phụ: hủy hiệu ứng vung/nâng tay mặc định của vanilla
+        // (tương đương applyForgeHandTransform = true)!
         if (hand == InteractionHand.OFF_HAND && stack.is(ModItems.EXCALIBUR)) {
             ExcaliburGeoRenderer.setCurrentRenderEntityId(player.getId());
             try {
@@ -711,7 +863,8 @@ public abstract class ItemInHandRendererMixin {
                 }
             }
             case DUAL_3 -> {
-                // Hit 3 v14 (Twin Scissor Whirl): cả 2 đao mở rộng rồi cắt kéo chữ X hội tụ trước mặt!
+                // Hit 3 v14 (Twin Scissor Whirl): cả 2 đao mở rộng rồi cắt kéo chữ X hội tụ
+                // trước mặt!
                 float cut = alpha < 0.14F ? 0.0F
                         : (alpha < 0.54F ? DualBladeAnimState.easeOutQuart((alpha - 0.14F) / 0.40F) : 1.0F);
                 poseStack.translate(sideSign * Mth.lerp(cut, 0.26F, -0.52F) * env,
@@ -721,7 +874,8 @@ public abstract class ItemInHandRendererMixin {
                 poseStack.mulPose(Axis.ZP.rotationDegrees(sideSign * 58.0F * env));
             }
             case DUAL_4 -> {
-                // Hit 4 v14 (Inverse Reverse-Grip Flurry + Moon Mark): xoay ngược cán chém hất kép!
+                // Hit 4 v14 (Inverse Reverse-Grip Flurry + Moon Mark): xoay ngược cán chém hất
+                // kép!
                 float cut = alpha < 0.14F ? 0.0F
                         : (alpha < 0.56F ? DualBladeAnimState.easeOutQuart((alpha - 0.14F) / 0.42F) : 1.0F);
                 poseStack.translate(sideSign * Mth.lerp(cut, -0.36F, 0.22F) * env,
@@ -743,19 +897,24 @@ public abstract class ItemInHandRendererMixin {
             }
             case DUAL_5 -> {
                 // Hit 5 v14 (Vorpal Twin-Moon X-Cross Finisher + Asymmetric Wide Recoil):
-                // 2 lưỡi bung rộng rồi chém chéo chữ X cực mạnh giữa màn hình và bung recoil ra 2 bên!
+                // 2 lưỡi bung rộng rồi chém chéo chữ X cực mạnh giữa màn hình và bung recoil ra
+                // 2 bên!
                 float cut = alpha < 0.20F ? 0.0F
                         : (alpha < 0.48F ? DualBladeAnimState.easeOutQuart((alpha - 0.20F) / 0.28F) : 1.0F);
-                float recoil = alpha > 0.58F ? DualBladeAnimState.easeOutCubic(Mth.clamp((alpha - 0.58F) / 0.22F, 0.0F, 1.0F)) : 0.0F;
+                float recoil = alpha > 0.58F
+                        ? DualBladeAnimState.easeOutCubic(Mth.clamp((alpha - 0.58F) / 0.22F, 0.0F, 1.0F))
+                        : 0.0F;
                 float tx = Mth.lerp(recoil, Mth.lerp(cut, 0.32F, -0.62F), 0.18F);
                 float ty = Mth.lerp(recoil, Mth.lerp(cut, 0.24F, -0.30F), 0.06F);
                 poseStack.translate(sideSign * tx * env, ty * env, -0.38F * env);
-                poseStack.mulPose(Axis.YP.rotationDegrees(sideSign * Mth.lerp(recoil, Mth.lerp(cut, -38.0F, 76.0F), -18.0F) * env));
+                poseStack.mulPose(Axis.YP
+                        .rotationDegrees(sideSign * Mth.lerp(recoil, Mth.lerp(cut, -38.0F, 76.0F), -18.0F) * env));
                 poseStack.mulPose(Axis.XP.rotationDegrees(Mth.lerp(recoil, -72.0F, -32.0F) * env));
                 poseStack.mulPose(Axis.ZP.rotationDegrees(sideSign * Mth.lerp(recoil, 64.0F, 18.0F) * env));
             }
             case DUAL_CROUCH_UPPERCUT -> {
-                // Contextual Crouch v14 (New Moon Rising Fang): hất móc song đao từ dưới lên cao!
+                // Contextual Crouch v14 (New Moon Rising Fang): hất móc song đao từ dưới lên
+                // cao!
                 float cut = alpha < 0.16F ? 0.0F
                         : (alpha < 0.54F ? DualBladeAnimState.easeOutQuart((alpha - 0.16F) / 0.38F) : 1.0F);
                 poseStack.translate(sideSign * Mth.lerp(cut, 0.16F, -0.22F) * env,

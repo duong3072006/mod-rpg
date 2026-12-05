@@ -9,6 +9,8 @@ import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.anim.TogetsuBentArmRig;
 import com.abyssalrpg.client.anim.abyssal.AbyssalMixinBridge;
+import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
+import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
 import com.abyssalrpg.registry.ModItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -27,17 +29,24 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Full-Body Bone Rig Mixin (`HumanoidModel.setupAnim` — v2 triệt tiêu hoàn toàn xung đột vanilla):
+ * Full-Body Bone Rig Mixin (`HumanoidModel.setupAnim` — v2 triệt tiêu hoàn toàn
+ * xung đột vanilla):
  * 1. Tại `@At("HEAD")`:
- *    - Reset sạch mọi góc xoay dư trên `body` & `legs.zRot` cho Player -> 0 kẹt dáng khi đổi item hotbar.
- *    - Khi đang trong animation chém Dual Blade: TẮT HOÀN TOÀN `attackTime` mặc định của vanilla (lưu tạm và đặt = 0.0F)
- *      để cú vẩy tay mặc định của vanilla KHÔNG triệt tiêu hay giật chéo với rig 5 nhịp toàn thân!
+ * - Reset sạch mọi góc xoay dư trên `body` & `legs.zRot` cho Player -> 0 kẹt
+ * dáng khi đổi item hotbar.
+ * - Khi đang trong animation chém Dual Blade: TẮT HOÀN TOÀN `attackTime` mặc
+ * định của vanilla (lưu tạm và đặt = 0.0F)
+ * để cú vẩy tay mặc định của vanilla KHÔNG triệt tiêu hay giật chéo với rig 5
+ * nhịp toàn thân!
  * 2. Tại `@At("TAIL")`:
- *    - Khôi phục `attackTime` gốc để không ảnh hưởng bước sau.
- *    - Khi đang tấn công (`pose.isAttacking`): **GÁN TUYỆT ĐỐI** góc xoay cho `body`, `rightArm`, `leftArm` (không `+=` lên vanilla!)
- *      và độ ưu tiên cao cho `rightLeg`, `leftLeg`.
- *    - Sao chép tường minh sang TOÀN BỘ lớp ngoài `PlayerModel` (`hat`, `jacket`, `leftSleeve`, `rightSleeve`, `leftPants`, `rightPants`)
- *      -> `HumanoidArmorLayer.renderArmorPiece` gọi `copyPropertiesTo(armorModel)` ngay sau đó nên giáp & skin bám liền khối 100%!
+ * - Khôi phục `attackTime` gốc để không ảnh hưởng bước sau.
+ * - Khi đang tấn công (`pose.isAttacking`): **GÁN TUYỆT ĐỐI** góc xoay cho
+ * `body`, `rightArm`, `leftArm` (không `+=` lên vanilla!)
+ * và độ ưu tiên cao cho `rightLeg`, `leftLeg`.
+ * - Sao chép tường minh sang TOÀN BỘ lớp ngoài `PlayerModel` (`hat`, `jacket`,
+ * `leftSleeve`, `rightSleeve`, `leftPants`, `rightPants`)
+ * -> `HumanoidArmorLayer.renderArmorPiece` gọi `copyPropertiesTo(armorModel)`
+ * ngay sau đó nên giáp & skin bám liền khối 100%!
  */
 @Mixin(HumanoidModel.class)
 public abstract class HumanoidModelMixin<T extends LivingEntity> {
@@ -95,8 +104,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
 
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("HEAD"))
     private void abyssalrpg$prepareDualBladeRigBeforeVanilla(T entity, float limbSwing, float limbSwingAmount,
-                                                             float ageInTicks, float netHeadYaw, float headPitch,
-                                                             CallbackInfo ci) {
+            float ageInTicks, float netHeadYaw, float headPitch,
+            CallbackInfo ci) {
         this.abyssalrpg$suppressedVanillaSwing = false;
         this.abyssalrpg$suppressedVanillaSpearPose = false;
         if (entity instanceof Player player) {
@@ -117,7 +126,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.leftLeg.x = 1.9F;
             this.leftLeg.zRot = 0.0F;
 
-            // Chặn đè hoàn toàn dáng giơ tay ném đinh ba mặc định (`UseAnim.SPEAR` / `ArmPose.THROW_SPEAR`) TRƯỚC vanilla setupAnim!
+            // Chặn đè hoàn toàn dáng giơ tay ném đinh ba mặc định (`UseAnim.SPEAR` /
+            // `ArmPose.THROW_SPEAR`) TRƯỚC vanilla setupAnim!
             if (AbyssalMixinBridge.shouldSuppressVanillaSpearPose(player)) {
                 this.abyssalrpg$savedRightArmPose = this.rightArmPose;
                 this.abyssalrpg$savedLeftArmPose = this.leftArmPose;
@@ -128,14 +138,17 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 this.abyssalrpg$suppressedVanillaSpearPose = true;
             }
 
-            // Tắt hoàn toàn độ vẩy tay mặc định của vanilla (attackTime / setupAttackAnimation) mọi lúc khi cầm vũ khí custom!
+            // Tắt hoàn toàn độ vẩy tay mặc định của vanilla (attackTime /
+            // setupAttackAnimation) mọi lúc khi cầm vũ khí custom!
             if (DualBladeAnimManager.isDualBladeAttacking(player)
                     || TogetsuAnimManager.isHoldingTogetsuReady(player)
                     || ExcaliburAnimManager.isHoldingExcalibur(player)
                     || KatanaAnimManager.isHoldingKatana(player)
                     || AbyssalMixinBridge.isHoldingAbyssal(player)
                     || MuramasaAnimManager.isHoldingMuramasa(player)
-                    || CrimsonPolearmAnimManager.isHoldingCrimsonPolearm(player)) {
+                    || CrimsonPolearmAnimManager.isHoldingCrimsonPolearm(player)
+                    || NightSkyMixinBridge.isHoldingNightSky(player)
+                    || BlueRoseMixinBridge.isHoldingBlueRose(player)) {
                 HumanoidModel<?> self = (HumanoidModel<?>) (Object) this;
                 this.abyssalrpg$savedAttackTime = self.attackTime;
                 self.attackTime = 0.0F;
@@ -146,8 +159,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
 
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void abyssalrpg$applyFullBodyDualBladeRig(T entity, float limbSwing, float limbSwingAmount,
-                                                      float ageInTicks, float netHeadYaw, float headPitch,
-                                                      CallbackInfo ci) {
+            float ageInTicks, float netHeadYaw, float headPitch,
+            CallbackInfo ci) {
         if (this.abyssalrpg$suppressedVanillaSpearPose) {
             this.rightArmPose = this.abyssalrpg$savedRightArmPose;
             this.leftArmPose = this.abyssalrpg$savedLeftArmPose;
@@ -165,11 +178,18 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             return;
         }
         float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
-        // Ưu tiên tuyệt đối vũ khí ĐANG CẦM trên tay phải -> chuyển giữa các vũ khí hotbar tức thì, 0 lọt dáng cũ!
+        // Ưu tiên tuyệt đối vũ khí ĐANG CẦM trên tay phải -> chuyển giữa các vũ khí
+        // hotbar tức thì, 0 lọt dáng cũ!
         ItemStack heldMain = player.getMainHandItem();
         boolean isExcaliburPose = false;
         FullBodyPose pose = null;
-        if (heldMain.is(ModItems.MURAMASA)) {
+        if (heldMain.is(ModItems.BLUE_ROSE_SWORD)) {
+            pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwingAmount, ageInTicks);
+            isExcaliburPose = (pose != null);
+        } else if (heldMain.is(ModItems.NIGHT_SKY_BLADE)) {
+            pose = NightSkyMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwingAmount, ageInTicks);
+            isExcaliburPose = (pose != null);
+        } else if (heldMain.is(ModItems.MURAMASA)) {
             pose = MuramasaAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
         } else if (heldMain.is(ModItems.CRIMSON_POLEARM)) {
             pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
@@ -208,24 +228,47 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTick, limbSwingAmount, ageInTicks);
         }
         if (pose == null) {
+            pose = NightSkyMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwingAmount, ageInTicks);
+            isExcaliburPose = (pose != null);
+        }
+        if (pose == null) {
+            pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwingAmount, ageInTicks);
+            isExcaliburPose = (pose != null);
+        }
+        if (pose == null) {
+            pose = NightSkyMixinBridge.evaluateUnarmedBackSheathedPose(player, partialTick, limbSwingAmount, ageInTicks);
+            isExcaliburPose = (pose != null);
+        }
+        if (pose == null) {
             return;
         }
-        // Khóa trục khuỷu 1 bậc tự do chuẩn giải phẫu cho Togetsu, Dual Blade, Sea Trident & Lưỡi Hái Xích Nguyệt (`elbowY = 0, elbowZ = 0, elbowX <= 0`)!
-        boolean lockScythe1Dof = heldMain.is(ModItems.CRIMSON_POLEARM) && com.abyssalrpg.item.CrimsonPolearmItem.isScytheForm(heldMain);
+        // Khóa trục khuỷu 1 bậc tự do chuẩn giải phẫu (`elbowY = 0, elbowZ = 0, elbowX <= 0`)
+        // cho Night-Sky Blade, Blue Rose Sword, Unarmed Back-Sheathed Kirito, Togetsu, Dual Blade, Sea Trident & Lưỡi Hái Xích Nguyệt!
+        boolean lockScythe1Dof = heldMain.is(ModItems.CRIMSON_POLEARM)
+                && com.abyssalrpg.item.CrimsonPolearmItem.isScytheForm(heldMain);
         boolean lockAbyssal1Dof = heldMain.is(ModItems.SEA_TRIDENT);
-        if (lockScythe1Dof || lockAbyssal1Dof || (!heldMain.is(ModItems.EXCALIBUR) && !heldMain.is(ModItems.KATANA)
-                && !heldMain.is(ModItems.MURAMASA) && !heldMain.is(ModItems.CRIMSON_POLEARM))) {
+        boolean lockKirito1Dof = heldMain.is(ModItems.NIGHT_SKY_BLADE) || heldMain.is(ModItems.BLUE_ROSE_SWORD)
+                || pose == NightSkyMixinBridge.getLastUnarmedPose(player.getId());
+        if (lockScythe1Dof || lockAbyssal1Dof || lockKirito1Dof || (!heldMain.is(ModItems.EXCALIBUR)
+                && !heldMain.is(ModItems.KATANA) && !heldMain.is(ModItems.MURAMASA)
+                && !heldMain.is(ModItems.CRIMSON_POLEARM))) {
             pose.rightElbowY = 0.0F;
             pose.rightElbowZ = 0.0F;
             pose.leftElbowY = 0.0F;
             pose.leftElbowZ = 0.0F;
-            if (lockScythe1Dof || lockAbyssal1Dof) {
+            if (lockScythe1Dof || lockAbyssal1Dof || lockKirito1Dof) {
                 pose.rightElbowX = Math.min(0.0F, pose.rightElbowX);
                 pose.leftElbowX = Math.min(0.0F, pose.leftElbowX);
             }
         }
+        if (pose.preserveVanillaLeftArm) {
+            pose.leftElbowX = 0.0F;
+            pose.leftElbowY = 0.0F;
+            pose.leftElbowZ = 0.0F;
+        }
 
-        // 1. Thân (body): Bảo toàn độ cúi Shift (`crouching`) của vanilla để thân không bị dựng thẳng tách khỏi cặp chân lùi sau (+4px)!
+        // 1. Thân (body): Bảo toàn độ cúi Shift (`crouching`) của vanilla để thân không
+        // bị dựng thẳng tách khỏi cặp chân lùi sau (+4px)!
         float vanillaBodyX = this.body.xRot;
         if (this.crouching) {
             this.body.xRot = pose.isAttacking
@@ -243,10 +286,13 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.body.zRot += pose.bodyZ;
         }
 
-        // Bù trục xoay thắt lưng (Waist / Lumbar Pivot tại Y = 12px) cho MỌI vũ khí custom & ngồi Shift:
-        // - Khi đứng/nghiêng/xoay thân: neo quanh cột sống thắt lưng `(0, 12, lumbarZ)` để phần lưng dưới & hông đít
-        //   không bao giờ bị vểnh lùi ra sau hay tách bậc khỏi 2 đùi!
-        // - `body`, `head`, `rightArm`, `leftArm` dịch chuyển cứng đồng bộ `(waistDx, waistDy, waistDz)` -> giữ 100% khớp vai & tay cầm vũ khí!
+        // Bù trục xoay thắt lưng (Waist / Lumbar Pivot tại Y = 12px) cho MỌI vũ khí
+        // custom & ngồi Shift:
+        // - Khi đứng/nghiêng/xoay thân: neo quanh cột sống thắt lưng `(0, 12, lumbarZ)`
+        // để phần lưng dưới & hông đít
+        // không bao giờ bị vểnh lùi ra sau hay tách bậc khỏi 2 đùi!
+        // - `body`, `head`, `rightArm`, `leftArm` dịch chuyển cứng đồng bộ `(waistDx,
+        // waistDy, waistDz)` -> giữ 100% khớp vai & tay cầm vũ khí!
         float waistDx = 0.0F;
         float waistDy = 0.0F;
         float waistDz = 0.0F;
@@ -291,7 +337,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             this.body.z += waistDz;
         }
 
-        // 2. Đầu: khóa thẳng đứng nhìn thẳng mục tiêu khi tấn công (Head Pitch ~ 0°, không bao giờ cúi cắm xuống cỏ!)
+        // 2. Đầu: khóa thẳng đứng nhìn thẳng mục tiêu khi tấn công (Head Pitch ~ 0°,
+        // không bao giờ cúi cắm xuống cỏ!)
         if (pose.isAttacking) {
             this.head.xRot = Mth.clamp(headPitch * Mth.DEG_TO_RAD * 0.45F + pose.headAddX, -0.65F, 0.22F);
             this.head.yRot = Mth.clamp(netHeadYaw * Mth.DEG_TO_RAD + pose.headAddY, -1.25F, 1.25F);
@@ -307,15 +354,21 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         }
         this.hat.copyFrom(this.head);
 
-        // 3. Cả 2 tay: GÁN TUYỆT ĐỐI ở ưu tiên cao nhất (OVERRIDE) khi đang chém, giữ đỡ hoặc stance ổn định -> tắt 100% Vanilla Arm Bobbing!
+        // 3. Cả 2 tay: GÁN TUYỆT ĐỐI ở ưu tiên cao nhất (OVERRIDE) khi đang chém, giữ
+        // đỡ hoặc stance ổn định -> tắt 100% Vanilla Arm Bobbing!
+        // Nếu `pose.preserveVanillaLeftArm` bật (tay phụ cầm khiên/đuốc/vật phẩm
+        // thường): giữ nguyên góc tay trái vanilla!
+        boolean applyLeftArm = !pose.preserveVanillaLeftArm;
         if (pose.isAttacking || pose.overrideVanilla || pose.armWeight >= 0.999F) {
             this.rightArm.xRot = pose.rightArmX;
             this.rightArm.yRot = pose.rightArmY;
             this.rightArm.zRot = pose.rightArmZ;
 
-            this.leftArm.xRot = pose.leftArmX;
-            this.leftArm.yRot = pose.leftArmY;
-            this.leftArm.zRot = pose.leftArmZ;
+            if (applyLeftArm) {
+                this.leftArm.xRot = pose.leftArmX;
+                this.leftArm.yRot = pose.leftArmY;
+                this.leftArm.zRot = pose.leftArmZ;
+            }
         } else {
             float aw = pose.armWeight;
             if (aw >= 0.99F) {
@@ -323,27 +376,32 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 this.rightArm.yRot = pose.rightArmY;
                 this.rightArm.zRot = pose.rightArmZ;
 
-                this.leftArm.xRot = pose.leftArmX;
-                this.leftArm.yRot = pose.leftArmY;
-                this.leftArm.zRot = pose.leftArmZ;
+                if (applyLeftArm) {
+                    this.leftArm.xRot = pose.leftArmX;
+                    this.leftArm.yRot = pose.leftArmY;
+                    this.leftArm.zRot = pose.leftArmZ;
+                }
             } else if (aw > 0.001F) {
                 this.rightArm.xRot = Mth.lerp(aw, this.rightArm.xRot, pose.rightArmX);
                 this.rightArm.yRot = Mth.lerp(aw, this.rightArm.yRot, pose.rightArmY);
                 this.rightArm.zRot = Mth.lerp(aw, this.rightArm.zRot, pose.rightArmZ);
 
-                this.leftArm.xRot = Mth.lerp(aw, this.leftArm.xRot, pose.leftArmX);
-                this.leftArm.yRot = Mth.lerp(aw, this.leftArm.yRot, pose.leftArmY);
-                this.leftArm.zRot = Mth.lerp(aw, this.leftArm.zRot, pose.leftArmZ);
+                if (applyLeftArm) {
+                    this.leftArm.xRot = Mth.lerp(aw, this.leftArm.xRot, pose.leftArmX);
+                    this.leftArm.yRot = Mth.lerp(aw, this.leftArm.yRot, pose.leftArmY);
+                    this.leftArm.zRot = Mth.lerp(aw, this.leftArm.zRot, pose.leftArmZ);
+                }
             }
         }
         this.rightArm.x += pose.rightArmPosX + waistDx;
         this.rightArm.y += pose.rightArmPosY + waistDy;
         this.rightArm.z += pose.rightArmPosZ + waistDz;
-        this.leftArm.x += pose.leftArmPosX + waistDx;
-        this.leftArm.y += pose.leftArmPosY + waistDy;
-        this.leftArm.z += pose.leftArmPosZ + waistDz;
+        this.leftArm.x += (applyLeftArm ? pose.leftArmPosX : 0.0F) + waistDx;
+        this.leftArm.y += (applyLeftArm ? pose.leftArmPosY : 0.0F) + waistDy;
+        this.leftArm.z += (applyLeftArm ? pose.leftArmPosZ : 0.0F) + waistDz;
 
-        // 4. Cả 2 chân: khóa cứng chuẩn mặt đất khi giữ thế đỡ OVERRIDE đứng yên, hòa bước chạy mượt khi di chuyển
+        // 4. Cả 2 chân: khóa cứng chuẩn mặt đất khi giữ thế đỡ OVERRIDE đứng yên, hòa
+        // bước chạy mượt khi di chuyển
         float lw = pose.legWeight;
         if (lw >= 0.99F || (pose.overrideVanilla && lw >= 0.95F)) {
             this.rightLeg.xRot = pose.rightLegX;
@@ -369,13 +427,16 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         this.leftLeg.z += pose.leftLegPosZ * legPosScale;
 
         // 4b. Khớp nối hông-đùi liền mạch (Hip-Socket Tracking + Flush Tuck):
-        // Khi thân nghiêng/vặn contrapposto, bám đúng 2 ổ hông (±1.9, 12, 0) của `body` và gài nhẹ đỉnh đùi vào mép đáy thân
-        // để xóa 100% khe hở / mặt phẳng cắt ngang thô ở phần đít & hông trên cả skin lẫn giáp!
+        // Khi thân nghiêng/vặn contrapposto, bám đúng 2 ổ hông (±1.9, 12, 0) của `body`
+        // và gài nhẹ đỉnh đùi vào mép đáy thân
+        // để xóa 100% khe hở / mặt phẳng cắt ngang thô ở phần đít & hông trên cả skin
+        // lẫn giáp!
         if (!isExcaliburPose && !this.crouching && hasBodyRot
                 && Math.abs(pose.rightLegPosZ) < 1e-4F && Math.abs(pose.leftLegPosZ) < 1e-4F) {
             float hipSeamW = Mth.clamp((Math.abs(bx) + Math.abs(by) * 0.85F + Math.abs(bz)) * 2.2F, 0.0F, 1.0F);
             if (hipSeamW > 1e-3F) {
-                // Tâm đáy thân (0, 12, 0) sau bù cột sống thắt lưng (dùng đúng góc `by` thực của thân -> không lệch khi vặn mạnh ±75°!)
+                // Tâm đáy thân (0, 12, 0) sau bù cột sống thắt lưng (dùng đúng góc `by` thực
+                // của thân -> không lệch khi vặn mạnh ±75°!)
                 float cosX = Mth.cos(bx);
                 float sinX = Mth.sin(bx);
                 float cosZ = Mth.cos(bz);
@@ -388,7 +449,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 float waistCenterY = cX2 * sinZ + hipY1 * cosZ + waistDy;
                 float waistCenterZ = cZ2 + waistDz;
 
-                // Độ lệch 2 ổ hông (±1.9, 0, 0) quay theo hông kẹp ±31.5° (tránh 2 đùi cắt nhau khi thân vặn 75° lúc chém!)
+                // Độ lệch 2 ổ hông (±1.9, 0, 0) quay theo hông kẹp ±31.5° (tránh 2 đùi cắt nhau
+                // khi thân vặn 75° lúc chém!)
                 float hipBy = Mth.clamp(by, -0.55F, 0.55F);
                 float cosHipY = Mth.cos(hipBy);
                 float sinHipY = Mth.sin(hipBy);
@@ -431,7 +493,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             }
         }
 
-        // 5. Đồng bộ tường minh 100% lớp ngoài của PlayerModel -> không bao giờ tách skin hay giáp!
+        // 5. Đồng bộ tường minh 100% lớp ngoài của PlayerModel -> không bao giờ tách
+        // skin hay giáp!
         if ((Object) this instanceof PlayerModel<?> pm) {
             pm.jacket.copyFrom(this.body);
             pm.rightSleeve.copyFrom(this.rightArm);

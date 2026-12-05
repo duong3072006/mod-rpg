@@ -32,13 +32,19 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Cầu nối Client & bộ nhận diện Input Trigger cho **Damascus Katana (`abyssalrpg:katana`)**:
+ * Cầu nối Client & bộ nhận diện Input Trigger cho **Damascus Katana
+ * (`abyssalrpg:katana`)**:
  * - Phím `[G]`: Rút kiếm (`Nukitsuke`) / Vẩy máu & Tra kiếm (`Chiburi & Noto`).
- * - **Nhánh 1 (Hold Attack sau Hit 1/2):** Giữ chuột trái `>= 5` ticks -> gửi `ACTION_HEAVY_THRUST` (Đâm Xuyên Giáp Katate-tsuki).
- * - **Nhánh 2 (Delay Combo):** Sau Hit 1 đợi `>= 0.30s` (Tick 10–28) rồi bấm đánh -> Quét tầm thấp + Xoay 360° AoE.
- * - **Nhánh 3 (Iaido Blink — Nhất Kiếm Tất Sát):** Bấm phím `[R]` -> Lóe sao 4 cánh & lướt xuyên Judgment Cut + kích nổ sát thương trễ!
- * - **Nhánh 4 (Aerial Combo):** Bấm đánh khi ở trên không -> 3 đòn Không chiến (Hất tung -> Treo trên không -> Bổ thiên thạch!).
- * - **Nhánh 5 (Parry Counter):** Bấm đánh ngay trong cửa sổ `0.75s` sau khi đỡ chuẩn nhịp (`DEFLECT`) -> Phản Công Chí Mạng!
+ * - **Nhánh 1 (Hold Attack sau Hit 1/2):** Giữ chuột trái `>= 5` ticks -> gửi
+ * `ACTION_HEAVY_THRUST` (Đâm Xuyên Giáp Katate-tsuki).
+ * - **Nhánh 2 (Delay Combo):** Sau Hit 1 đợi `>= 0.30s` (Tick 10–28) rồi bấm
+ * đánh -> Quét tầm thấp + Xoay 360° AoE.
+ * - **Nhánh 3 (Iaido Blink — Nhất Kiếm Tất Sát):** Bấm phím `[R]` -> Lóe sao 4
+ * cánh & lướt xuyên Judgment Cut + kích nổ sát thương trễ!
+ * - **Nhánh 4 (Aerial Combo):** Bấm đánh khi ở trên không -> 3 đòn Không chiến
+ * (Hất tung -> Treo trên không -> Bổ thiên thạch!).
+ * - **Nhánh 5 (Parry Counter):** Bấm đánh ngay trong cửa sổ `0.75s` sau khi đỡ
+ * chuẩn nhịp (`DEFLECT`) -> Phản Công Chí Mạng!
  */
 public final class KatanaClientState {
     private static KeyMapping sheathKey;
@@ -58,15 +64,15 @@ public final class KatanaClientState {
     private static int attackHoldTicks = 0;
     private static boolean thrustTriggeredThisHold = false;
 
-    private KatanaClientState() {}
+    private KatanaClientState() {
+    }
 
     public static void initKeybinds() {
         sheathKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.abyssalrpg.katana_sheath",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_G,
-                "key.categories.abyssalrpg"
-        ));
+                "key.categories.abyssalrpg"));
     }
 
     public static String getSheathKeyDisplayName() {
@@ -90,14 +96,18 @@ public final class KatanaClientState {
             if (mc.player != null && mc.player.getId() == playerId) {
                 float remSec = (until - now) / 20.0F;
                 mc.player.displayClientMessage(Component.literal(
-                        "§c✦ Nhất Kiếm Tất Sát đang hồi chiêu: §e" + String.format(Locale.ROOT, "%.1fs", remSec)), true);
+                        "§c✦ Nhất Kiếm Tất Sát đang hồi chiêu: §e" + String.format(Locale.ROOT, "%.1fs", remSec)),
+                        true);
             }
             return true;
         }
         return false;
     }
 
-    /** Phím `[R]` kích hoạt trực tiếp tuyệt kỹ **Nhất Kiếm Tất Sát (`IAIDO_BLINK`)** — chỉ dùng được khi kiếm chưa rút ra và không đang đỡ bằng vỏ! */
+    /**
+     * Phím `[R]` kích hoạt trực tiếp tuyệt kỹ **Nhất Kiếm Tất Sát (`IAIDO_BLINK`)**
+     * — chỉ dùng được khi kiếm chưa rút ra và không đang đỡ bằng vỏ!
+     */
     public static void onIaidoBlinkKeyPressed(Minecraft mc) {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.isPaused() || mc.screen != null
@@ -113,7 +123,9 @@ public final class KatanaClientState {
         }
         if (isDrawn(player.getId(), stack)) {
             player.displayClientMessage(Component.literal(
-                    "§c✦ Chỉ có thể dùng Nhất Kiếm Tất Sát khi kiếm chưa rút ra! §7(Bấm [" + getSheathKeyDisplayName() + "] để tra kiếm)"), true);
+                    "§c✦ Chỉ có thể dùng Nhất Kiếm Tất Sát khi kiếm chưa rút ra! §7(Bấm [" + getSheathKeyDisplayName()
+                            + "] để tra kiếm)"),
+                    true);
             return;
         }
         if (player.isUsingItem() || KatanaAnimManager.isMoveActive(player.getId(), KatanaMoveType.GUARD_SAYA_UKE_HIT)) {
@@ -142,7 +154,8 @@ public final class KatanaClientState {
         }
         long tick = KatanaAnimManager.getClientTick();
 
-        // 1. Ưu tiên cao nhất: Phản Công Chớp Nhoáng ngay sau Parry (`PARRY_COUNTER`), hoạt động kể cả khi vừa nhả RMB!
+        // 1. Ưu tiên cao nhất: Phản Công Chớp Nhoáng ngay sau Parry (`PARRY_COUNTER`),
+        // hoạt động kể cả khi vừa nhả RMB!
         if (tick <= parryCounterUntilTick) {
             triggerLocalParryCounter(player, tick);
             return;
@@ -159,7 +172,8 @@ public final class KatanaClientState {
         boolean wasSheathed = !isDrawn(player.getId(), stack);
         KatanaMoveType move;
 
-        // 2. Nhánh Không Chiến (`!player.onGround()`): Hit 1 Hất tung -> Hit 2 Chém ngang treo không -> Hit 3 Bổ thiên thạch!
+        // 2. Nhánh Không Chiến (`!player.onGround()`): Hit 1 Hất tung -> Hit 2 Chém
+        // ngang treo không -> Hit 3 Bổ thiên thạch!
         if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.isPassenger()) {
             if (tick - lastLocalAirTick > 22L) {
                 localAirStep = 0;
@@ -173,7 +187,8 @@ public final class KatanaClientState {
             localPredictedStep = 1;
         } else {
             long sinceLast = tick - lastAirSwingTick;
-            // 3. Nhánh Bạt Kiếm Liên Hoàn (Delay Combo): Hit 1 -> Đợi >= 0.30s (Tick 10..28) -> Bấm đánh!
+            // 3. Nhánh Bạt Kiếm Liên Hoàn (Delay Combo): Hit 1 -> Đợi >= 0.30s (Tick
+            // 10..28) -> Bấm đánh!
             if (lastLocalMove == KatanaMoveType.HIT_1_DRAW
                     && sinceLast >= KatanaCombatHandler.DELAY_COMBO_MIN_TICKS
                     && sinceLast <= KatanaCombatHandler.DELAY_COMBO_MAX_TICKS) {
@@ -192,7 +207,8 @@ public final class KatanaClientState {
         lastAirSwingTick = tick;
 
         SYNCED_DRAWN.put(player.getId(), true);
-        KatanaAnimManager.triggerMove(player.getId(), move, move.baseDisplayTicks, wasSheathed && move == KatanaMoveType.HIT_1_DRAW);
+        KatanaAnimManager.triggerMove(player.getId(), move, move.baseDisplayTicks,
+                wasSheathed && move == KatanaMoveType.HIT_1_DRAW);
         spawnClientSlashVfx(player, move, wasSheathed && move == KatanaMoveType.HIT_1_DRAW, tick);
         applyLocalMoveKinematics(player, move);
         ClientPlayNetworking.send(new KatanaActionC2SPayload(KatanaActionC2SPayload.ACTION_AIR_SLASH));
@@ -224,7 +240,8 @@ public final class KatanaClientState {
     }
 
     private static void spawnClientSlashVfx(Player player, KatanaMoveType move, boolean fromSheathed, long tick) {
-        Vec3 anchor = player.position().add(0.0, player.getBbHeight() * (move == KatanaMoveType.HIT_1_DRAW ? 0.66 : 0.60), 0.0);
+        Vec3 anchor = player.position().add(0.0,
+                player.getBbHeight() * (move == KatanaMoveType.HIT_1_DRAW ? 0.66 : 0.60), 0.0);
         if (move == KatanaMoveType.THRUST) {
             KatanaVfxRenderer.spawnThrustShockwave(player.getId(), anchor, player.getYRot(), player.getXRot(), tick);
         } else if (move == KatanaMoveType.PARRY_COUNTER) {
@@ -246,7 +263,8 @@ public final class KatanaClientState {
 
         switch (move) {
             case AIR_1_LAUNCH -> {
-                player.setDeltaMovement(cur.x * 0.65 + flat.x * 0.14, Math.max(cur.y, 0.28), cur.z * 0.65 + flat.z * 0.14);
+                player.setDeltaMovement(cur.x * 0.65 + flat.x * 0.14, Math.max(cur.y, 0.28),
+                        cur.z * 0.65 + flat.z * 0.14);
                 return;
             }
             case AIR_2_MID_SWEEP -> {
@@ -323,6 +341,10 @@ public final class KatanaClientState {
                         CrimsonPolearmClientState.onSkillKeyPressed(player);
                     } else if (stack.is(ModItems.SEA_TRIDENT)) {
                         SeaWeaponsClientState.onWeaponArtKeyPressed(player);
+                    } else if (stack.is(ModItems.NIGHT_SKY_BLADE)) {
+                        NightSkyClientState.onSheatheKeyPressed(mc);
+                    } else if (stack.is(ModItems.BLUE_ROSE_SWORD)) {
+                        BlueRoseClientState.onSheatheKeyPressed(mc);
                     }
                 }
             }
@@ -342,6 +364,10 @@ public final class KatanaClientState {
                         CrimsonPolearmClientState.onSkillKeyPressed(player);
                     } else if (stack.is(ModItems.SEA_TRIDENT)) {
                         SeaWeaponsClientState.onWeaponArtKeyPressed(player);
+                    } else if (stack.is(ModItems.NIGHT_SKY_BLADE)) {
+                        NightSkyClientState.onSheatheKeyPressed(mc);
+                    } else if (stack.is(ModItems.BLUE_ROSE_SWORD)) {
+                        BlueRoseClientState.onSheatheKeyPressed(mc);
                     }
                 }
             }
@@ -352,7 +378,8 @@ public final class KatanaClientState {
             localAirStep = 0;
         }
 
-        // Phím [G] chủ động rút kiếm (`Nukitsuke`) hoặc vẩy máu & tra kiếm về vỏ (`Chiburi & Noto`)
+        // Phím [G] chủ động rút kiếm (`Nukitsuke`) hoặc vẩy máu & tra kiếm về vỏ
+        // (`Chiburi & Noto`)
         if (sheathKey != null && sheathKey.consumeClick() && !KatanaAnimManager.isAirSlamDiving(player.getId())) {
             boolean nextDrawn = !isDrawn(player.getId(), stack);
             SYNCED_DRAWN.put(player.getId(), nextDrawn);
@@ -384,13 +411,15 @@ public final class KatanaClientState {
             thrustTriggeredThisHold = false;
         }
 
-        // Nhánh 5 (Parry Counter): Bấm đánh ngay sau khi đỡ chuẩn nhịp (hoạt động ngay cả khi còn giữ/vừa nhả RMB!)
+        // Nhánh 5 (Parry Counter): Bấm đánh ngay sau khi đỡ chuẩn nhịp (hoạt động ngay
+        // cả khi còn giữ/vừa nhả RMB!)
         if (justPressed && tick <= parryCounterUntilTick) {
             triggerLocalParryCounter(player, tick);
             return;
         }
 
-        // Nhánh 1 (Hold Attack Thrust): Sau Hit 1 hoặc Hit 2 -> giữ chuột trái >= 5 ticks -> Đâm Xuyên Giáp Katate-tsuki!
+        // Nhánh 1 (Hold Attack Thrust): Sau Hit 1 hoặc Hit 2 -> giữ chuột trái >= 5
+        // ticks -> Đâm Xuyên Giáp Katate-tsuki!
         boolean drawn = isDrawn(player.getId(), stack);
         boolean holdThrustEligible = drawn && player.onGround() && !player.isUsingItem()
                 && !KatanaAnimManager.isAirSlamDiving(player.getId())
@@ -404,7 +433,8 @@ public final class KatanaClientState {
         }
 
         HitResult hit = mc.hitResult;
-        // Giữ chuột chém liên tục chỉ kích khi KHÔNG nằm trong cửa sổ Hold-Thrust sau Hit 1/2
+        // Giữ chuột chém liên tục chỉ kích khi KHÔNG nằm trong cửa sổ Hold-Thrust sau
+        // Hit 1/2
         boolean allowAutoHold = WeaponsConfig.get().enableHoldToSlash
                 && !(lastLocalMove == KatanaMoveType.HIT_1_DRAW || lastLocalMove == KatanaMoveType.HIT_2_DOWN_DIAG);
         if (attackDown && !justPressed && !player.isUsingItem() && allowAutoHold
@@ -518,7 +548,8 @@ public final class KatanaClientState {
                 KatanaVfxRenderer.spawnMuneOshiBrace(pos, p.yawDeg(), tick);
             }
             case KatanaSyncPayload.EVENT_GUARD_SAYA_UKE -> {
-                KatanaAnimManager.triggerMove(p.playerId(), KatanaMoveType.GUARD_SAYA_UKE_HIT, p.durationTicks(), false);
+                KatanaAnimManager.triggerMove(p.playerId(), KatanaMoveType.GUARD_SAYA_UKE_HIT, p.durationTicks(),
+                        false);
                 KatanaVfxRenderer.spawnUkeSlideSparks(pos, tick);
             }
             case KatanaSyncPayload.EVENT_HIT_STOP -> {
@@ -530,7 +561,8 @@ public final class KatanaClientState {
                 if (p.extraValue() > 0.5F
                         && (!isLocal || !KatanaAnimManager.isMoveActive(p.playerId(), KatanaMoveType.CHIBURI_NOTO))) {
                     KatanaAnimManager.triggerMove(p.playerId(), KatanaMoveType.CHIBURI_NOTO,
-                            p.durationTicks() > 8.0F ? p.durationTicks() : KatanaMoveType.CHIBURI_NOTO.baseDisplayTicks, false);
+                            p.durationTicks() > 8.0F ? p.durationTicks() : KatanaMoveType.CHIBURI_NOTO.baseDisplayTicks,
+                            false);
                 }
             }
             case KatanaSyncPayload.EVENT_IAIDO_CHARGE -> {
@@ -543,11 +575,13 @@ public final class KatanaClientState {
                 KatanaAnimManager.setIaidoCharging(p.playerId(), active);
             }
             case KatanaSyncPayload.EVENT_IAIDO_READY -> {
-                // Ngôi sao 4 cánh lóe sáng tại miệng vỏ Koiguchi báo hiệu tụ lực Iaido hoàn tất (0.35s)!
+                // Ngôi sao 4 cánh lóe sáng tại miệng vỏ Koiguchi báo hiệu tụ lực Iaido hoàn tất
+                // (0.35s)!
                 KatanaVfxRenderer.spawnKoiguchiGlint(p.playerId(), pos, p.yawDeg(), tick);
             }
             case KatanaSyncPayload.EVENT_JUDGMENT_CUT -> {
-                // 3–5 vệt chém chéo đan xen trên không trung tại vị trí cũ của mục tiêu (hoặc kích nổ khi extraValue > 0.5)!
+                // 3–5 vệt chém chéo đan xen trên không trung tại vị trí cũ của mục tiêu (hoặc
+                // kích nổ khi extraValue > 0.5)!
                 KatanaVfxRenderer.spawnJudgmentCut(pos, p.yawDeg(), p.extraValue() > 0.5F, tick);
             }
             case KatanaSyncPayload.EVENT_AIR_SLAM_IMPACT -> {

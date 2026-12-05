@@ -7,6 +7,8 @@ import com.abyssalrpg.client.anim.ExcaliburAnimManager;
 import com.abyssalrpg.client.anim.KatanaAnimManager;
 import com.abyssalrpg.client.anim.MuramasaAnimManager;
 import com.abyssalrpg.client.anim.TogetsuAnimManager;
+import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
+import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
 import com.abyssalrpg.config.WeaponsConfig;
 import com.abyssalrpg.registry.ModItems;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
@@ -26,7 +28,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * All-Perspectives (1st, 2nd F5-Back & 3rd F5-Front) Zero-Jitter Weapon View-Bob Suppression + FOV Mixin (`GameRenderer`).
+ * All-Perspectives (1st, 2nd F5-Back & 3rd F5-Front) Zero-Jitter Weapon
+ * View-Bob Suppression + FOV Mixin (`GameRenderer`).
  */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
@@ -37,19 +40,26 @@ public abstract class GameRendererMixin {
     @Unique
     private static boolean abyssalrpg$isHoldingCustomWeapon(LocalPlayer player) {
         ItemStack main = player.getMainHandItem();
+        ItemStack off = player.getOffhandItem();
         return main.is(ModItems.DUAL_KNIFE)
                 || main.is(ModItems.TOGETSU)
                 || main.is(ModItems.EXCALIBUR)
                 || main.is(ModItems.KATANA)
                 || main.is(ModItems.SEA_TRIDENT)
                 || main.is(ModItems.MURAMASA)
-                || main.is(ModItems.CRIMSON_POLEARM);
+                || main.is(ModItems.CRIMSON_POLEARM)
+                || main.is(ModItems.NIGHT_SKY_BLADE)
+                || off.is(ModItems.NIGHT_SKY_BLADE)
+                || main.is(ModItems.BLUE_ROSE_SWORD)
+                || off.is(ModItems.BLUE_ROSE_SWORD);
     }
 
     /**
      * QUY TẮC CHỐNG RUNG TUYỆT ĐỐI (CẢ GÓC NHÌN 1, 2 VÀ 3):
-     * Hủy trực tiếp `GameRenderer.bobView` ngay đầu hàm khi cầm bất kỳ vũ khí custom nào ->
-     * triệt tiêu 100% rung bước đi trong cả `renderItemInHand` (góc nhìn 1) lẫn `renderLevel` (góc nhìn 2 & 3 F5)!
+     * Hủy trực tiếp `GameRenderer.bobView` ngay đầu hàm khi cầm bất kỳ vũ khí
+     * custom nào ->
+     * triệt tiêu 100% rung bước đi trong cả `renderItemInHand` (góc nhìn 1) lẫn
+     * `renderLevel` (góc nhìn 2 & 3 F5)!
      */
     @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
     private void abyssalrpg$suppressCustomWeaponViewBob(PoseStack poseStack, float partialTicks, CallbackInfo ci) {
@@ -60,7 +70,8 @@ public abstract class GameRendererMixin {
     }
 
     @ModifyReturnValue(method = "getFov", at = @At("RETURN"))
-    private double abyssalrpg$applyFlashDashFov(double original, Camera activeRenderInfo, float partialTicks, boolean useFOVSetting) {
+    private double abyssalrpg$applyFlashDashFov(double original, Camera activeRenderInfo, float partialTicks,
+            boolean useFOVSetting) {
         if (!useFOVSetting || !WeaponsConfig.get().dashFovEffect) {
             return original;
         }
@@ -68,7 +79,8 @@ public abstract class GameRendererMixin {
         if (player == null) {
             return original;
         }
-        FullBodyPose pose = DualBladeAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
+        FullBodyPose pose = DualBladeAnimManager.evaluatePose(player, partialTicks, 0.0F,
+                player.tickCount + partialTicks);
         if (pose == null) {
             pose = TogetsuAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
         }
@@ -83,6 +95,12 @@ public abstract class GameRendererMixin {
         }
         if (pose == null) {
             pose = CrimsonPolearmAnimManager.evaluatePose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
+        }
+        if (pose == null) {
+            pose = NightSkyMixinBridge.evaluateFullBodyPose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
+        }
+        if (pose == null) {
+            pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTicks, 0.0F, player.tickCount + partialTicks);
         }
         if (pose == null || Math.abs(pose.fovOffsetDeg) < 0.05F) {
             return original;

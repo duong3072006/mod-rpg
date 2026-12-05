@@ -18,27 +18,39 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Hệ thống Rig Animation Toàn Thân 5 Nhịp Cực Rõ Nét (`DualBladeAnimManager` v2):
+ * Hệ thống Rig Animation Toàn Thân 5 Nhịp Cực Rõ Nét (`DualBladeAnimManager`
+ * v2):
  * - Mỗi nhịp kéo dài `11.5–14.0` tick có 3 pha rõ ràng:
- *   + `0% -> 40%`: Bùng nổ cực nhanh tới biên độ lớn (`35°–42°` đổ người, xoay vai `±75°`, sải tay vắt chéo tối đa, thế chân tấn/đá rõ nét).
- *   + `40% -> 80%`: Giữ dáng (`Pose Hold` ~4–5 tick) để mắt người chơi thấy rõ mồn một dáng kiếm sĩ ở góc nhìn F5!
- *   + `80% -> 100%`: Thu mượt về thế thủ song đao (hoặc tự cross-fade nối đà nếu đánh tiếp ở tick 8).
+ * + `0% -> 40%`: Bùng nổ cực nhanh tới biên độ lớn (`35°–42°` đổ người, xoay
+ * vai `±75°`, sải tay vắt chéo tối đa, thế chân tấn/đá rõ nét).
+ * + `40% -> 80%`: Giữ dáng (`Pose Hold` ~4–5 tick) để mắt người chơi thấy rõ
+ * mồn một dáng kiếm sĩ ở góc nhìn F5!
+ * + `80% -> 100%`: Thu mượt về thế thủ song đao (hoặc tự cross-fade nối đà nếu
+ * đánh tiếp ở tick 8).
  * - Chuỗi 5 Nhịp phân biệt cực rõ bằng mắt thường:
- *   1. `COMBO_1` (11.5t): Đổ người bước lướt chém chéo rộng Tay Phải (Phải trên -> Trái dưới).
- *   2. `COMBO_2` (11.5t): Xoay bật hông chém hất ngược Tay Trái (Trái dưới -> Phải trên).
- *   3. `COMBO_3` (12.5t): 2 tay quét đồng thời 2 vòng cung chéo ngược chiều (*Ancient Sculk Twinblade*).
- *   4. `COMBO_4` (14.0t): Hạ trọng tâm XOAY TRÒN TOÀN THÂN `360°` cực rõ + AOE 3.5 block.
- *   5. `COMBO_5` (13.5t): Finisher — Bật nhảy nhẹ xoắn thân rồi vung chéo cả 2 đao bổ chữ X mạnh xuống!
- * - Đòn phụ: `SPRINT_THRUST` (11.0t), `AIR_SLASH` (11.5t) + `SKILL_DASH` (9.0t cắt ngang khi tiếp đất).
+ * 1. `COMBO_1` (11.5t): Đổ người bước lướt chém chéo rộng Tay Phải (Phải trên
+ * -> Trái dưới).
+ * 2. `COMBO_2` (11.5t): Xoay bật hông chém hất ngược Tay Trái (Trái dưới ->
+ * Phải trên).
+ * 3. `COMBO_3` (12.5t): 2 tay quét đồng thời 2 vòng cung chéo ngược chiều
+ * (*Ancient Sculk Twinblade*).
+ * 4. `COMBO_4` (14.0t): Hạ trọng tâm XOAY TRÒN TOÀN THÂN `360°` cực rõ + AOE
+ * 3.5 block.
+ * 5. `COMBO_5` (13.5t): Finisher — Bật nhảy nhẹ xoắn thân rồi vung chéo cả 2
+ * đao bổ chữ X mạnh xuống!
+ * - Đòn phụ: `SPRINT_THRUST` (11.0t), `AIR_SLASH` (11.5t) + `SKILL_DASH` (9.0t
+ * cắt ngang khi tiếp đất).
  */
 public final class DualBladeAnimManager {
     private static final float STANCE_BLEND_OUT = 0.20F; // ~5 ticks trả mượt sạch về vanilla
-    private static final float SPRINT_BLEND_IN = 0.25F;  // ~4 ticks vào mượt tư thế chạy Sát Thủ
+    private static final float SPRINT_BLEND_IN = 0.25F; // ~4 ticks vào mượt tư thế chạy Sát Thủ
     private static final float SPRINT_BLEND_OUT = 0.20F; // ~5 ticks thu mượt về thế thủ Dual Reverse-V
 
     // =========================================================================
-    // CHỐT CỨNG v13: DUAL BLADE (Dual Reverse-V Warrior, Clean Renderer scale 0.92F,
-    // Local Grip Offset +0.125F, Khóa khuỷu 1 trục elbowY = 0, elbowZ = 0, 0% Jitter!)
+    // CHỐT CỨNG v13: DUAL BLADE (Dual Reverse-V Warrior, Clean Renderer scale
+    // 0.92F,
+    // Local Grip Offset +0.125F, Khóa khuỷu 1 trục elbowY = 0, elbowZ = 0, 0%
+    // Jitter!)
     // =========================================================================
     private static final float GRIP_OFF_Y = 0.125F;
 
@@ -79,7 +91,8 @@ public final class DualBladeAnimManager {
     private static long clientTick = 0L;
     private static ClientLevel lastLevel = null;
 
-    private DualBladeAnimManager() {}
+    private DualBladeAnimManager() {
+    }
 
     public static long getClientTick() {
         return clientTick;
@@ -96,7 +109,10 @@ public final class DualBladeAnimManager {
                 && !player.isAutoSpinAttack();
     }
 
-    /** Kiểm tra người chơi có đang đánh bằng Dual Blade hay không (để HumanoidModelMixin tắt hẳn vanilla swing!). */
+    /**
+     * Kiểm tra người chơi có đang đánh bằng Dual Blade hay không (để
+     * HumanoidModelMixin tắt hẳn vanilla swing!).
+     */
     public static boolean isDualBladeAttacking(Player player) {
         if (!isDualWieldReady(player)) {
             return false;
@@ -169,7 +185,7 @@ public final class DualBladeAnimManager {
                 var main = player.getMainHandItem();
                 if (main.is(ModItems.TOGETSU) || main.is(ModItems.EXCALIBUR)
                         || main.is(ModItems.SEA_TRIDENT) || main.is(ModItems.MURAMASA)
-                        || main.is(ModItems.CRIMSON_POLEARM)) {
+                        || main.is(ModItems.CRIMSON_POLEARM) || main.is(ModItems.NIGHT_SKY_BLADE)) {
                     st.stanceBlend = 0.0F;
                     st.prevStanceBlend = 0.0F;
                     st.sprintBlend = 0.0F;
@@ -226,14 +242,14 @@ public final class DualBladeAnimManager {
     }
 
     public static void triggerLocalOptimistic(LocalPlayer player, DualBladeMoveType move,
-                                              float durationTicks, float speedMult) {
+            float durationTicks, float speedMult) {
         DualBladeAnimState st = STATES.computeIfAbsent(player.getId(), id -> new DualBladeAnimState());
         st.lastSeenTick = clientTick;
         startMove(st, player, move, durationTicks, speedMult, player.getYRot(), st.powerTier);
     }
 
     private static void startMove(DualBladeAnimState st, @Nullable Player player, DualBladeMoveType move,
-                                  float durationTicks, float animSpeedMult, float attackYaw, int powerTier) {
+            float durationTicks, float animSpeedMult, float attackYaw, int powerTier) {
         boolean chained = st.attacking && (clientTick - st.startTick) < st.durationTicks + 4.5F;
         if (chained) {
             st.blendFromPose.copyFrom(st.lastComputedPose);
@@ -255,7 +271,8 @@ public final class DualBladeAnimManager {
             st.pendingAirLandingUntilTick = -1000L;
         }
 
-        if (player != null && move != DualBladeMoveType.FLASH_DASH_CHARGE && move != DualBladeMoveType.FLASH_DASH_LAUNCH) {
+        if (player != null && move != DualBladeMoveType.FLASH_DASH_CHARGE
+                && move != DualBladeMoveType.FLASH_DASH_LAUNCH) {
             DualBladeTrailRenderer.spawnMoveTrail(
                     player.getId(),
                     player.position().add(0.0, player.getBbHeight() * 0.54, 0.0),
@@ -264,8 +281,7 @@ public final class DualBladeAnimManager {
                     move,
                     st.durationTicks,
                     powerTier,
-                    clientTick
-            );
+                    clientTick);
         }
     }
 
@@ -282,7 +298,10 @@ public final class DualBladeAnimManager {
         return st != null ? st.moveType : DualBladeMoveType.COMBO_1;
     }
 
-    /** Hệ số mượt [0..1] của tư thế chạy Naruto Shinobi (dùng đồng bộ cả F5 lẫn góc nhìn Thứ 1). */
+    /**
+     * Hệ số mượt [0..1] của tư thế chạy Naruto Shinobi (dùng đồng bộ cả F5 lẫn góc
+     * nhìn Thứ 1).
+     */
     public static float getSprintBlend(int playerId, float partialTick) {
         DualBladeAnimState st = STATES.get(playerId);
         if (st == null) {
@@ -324,7 +343,8 @@ public final class DualBladeAnimManager {
         FullBodyPose pose = st.reusablePose;
         pose.reset();
 
-        // --- A. CHỐT CỨNG v13 DUAL BLADE (Dual Reverse-V Warrior, scale 0.92F, offY +0.125F, 1-DOF Elbows, 0% Jitter!) ---
+        // --- A. CHỐT CỨNG v13 DUAL BLADE (Dual Reverse-V Warrior, scale 0.92F, offY
+        // +0.125F, 1-DOF Elbows, 0% Jitter!) ---
         float walkSpeed = player.walkAnimation.speed(partialTick);
         float moveWeight = Mth.clamp(walkSpeed * 1.35F, 0.0F, 1.0F);
         float crouchScale = player.isCrouching() ? 0.55F : 1.0F;
@@ -376,7 +396,8 @@ public final class DualBladeAnimManager {
         pose.leftLegZ = -14.0F * Mth.DEG_TO_RAD * idleLeg;
         pose.legWeight = idleLeg;
 
-        // --- A2. ASSASSIN SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`, `ArmX=+28°, ArmZ=±22°, ElbX=-22°`) ---
+        // --- A2. ASSASSIN SPRINT (`torsoPitch=+24°`, `rootY=-1.6px`, `headPitch=-20°`,
+        // `ArmX=+28°, ArmZ=±22°, ElbX=-22°`) ---
         if (sprint > 0.001F) {
             pose.rootYawDeg = Mth.lerp(sprint, pose.rootYawDeg, 0.0F);
             pose.rootPitchDeg = 0.0F;
@@ -405,7 +426,8 @@ public final class DualBladeAnimManager {
             pose.leftBladeYawDeg = Mth.rotLerp(sprint, pose.leftBladeYawDeg, SPRINT_LEFT_BLADE_YAW);
         }
 
-        // --- B. ASSASSIN 3-HIT COMBO + ĐÒN PHỤ (1-DOF Elbows, Grip +0.125F, 0% Jitter!) ---
+        // --- B. ASSASSIN 3-HIT COMBO + ĐÒN PHỤ (1-DOF Elbows, Grip +0.125F, 0%
+        // Jitter!) ---
         if (!st.isAttackActive(clientTick, partialTick)) {
             st.lastComputedPose.copyFrom(pose);
             return pose;
@@ -463,7 +485,8 @@ public final class DualBladeAnimManager {
 
     /**
      * attack_1 (0.32s): Vặn hông Phải -> Trái (`torsoYaw: +14° -> -24°`),
-     * tay phải quét chéo ngang tầm ngực (`easeOutExpo`), 1-DOF elbows, 0% camera roll!
+     * tay phải quét chéo ngang tầm ngực (`easeOutExpo`), 1-DOF elbows, 0% camera
+     * roll!
      */
     private static void applyHit1AssassinRightSweep(FullBodyPose p, float alpha, float w, float runDamp) {
         float s = easeOutExpo(Mth.clamp(alpha / 0.62F, 0.0F, 1.0F));
@@ -550,8 +573,10 @@ public final class DualBladeAnimManager {
     }
 
     /**
-     * attack_3 (0.40s — Dual X-Convergence Finisher): Hạ trọng tâm -2.0px (-0.125F),
-     * lao tới chém chéo chữ X trước ngực (cổ tay tách >= 3.2px!), thu mượt về Idle, 0% camera roll!
+     * attack_3 (0.40s — Dual X-Convergence Finisher): Hạ trọng tâm -2.0px
+     * (-0.125F),
+     * lao tới chém chéo chữ X trước ngực (cổ tay tách >= 3.2px!), thu mượt về Idle,
+     * 0% camera roll!
      */
     private static void applyHit3AssassinDualXFinisher(FullBodyPose p, float alpha, float w, float runDamp) {
         float s = easeOutExpo(Mth.clamp((alpha - 0.14F) / 0.44F, 0.0F, 1.0F));
@@ -592,9 +617,11 @@ public final class DualBladeAnimManager {
     }
 
     /**
-     * Nhịp 4 (`14.0t` — `360°` Shinobi Cyclone Spin-Sweep): Xoay tròn 360° liền mạch ngay trên đà chạy Naruto!
+     * Nhịp 4 (`14.0t` — `360°` Shinobi Cyclone Spin-Sweep): Xoay tròn 360° liền
+     * mạch ngay trên đà chạy Naruto!
      */
-    private static void applyHit4LowCrouchCyclone360(FullBodyPose p, float alpha, float w, float runDamp, float naruto) {
+    private static void applyHit4LowCrouchCyclone360(FullBodyPose p, float alpha, float w, float runDamp,
+            float naruto) {
         float spin = DualBladeAnimState.cyclone360Spin(alpha);
         float env = DualBladeAnimState.poseHoldEnvelope(alpha);
         p.rootYawDeg = (360.0F * spin) * w;
@@ -629,20 +656,23 @@ public final class DualBladeAnimManager {
     }
 
     /**
-     * Nhịp 5 Finisher (`13.5t` — Airborne Asymmetric X-Rend Slam): đồng bộ liền mạch với đà chạy Sát Thủ!
+     * Nhịp 5 Finisher (`13.5t` — Airborne Asymmetric X-Rend Slam): đồng bộ liền
+     * mạch với đà chạy Sát Thủ!
      */
-    private static void applyHit5AirborneTwistXRendSlam(FullBodyPose p, float alpha, float w, float runDamp, float moveWeight, float naruto) {
+    private static void applyHit5AirborneTwistXRendSlam(FullBodyPose p, float alpha, float w, float runDamp,
+            float moveWeight, float naruto) {
         float leap = Mth.sin(Mth.clamp(alpha / 0.44F, 0.0F, 1.0F) * Mth.PI);
         float windup = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.24F, 0.0F, 1.0F));
         float slam = alpha < 0.22F
                 ? 0.0F
                 : (alpha < 0.46F
-                    ? DualBladeAnimState.easeOutQuart((alpha - 0.22F) / 0.24F)
-                    : 1.0F);
+                        ? DualBladeAnimState.easeOutQuart((alpha - 0.22F) / 0.24F)
+                        : 1.0F);
 
         p.rootTranslateY = (0.22F * leap - Mth.lerp(naruto, 0.12F * runDamp, 0.08F) * slam) * w;
         p.rootYawDeg = Mth.lerp(slam, -34.0F, 18.0F) * (0.72F + 0.28F * runDamp) * w;
-        p.rootPitchDeg = (Mth.lerp(naruto, 10.0F, -10.0F) * leap * (1.0F - slam) - Mth.lerp(naruto, 20.0F * runDamp + 6.0F, 24.0F) * slam) * w;
+        p.rootPitchDeg = (Mth.lerp(naruto, 10.0F, -10.0F) * leap * (1.0F - slam)
+                - Mth.lerp(naruto, 20.0F * runDamp + 6.0F, 24.0F) * slam) * w;
         p.rootRollDeg = (-20.0F * leap * (1.0F - slam * 0.55F)) * w;
 
         p.bodyX = Mth.lerp(naruto, -0.10F * leap + (0.20F * runDamp + 0.06F) * slam, 0.14F) * w;
@@ -678,7 +708,8 @@ public final class DualBladeAnimManager {
     }
 
     /**
-     * Sprint Opening Slash (`11.0t`): Vung bật từ tư thế Assassin Sprint ra chém chéo 2 tay!
+     * Sprint Opening Slash (`11.0t`): Vung bật từ tư thế Assassin Sprint ra chém
+     * chéo 2 tay!
      */
     private static void applySprintTwinFlashThrust(FullBodyPose p, float alpha, float w, float naruto) {
         float whipR = DualBladeAnimState.easeOutQuart(Mth.clamp(alpha / 0.36F, 0.0F, 1.0F));
@@ -718,7 +749,10 @@ public final class DualBladeAnimManager {
         p.firstPersonCameraRollDeg = 0.0F;
     }
 
-    /** Jump / Air Attack (`11.5t` — Aerial Cross-Cut): xoay trên không `180°` chém hất chéo 2 tay rõ nét! */
+    /**
+     * Jump / Air Attack (`11.5t` — Aerial Cross-Cut): xoay trên không `180°` chém
+     * hất chéo 2 tay rõ nét!
+     */
     private static void applyAirCrossCut(FullBodyPose p, float alpha, float w) {
         float spin = Mth.clamp(DualBladeAnimState.poseHoldSweep(alpha), 0.0F, 1.0F);
         p.rootYawDeg = (180.0F * spin) * w;
@@ -748,7 +782,10 @@ public final class DualBladeAnimManager {
         p.firstPersonCameraRollDeg = 0.0F;
     }
 
-    /** Nhịp cắt ngang tự động khi tiếp đất ngay sau AIR_SLASH (`SKILL_DASH`, `9.0t`). */
+    /**
+     * Nhịp cắt ngang tự động khi tiếp đất ngay sau AIR_SLASH (`SKILL_DASH`,
+     * `9.0t`).
+     */
     private static void applyLandingHorizontalFollowUp(FullBodyPose p, float sweep, float w, float runDamp) {
         p.rootYawDeg = Mth.lerp(sweep, -36.0F, 36.0F) * (0.70F + 0.30F * runDamp) * w;
         p.rootPitchDeg = 0.0F;
@@ -776,9 +813,12 @@ public final class DualBladeAnimManager {
     }
 
     /**
-     * Pha 1 Flash Dash (`6.5t`): Vào tư thế chạy thấp nén đà cực ngầu — khuỵu sâu trọng tâm (`-0.34`),
-     * đổ chúi người `~48°`: tay phải (Standard Grip) duỗi thẳng ra sau lưng, tay trái (Reverse Grip)
-     * hạ thấp sát mạn sườn trái sao cho CẢ 2 MŨI ĐAO CHĨA THẲNG NGƯỢC RA SAU LƯNG song song cực đẹp!
+     * Pha 1 Flash Dash (`6.5t`): Vào tư thế chạy thấp nén đà cực ngầu — khuỵu sâu
+     * trọng tâm (`-0.34`),
+     * đổ chúi người `~48°`: tay phải (Standard Grip) duỗi thẳng ra sau lưng, tay
+     * trái (Reverse Grip)
+     * hạ thấp sát mạn sườn trái sao cho CẢ 2 MŨI ĐAO CHĨA THẲNG NGƯỢC RA SAU LƯNG
+     * song song cực đẹp!
      */
     private static void applyFlashDashCharge(FullBodyPose p, float alpha, float w) {
         float coil = DualBladeAnimState.easeOutCubic(Mth.clamp(alpha / 0.45F, 0.0F, 1.0F));
@@ -793,7 +833,8 @@ public final class DualBladeAnimManager {
         p.headAddX = (0.52F * coil) * w;
         p.headAddY = (0.14F * coil) * w;
 
-        // Tay phải (cầm thẳng) duỗi thẳng ra sau lưng; tay trái (cầm ngược) ghìm thấp sát mạn sườn trái -> 2 lưỡi cùng vút thẳng về sau!
+        // Tay phải (cầm thẳng) duỗi thẳng ra sau lưng; tay trái (cầm ngược) ghìm thấp
+        // sát mạn sườn trái -> 2 lưỡi cùng vút thẳng về sau!
         p.rightArmX = (1.52F * coil) * w;
         p.leftArmX = (-0.52F * coil) * w;
         p.rightArmY = (-0.18F * coil) * w;
@@ -808,7 +849,8 @@ public final class DualBladeAnimManager {
         p.leftLegZ = (-0.18F * coil) * w;
         p.legWeight = 1.0F;
 
-        // Cả 2 mũi đao Netherite–Kim Cương Xanh chĩa thẳng ngược về sau song song đầy sát khí!
+        // Cả 2 mũi đao Netherite–Kim Cương Xanh chĩa thẳng ngược về sau song song đầy
+        // sát khí!
         p.rightBladePitchDeg = 38.0F * coil * w;
         p.rightBladeRollDeg = 18.0F * coil * w;
         p.leftBladePitchDeg = 22.0F * coil * w;
@@ -817,7 +859,8 @@ public final class DualBladeAnimManager {
     }
 
     /**
-     * Pha 2 Flash Dash (`7.5t` — 18 Block): Phóng lướt siêu tốc 18 block — đổ chúi khí động học `52°`,
+     * Pha 2 Flash Dash (`7.5t` — 18 Block): Phóng lướt siêu tốc 18 block — đổ chúi
+     * khí động học `52°`,
      * 2 mũi đao thuận–ngược xé gió thẳng về sau lưng!
      */
     private static void applyFlashDashLaunch(FullBodyPose p, float alpha, float w) {
@@ -852,7 +895,8 @@ public final class DualBladeAnimManager {
     }
 
     /**
-     * Pha 3 Flash Dash (`7.0t`): Hãm chân hạ thấp xoay chéo 2 kiếm (1 thuận + 1 ngược) dứt khoát khi 10 nhát chém bùng nổ!
+     * Pha 3 Flash Dash (`7.0t`): Hãm chân hạ thấp xoay chéo 2 kiếm (1 thuận + 1
+     * ngược) dứt khoát khi 10 nhát chém bùng nổ!
      */
     private static void applyFlashDashEndBrake(FullBodyPose p, float alpha, float w) {
         float env = DualBladeAnimState.poseHoldEnvelope(alpha);
@@ -868,7 +912,8 @@ public final class DualBladeAnimManager {
         p.headAddX = (0.28F * env) * w;
         p.headAddY = (-0.42F * snap * env) * w;
 
-        // Tay phải vung chéo thuận khóa rộng, tay trái cầm ngược bung quét backhand dứt khoát!
+        // Tay phải vung chéo thuận khóa rộng, tay trái cầm ngược bung quét backhand dứt
+        // khoát!
         p.rightArmX = Mth.lerp(snap, 1.25F, -1.28F) * env * w;
         p.leftArmX = Mth.lerp(snap, -0.55F, -1.16F) * env * w;
         p.rightArmY = Mth.lerp(snap, -0.35F, 0.92F) * env * w;
