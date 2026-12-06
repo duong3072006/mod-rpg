@@ -52,26 +52,21 @@ import java.util.UUID;
 
 /**
  * Hệ thống chiến đấu + chống spam + VFX hợp nhất cho **Night Sky Sword** & **Blue Rose Sword** (*SAO: Alicization*):
- * - **Anti-Spam Timing & Global Cast Lock:**
- *   * Song Kiếm (10-Hit Combo): giãn cách `6 ticks` (`0.30s`), cửa sổ `40 ticks` (`2.0s`), hồi thế sau Hit 10 `18 ticks` (`0.90s`).
- *   * Cầm lẻ 1 Kiếm (5-Hit Combo): giãn cách `11 ticks` (`0.55s`), cửa sổ `45 ticks` (`2.25s`), hồi thế sau Hit 5 `20 ticks` (`1.00s`).
- *   * Guard / Perfect Parry: cửa sổ `5 ticks` đầu; nhả nút hoặc hụt Parry áp `parryCooldown = 24 ticks` (`1.20s`).
- *   * Global Cast Lock: `[RMB]` Skill khóa `12–14 ticks` (CD cố định `6.0s` = `120t`); `[R]` Ultimate khóa `26–30 ticks` (CD cố định `14.0s` = `280t`).
+ * - **Nhịp đánh nhanh & Global Cast Lock:**
+ *   * Song Kiếm (10-Hit Combo): nhịp active nhanh `4 ticks` (`0.20s`), cửa sổ giữ chuỗi `36 ticks` (`1.80s`), hồi thế sau Hit 10 `10 ticks` (`0.50s`).
+ *   * Cầm lẻ 1 Kiếm (5-Hit Combo): nhịp active nhanh `6 ticks` (`0.30s`), cửa sổ giữ chuỗi `40 ticks` (`2.00s`), hồi thế sau Hit 5 `12 ticks` (`0.60s`).
+ *   * Global Cast Lock: `[RMB]` Skill khóa `8–12 ticks` (CD cố định `6.0s` = `120t`); `[R]` Ultimate khóa `18–30 ticks` (CD cố định `14.0s` = `280t`).
  *   * Action Bar HUD: hiển thị liên tục `[RMB] ...s | [R] ...s` khi cầm kiếm.
  */
 public final class KiritoDualBladesHandler {
-    // Anti-spam pacing & combo windows (ticks)
-    public static final long DUAL_ATTACK_PACING_TICKS = 6L;        // 0.30s
-    public static final long DUAL_COMBO_WINDOW_TICKS = 40L;        // 2.00s
-    public static final long DUAL_FINISHER_RECOVERY_TICKS = 18L;   // 0.90s sau Hit 10
+    // Fast anime 6-Hit combo pacing & windows (ticks)
+    public static final long DUAL_ATTACK_PACING_TICKS = 4L;        // 0.20s / hit (Song Kiếm 6-Hit siêu tốc!)
+    public static final long DUAL_COMBO_WINDOW_TICKS = 34L;        // 1.70s
+    public static final long DUAL_FINISHER_RECOVERY_TICKS = 8L;    // 0.40s sau Hit 6
 
-    public static final long SOLO_ATTACK_PACING_TICKS = 11L;       // 0.55s
-    public static final long SOLO_COMBO_WINDOW_TICKS = 45L;        // 2.25s
-    public static final long SOLO_FINISHER_RECOVERY_TICKS = 20L;   // 1.00s sau Hit 5
-
-    public static final long PERFECT_PARRY_WINDOW_TICKS = 5L;
-    public static final long PARRY_COOLDOWN_TICKS = 24L;           // 1.20s chống spam Parry
-    public static final long PARRY_CDR_REDUCE_TICKS = 30L;         // -1.50s hồi chiêu [RMB]/[R] khi Perfect Parry!
+    public static final long SOLO_ATTACK_PACING_TICKS = 5L;        // 0.25s / hit (Đơn Kiếm 6-Hit nhanh sắc!)
+    public static final long SOLO_COMBO_WINDOW_TICKS = 36L;        // 1.80s
+    public static final long SOLO_FINISHER_RECOVERY_TICKS = 9L;    // 0.45s sau Hit 6
 
     // Fixed Skill Cooldowns & Global Cast Locks (ticks)
     private static final long RMB_SKILL_CD_TICKS = 120L;           // 6.0s cố định
@@ -144,7 +139,6 @@ public final class KiritoDualBladesHandler {
         long lastDualSwingTick = -100L;
         long nextAllowedAttackTick = -100L;
         long globalCastLockUntilTick = -100L;
-        long parryCooldownUntilTick = -100L;
         long bannerHoldUntilTick = -100L;
         // Lưu hồi chiêu trên Server PlayerBuffState thay vì sửa ItemStack CUSTOM_DATA
         // -> Tránh 100% vanilla popup tên kiếm màu tím đè lên chữ [RMB] trên Action Bar!
@@ -310,7 +304,7 @@ public final class KiritoDualBladesHandler {
         return st != null && now < st.nextAllowedAttackTick;
     }
 
-    /** Ghi nhận nhịp giãn cách đánh thường / nghỉ hồi thế sau đòn kết liễu (`Hit 10` = `18t`, `Hit 5` = `20t`). */
+    /** Ghi nhận nhịp giãn cách đánh thường / nghỉ hồi thế sau đòn kết liễu (`Hit 10` = `10t`, `Hit 5` = `12t`). */
     public static void recordAttackPacing(ServerPlayer sp, long now, boolean isDual, boolean isFinisher) {
         PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
         long delay = isDual
@@ -319,99 +313,12 @@ public final class KiritoDualBladesHandler {
         st.nextAllowedAttackTick = Math.max(st.nextAllowedAttackTick, now + delay);
     }
 
-    public static boolean isParryOffCooldown(ServerPlayer sp, long now) {
-        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
-        return st == null || now >= st.parryCooldownUntilTick;
-    }
-
-    public static void triggerParryCooldown(ServerPlayer sp, long now) {
-        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
-        st.parryCooldownUntilTick = Math.max(st.parryCooldownUntilTick, now + PARRY_COOLDOWN_TICKS);
-    }
-
-    /** Perfect Parry thành công: giảm ngay `1.5s` (`30 ticks`) hồi chiêu cho cả `[RMB]` và `[R]`! */
-    public static void reduceSkillCooldownsOnParry(ServerPlayer sp, long now, long reduceTicks) {
-        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
-        if (st.nightSkyArt1CdUntil > now) st.nightSkyArt1CdUntil = Math.max(now, st.nightSkyArt1CdUntil - reduceTicks);
-        if (st.nightSkyArt2CdUntil > now) st.nightSkyArt2CdUntil = Math.max(now, st.nightSkyArt2CdUntil - reduceTicks);
-        if (st.blueRoseArt1CdUntil > now) st.blueRoseArt1CdUntil = Math.max(now, st.blueRoseArt1CdUntil - reduceTicks);
-        if (st.blueRoseArt2CdUntil > now) st.blueRoseArt2CdUntil = Math.max(now, st.blueRoseArt2CdUntil - reduceTicks);
-        st.lastHudSignature = "";
-        st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 14L);
-        sp.displayClientMessage(Component.empty()
-                .append(Component.literal("✦ ").withStyle(ChatFormatting.GOLD))
-                .append(Component.literal("PERFECT PARRY · BĂNG PHẢN KÍCH 1.35x").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
-                .append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
-                .append(Component.literal("-1.5s CD").withStyle(ChatFormatting.GREEN)), true);
-    }
-
-    /**
-     * Phản đòn **Riposte Slash (`1.2x` sát thương)** cho chế độ cầm lẻ 1 kiếm sau khi `Perfect Parry` thành công!
-     */
-    public static void executeSoloParryRiposte(ServerPlayer sp, ServerLevel sl, @Nullable LivingEntity attacker,
-                                               long now, boolean isNightSky) {
-        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
-        st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 14L);
-        sp.displayClientMessage(Component.empty()
-                .append(Component.literal("✦ ").withStyle(isNightSky ? ChatFormatting.GOLD : ChatFormatting.AQUA))
-                .append(Component.literal("PERFECT PARRY · RIPOSTE SLASH 1.2x")
-                        .withStyle(isNightSky ? ChatFormatting.YELLOW : ChatFormatting.AQUA, ChatFormatting.BOLD)), true);
-
-        byte style = isNightSky ? KiritoSkillVfxPayload.STYLE_NIGHT_SKY : KiritoSkillVfxPayload.STYLE_BLUE_ROSE;
-        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
-                sp.getId(), KiritoSkillVfxPayload.SKILL_SOLO_SLASH, (byte) 2,
-                sp.getX(), sp.getY() + sp.getBbHeight() * 0.56, sp.getZ(),
-                sp.getYRot(), sp.getXRot(), style, style));
-        sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
-                SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 0.95F, isNightSky ? 1.22F : 1.35F);
-
-        if (attacker != null && attacker.isAlive() && attacker.distanceToSqr(sp) <= 25.0) {
-            double baseDmg = sp.getAttributeValue(Attributes.ATTACK_DAMAGE);
-            if (isNightSky) {
-                float dmg = (float) (baseDmg * 1.20F * getMemoryDamageMultiplier(sp, now));
-                dealPiercingHit(sp, attacker, dmg, NIGHT_SKY_BASE_PIERCE, 0);
-                onNightSkyHit(sp, now);
-            } else {
-                float dmg = (float) (baseDmg * 1.20F);
-                attacker.invulnerableTime = 0;
-                attacker.hurt(sp.damageSources().playerAttack(sp), dmg);
-                onBlueRoseHit(sp, sl, attacker, now);
-            }
-        }
-    }
-
-    /**
-     * Phản đòn **Asymmetric Deflect** cho Song Kiếm:
-     * - *Night Sky Sword* gạt văng đòn đánh (lóe tia lửa vàng-đen).
-     * - *Blue Rose Sword* đâm xoáy phản kích (**`1.35x` sát thương băng** + tích Băng Giá + giảm **`1.5s` cooldown** `[RMB]`/`[R]`)!
-     */
-    public static void executeDualParryCounterThrust(ServerPlayer sp, ServerLevel sl,
-                                                     @Nullable LivingEntity attacker, long now) {
-        reduceSkillCooldownsOnParry(sp, now, PARRY_CDR_REDUCE_TICKS);
-        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
-                sp.getId(), KiritoSkillVfxPayload.SKILL_DUAL_COMBO, (byte) 5,
-                sp.getX(), sp.getY() + sp.getBbHeight() * 0.56, sp.getZ(),
-                sp.getYRot(), sp.getXRot(),
-                KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
-        sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
-                SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 0.90F, 1.48F);
-
-        if (attacker != null && attacker.isAlive() && attacker.distanceToSqr(sp) <= 25.0) {
-            float dmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.35F);
-            attacker.invulnerableTime = 0;
-            attacker.hurt(sp.damageSources().freeze(), dmg);
-            onBlueRoseHit(sp, sl, attacker, now);
-            onNightSkyHit(sp, now);
-        }
-    }
-
     private static void applyGlobalCastLock(ServerPlayer sp, ServerLevel sl, long now, int durationTicks) {
         PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
         long lockUntil = now + durationTicks;
         st.globalCastLockUntilTick = Math.max(st.globalCastLockUntilTick, lockUntil);
         st.nextAllowedAttackTick = Math.max(st.nextAllowedAttackTick, lockUntil);
         st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 18L);
-        sp.stopUsingItem();
         ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
                 sp.getId(), KiritoSkillVfxPayload.SKILL_CAST_LOCK, (byte) Math.min(120, durationTicks),
                 sp.getX(), sp.getY(), sp.getZ(), 0.0F, 0.0F, (byte) 0, (byte) 0));
@@ -629,7 +536,7 @@ public final class KiritoDualBladesHandler {
     }
 
     // =========================================================================
-    // 4. 10-HIT DUAL-BLADES NORMAL COMBO (PACING 6T, WINDOW 40T, RECOVERY 18T)
+    // 4. 6-HIT DUAL-BLADES NORMAL COMBO (PACING 4T, WINDOW 34T, HITSTOP 2T @HIT 6)
     // =========================================================================
 
     public static int advanceDualComboStep(ServerPlayer sp, long now) {
@@ -637,38 +544,34 @@ public final class KiritoDualBladesHandler {
         if (now - st.lastDualSwingTick > DUAL_COMBO_WINDOW_TICKS) {
             st.dualComboNextStep = 0;
         }
-        int hitNumber = (st.dualComboNextStep % 10) + 1;
-        st.dualComboNextStep = hitNumber % 10;
+        int hitNumber = (st.dualComboNextStep % 6) + 1;
+        st.dualComboNextStep = hitNumber % 6;
         st.lastDualSwingTick = now;
-        recordAttackPacing(sp, now, true, hitNumber == 10);
+        recordAttackPacing(sp, now, true, hitNumber == 6);
         return hitNumber;
     }
 
     public static boolean isDualHitRightOnly(int hitNumber) {
-        return hitNumber == 1 || hitNumber == 4 || hitNumber == 6;
+        return hitNumber == 1 || hitNumber == 4;
     }
 
     public static boolean isDualHitLeftOnly(int hitNumber) {
-        return hitNumber == 2 || hitNumber == 5 || hitNumber == 7;
+        return hitNumber == 2 || hitNumber == 5;
     }
 
     public static boolean isDualHitBothBlades(int hitNumber) {
-        return hitNumber == 3 || hitNumber == 8 || hitNumber == 9 || hitNumber == 10;
+        return hitNumber == 3 || hitNumber == 6;
     }
 
     public static float getDualComboSingleHitMultiplier(int hitNumber) {
         return switch (hitNumber) {
-            case 1 -> 0.85F;
-            case 2 -> 0.85F;
-            case 3 -> 0.60F;
-            case 4 -> 0.90F;
-            case 5 -> 0.95F;
-            case 6 -> 1.00F;
-            case 7 -> 1.05F;
-            case 8 -> 0.70F;
-            case 9 -> 0.75F;
-            case 10 -> 1.35F;
-            default -> 0.85F;
+            case 1 -> 0.90F;
+            case 2 -> 0.90F;
+            case 3 -> 0.65F; // x2 (Twin Cross X)
+            case 4 -> 1.00F;
+            case 5 -> 1.05F;
+            case 6 -> 1.35F; // x2 + Hitstop 2t (Rising X-Slam Finisher)
+            default -> 0.90F;
         };
     }
 
@@ -716,27 +619,22 @@ public final class KiritoDualBladesHandler {
                 }
             }
             applyDualComboHitImpulse(living, flat, hitNumber);
-            living.invulnerableTime = bothBlades ? 0 : 2;
+            living.invulnerableTime = 0;
         }
 
-        boolean is360 = (hitNumber == 8);
-        double reach = (hitNumber == 5 || hitNumber == 9 || hitNumber == 10) ? 5.0 : 4.3;
-        double rad = is360 ? 4.4 : (hitNumber == 6 || hitNumber == 10 ? 3.2 : 2.5);
-        Vec3 center = is360
-                ? sp.position().add(0.0, 1.0, 0.0)
-                : sp.position().add(0.0, 1.0, 0.0).add(flat.scale(reach * 0.50));
+        double reach = (hitNumber == 5 || hitNumber == 6) ? 5.1 : 4.3;
+        double rad = (hitNumber == 6 ? 3.2 : (hitNumber == 3 ? 2.8 : 2.5));
+        Vec3 center = sp.position().add(0.0, 1.0, 0.0).add(flat.scale(reach * 0.50));
         AABB box = new AABB(center.x - rad, center.y - 1.5, center.z - rad,
                 center.x + rad, center.y + 2.2, center.z + rad);
         List<LivingEntity> targets = sl.getEntitiesOfClass(LivingEntity.class, box,
                 e -> e != sp && e != primaryTarget && e.isAlive() && !e.isAlliedTo(sp));
 
         for (LivingEntity t : targets) {
-            if (!is360) {
-                Vec3 toT = t.position().subtract(sp.position());
-                Vec3 fTo = new Vec3(toT.x, 0.0, toT.z);
-                if (fTo.lengthSqr() > 1e-4 && fTo.normalize().dot(flat) < (hitNumber == 6 ? -0.35 : -0.10)) {
-                    continue;
-                }
+            Vec3 toT = t.position().subtract(sp.position());
+            Vec3 fTo = new Vec3(toT.x, 0.0, toT.z);
+            if (fTo.lengthSqr() > 1e-4 && fTo.normalize().dot(flat) < (hitNumber == 6 ? -0.25 : -0.10)) {
+                continue;
             }
             if (t.distanceToSqr(sp) > (reach + 0.8) * (reach + 0.8)) {
                 continue;
@@ -759,14 +657,14 @@ public final class KiritoDualBladesHandler {
                 }
             }
             applyDualComboHitImpulse(t, flat, hitNumber);
-            t.invulnerableTime = bothBlades ? 0 : 2;
+            t.invulnerableTime = 0;
         }
 
-        if (hitNumber == 5 || hitNumber == 9) {
-            sp.setDeltaMovement(sp.getDeltaMovement().add(flat.x * 0.42, 0.0, flat.z * 0.42));
+        if (hitNumber == 5) {
+            sp.setDeltaMovement(sp.getDeltaMovement().add(flat.x * 0.44, 0.0, flat.z * 0.44));
             sp.hurtMarked = true;
-        } else if (hitNumber == 10) {
-            sp.setDeltaMovement(flat.x * 0.34, Math.max(sp.getDeltaMovement().y, 0.26), flat.z * 0.34);
+        } else if (hitNumber == 6) {
+            sp.setDeltaMovement(flat.x * 0.34, Math.max(sp.getDeltaMovement().y, 0.24), flat.z * 0.34);
             sp.hurtMarked = true;
         }
 
@@ -780,30 +678,30 @@ public final class KiritoDualBladesHandler {
         byte waveStyle = primaryIsNightSky ? KiritoSkillVfxPayload.STYLE_NIGHT_SKY : KiritoSkillVfxPayload.STYLE_BLUE_ROSE;
         fireIncarnationWaveIfActive(sp, sl, now, waveStyle, primaryTarget);
 
-        if (hitNumber == 10) {
+        if (hitNumber == 6) {
             if (hitAnyEnemy) {
-                sendHitStop(sl, sp, (byte) 3);
+                sendHitStop(sl, sp, (byte) 2);
             }
             activateIncarnation(sp, sl, now);
         }
     }
 
     private static void applyDualComboHitImpulse(LivingEntity target, Vec3 flat, int hitNumber) {
-        if (hitNumber == 7) {
+        if (hitNumber == 4) {
             Vec3 cur = target.getDeltaMovement();
-            target.setDeltaMovement(cur.x * 0.5 + flat.x * 0.18, Math.max(cur.y, 0.30), cur.z * 0.5 + flat.z * 0.18);
+            target.setDeltaMovement(cur.x * 0.6 + flat.x * 0.14, Math.max(cur.y, 0.24), cur.z * 0.6 + flat.z * 0.14);
             target.hurtMarked = true;
-        } else if (hitNumber == 10) {
+        } else if (hitNumber == 5) {
+            target.push(flat.x * 0.44, 0.10, flat.z * 0.44);
+            target.hurtMarked = true;
+        } else if (hitNumber == 6) {
             target.push(flat.x * 0.65, 0.24, flat.z * 0.65);
-            target.hurtMarked = true;
-        } else if (hitNumber == 9) {
-            target.push(flat.x * 0.42, 0.10, flat.z * 0.42);
             target.hurtMarked = true;
         }
     }
 
     private static void playDualComboSound(ServerLevel sl, ServerPlayer sp, int hitNumber) {
-        if (hitNumber == 10) {
+        if (hitNumber == 6) {
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
                     SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.05F, 1.15F);
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
@@ -814,7 +712,7 @@ public final class KiritoDualBladesHandler {
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
                     SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.55F, 1.55F);
         } else {
-            float pitch = 1.08F + (hitNumber * 0.04F);
+            float pitch = 1.08F + (hitNumber * 0.05F);
             sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
                     SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.85F, pitch);
         }
@@ -1132,7 +1030,7 @@ public final class KiritoDualBladesHandler {
         UUID lockedTargetId = null;
 
         if (isStarburst) {
-            // Khởi ấn: 1 vòng ấn Sacred Arts nhị nguyên mỏng sau lưng + Đôi Cánh Ý Niệm (18 ticks nén siêu tốc!)
+            // Khởi ấn: 1 vòng ấn Sacred Arts nhị nguyên mỏng sau lưng + hào quang viền vàng kim lưỡi kiếm (18 ticks nén siêu tốc!)
             ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
                     sp.getId(), KiritoSkillVfxPayload.SKILL_MAGIC_CIRCLE, KiritoSkillVfxPayload.CIRCLE_STARBURST_BACK,
                     sp.getX(), sp.getY() + 1.05, sp.getZ(), sp.getYRot(), 0.0F,
@@ -1470,10 +1368,8 @@ public final class KiritoDualBladesHandler {
         String incVal = (now <= st.incarnationUntilTick)
                 ? String.format(Locale.ROOT, "%.1fs", (st.incarnationUntilTick - now) / 20.0F) : "";
         int memVal    = (st.memoryStacks > 0 && now <= st.memoryExpireTick) ? st.memoryStacks : 0;
-        String parVal = (now < st.parryCooldownUntilTick)
-                ? String.format(Locale.ROOT, "%.1fs", (st.parryCooldownUntilTick - now) / 20.0F) : "";
 
-        String sig = (isNightSky ? "N|" : "B|") + rmbVal + "|" + rVal + "|" + incVal + "|" + memVal + "|" + parVal;
+        String sig = (isNightSky ? "N|" : "B|") + rmbVal + "|" + rVal + "|" + incVal + "|" + memVal;
         if (sig.equals(st.lastHudSignature) && (now - st.lastHudSentTick) < 24L) {
             return;
         }
@@ -1500,10 +1396,6 @@ public final class KiritoDualBladesHandler {
         if (memVal > 0) {
             msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
                     .append(Component.literal("✦ ×" + memVal).withStyle(ChatFormatting.LIGHT_PURPLE));
-        }
-        if (!parVal.isEmpty()) {
-            msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
-                    .append(Component.literal("Parry " + parVal).withStyle(ChatFormatting.GRAY));
         }
         sp.displayClientMessage(msg, true);
     }

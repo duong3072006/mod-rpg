@@ -26,13 +26,12 @@ public final class BlueRoseFirstPersonRigRenderer {
         if (player.isInvisible()) {
             return;
         }
+        BlueRoseMixinBridge.updateRealtimeForPlayer(player, partialTicks);
         int id = player.getId();
         ItemStack offStack = player.getOffhandItem();
         boolean dualWield = BlueRoseMixinBridge.isDualWielding(player);
         boolean swordInScabbard = BlueRoseMixinBridge.isSwordInHipScabbard(player, partialTicks);
         float walkBlend = BlueRoseMixinBridge.getWalkBlend(id, partialTicks);
-        float guard = BlueRoseMixinBridge.getGuardBlend(id, partialTicks);
-        float overhead = BlueRoseMixinBridge.getGuardOverheadBlend(id, partialTicks);
         float sprint = BlueRoseMixinBridge.getSprintBlend(id, partialTicks);
         float sheathe = BlueRoseMixinBridge.getSheatheBlend(id, partialTicks);
 
@@ -49,7 +48,7 @@ public final class BlueRoseFirstPersonRigRenderer {
 
         NightSkyFirstPersonRigRenderer.renderKiritoFirstPerson(
                 player, mainStack, offStack, false, dualWield, swordInScabbard, partialTicks,
-                walkBlend, guard, overhead, sprint, sheathe,
+                walkBlend, sprint, sheathe,
                 mappedAct, actionAlpha, recoveryBlendOut,
                 rPitchLag, rRollLag, lPitchLag, lRollLag,
                 poseStack, buffer, combinedLight);

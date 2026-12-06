@@ -89,69 +89,31 @@ public final class NightSkyExcaliburRig {
             0.0F, 0.0F, 0.0F, 0.0F);
 
     /**
-     * 1H Idle: thân thẳng tuyệt đối (0, 0), tay phải buông tự nhiên mở nhẹ (+0.06F, +0.26F),
-     * mũi kiếm chĩa xuống đất chếch ra ngoài (~28°–30°), thoáng 100% mặt & ngực!
+     * 1H Idle: thân thẳng tuyệt đối (`body.xRot = 0`, `body.yRot = 0`), tay cầm kiếm buông tự nhiên bên hông
+     * với mũi kiếm chúc chếch xuống trước `~32°`, tay còn lại thả lỏng cân đối, thoáng 100% mặt & ngực!
      */
     private static final KeyPose KP_1H_IDLE = new KeyPose(
             0.0000F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F,
             0.0F, 0.0F, 0.0F, 0.0F, 0.00F, 0.00F,
             0.0F, 0.0F, 0.0F, 0.0F, 0.00F, 0.00F,
-            +0.06F, 0.0F, +0.26F, 0.0F, 0.0F, 0.00F, 0.00F, 0.00F,
-            +0.04F, 0.0F, -0.12F, 0.0F, 0.0F, 0.00F, 0.00F, 0.00F,
-            -26.0F, -24.0F, 0.0F, -0.020F);
+            +0.06F, 0.0F, +0.20F, 0.0F, 0.0F, 0.00F, 0.00F, 0.00F,
+            +0.04F, 0.0F, -0.14F, 0.0F, 0.0F, 0.00F, 0.00F, 0.00F,
+            -32.0F, -18.0F, 0.0F, -0.020F);
 
     /**
-     * Dual-Wield Idle chuẩn Kirito (Chữ V ngược `/ \`):
+     * Dual-Wield Idle chuẩn Kirito (Chữ V ngược `/ \`, góc mở `~26°`, mũi kiếm cách mặt đất `0.25 - 0.35 block`):
      * - Khóa thẳng `body.xRot = 0.0F`, `body.yRot = 0.0F`.
-     * - `rightArm` (`xRot = +0.06F, zRot = +0.26F`), `leftArm` (`xRot = +0.06F, zRot = -0.26F`).
-     * - Cả 2 thanh kiếm chĩa mũi hướng xuống đất và chếch nhẹ ra ngoài `~28°–30°` (`rBladeR = -24°`, `lBladeR = +24°`, `P = -26°`),
-     *   thoáng hoàn toàn khuôn mặt & ngực, 0% cắm xuống đất!
+     * - `rightArm` (`xRot = +0.06F, zRot = +0.24F`), `leftArm` (`xRot = +0.06F, zRot = -0.24F`).
+     * - Cả 2 thanh kiếm chúc mũi xuống tạo góc chữ V ngược `~26°` thoáng mặt & ngực, tuyệt đối không chạm cỏ!
      */
     private static final KeyPose KP_DUAL_IDLE = new KeyPose(
             0.0000F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F,
             0.0F, 0.0F, 0.0F, 0.0F, 0.00F, 0.00F,
             0.0F, 0.0F, 0.0F, 0.0F, 0.00F, 0.00F,
-            +0.06F, 0.0F, +0.26F, 0.0F, 0.0F, 0.00F, 0.00F, 0.00F,
-            +0.06F, 0.0F, -0.26F, 0.0F, 0.0F, 0.00F, 0.00F, 0.00F,
-            -26.0F, -24.0F, 0.0F, -0.020F,
-            -26.0F, +24.0F, 0.0F, -0.020F);
-
-    // Reinforced Blade Guard (1H — Kirito vs Gabriel):
-    // Khóa thẳng body.yRot = 0.0F; dựng chéo kiếm ~50° trước ngực (rArmX=-0.95F, rArmY=-0.35F),
-    // tay trái áp sát sau sống kiếm trợ lực (lArmX=-0.92F, lArmY=+0.48F), chân trái bước lên (-0.25F), chân phải lùi ghì lực (+0.32F)!
-    private static final KeyPose KP_1H_FRONT_GUARD = new KeyPose(
-            -0.0550F, +0.10F, 0.0F, 0.0F, 0.0F, 0.0F,
-            +0.32F, +4.0F * D, +3.0F * D, +8.0F * D, 0.00F, +0.35F,
-            -0.26F, -4.0F * D, -3.0F * D, +18.0F * D, 0.00F, -0.35F,
-            -0.95F, -0.35F, +0.08F, -0.38F, 0.0F, +0.08F, +0.18F, -0.95F,
-            -0.92F, +0.48F, -0.08F, -0.42F, 0.0F, -0.22F, +0.18F, -1.05F,
-            -12.0F, +46.0F, 0.0F, -0.030F);
-
-    private static final KeyPose KP_1H_OVERHEAD_GUARD = new KeyPose(
-            -0.0500F, -4.0F * D, -12.0F * D, 0.0F, 0.0F, 0.0F,
-            +0.32F, -6.0F * D, +2.0F * D, 0.0F, 0.00F, +0.25F,
-            -0.26F, -8.0F * D, -2.0F * D, +16.0F * D, 0.00F, -0.25F,
-            -146.0F * D, -0.20F, +0.22F, -0.45F, 0.0F, 0.00F, -1.40F, -1.40F,
-            -0.28F, +0.24F, -0.34F, -0.48F, 0.0F, 0.00F, 0.00F, -0.20F,
-            -60.0F, +52.0F, 0.0F, -0.020F);
-
-    private static final KeyPose KP_DUAL_FRONT_GUARD = new KeyPose(
-            -0.0550F, +0.10F, 0.0F, 0.0F, 0.0F, 0.0F,
-            +0.32F, -6.0F * D, +3.0F * D, +8.0F * D, 0.00F, +0.35F,
-            -0.26F, +6.0F * D, -3.0F * D, +18.0F * D, 0.00F, -0.35F,
-            -0.95F, -0.45F, +0.10F, -0.42F, 0.0F, 0.00F, +0.20F, -0.90F,
-            -0.95F, +0.45F, -0.10F, -0.42F, 0.0F, 0.00F, +0.20F, -0.90F,
-            -8.0F, +40.0F, 0.0F, -0.030F,
-            -8.0F, -40.0F, 0.0F, -0.030F);
-
-    private static final KeyPose KP_DUAL_OVERHEAD_GUARD = new KeyPose(
-            -0.0500F, -4.0F * D, 0.0F, 0.0F, 0.0F, 0.0F,
-            +0.32F, -6.0F * D, +2.0F * D, 0.0F, 0.00F, +0.25F,
-            -0.26F, +6.0F * D, -2.0F * D, +16.0F * D, 0.00F, -0.25F,
-            -146.0F * D, -0.22F, +0.24F, -0.42F, 0.0F, 0.00F, -1.30F, -1.40F,
-            -146.0F * D, +0.22F, -0.24F, -0.42F, 0.0F, 0.00F, -1.30F, -1.40F,
-            -56.0F, +46.0F, 0.0F, -0.020F,
-            -56.0F, -46.0F, 0.0F, -0.020F);
+            +0.06F, 0.0F, +0.24F, 0.0F, 0.0F, 0.00F, 0.00F, 0.00F,
+            +0.06F, 0.0F, -0.24F, 0.0F, 0.0F, 0.00F, 0.00F, 0.00F,
+            -30.0F, -26.0F, 0.0F, -0.020F,
+            -30.0F, +26.0F, 0.0F, -0.020F);
 
     // 1H Combo & Skills
     private static final KeyPose KP_1H_H1_WIND = new KeyPose(
@@ -302,6 +264,23 @@ public final class NightSkyExcaliburRig {
             +26.0F * D, +14.0F * D, -32.0F * D, -22.0F * D, 0.0F, 0.00F, 0.00F, +0.60F,
             -84.0F, -74.0F, 0.0F, -0.020F);
 
+    // Solo Hit 4 (Reverse-Wrist Upward Diagonal — lật ngược cổ tay hất chéo từ dưới lên trên)
+    private static final KeyPose KP_1H_H4_REV_DIP = new KeyPose(
+            -0.0750F, +0.16F, -0.32F, 0.0F, 0.0F, 0.0F,
+            +16.0F * D, +14.0F * D, +2.0F * D, 0.0F, -0.45F, +1.15F,
+            -18.0F * D, -10.0F * D, -2.0F * D, +18.0F * D, -0.58F, -1.15F,
+            -36.0F * D, -34.0F * D, +6.0F * D, -24.0F * D, 0.0F, +0.38F, +0.46F, -0.88F,
+            +26.0F * D, +16.0F * D, -26.0F * D, -24.0F * D, 0.0F, 0.00F, 0.00F, +0.60F,
+            -82.0F, +34.0F, +155.0F, -0.025F);
+
+    private static final KeyPose KP_1H_H4_REV_RISE = new KeyPose(
+            -0.0480F, +0.06F, +0.34F, 0.0F, 0.0F, 0.0F,
+            -24.0F * D, +12.0F * D, +2.0F * D, +24.0F * D, -0.64F, -1.40F,
+            +16.0F * D, -10.0F * D, -2.0F * D, 0.0F, -0.40F, +1.15F,
+            -128.0F * D, +30.0F * D, +26.0F * D, -14.0F * D, 0.0F, +0.14F, -0.30F, -0.88F,
+            +24.0F * D, +14.0F * D, -28.0F * D, -22.0F * D, 0.0F, 0.00F, 0.00F, +0.70F,
+            -38.0F, -32.0F, +165.0F, -0.025F);
+
     // Blue Rose Solo Hit 5 (Glacial Pierce — xoay mũi kiếm đâm xoáy thẳng tới)
     private static final KeyPose KP_1H_BR_H5_SPIRAL = new KeyPose(
             -0.0780F, +0.18F, -0.26F, 0.0F, 0.0F, 0.0F,
@@ -314,31 +293,15 @@ public final class NightSkyExcaliburRig {
     // Solo R-Skill Two-Handed Ground Plant (Night Sky Expansion / Blue Rose Bloom — cả 2 kiếm trong 16 ticks đầu):
     // Hai tay cùng nắm chặt chuôi kiếm cắm thẳng đứng xuống tâm vòng ấn ngay trước mặt:
     // body.xRot = +0.16F, body.yRot = 0.0F, rightArm.xRot = -0.88F, rightArm.yRot = -0.22F,
-    // leftArm.xRot = -0.88F, leftArm.yRot = +0.22F; mũi kiếm xoay chĩa thẳng đứng cắm ngập nhẹ vào tâm ấn ký!
+    // leftArm.xRot = -0.88F, leftArm.yRot = +0.22F; căn độ cao tay & trục Y kiếm khớp tỷ lệ ×0.68F để mũi kiếm chạm khít mặt đất tâm ấn ký!
     private static final KeyPose KP_1H_PLUNGE_PLANT = new KeyPose(
-            -0.0700F, +0.16F, 0.0F, 0.0F, 0.0F, 0.0F,
+            -0.0250F, +0.16F, 0.0F, 0.0F, 0.0F, 0.0F,
             -20.0F * D, +6.0F * D, +3.0F * D, +24.0F * D, -0.40F, -0.60F,
             +16.0F * D, -6.0F * D, -3.0F * D, +20.0F * D, -0.40F, +0.60F,
-            -0.88F, -0.22F, +0.02F, -0.08F, 0.0F, +1.10F, +0.35F, -1.10F,
-            -0.88F, +0.22F, -0.02F, -0.08F, 0.0F, -1.10F, +0.35F, -1.10F,
-            -145.0F, +1.0F, 0.0F, -0.11F, -0.14F, 0.0F,
+            -0.88F, -0.22F, +0.02F, -0.08F, 0.0F, +1.10F, -0.45F, -1.10F,
+            -0.88F, +0.22F, -0.02F, -0.08F, 0.0F, -1.10F, -0.45F, -1.10F,
+            -145.0F, +1.0F, 0.0F, -0.11F, -0.22F, 0.0F,
             0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
-
-    private static final KeyPose KP_1H_PARRY_BEAT1 = new KeyPose(
-            -0.0500F, +0.10F, +0.30F, 0.0F, 0.0F, 0.0F,
-            +14.0F * D, +20.0F * D, +2.0F * D, 0.0F, 0.00F, 0.00F,
-            -16.0F * D, +18.0F * D, -2.0F * D, +16.0F * D, 0.00F, 0.00F,
-            -80.0F * D, +26.0F * D, +24.0F * D, -18.0F * D, 0.0F, +0.20F, +0.20F, -1.00F,
-            +18.0F * D, +14.0F * D, -24.0F * D, -26.0F * D, 0.0F, 0.00F, 0.00F, +0.40F,
-            -56.0F, -34.0F, 0.0F, -0.040F);
-
-    private static final KeyPose KP_1H_PARRY_BEAT2 = new KeyPose(
-            -0.0625F, +0.16F, -0.34F, 0.0F, 0.0F, 0.0F,
-            +16.0F * D, -18.0F * D, +2.0F * D, 0.0F, 0.00F, 0.00F,
-            -18.0F * D, -22.0F * D, -2.0F * D, +18.0F * D, 0.00F, 0.00F,
-            -78.0F * D, -34.0F * D, +6.0F * D, -16.0F * D, 0.0F, +0.35F, +0.20F, -1.00F,
-            +32.0F * D, +18.0F * D, -28.0F * D, -24.0F * D, 0.0F, 0.00F, 0.00F, +0.80F,
-            -76.0F, +46.0F, 0.0F, -0.020F);
 
     private static final KeyPose KP_SHEATHE_P1 = new KeyPose(
             -0.0375F, +4.0F * D, -12.0F * D, 0.0F, 0.0F, 0.0F,
@@ -559,16 +522,6 @@ public final class NightSkyExcaliburRig {
             -52.0F, +38.0F, 0.0F, -0.020F,
             -52.0F, -38.0F, 0.0F, -0.020F);
 
-    // Asymmetric Deflect (Phản Đòn Bất Đối Xứng): Xoay thân gạt cao tay phải Night Sky & quét thấp tay trái Blue Rose!
-    private static final KeyPose KP_DUAL_PARRY_BEAT1 = new KeyPose(
-            -0.0680F, +0.12F, -0.26F, 0.0F, 0.0F, 0.0F,
-            +16.0F * D, +12.0F * D, +3.0F * D, 0.0F, 0.00F, 0.00F,
-            -18.0F * D, -10.0F * D, -3.0F * D, +18.0F * D, 0.00F, 0.00F,
-            -112.0F * D, +34.0F * D, +30.0F * D, -14.0F * D, 0.0F, +0.20F, -0.18F, -0.85F,
-            -44.0F * D, -32.0F * D, -34.0F * D, -22.0F * D, 0.0F, -0.18F, +0.25F, -0.75F,
-            -44.0F, -38.0F, 0.0F, -0.030F,
-            -72.0F, +36.0F, 0.0F, -0.030F);
-
     // Double Circular (8t): Nghiêng thân chồm tới +0.38F, 2 tay sải rộng lệch góc cao-thấp xoay 360° cực mượt!
     private static final KeyPose KP_DUAL_CIRCULAR_START = new KeyPose(
             -0.0850F, +0.38F, -0.26F, 0.0F, 0.0F, 0.0F,
@@ -675,94 +628,18 @@ public final class NightSkyExcaliburRig {
         return !off.isEmpty() && !isDualWieldOffhandSword(off);
     }
 
-    /** Legacy 16-arg overload delegating with ageInTicks = 0. */
-    public static void evaluateFullBodyPose(
-            FullBodyPose out,
-            FullBodyPose scratchIdle,
-            FullBodyPose scratchAlt,
-            FullBodyPose scratchGuard,
-            FullBodyPose scratchGuardAlt,
-            @Nullable NightSkyActionType action,
-            float actionAlpha,
-            float stance,
-            float sprint,
-            float crouch,
-            float guard,
-            float guardOverhead,
-            float sheathe,
-            float walkSpeed,
-            boolean dualWield,
-            boolean preserveOffhandArm
-    ) {
-        evaluateFullBodyPose(out, scratchIdle, scratchAlt, scratchGuard, scratchGuardAlt,
-                action, actionAlpha, stance, sprint, crouch, guard, guardOverhead, sheathe,
-                walkSpeed, 0.0F, dualWield, preserveOffhandArm);
-    }
-
-    /** Overload 17 tham số mặc định (Blue Rose Sword giữ nguyên 12 ticks cắm kiếm). */
-    public static void evaluateFullBodyPose(
-            FullBodyPose out,
-            FullBodyPose scratchIdle,
-            FullBodyPose scratchAlt,
-            FullBodyPose scratchGuard,
-            FullBodyPose scratchGuardAlt,
-            @Nullable NightSkyActionType action,
-            float actionAlpha,
-            float stance,
-            float sprint,
-            float crouch,
-            float guard,
-            float guardOverhead,
-            float sheathe,
-            float walkSpeed,
-            float ageInTicks,
-            boolean dualWield,
-            boolean preserveOffhandArm
-    ) {
-        evaluateFullBodyPose(out, scratchIdle, scratchAlt, scratchGuard, scratchGuardAlt,
-                action, actionAlpha, stance, sprint, crouch, guard, guardOverhead, sheathe,
-                walkSpeed, ageInTicks, dualWield, preserveOffhandArm, false);
-    }
-
-    /** Overload 18 tham số giữ tương thích ngược (ủy quyền sang overload 22 tham số). */
-    public static void evaluateFullBodyPose(
-            FullBodyPose out,
-            FullBodyPose scratchIdle,
-            FullBodyPose scratchAlt,
-            FullBodyPose scratchGuard,
-            FullBodyPose scratchGuardAlt,
-            @Nullable NightSkyActionType action,
-            float actionAlpha,
-            float stance,
-            float sprint,
-            float crouch,
-            float guard,
-            float guardOverhead,
-            float sheathe,
-            float walkSpeed,
-            float ageInTicks,
-            boolean dualWield,
-            boolean preserveOffhandArm,
-            boolean isNightSkyWeapon
-    ) {
-        evaluateFullBodyPose(out, scratchIdle, scratchAlt, scratchGuard, scratchGuardAlt,
-                null, action, actionAlpha, 0.0F, stance, 0.0F, sprint, crouch, guard, guardOverhead, sheathe,
-                0.0F, walkSpeed, ageInTicks, dualWield, preserveOffhandArm, isNightSkyWeapon);
-    }
-
     /**
      * Đánh giá đầy đủ `FullBodyPose` 60+ FPS chuẩn **SAO: Alicization** (Zero-Allocation):
-     * - Đường cong lực anime 4 giai đoạn (`SmoothAnimMath.animeSlashCurve`) & quán tính mũi kiếm (`animeBladeTipLag`).
-     * - Nối đòn trực tiếp Pose-to-Pose từ `prevEndPose` (không kéo tay về 0 giữa combo) + `blendOut` 7 ticks cuối chuỗi.
-     * - Nhịp thở sin 2 lớp trên ngực/vai/mũi kiếm, cross-fade `Idle <-> Walk <-> Sprint` 4 ticks & `Guard` 3 ticks!
+     * - Đường cong tốc độ 3 pha (`10%` rút cổ tay từ `startPoseSnapshot` -> `45%` bùng nổ `easeOutQuint` -> `45%` thả trôi quán tính mũi kiếm).
+     * - Giữ thế cuối đòn chờ nối thẳng sang `Hit N+1` (0 giật về `Idle`), chỉ thu mượt `5 ticks` khi hết cửa sổ combo (`36-40 ticks`).
+     * - Nhịp thở sin 2 tầng trên vai & mũi kiếm (`ageInTicks + partialTick`) và cross-fade `Idle <-> Walk <-> Sprint` đúng `3 ticks`!
      */
     public static void evaluateFullBodyPose(
             FullBodyPose out,
             FullBodyPose scratchIdle,
             FullBodyPose scratchAlt,
-            FullBodyPose scratchGuard,
-            FullBodyPose scratchGuardAlt,
-            @Nullable FullBodyPose prevEndPose,
+            FullBodyPose scratchAlt2,
+            @Nullable FullBodyPose startPoseSnapshot,
             @Nullable NightSkyActionType action,
             float actionAlpha,
             float recoveryBlendOut,
@@ -770,8 +647,6 @@ public final class NightSkyExcaliburRig {
             float walkBlend,
             float sprint,
             float crouch,
-            float guard,
-            float guardOverhead,
             float sheathe,
             float limbSwing,
             float walkSpeed,
@@ -780,31 +655,30 @@ public final class NightSkyExcaliburRig {
             boolean preserveOffhandArm,
             boolean isNightSkyWeapon
     ) {
-        // 1. Xây dựng tư thế nền (Idle chữ V ngược <-> Walk 4t <-> Combat Sprint 4t <-> Crouch <-> Guard 3t <-> Sheathed)
+        // 1. Xây dựng tư thế nền (Idle chữ V ngược <-> Walk 3t <-> Combat Sprint 3t <-> Crouch <-> Sheathed)
         KeyPose drawnIdle = dualWield ? KP_DUAL_IDLE : KP_1H_IDLE;
         applyKeyPose(scratchIdle, drawnIdle, 1.0F, 1.0F, 1.0F);
 
-        // Nhịp thở sin 2 lớp mềm mại theo (ageInTicks + partialTick) làm ngực, vai & mũi kiếm phập phồng tự nhiên!
-        if (ageInTicks > 0.0F && sprint < 0.85F && guard < 0.85F) {
+        // Nhịp thở sóng sin 2 tầng mềm mại theo `exactTime` (`ageInTicks + partialTick`) + độ trễ mũi kiếm 2 ticks!
+        if (ageInTicks > 0.0F && sprint < 0.85F) {
             float idleWeight = (1.0F - SmoothAnimMath.smoothstep(sprint))
-                    * (1.0F - SmoothAnimMath.smoothstep(guard))
                     * (1.0F - SmoothAnimMath.smoothstep(sheathe))
                     * (1.0F - 0.55F * SmoothAnimMath.smoothstep(walkBlend));
             if (idleWeight > 0.005F) {
-                float slowBreath = Mth.sin(ageInTicks * 0.070F);
-                float microSway  = Mth.sin(ageInTicks * 0.145F + 0.85F);
-                float tipLagSin  = Mth.sin(ageInTicks * 0.070F - 0.55F); // Trễ pha nhẹ ~2.5 ticks ở mũi kiếm!
+                float slowBreath = Mth.sin(ageInTicks * 0.072F);
+                float microSway  = Mth.sin(ageInTicks * 0.148F + 0.85F);
+                float tipLagSin  = Mth.sin((ageInTicks - 2.0F) * 0.072F);
 
                 scratchIdle.bodyX += (slowBreath * 0.014F + microSway * 0.004F) * idleWeight;
                 scratchIdle.rightArmX += (slowBreath * 0.022F + microSway * 0.008F) * idleWeight;
                 scratchIdle.rightArmZ += (slowBreath * 0.014F - microSway * 0.005F) * idleWeight;
-                scratchIdle.rightBladePitchDeg += tipLagSin * 1.65F * idleWeight;
+                scratchIdle.rightBladePitchDeg += tipLagSin * 1.80F * idleWeight;
                 scratchIdle.rightBladeRollDeg  += microSway * 0.90F * idleWeight;
 
                 if (dualWield) {
                     scratchIdle.leftArmX += (slowBreath * 0.022F - microSway * 0.008F) * idleWeight;
                     scratchIdle.leftArmZ -= (slowBreath * 0.014F + microSway * 0.005F) * idleWeight;
-                    scratchIdle.leftBladePitchDeg += tipLagSin * 1.65F * idleWeight;
+                    scratchIdle.leftBladePitchDeg += tipLagSin * 1.80F * idleWeight;
                     scratchIdle.leftBladeRollDeg  -= microSway * 0.90F * idleWeight;
                 } else {
                     scratchIdle.leftArmX += (slowBreath * 0.016F - microSway * 0.006F) * idleWeight;
@@ -813,27 +687,27 @@ public final class NightSkyExcaliburRig {
             }
         }
 
-        // Cross-fade 4 ticks: Idle <-> Walk (bước đi uyển chuyển giữ 2 kiếm chữ V ngược gọn gàng, 0 cắt chân!)
-        float walkEffective = walkBlend * (1.0F - sprint) * (1.0F - guard) * (1.0F - sheathe);
+        // Exponential damping blendSpeed = 18.0F: Idle <-> Walk (~2.5 ticks mượt ở mọi mức FPS!)
+        float walkEffective = walkBlend * (1.0F - sprint) * (1.0F - sheathe);
         if (walkEffective > 0.002F) {
             fillDrawnWalkPose(scratchAlt, dualWield, limbSwing, Math.max(walkSpeed, 0.25F * walkEffective));
-            scratchIdle.blendFrom(scratchAlt, 1.0F - SmoothAnimMath.easeInOutCubic(walkEffective));
+            scratchIdle.blendFrom(scratchAlt, 1.0F - Mth.clamp(walkEffective, 0.0F, 1.0F));
         }
 
         if (sheathe > 0.001F) {
             applyKeyPose(scratchAlt, KP_SHEATHED_IDLE, 1.0F, 1.0F, 1.0F);
             if (sprint > 0.001F || walkSpeed > 0.22F) {
                 float runW = Mth.clamp(Math.max(sprint, (walkSpeed - 0.18F) * 2.5F), 0.0F, 1.0F);
-                fillSheathedRunPose(scratchGuardAlt, dualWield);
-                scratchAlt.blendFrom(scratchGuardAlt, 1.0F - SmoothAnimMath.smootherstep(runW));
+                fillSheathedRunPose(scratchAlt2, dualWield);
+                scratchAlt.blendFrom(scratchAlt2, 1.0F - SmoothAnimMath.smootherstep(runW));
             }
             scratchIdle.blendFrom(scratchAlt, 1.0F - SmoothAnimMath.smootherstep(sheathe));
         }
 
-        // Cross-fade 4 ticks: Walk/Idle <-> Combat Sprint (nghiêng thân 20° + kéo gọn 2 kiếm ép dọc 2 bên sườn chữ V ngược!)
+        // Exponential damping blendSpeed = 18.0F: Walk/Idle <-> Combat Sprint (nghiêng thân 18° `body.xRot = +0.32F`, `body.yRot = 0`!)
         if (sprint > 0.001F && sheathe < 0.85F) {
             fillDrawnSprintPose(scratchAlt, dualWield, limbSwing);
-            scratchIdle.blendFrom(scratchAlt, 1.0F - SmoothAnimMath.easeInOutCubic(sprint) * (1.0F - sheathe));
+            scratchIdle.blendFrom(scratchAlt, 1.0F - Mth.clamp(sprint, 0.0F, 1.0F) * (1.0F - sheathe));
         }
 
         if (crouch > 0.001F) {
@@ -841,30 +715,22 @@ public final class NightSkyExcaliburRig {
             scratchIdle.blendFrom(scratchAlt, 1.0F - SmoothAnimMath.smootherstep(crouch));
         }
 
-        // Cross-fade 3 ticks: Guard (Song kiếm chữ X trước ngực / Đơn kiếm tay trái áp sống kiếm + trụ chân trái -0.26F, phải +0.32F)
-        if (guard > 0.001F) {
-            applyKeyPose(scratchGuard, dualWield ? KP_DUAL_FRONT_GUARD : KP_1H_FRONT_GUARD, 1.0F, 1.0F, 1.0F);
-            if (guardOverhead > 0.001F) {
-                applyKeyPose(scratchGuardAlt, dualWield ? KP_DUAL_OVERHEAD_GUARD : KP_1H_OVERHEAD_GUARD, 1.0F, 1.0F, 1.0F);
-                scratchGuard.blendFrom(scratchGuardAlt, 1.0F - SmoothAnimMath.smootherstep(guardOverhead));
-            }
-            scratchGuard.fovOffsetDeg = -2.2F;
-            scratchIdle.blendFrom(scratchGuard, 1.0F - SmoothAnimMath.easeInOutCubic(guard));
-        }
-
-        // 2. Nếu đang thực hiện chiêu thức hoặc đang giữ thế nối đòn / blendOut mượt (7t combo / 3t dual skill)
-        boolean isCombo = (action != null && action.isComboStep());
+        // 2. Chiêu thức & Combo nối đòn 3 pha (Snapshot-to-Target + blendOut mượt 5 ticks khi hết cửa sổ combo!)
+        boolean isComboOrCtx = (action != null) && (action.isComboStep()
+                || action == NightSkyActionType.AIR_SLASH
+                || action == NightSkyActionType.DASH_THRUST
+                || action == NightSkyActionType.CROUCH_UPPERCUT);
         boolean isDualSkill = (action != null && action.isDualSkill());
-        boolean actionPoseLive = (action != null) && ((isCombo || isDualSkill)
+        boolean actionPoseLive = (action != null) && ((isComboOrCtx || isDualSkill)
                 ? (actionAlpha > 0.001F && recoveryBlendOut < 0.999F)
                 : (actionAlpha > 0.001F && actionAlpha < 0.999F));
         if (actionPoseLive) {
             float clampedAlpha = Mth.clamp(actionAlpha, 0.0F, 1.0F);
-            fillActionPose(out, scratchAlt, prevEndPose, action, clampedAlpha, dualWield, isNightSkyWeapon);
+            fillActionPose(out, scratchAlt, startPoseSnapshot, action, clampedAlpha, dualWield, isNightSkyWeapon);
 
-            if (isCombo || isDualSkill) {
-                // Giữ nhịp thở siêu nhẹ ở pha giữ thế nối đòn combo (0.72..1.00) để nhân vật sống động không đông cứng
-                if (isCombo && clampedAlpha >= 0.72F && ageInTicks > 0.0F) {
+            if (isComboOrCtx || isDualSkill) {
+                // Nhịp thở rất nhẹ trong lúc giữ thế kết thúc chờ nối đòn `Hit N+1`
+                if (isComboOrCtx && clampedAlpha >= 0.75F && ageInTicks > 0.0F) {
                     float holdBreath = Mth.sin(ageInTicks * 0.11F) * 0.012F * (1.0F - recoveryBlendOut);
                     out.bodyX += holdBreath * 0.5F;
                     out.rightArmX += holdBreath;
@@ -872,14 +738,13 @@ public final class NightSkyExcaliburRig {
                         out.leftArmX += holdBreath;
                     }
                 }
-                // Combo: blendOut 7 ticks cuối chuỗi | Dual Skill: cross-fade mượt 3 ticks về Idle (ngắt ngay nếu Guard/Sprint!)
-                float interruptBlend = (clampedAlpha >= 0.999F) ? Math.max(guard, sprint) : 0.0F;
+                // Tắt dần mượt bằng damping mũ (`blendSpeed = 14.0F`) về Idle khi hết cửa sổ combo (hoặc chuyển sang Sprint ngay khi chạy!)
+                float interruptBlend = (clampedAlpha >= 0.999F) ? sprint : 0.0F;
                 float effectiveRecovery = Mth.clamp(Math.max(recoveryBlendOut, interruptBlend), 0.0F, 1.0F);
                 if (effectiveRecovery > 0.001F) {
-                    out.blendFrom(scratchIdle, 1.0F - SmoothAnimMath.easeInOutCubic(effectiveRecovery));
+                    out.blendFrom(scratchIdle, 1.0F - effectiveRecovery);
                 }
-            } else if (action != NightSkyActionType.SHEATHE && action != NightSkyActionType.UNSHEATHE
-                    && action != NightSkyActionType.PARRY_DEFLECT && clampedAlpha > 0.84F) {
+            } else if (action != NightSkyActionType.SHEATHE && action != NightSkyActionType.UNSHEATHE && clampedAlpha > 0.84F) {
                 out.blendFrom(scratchIdle, 1.0F - SmoothAnimMath.easeInOutCubic((clampedAlpha - 0.84F) / 0.16F));
             }
 
@@ -892,7 +757,7 @@ public final class NightSkyExcaliburRig {
             return;
         }
 
-        // 3. Trạng thái nền (Idle / Walk / Combat Sprint / Crouch / Guard / Sheathed)
+        // 3. Trạng thái nền (Idle / Walk / Combat Sprint / Crouch / Sheathed)
         out.copyFrom(scratchIdle);
         out.isAttacking = false;
         float sw = SmoothAnimMath.smootherstep(stance);
@@ -903,7 +768,7 @@ public final class NightSkyExcaliburRig {
         out.elbowWeight = sw;
         out.rootRollDeg *= sw;
 
-        boolean fullySheathedIdleOrWalk = (sheathe > 0.85F && guard < 0.05F);
+        boolean fullySheathedIdleOrWalk = (sheathe > 0.85F);
         if (fullySheathedIdleOrWalk) {
             out.armWeight = (sprint > 0.05F) ? 0.0F : standFactor;
             out.elbowWeight = Math.max(standFactor * 0.65F, sprint);
@@ -916,7 +781,7 @@ public final class NightSkyExcaliburRig {
             return;
         }
 
-        float rootWeight = (guard > 0.25F || sprint > 0.05F)
+        float rootWeight = (sprint > 0.05F)
                 ? 1.0F
                 : Math.max(standFactor, walkEffective * 0.65F) * (sheathedRun ? 0.0F : 1.0F);
         out.rootTranslateY *= sw * rootWeight;
@@ -933,13 +798,11 @@ public final class NightSkyExcaliburRig {
         out.leftArmPosY *= sw;
         out.leftArmPosZ *= sw;
 
-        float baseLeg = (guard > 0.25F)
-                ? Math.max(0.85F, standFactor)
-                : standFactor * (1.0F - Math.max(sprint, Math.max(walkEffective, sheathedRun ? 1.0F : 0.0F)));
+        float baseLeg = standFactor * (1.0F - Math.max(sprint, Math.max(walkEffective, sheathedRun ? 1.0F : 0.0F)));
         out.legWeight = sw * baseLeg;
         out.kneeWeight = out.legWeight * (sheathe < 0.55F ? 1.0F : (1.0F - crouch));
         out.overrideVanilla = (sw > 0.75F)
-                && (guard > 0.25F || sprint > 0.05F || (!sheathedRun && crouch < 0.15F));
+                && (sprint > 0.05F || (!sheathedRun && crouch < 0.15F));
         out.firstPersonCameraRollDeg = 0.0F;
         out.preserveVanillaLeftArm = preserveOffhandArm;
     }
@@ -977,74 +840,77 @@ public final class NightSkyExcaliburRig {
     }
 
     /**
-     * Đánh giá 1 đòn chém 2 mốc (`wind -> end`) theo đường cong lực anime 4 giai đoạn:
-     * 1) `0.00 -> 0.22`: Chuyển mượt trực tiếp từ `prevEndPose` sang tư thế lấy đà nén lực (`-0.14` easeInQuad).
-     * 2) `0.22 -> 0.55`: Bùng nổ quất cực nhanh `-0.14 -> +1.08` (`easeOutExpo`).
-     * 3) `0.55 -> 0.72`: Mũi kiếm vẩy vượt ngưỡng `+8%` rồi thu hồi êm về `+1.00` (`smoothstep`).
-     * 4) `0.72 -> 1.00`: Giữ chắc tư thế kết đòn (`+1.00`) sẵn sàng nối trực tiếp sang đòn sau!
+     * Đánh giá 1 đòn chém 2 mốc (`wind -> end`) theo cơ chế **Zero-Snap Snapshot Chaining 3 Pha**:
+     * 1) `0.00 -> 0.08` (`8%`): Nối trực tiếp từ `startPoseSnapshot` nén cổ tay lấy đà vào `wind` (`0%` khựng).
+     * 2) `0.08 -> 0.55` (`47%`): Vung chém siêu tốc bằng {@link SmoothAnimMath#easeOutQuint(float)} (`-0.05 -> +1.05`).
+     * 3) `0.55 -> 1.00` (`45%`): Thả trôi quán tính mũi kiếm (`Blade Tip Inertia`) giữ ổn định tại `end` chờ nối `Hit N+1`!
      */
     private static void evalAnimeSlashPose(
-            FullBodyPose out, FullBodyPose scratch, @Nullable FullBodyPose prevEndPose,
+            FullBodyPose out, FullBodyPose scratch, @Nullable FullBodyPose startPoseSnapshot,
             KeyPose defaultFrom, KeyPose wind, KeyPose end,
             float alpha, float elbowW, float kneeW, float legW,
             boolean rightActive, boolean leftActive
     ) {
-        float curve = SmoothAnimMath.animeSlashCurve(alpha);
-        lerpKeyPoseUnclamped(out, wind, end, curve, elbowW, kneeW, legW);
-        if (alpha < 0.22F) {
-            float toWind = SmoothAnimMath.easeInOutCubic(alpha / 0.22F);
-            if (prevEndPose != null) {
-                out.blendFrom(prevEndPose, toWind);
+        if (alpha < 0.08F) {
+            float toWind = SmoothAnimMath.smoothstep(alpha / 0.08F);
+            lerpKeyPoseUnclamped(out, wind, end, -0.05F * toWind, elbowW, kneeW, legW);
+            if (startPoseSnapshot != null) {
+                out.blendFrom(startPoseSnapshot, toWind);
             } else {
                 applyKeyPose(scratch, defaultFrom, elbowW, kneeW, legW);
                 out.blendFrom(scratch, toWind);
             }
+        } else {
+            float curve = SmoothAnimMath.fastSlashCurve3Phase(alpha);
+            lerpKeyPoseUnclamped(out, wind, end, curve, elbowW, kneeW, legW);
         }
-        float tipLag = SmoothAnimMath.animeBladeTipLag(alpha);
+        float tipLag = SmoothAnimMath.fastBladeTipInertia(alpha);
         if (rightActive) {
-            out.rightBladePitchDeg += tipLag * 9.0F;
-            out.rightBladeRollDeg  -= tipLag * 4.5F;
+            out.rightBladePitchDeg += tipLag * 9.5F;
+            out.rightBladeRollDeg  -= tipLag * 4.8F;
         }
         if (leftActive) {
-            out.leftBladePitchDeg += tipLag * 9.0F;
-            out.leftBladeRollDeg  += tipLag * 4.5F;
+            out.leftBladePitchDeg += tipLag * 9.5F;
+            out.leftBladeRollDeg  += tipLag * 4.8F;
         }
     }
 
-    /** Đánh giá đòn chém 3 mốc (`wind -> mid -> end`) theo đúng đường cong lực anime 4 giai đoạn + nối Pose-to-Pose! */
+    /** Đánh giá đòn chém 3 mốc (`wind -> mid -> end`) theo đúng đường cong tốc độ 3 pha (`8% / 47% / 45%`) + Snapshot Chaining! */
     private static void evalAnimeSlash3Pose(
-            FullBodyPose out, FullBodyPose scratch, @Nullable FullBodyPose prevEndPose,
+            FullBodyPose out, FullBodyPose scratch, @Nullable FullBodyPose startPoseSnapshot,
             KeyPose defaultFrom, KeyPose wind, KeyPose mid, KeyPose end,
             float alpha, float elbowW, float kneeW, float legW,
             boolean rightActive, boolean leftActive
     ) {
-        float curve = SmoothAnimMath.animeSlashCurve(alpha);
-        if (curve <= 0.0F) {
-            lerpKeyPoseUnclamped(out, wind, mid, curve * 1.4F, elbowW, kneeW, legW);
-        } else if (curve < 0.5F) {
-            lerpKeyPoseUnclamped(out, wind, mid, curve * 2.0F, elbowW, kneeW, legW);
-        } else if (curve <= 1.0F) {
-            lerpKeyPoseUnclamped(out, mid, end, (curve - 0.5F) * 2.0F, elbowW, kneeW, legW);
-        } else {
-            lerpKeyPoseUnclamped(out, mid, end, 1.0F + (curve - 1.0F) * 1.1F, elbowW, kneeW, legW);
-        }
-        if (alpha < 0.22F) {
-            float toWind = SmoothAnimMath.easeInOutCubic(alpha / 0.22F);
-            if (prevEndPose != null) {
-                out.blendFrom(prevEndPose, toWind);
+        if (alpha < 0.08F) {
+            float toWind = SmoothAnimMath.smoothstep(alpha / 0.08F);
+            lerpKeyPoseUnclamped(out, wind, mid, -0.07F * toWind, elbowW, kneeW, legW);
+            if (startPoseSnapshot != null) {
+                out.blendFrom(startPoseSnapshot, toWind);
             } else {
                 applyKeyPose(scratch, defaultFrom, elbowW, kneeW, legW);
                 out.blendFrom(scratch, toWind);
             }
+        } else {
+            float curve = SmoothAnimMath.fastSlashCurve3Phase(alpha);
+            if (curve <= 0.0F) {
+                lerpKeyPoseUnclamped(out, wind, mid, curve * 1.3F, elbowW, kneeW, legW);
+            } else if (curve < 0.5F) {
+                lerpKeyPoseUnclamped(out, wind, mid, curve * 2.0F, elbowW, kneeW, legW);
+            } else if (curve <= 1.0F) {
+                lerpKeyPoseUnclamped(out, mid, end, (curve - 0.5F) * 2.0F, elbowW, kneeW, legW);
+            } else {
+                lerpKeyPoseUnclamped(out, mid, end, 1.0F + (curve - 1.0F) * 1.1F, elbowW, kneeW, legW);
+            }
         }
-        float tipLag = SmoothAnimMath.animeBladeTipLag(alpha);
+        float tipLag = SmoothAnimMath.fastBladeTipInertia(alpha);
         if (rightActive) {
-            out.rightBladePitchDeg += tipLag * 9.0F;
-            out.rightBladeRollDeg  -= tipLag * 4.5F;
+            out.rightBladePitchDeg += tipLag * 9.5F;
+            out.rightBladeRollDeg  -= tipLag * 4.8F;
         }
         if (leftActive) {
-            out.leftBladePitchDeg += tipLag * 9.0F;
-            out.leftBladeRollDeg  += tipLag * 4.5F;
+            out.leftBladePitchDeg += tipLag * 9.5F;
+            out.leftBladeRollDeg  += tipLag * 4.8F;
         }
     }
 
@@ -1053,119 +919,70 @@ public final class NightSkyExcaliburRig {
                                        boolean dual, boolean isNightSkyWeapon) {
         KeyPose idle = dual ? KP_DUAL_IDLE : KP_1H_IDLE;
         switch (action) {
-            // ================= 10-HIT DUAL-BLADES COMBO (4-STAGE ANIME CURVE + POSE-TO-POSE) =================
+            // ================= 6-HIT DUAL-BLADES SEAMLESS COMBO (8% / 47% easeOutQuint / 45%) =================
             case DUAL_1 -> {
-                // Hit 1: Dark Slash (Right — diagonal top-right -> bottom-left)
+                // Hit 1 (0.90x): Chém chéo trên-phải -> dưới-trái (45°) bằng kiếm phải (Night Sky)
                 evalAnimeSlash3Pose(p, scratch, prevEnd, idle, KP_DUAL_H1_WIND, KP_DUAL_H1_MID, KP_DUAL_H1_END,
                         alpha, 1.0F, 0.88F, 0.88F, true, false);
             }
             case DUAL_2 -> {
-                // Hit 2: Frost Sweep (Left — horizontal left -> right)
+                // Hit 2 (0.90x): Lật cổ tay trái chém ngang từ trái -> phải bằng kiếm trái (Blue Rose)
                 evalAnimeSlash3Pose(p, scratch, prevEnd, KP_DUAL_H1_END, KP_DUAL_H2_WIND, KP_DUAL_H2_MID, KP_DUAL_H2_END,
                         alpha, 1.0F, 0.88F, 0.88F, false, true);
             }
             case DUAL_3 -> {
-                // Hit 3: Twin Cross (Both — simultaneous front X-slash)
+                // Hit 3 (0.65x x2): Vung đồng thời cả 2 kiếm cắt chéo chữ X trước ngực!
                 evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H2_END, KP_DUAL_H3_WIND, KP_DUAL_H3_CROSS,
                         alpha, 1.0F, 0.94F, 0.94F, true, true);
-                if (alpha >= 0.22F && alpha < 0.72F) {
-                    float impactEnv = Mth.sin(((alpha - 0.22F) / 0.50F) * Mth.PI);
+                if (alpha >= 0.08F && alpha < 0.62F) {
+                    float impactEnv = Mth.sin(((alpha - 0.08F) / 0.54F) * Mth.PI);
                     p.fovOffsetDeg = impactEnv * 3.0F;
                     p.firstPersonCameraRollDeg = +0.75F * impactEnv;
                 }
             }
             case DUAL_4 -> {
-                // Hit 4: Reverse Backhand (Right — wrist-twist upward diagonal)
+                // Hit 4 (1.00x): Xoay ngược cổ tay phải hất chéo kiếm đen từ dưới lên trên!
                 evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H3_CROSS, KP_DUAL_H4_BACK_WIND, KP_DUAL_H4_BACK_END,
                         alpha, 1.0F, 0.90F, 0.90F, true, false);
             }
             case DUAL_5 -> {
-                // Hit 5: Spiral Fang (Left — stepping spiral ice thrust)
+                // Hit 5 (1.05x): Chồm thân tới đâm xoáy thẳng mũi kiếm xanh băng vào mục tiêu!
                 evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H4_BACK_END, KP_DUAL_H5_SPIRAL_COIL, KP_DUAL_H5_SPIRAL_THRUST,
                         alpha, 1.0F, 0.94F, 0.94F, false, true);
-                if (alpha >= 0.22F && alpha < 0.68F) {
-                    p.fovOffsetDeg = Mth.sin(((alpha - 0.22F) / 0.46F) * Mth.PI) * 3.4F;
+                if (alpha >= 0.08F && alpha < 0.62F) {
+                    p.fovOffsetDeg = Mth.sin(((alpha - 0.08F) / 0.54F) * Mth.PI) * 3.4F;
                 }
             }
             case DUAL_6 -> {
-                // Hit 6: Shadow Crescent (Right — hip-twist wide horizontal arc)
-                evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H5_SPIRAL_THRUST, KP_DUAL_H6_WIND, KP_DUAL_H6_END,
-                        alpha, 1.0F, 0.92F, 0.92F, true, false);
-            }
-            case DUAL_7 -> {
-                // Hit 7: Glacial Uppercut (Left — powerful upward cleave)
-                evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H6_END, KP_DUAL_H7_DIP, KP_DUAL_H7_RISE,
-                        alpha, 1.0F, 0.94F, 0.94F, false, true);
-                if (alpha >= 0.22F && alpha < 0.68F) {
-                    p.fovOffsetDeg = Mth.sin(((alpha - 0.22F) / 0.46F) * Mth.PI) * 2.8F;
-                }
-            }
-            case DUAL_8 -> {
-                // Hit 8: Dual Whirlwind (Both — full 360° spin AOE + giữ thế cuối để nối thẳng sang DUAL_9!)
-                applyKeyPose(p, KP_DUAL_H8_SPIN, 1.0F, 0.94F, 0.94F);
-                if (alpha < 0.18F) {
-                    float toSpin = SmoothAnimMath.easeInOutCubic(alpha / 0.18F);
-                    if (prevEnd != null) {
-                        p.blendFrom(prevEnd, toSpin);
-                    } else {
-                        applyKeyPose(scratch, KP_DUAL_H7_RISE, 1.0F, 0.92F, 0.92F);
-                        p.blendFrom(scratch, toSpin);
-                    }
-                    p.rootYawDeg = +16.0F * SmoothAnimMath.easeInQuad(alpha / 0.18F);
-                } else if (alpha < 0.80F) {
-                    float u = (alpha - 0.18F) / 0.62F;
-                    p.rootYawDeg = Mth.lerp(SmoothAnimMath.easeOutExpo(u), +16.0F, -360.0F);
-                    float spinEnv = Mth.sin(u * Mth.PI);
-                    p.fovOffsetDeg = spinEnv * 3.8F;
-                    p.firstPersonCameraRollDeg = -0.85F * spinEnv;
-                } else {
-                    p.rootYawDeg = 0.0F;
-                }
-                float tipLag = SmoothAnimMath.animeBladeTipLag(alpha);
-                p.rightBladePitchDeg += tipLag * 8.0F;
-                p.leftBladePitchDeg  += tipLag * 8.0F;
-            }
-            case DUAL_9 -> {
-                // Hit 9: Twin-Blade Thrust (Both — hips coil -> parallel thrust!)
-                evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H8_SPIN, KP_DUAL_H9_COIL, KP_DUAL_H9_THRUST,
-                        alpha, 1.0F, 0.96F, 0.96F, true, true);
-                if (alpha < 0.22F) {
-                    p.fovOffsetDeg = -2.2F * SmoothAnimMath.easeInQuad(alpha / 0.22F);
-                } else if (alpha < 0.68F) {
-                    float u = SmoothAnimMath.easeOutExpo((alpha - 0.22F) / 0.46F);
-                    p.fovOffsetDeg = Mth.lerp(u, -2.2F, +4.2F);
-                }
-            }
-            case DUAL_10 -> {
-                // Hit 10: Eclipse Finisher (Both — hop + giant X-cross slam + ±1.2° camera roll + 7t blendOut!)
-                if (alpha < 0.24F) {
-                    float u = SmoothAnimMath.easeInOutCubic(alpha / 0.24F);
+                // Hit 6 (1.35x x2 + Hitstop 2t): Nhướn người bổ chéo kép cả 2 kiếm xuống tạo chữ X kết liễu!
+                if (alpha < 0.14F) {
+                    float u = SmoothAnimMath.smoothstep(alpha / 0.14F);
                     applyKeyPose(p, KP_DUAL_H10_HOP, 1.0F, 0.96F, 0.96F);
                     if (prevEnd != null) {
                         p.blendFrom(prevEnd, u);
                     } else {
-                        applyKeyPose(scratch, KP_DUAL_H9_THRUST, 1.0F, 0.96F, 0.96F);
+                        applyKeyPose(scratch, KP_DUAL_H5_SPIRAL_THRUST, 1.0F, 0.96F, 0.96F);
                         p.blendFrom(scratch, u);
                     }
-                    p.fovOffsetDeg = -3.0F * u;
+                    p.fovOffsetDeg = -2.2F * u;
                     p.firstPersonCameraRollDeg = -0.45F * u;
                 } else {
-                    float slamT = Mth.clamp((alpha - 0.24F) / 0.76F, 0.0F, 1.0F);
-                    float curve = SmoothAnimMath.animeSlashCurve(0.22F + slamT * 0.78F);
-                    float normC = (curve + 0.14F) / 1.14F; // 0..1.07..1.00
+                    float slamT = Mth.clamp((alpha - 0.14F) / 0.86F, 0.0F, 1.0F);
+                    float curve = SmoothAnimMath.fastSlashCurve3Phase(0.08F + slamT * 0.92F);
+                    float normC = (curve + 0.05F) / 1.05F;
                     lerpKeyPoseUnclamped(p, KP_DUAL_H10_HOP, KP_DUAL_H10_XSLAM, normC, 1.0F, 0.98F, 0.98F);
-                    float tipLag = SmoothAnimMath.animeBladeTipLag(0.22F + slamT * 0.78F);
+                    float tipLag = SmoothAnimMath.fastBladeTipInertia(0.08F + slamT * 0.92F);
                     p.rightBladePitchDeg += tipLag * 10.0F;
                     p.leftBladePitchDeg  += tipLag * 10.0F;
                     float impactEnv = slamT < 0.55F ? Mth.sin((slamT / 0.55F) * Mth.PI) : 0.0F;
-                    p.fovOffsetDeg = Mth.lerp(Mth.clamp(normC, 0.0F, 1.0F), -3.0F, +5.4F) * (1.0F - 0.6F * slamT);
-                    p.firstPersonCameraRollDeg = +1.20F * impactEnv;
+                    p.fovOffsetDeg = Mth.lerp(Mth.clamp(normC, 0.0F, 1.0F), -2.2F, +4.6F) * (1.0F - 0.6F * slamT);
+                    p.firstPersonCameraRollDeg = +1.15F * impactEnv;
                 }
             }
 
-            // ================= SOLO 5-HIT COMBO (4-STAGE ANIME CURVE + POSE-TO-POSE) =================
+            // ================= SOLO 6-HIT SEAMLESS COMBO (TRỌN 6 QUỸ ĐẠO BẰNG THANH KIẾM ĐANG CẦM!) =================
             case ATTACK_1 -> {
-                // Night Sky Hit 1 (Slant 45°) | Blue Rose Hit 1 (Diagonal Sweep)
+                // Hit 1 (0.90x): Chém chéo trên-phải -> dưới-trái (45°)
                 KeyPose wind = dual ? KP_DUAL_H1_WIND : KP_1H_H1_WIND;
                 KeyPose mid  = dual ? KP_DUAL_H1_MID  : KP_1H_H1_MID;
                 KeyPose end  = dual ? KP_DUAL_H1_END  : KP_1H_H1_END;
@@ -1174,7 +991,7 @@ public final class NightSkyExcaliburRig {
             }
             case ATTACK_2 -> {
                 if (!dual) {
-                    // Night Sky Hit 2 (Horizontal trái -> phải) | Blue Rose Hit 2 (Reverse Backhand lật cổ tay)
+                    // Hit 2 (0.90x): Lật cổ tay chém ngang từ trái -> phải!
                     KeyPose wind = isNightSkyWeapon ? KP_1H_NS_H2_WIND : KP_1H_BR_H2_WIND;
                     KeyPose end  = isNightSkyWeapon ? KP_1H_NS_H2_END  : KP_1H_BR_H2_END;
                     evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_H1_END, wind, end,
@@ -1186,101 +1003,78 @@ public final class NightSkyExcaliburRig {
             }
             case ATTACK_3 -> {
                 if (!dual) {
-                    if (isNightSkyWeapon) {
-                        // Night Sky Hit 3 (Vertical Arc): Bổ thẳng đứng từ đỉnh đầu xuống dưới!
-                        evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_NS_H2_END, KP_1H_NS_H3_OVER, KP_1H_NS_H3_DOWN,
-                                alpha, 1.0F, 0.94F, 0.94F, true, false);
-                        if (alpha >= 0.22F && alpha < 0.68F) {
-                            p.fovOffsetDeg = Mth.sin(((alpha - 0.22F) / 0.46F) * Mth.PI) * 3.0F;
-                        }
+                    // Hit 3 (0.65x x2): Chém cắt chéo chữ X nhanh 2 nhịp trước ngực bằng thanh kiếm đang cầm!
+                    if (alpha < 0.46F) {
+                        evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_NS_H2_END, KP_1H_H1_WIND, KP_1H_H1_END,
+                                alpha / 0.46F, 1.0F, 0.92F, 0.92F, true, false);
                     } else {
-                        // Blue Rose Hit 3 (Rising Crescent): Chém hất vòng cung từ dưới lên!
-                        evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_BR_H2_END, KP_1H_H2_DIP, KP_1H_H2_END,
-                                alpha, 1.0F, 0.92F, 0.92F, true, false);
-                        if (alpha >= 0.22F && alpha < 0.68F) {
-                            p.fovOffsetDeg = Mth.sin(((alpha - 0.22F) / 0.46F) * Mth.PI) * 2.6F;
-                        }
+                        float u = (alpha - 0.46F) / 0.54F;
+                        float curve = SmoothAnimMath.fastSlashCurve3Phase(0.08F + u * 0.92F);
+                        float normC = Mth.clamp((curve + 0.05F) / 1.05F, 0.0F, 1.05F);
+                        lerpKeyPoseUnclamped(p, KP_1H_H2_DIP, KP_1H_H2_END, normC, 1.0F, 0.94F, 0.94F);
+                        p.rightBladePitchDeg += SmoothAnimMath.fastBladeTipInertia(0.08F + u * 0.92F) * 9.5F;
+                    }
+                    if (alpha >= 0.08F && alpha < 0.65F) {
+                        p.fovOffsetDeg = Mth.sin(((alpha - 0.08F) / 0.57F) * Mth.PI) * 2.8F;
                     }
                 } else {
                     evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H2_END, KP_DUAL_H3_WIND, KP_DUAL_H3_CROSS,
-                            alpha, 1.0F, 0.92F, 0.92F, true, true);
+                            alpha, 1.0F, 0.94F, 0.94F, true, true);
                 }
             }
             case ATTACK_4 -> {
                 if (!dual) {
-                    if (isNightSkyWeapon) {
-                        // Night Sky Hit 4 (Rage Spike): Lao lướt đâm thẳng mũi kiếm!
-                        evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_NS_H3_DOWN, KP_1H_H3_COIL, KP_1H_H3_THRUST,
-                                alpha, 1.0F, 0.96F, 0.96F, true, false);
-                        if (alpha < 0.22F) {
-                            p.fovOffsetDeg = -1.8F * SmoothAnimMath.easeInQuad(alpha / 0.22F);
-                        } else if (alpha < 0.68F) {
-                            p.fovOffsetDeg = Mth.lerp(SmoothAnimMath.easeOutExpo((alpha - 0.22F) / 0.46F), -1.8F, +3.6F);
-                        }
-                    } else {
-                        // Blue Rose Hit 4 (Whirl Slash): Xoay nửa vòng thân quét ngang băng + giữ thế nối sang Hit 5!
-                        applyKeyPose(p, KP_1H_BR_H4_WHIRL, 1.0F, 0.94F, 0.94F);
-                        if (alpha < 0.18F) {
-                            float toWhirl = SmoothAnimMath.easeInOutCubic(alpha / 0.18F);
-                            if (prevEnd != null) {
-                                p.blendFrom(prevEnd, toWhirl);
-                            } else {
-                                applyKeyPose(scratch, KP_1H_H2_END, 1.0F, 0.90F, 0.90F);
-                                p.blendFrom(scratch, toWhirl);
-                            }
-                            p.rootYawDeg = +14.0F * SmoothAnimMath.easeInQuad(alpha / 0.18F);
-                        } else if (alpha < 0.78F) {
-                            float u = (alpha - 0.18F) / 0.60F;
-                            p.rootYawDeg = Mth.lerp(SmoothAnimMath.easeOutExpo(u), +14.0F, -200.0F);
-                            p.fovOffsetDeg = Mth.sin(u * Mth.PI) * 3.0F;
-                        } else {
-                            float u = SmoothAnimMath.easeInOutCubic((alpha - 0.78F) / 0.22F);
-                            p.rootYawDeg = Mth.lerp(u, -200.0F, -360.0F);
-                        }
-                        p.rightBladePitchDeg += SmoothAnimMath.animeBladeTipLag(alpha) * 8.5F;
-                    }
+                    // Hit 4 (1.00x): Xoay ngược cổ tay hất chéo từ dưới lên trên!
+                    evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_H2_END, KP_1H_H4_REV_DIP, KP_1H_H4_REV_RISE,
+                            alpha, 1.0F, 0.92F, 0.92F, true, false);
                 } else {
-                    evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H3_CROSS, KP_DUAL_H9_COIL, KP_DUAL_H9_THRUST,
-                            alpha, 1.0F, 0.94F, 0.94F, true, true);
+                    evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H3_CROSS, KP_DUAL_H4_BACK_WIND, KP_DUAL_H4_BACK_END,
+                            alpha, 1.0F, 0.90F, 0.90F, true, false);
                 }
             }
             case ATTACK_5 -> {
                 if (!dual) {
-                    if (isNightSkyWeapon) {
-                        // Night Sky Hit 5 (Savage Fulcrum): Hất chéo ngược -> bổ chéo chữ X chốt hạ + +1.15° camera roll!
-                        if (alpha < 0.42F) {
-                            float u = alpha / 0.42F;
-                            evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_H3_THRUST, KP_1H_H2_DIP, KP_1H_H2_END,
-                                    u, 1.0F, 0.94F, 0.94F, true, false);
-                            p.firstPersonCameraRollDeg = -0.65F * Mth.sin(u * Mth.PI);
-                        } else {
-                            float u = (alpha - 0.42F) / 0.58F;
-                            float curve = SmoothAnimMath.animeSlashCurve(0.18F + u * 0.82F);
-                            float normC = Mth.clamp((curve + 0.14F) / 1.14F, 0.0F, 1.08F);
-                            lerpKeyPoseUnclamped(p, KP_1H_H1_WIND, KP_1H_H1_END, normC, 1.0F, 0.96F, 0.96F);
-                            p.rightBladePitchDeg += SmoothAnimMath.animeBladeTipLag(0.18F + u * 0.82F) * 10.0F;
-                            float env = u < 0.65F ? Mth.sin((u / 0.65F) * Mth.PI) : 0.0F;
-                            p.fovOffsetDeg = env * 4.2F;
-                            p.firstPersonCameraRollDeg = +1.15F * env;
-                        }
-                    } else {
-                        // Blue Rose Hit 5 (Glacial Pierce): Đâm xoáy băng chốt hạ + -1.10° camera roll!
-                        evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_BR_H4_WHIRL, KP_1H_H3_COIL, KP_1H_BR_H5_SPIRAL,
-                                alpha, 1.0F, 0.96F, 0.96F, true, false);
-                        if (alpha < 0.22F) {
-                            p.fovOffsetDeg = -2.0F * SmoothAnimMath.easeInQuad(alpha / 0.22F);
-                        } else if (alpha < 0.72F) {
-                            float u = (alpha - 0.22F) / 0.50F;
-                            float env = Mth.sin(u * Mth.PI);
-                            p.fovOffsetDeg = Mth.lerp(SmoothAnimMath.easeOutExpo(u), -2.0F, +4.2F);
-                            p.firstPersonCameraRollDeg = -1.10F * env;
-                        }
+                    // Hit 5 (1.05x): Chồm thân đâm xoáy thẳng mũi kiếm vào mục tiêu!
+                    evalAnimeSlashPose(p, scratch, prevEnd, KP_1H_H4_REV_RISE, KP_1H_H3_COIL, KP_1H_BR_H5_SPIRAL,
+                            alpha, 1.0F, 0.96F, 0.96F, true, false);
+                    if (alpha >= 0.08F && alpha < 0.64F) {
+                        float u = (alpha - 0.08F) / 0.56F;
+                        p.fovOffsetDeg = Mth.lerp(SmoothAnimMath.easeOutQuint(u), -1.6F, +3.6F);
                     }
                 } else {
-                    evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H9_THRUST, KP_DUAL_H10_HOP, KP_DUAL_H10_XSLAM,
+                    evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H4_BACK_END, KP_DUAL_H5_SPIRAL_COIL, KP_DUAL_H5_SPIRAL_THRUST,
+                            alpha, 1.0F, 0.94F, 0.94F, false, true);
+                }
+            }
+            case ATTACK_6 -> {
+                if (!dual) {
+                    // Hit 6 (1.35x x2 + Hitstop 2t): Nhướn người bổ chéo mạnh chốt hạ chữ X xuống dưới!
+                    if (alpha < 0.16F) {
+                        float u = SmoothAnimMath.smoothstep(alpha / 0.16F);
+                        applyKeyPose(p, KP_1H_H4_LEAP, 1.0F, 0.96F, 0.96F);
+                        if (prevEnd != null) {
+                            p.blendFrom(prevEnd, u);
+                        } else {
+                            applyKeyPose(scratch, KP_1H_BR_H5_SPIRAL, 1.0F, 0.96F, 0.96F);
+                            p.blendFrom(scratch, u);
+                        }
+                        p.fovOffsetDeg = -2.0F * u;
+                        p.firstPersonCameraRollDeg = -0.45F * u;
+                    } else {
+                        float slamT = Mth.clamp((alpha - 0.16F) / 0.84F, 0.0F, 1.0F);
+                        float curve = SmoothAnimMath.fastSlashCurve3Phase(0.08F + slamT * 0.92F);
+                        float normC = (curve + 0.05F) / 1.05F;
+                        lerpKeyPoseUnclamped(p, KP_1H_H4_LEAP, KP_1H_H4_SLAM, normC, 1.0F, 0.98F, 0.98F);
+                        p.rightBladePitchDeg += SmoothAnimMath.fastBladeTipInertia(0.08F + slamT * 0.92F) * 10.0F;
+                        float env = slamT < 0.58F ? Mth.sin((slamT / 0.58F) * Mth.PI) : 0.0F;
+                        p.fovOffsetDeg = env * 4.4F;
+                        p.firstPersonCameraRollDeg = +1.15F * env;
+                    }
+                } else {
+                    evalAnimeSlashPose(p, scratch, prevEnd, KP_DUAL_H5_SPIRAL_THRUST, KP_DUAL_H10_HOP, KP_DUAL_H10_XSLAM,
                             alpha, 1.0F, 0.96F, 0.96F, true, true);
-                    if (alpha >= 0.22F && alpha < 0.72F) {
-                        p.firstPersonCameraRollDeg = +1.15F * Mth.sin(((alpha - 0.22F) / 0.50F) * Mth.PI);
+                    if (alpha >= 0.08F && alpha < 0.65F) {
+                        p.firstPersonCameraRollDeg = +1.15F * Mth.sin(((alpha - 0.08F) / 0.57F) * Mth.PI);
                     }
                 }
             }
@@ -1337,23 +1131,6 @@ public final class NightSkyExcaliburRig {
                     float u = SmoothAnimMath.easeInOutCubic((alpha - holdEnd) / (1.0F - holdEnd));
                     lerpKeyPose(p, KP_1H_PLUNGE_PLANT, idle, u, 1.0F, 0.92F, 0.92F);
                     p.fovOffsetDeg = 0.0F;
-                }
-            }
-            case PARRY_DEFLECT -> {
-                // Solo Perfect Parry: Gạt hất mũi vũ khí địch lên trên -> chém phản công Riposte Slash!
-                // Dual Perfect Parry (Asymmetric Deflect): Tay phải Night Sky gạt văng -> tay trái Blue Rose đâm xoáy phản kích!
-                KeyPose guard = dual ? KP_DUAL_FRONT_GUARD : KP_1H_FRONT_GUARD;
-                KeyPose beat1 = dual ? KP_DUAL_PARRY_BEAT1 : KP_1H_PARRY_BEAT1;
-                KeyPose beat2 = dual ? KP_DUAL_H5_SPIRAL_THRUST : KP_1H_PARRY_BEAT2;
-                if (alpha < 0.34F) {
-                    float u = SmoothAnimMath.easeOutExpo(alpha / 0.34F);
-                    lerpKeyPose(p, guard, beat1, u, 1.0F, 0.96F, 0.96F);
-                } else if (alpha < 0.72F) {
-                    float u = SmoothAnimMath.easeOutExpo((alpha - 0.34F) / 0.38F);
-                    lerpKeyPose(p, beat1, beat2, u, 1.0F, 0.96F, 0.96F);
-                    p.fovOffsetDeg = Mth.sin(u * Mth.PI) * 3.4F;
-                } else {
-                    lerpKeyPose(p, beat2, idle, SmoothAnimMath.easeInOutCubic((alpha - 0.72F) / 0.28F), 1.0F, 0.90F, 0.90F);
                 }
             }
             case SHEATHE -> {
@@ -1562,10 +1339,11 @@ public final class NightSkyExcaliburRig {
     }
 
     /**
-     * Pose Chạy Chiến Đấu chuẩn anime Kirito (`Combat Sprint` — cross-fade 4 ticks):
-     * - Nghiêng thân về trước **`20°` (`body.xRot = +0.35F`)** đồng bộ qua waist-pivot.
-     * - Kéo gọn cả hai kiếm ra sau ép dọc hai bên sườn tạo hình chữ V ngược khí động học,
-     *   nhún nhịp nhàng theo chu kỳ bước chân `limbSwing` và độ trễ mũi kiếm!
+     * Pose Chạy Chiến Đấu chuẩn anime Kirito (`Combat Sprint` — exponential damping `blendSpeed = 18.0F`, `~2.5 ticks`):
+     * - Nghiêng thân lướt về trước **`18°` (`body.xRot = +0.32F`, khóa thẳng `body.yRot = 0.0F`)** đồng bộ qua waist-pivot.
+     * - *Song kiếm Sprint:* Kéo cả hai tay & kiếm ép dọc ra sau hai bên sườn (`rightArm: +0.48F, +0.22F`; `leftArm: +0.48F, -0.22F`),
+     *   mũi kiếm hướng ra sau xé gió, nhún nhịp nhàng theo bước chạy `limbSwing` kèm quán tính mũi kiếm!
+     * - *Cầm lẻ Sprint:* Tay cầm kiếm kéo gọn ra sau sườn phải, tay còn lại vung tự nhiên ngược pha bước chân.
      */
     private static void fillDrawnSprintPose(FullBodyPose p, boolean dual, float limbSwing) {
         p.reset();
@@ -1573,48 +1351,49 @@ public final class NightSkyExcaliburRig {
         float stepLag = Mth.cos(limbSwing * 0.6662F - 0.55F);
         float stepBob = Mth.sin(limbSwing * 1.3324F);
 
-        p.rootTranslateY = -0.0650F - Math.abs(stepCos) * 0.015F;
-        p.bodyX = +0.35F + stepBob * 0.026F;
-        p.bodyY = stepCos * 0.055F;
+        p.rootTranslateY = -0.0580F - Math.abs(stepCos) * 0.015F;
+        p.bodyX = +0.32F + stepBob * 0.022F;
+        p.bodyY = 0.0F;
         p.headAddX = 0.0F;
         p.headAddY = 0.0F;
         p.headAddZ = 0.0F;
 
         if (!dual) {
-            p.rightArmX = +0.68F + stepCos * 0.08F;
-            p.rightArmY = -0.12F;
-            p.rightArmZ = +0.30F + stepBob * 0.02F;
-            p.rightElbowX = -0.20F;
-            p.rightArmPosZ = +0.44F;
+            p.rightArmX = +0.50F + stepCos * 0.075F;
+            p.rightArmY = -0.10F;
+            p.rightArmZ = +0.22F + stepBob * 0.020F;
+            p.rightElbowX = -0.16F;
+            p.rightArmPosZ = +0.36F;
             p.rightBladePitchDeg = KIRITO_SPRINT_BLADE_P - stepLag * 5.0F;
-            p.rightBladeRollDeg = -18.0F;
+            p.rightBladeRollDeg = -18.0F - stepLag * 2.0F;
             p.rightBladeYawDeg = 0.0F;
 
-            p.leftArmX = -0.28F - stepCos * 0.24F;
-            p.leftArmY = +0.12F;
-            p.leftArmZ = -0.24F;
-            p.leftElbowX = -0.46F;
-            p.leftArmPosZ = -0.18F;
+            // Tay còn lại vung tự nhiên ngược pha bước chân
+            p.leftArmX = -0.10F - stepCos * 0.58F;
+            p.leftArmY = +0.08F;
+            p.leftArmZ = -0.16F;
+            p.leftElbowX = -0.26F - Math.max(0.0F, stepCos) * 0.22F;
+            p.leftArmPosZ = -0.10F;
             p.fovOffsetDeg = 1.6F;
             return;
         }
 
         // Song kiếm chữ V ngược khí động học: kéo gọn cả 2 kiếm ép dọc ra sau hai bên sườn + nhún nhịp theo bước chân!
-        p.rightArmX = +0.62F + stepCos * 0.075F;
-        p.rightArmY = -0.12F;
-        p.rightArmZ = +0.28F + stepBob * 0.020F;
-        p.rightElbowX = -0.18F;
-        p.rightArmPosZ = +0.40F;
-        p.rightBladePitchDeg = KIRITO_SPRINT_BLADE_P - stepLag * 4.8F;
+        p.rightArmX = +0.48F + stepCos * 0.075F;
+        p.rightArmY = -0.10F;
+        p.rightArmZ = +0.22F + stepBob * 0.020F;
+        p.rightElbowX = -0.16F;
+        p.rightArmPosZ = +0.36F;
+        p.rightBladePitchDeg = KIRITO_SPRINT_BLADE_P - stepLag * 5.0F;
         p.rightBladeRollDeg = -18.0F - stepLag * 2.2F;
         p.rightBladeYawDeg = 0.0F;
 
-        p.leftArmX = +0.62F - stepCos * 0.075F;
-        p.leftArmY = +0.12F;
-        p.leftArmZ = -0.28F - stepBob * 0.020F;
-        p.leftElbowX = -0.18F;
-        p.leftArmPosZ = +0.40F;
-        p.leftBladePitchDeg = KIRITO_SPRINT_BLADE_P + stepLag * 4.8F;
+        p.leftArmX = +0.48F - stepCos * 0.075F;
+        p.leftArmY = +0.10F;
+        p.leftArmZ = -0.22F - stepBob * 0.020F;
+        p.leftElbowX = -0.16F;
+        p.leftArmPosZ = +0.36F;
+        p.leftBladePitchDeg = KIRITO_SPRINT_BLADE_P + stepLag * 5.0F;
         p.leftBladeRollDeg = +18.0F - stepLag * 2.2F;
         p.leftBladeYawDeg = 0.0F;
         p.fovOffsetDeg = 2.4F;

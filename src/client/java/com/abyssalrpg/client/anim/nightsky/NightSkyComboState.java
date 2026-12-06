@@ -20,13 +20,14 @@ import java.util.UUID;
  * - Quét toàn bộ túi đồ (`0..35`) để hiển thị kiếm nằm trong bao đeo chéo trên lưng khi cất vào túi!
  */
 public final class NightSkyComboState {
-    public static final float SOLO_COMBO_WINDOW_TICKS = 45.0F;
-    public static final float DUAL_COMBO_WINDOW_TICKS = 40.0F;
-    /** Giữ thế kết thúc sau mỗi đòn nối chuỗi để nối thẳng sang đòn tiếp theo (0 giật về Idle!). */
-    public static final float COMBO_HOLD_TICKS = 11.0F;
-    /** Thu hai tay mượt về tư thế chữ V ngược trong đúng 7 ticks khi hết chuỗi hoặc kết thúc đòn cuối! */
-    public static final float COMBO_BLEND_OUT_TICKS = 7.0F;
-    /** Cross-fade mượt 3 ticks về dáng đứng chữ V ngược sau khi kết thúc các Skill Song Kiếm (không khóa hành động!). */
+    public static final float SOLO_COMBO_WINDOW_TICKS = 36.0F; // 1.8s
+    public static final float DUAL_COMBO_WINDOW_TICKS = 34.0F; // 1.7s
+    /** Tắt dần hàm mũ độc lập FPS (`blendSpeed = 14.0F`) về tư thế đứng `Idle` khi hết cửa sổ combo (`~7.5t` chạm `99.5%`)! */
+    public static final float COMBO_RECOVERY_BLEND_SPEED = 14.0F;
+    public static final float COMBO_BLEND_OUT_TICKS = 7.5F;
+    /** Giữ nhịp follow-through ngắn (`2.5t`) sau đòn chốt hạ Hit 6 / ngữ cảnh trước khi thu mượt bằng damping mũ về Idle. */
+    public static final float FINISHER_HOLD_TICKS = 2.5F;
+    /** Cross-fade mượt 3 ticks về dáng đứng chữ V ngược sau khi kết thúc các Skill Song Kiếm. */
     public static final float DUAL_SKILL_BLEND_OUT_TICKS = 3.0F;
 
     private static final Map<UUID, Entry> PLAYER_STATES = new HashMap<>();
@@ -180,20 +181,38 @@ public final class NightSkyComboState {
                 NightSkyMixinBridge.getClientTick(), entry.startTick, partialTick,
                 entry.hitStopAccumulated, entry.hitStopRemaining);
         float dur = entry.action.durationTicks();
-        float holdTicks = entry.action.isComboChainableStep() ? COMBO_HOLD_TICKS : 0.0F;
-        float blendOutTicks = entry.action.isComboStep()
+        float window = entry.action.isDualComboStep() ? DUAL_COMBO_WINDOW_TICKS : SOLO_COMBO_WINDOW_TICKS;
+        boolean contextualSwing = (entry.action == NightSkyActionType.AIR_SLASH
+                || entry.action == NightSkyActionType.DASH_THRUST
+                || entry.action == NightSkyActionType.CROUCH_UPPERCUT);
+        float blendOutTicks = (entry.action.isComboStep() || contextualSwing)
                 ? COMBO_BLEND_OUT_TICKS
                 : (entry.action.isDualSkill() ? DUAL_SKILL_BLEND_OUT_TICKS : 0.0F);
+        // Đòn nối chuỗi giữ thế kết thúc cho tới tận cuối cửa sổ combo (36-40t) -> rồi thu mượt 5 ticks về Idle!
+        float holdTicks;
+        if (entry.action.isComboChainableStep()) {
+            holdTicks = Math.max(0.0F, window - dur);
+        } else if (entry.action.isComboFinisher() || contextualSwing) {
+            holdTicks = FINISHER_HOLD_TICKS;
+        } else {
+            holdTicks = 0.0F;
+        }
         float poseTotal = dur + holdTicks + blendOutTicks;
-        float window = entry.action.isDualComboStep() ? DUAL_COMBO_WINDOW_TICKS : SOLO_COMBO_WINDOW_TICKS;
-        if (elapsed > Math.max(window, poseTotal + 4.0F)) {
+        if (elapsed > Math.max(window + blendOutTicks, poseTotal + 2.0F)) {
             PLAYER_STATES.remove(playerId);
             return Optional.empty();
         }
         float progress = SmoothAnimMath.progress(elapsed, dur);
         float blendOut = 0.0F;
         if (blendOutTicks > 0.0F && elapsed > dur + holdTicks) {
-            blendOut = SmoothAnimMath.easeInOutCubic(Mth.clamp((elapsed - dur - holdTicks) / blendOutTicks, 0.0F, 1.0F));
+            float recTicks = elapsed - dur - holdTicks;
+            if (entry.action.isComboStep() || contextualSwing) {
+                float recSec = recTicks * 0.05F;
+                float expBlend = 1.0F - (float) Math.exp(-COMBO_RECOVERY_BLEND_SPEED * recSec);
+                blendOut = (recTicks >= blendOutTicks) ? 1.0F : Mth.clamp(expBlend / 0.995F, 0.0F, 1.0F);
+            } else {
+                blendOut = SmoothAnimMath.easeInOutCubic(Mth.clamp(recTicks / blendOutTicks, 0.0F, 1.0F));
+            }
         } else if (blendOutTicks <= 0.0F && elapsed >= dur) {
             blendOut = 1.0F;
         }

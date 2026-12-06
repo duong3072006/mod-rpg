@@ -22,7 +22,6 @@ public record BlueRoseSyncPayload(
     public static final byte EVENT_WEAPON_ART_1 = 1;
     public static final byte EVENT_WEAPON_ART_2 = 2;
     public static final byte EVENT_SHEATHE_STATE = 3;
-    public static final byte EVENT_PARRY = 4;
 
     public static final Type<BlueRoseSyncPayload> TYPE = new Type<>(AbyssalRpgMod.id("blue_rose_sync_s2c"));
 

@@ -101,11 +101,6 @@ public final class BlueRoseScabbardFeatureRenderer
             }
         }
 
-        // 3. Đôi Cánh Ý Niệm (Incarnation Wings — #FFD54F -> #FFF8E1, alpha 0.45, FULL_BRIGHT)
-        //    gắn trực tiếp lên lưng playerModel.body nên uốn lượn mềm mại theo mọi chuyển động nhân vật!
-        com.abyssalrpg.client.renderer.vfx.KiritoVfxRenderer.renderIncarnationWings(
-                poseStack, bufferSource, player, partialTicks, sprintBlend, limbSwingAmount);
-
         poseStack.popPose();
     }
 }

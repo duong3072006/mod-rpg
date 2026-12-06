@@ -35,8 +35,9 @@ import java.util.Optional;
  *   nối đòn trực tiếp Pose-to-Pose, `blendOut` 7 ticks cuối combo và quán tính trễ pha mũi kiếm!
  */
 public final class NightSkyFirstPersonRigRenderer {
-    public static final float FPP_SWORD_SCALE = 0.76F;
-    public static final float FPP_SWORD_LENGTH_MULT = 1.00F;
+    /** Góc nhìn thứ nhất (FPP): giữ nguyên 100% chiều rộng & độ dày (`1.0F`), CHỈ co trục chiều dài Y về `0.72F`! */
+    public static final float FPP_SWORD_SCALE = 1.00F;
+    public static final float FPP_SWORD_LENGTH_MULT = 0.72F;
 
     /** Góc & tọa độ 1 tay trong không gian Camera FPP (bất biến cho hằng số pose). */
     public record HandFppPose(float tx, float ty, float tz, float yaw, float pitch, float roll, float bladeTwist) {}
@@ -131,18 +132,15 @@ public final class NightSkyFirstPersonRigRenderer {
 
     // Zero-allocation scratch buffers (chỉ chạy trên Render Thread)
     private static final MutableFppPose SCRATCH_BASE = new MutableFppPose();
-    private static final MutableFppPose SCRATCH_GUARD = new MutableFppPose();
     private static final MutableFppPose SCRATCH_ACT = new MutableFppPose();
     private static final MutableFppPose SCRATCH_RIGHT = new MutableFppPose();
     private static final MutableFppPose SCRATCH_LEFT = new MutableFppPose();
-    private static final MutableFppPose PREV_END_RIGHT = new MutableFppPose();
-    private static final MutableFppPose PREV_END_LEFT = new MutableFppPose();
+    private static final MutableFppPose START_SNAP_RIGHT = new MutableFppPose();
+    private static final MutableFppPose START_SNAP_LEFT = new MutableFppPose();
     private static final MutableFppPose LAST_NEUTRAL_RIGHT = new MutableFppPose();
     private static final MutableFppPose LAST_NEUTRAL_LEFT = new MutableFppPose();
-    private static final Quaternionf SCRATCH_SWORD_Q = new Quaternionf();
     private static final Quaternionf SCRATCH_ARM_Q = new Quaternionf();
     private static final Matrix3f SCRATCH_MAT3 = new Matrix3f();
-    private static final Vector3f SCRATCH_SWORD_UP = new Vector3f();
     private static final Vector3f SCRATCH_GRIP = new Vector3f();
     private static final Vector3f SCRATCH_SHOULDER = new Vector3f();
     private static final Vector3f SCRATCH_DELTA = new Vector3f();
@@ -168,18 +166,11 @@ public final class NightSkyFirstPersonRigRenderer {
     private static boolean hasLastNeutralFpp = false;
     private static boolean hasPrevEndFpp = false;
 
-    // Idle gọn góc dưới (thoáng 100% tâm ngắm `+`) & Combat Sprint (nghiêng nhẹ mũi kiếm hướng ra ngoài!)
-    public static final HandFppPose IDLE_RIGHT = new HandFppPose(+0.58F, -0.48F, -0.76F, -12.0F, -42.0F, +18.0F, +44.0F);
-    public static final HandFppPose IDLE_LEFT  = new HandFppPose(-0.58F, -0.48F, -0.76F, +12.0F, -42.0F, -18.0F, -44.0F);
-    private static final HandFppPose SPRINT_RIGHT = new HandFppPose(+0.64F, -0.52F, -0.78F, -24.0F, -54.0F, -14.0F, +48.0F);
-    private static final HandFppPose SPRINT_LEFT  = new HandFppPose(-0.64F, -0.52F, -0.78F, +24.0F, -54.0F, +14.0F, -48.0F);
-
-    // Cross-Blade Guard FPP (3 ticks smooth cross-fade)
-    private static final HandFppPose GUARD_1H_RIGHT   = new HandFppPose(+0.38F, -0.50F, -0.74F, +12.0F, -38.0F, +50.0F, +24.0F);
-    private static final HandFppPose GUARD_DUAL_RIGHT = new HandFppPose(+0.40F, -0.50F, -0.74F, +12.0F, -38.0F, +52.0F, +24.0F);
-    private static final HandFppPose GUARD_DUAL_LEFT  = new HandFppPose(-0.40F, -0.50F, -0.74F, -12.0F, -38.0F, -52.0F, -24.0F);
-    private static final HandFppPose GUARD_OVER_RIGHT = new HandFppPose(+0.44F, -0.26F, -0.76F, +6.0F,  -26.0F, +66.0F, +16.0F);
-    private static final HandFppPose GUARD_OVER_LEFT  = new HandFppPose(-0.44F, -0.26F, -0.76F, -6.0F,  -26.0F, -66.0F, -16.0F);
+    // Idle gọn hai cạnh dưới màn hình (scale 0.86F, thoáng 100% tâm ngắm `+`) & Combat Sprint (hạ kiếm lướt gió!)
+    public static final HandFppPose IDLE_RIGHT = new HandFppPose(+0.58F, -0.49F, -0.76F, -14.0F, -44.0F, +16.0F, +44.0F);
+    public static final HandFppPose IDLE_LEFT  = new HandFppPose(-0.58F, -0.49F, -0.76F, +14.0F, -44.0F, -16.0F, -44.0F);
+    private static final HandFppPose SPRINT_RIGHT = new HandFppPose(+0.64F, -0.55F, -0.80F, -26.0F, -58.0F, -18.0F, +48.0F);
+    private static final HandFppPose SPRINT_LEFT  = new HandFppPose(-0.64F, -0.55F, -0.80F, +26.0F, -58.0F, +18.0F, -48.0F);
 
     private static final HandFppPose SHEATHE_RIGHT = new HandFppPose(+0.78F, +0.26F, -0.36F, -26.0F, +16.0F, -24.0F, +30.0F);
     private static final HandFppPose SHEATHE_LEFT  = new HandFppPose(-0.78F, +0.26F, -0.36F, +26.0F, +16.0F, +24.0F, -30.0F);
@@ -262,13 +253,12 @@ public final class NightSkyFirstPersonRigRenderer {
         if (player.isInvisible()) {
             return;
         }
+        NightSkyMixinBridge.updateRealtimeForPlayer(player, partialTicks);
         int id = player.getId();
         ItemStack offStack = player.getOffhandItem();
         boolean dualWield = NightSkyMixinBridge.isDualWielding(player);
         boolean swordInScabbard = NightSkyMixinBridge.isSwordInHipScabbard(player, partialTicks);
         float walkBlend = NightSkyMixinBridge.getWalkBlend(id, partialTicks);
-        float guard = NightSkyMixinBridge.getGuardBlend(id, partialTicks);
-        float overhead = NightSkyMixinBridge.getGuardOverheadBlend(id, partialTicks);
         float sprint = NightSkyMixinBridge.getSprintBlend(id, partialTicks);
         float sheathe = NightSkyMixinBridge.getSheatheBlend(id, partialTicks);
 
@@ -283,34 +273,9 @@ public final class NightSkyFirstPersonRigRenderer {
         float lRollLag = NightSkyMixinBridge.getLeftBladeRollLag(id, partialTicks);
 
         renderKiritoFirstPerson(player, mainStack, offStack, true, dualWield, swordInScabbard, partialTicks,
-                walkBlend, guard, overhead, sprint, sheathe,
+                walkBlend, sprint, sheathe,
                 act, actionAlpha, recoveryBlendOut,
                 rPitchLag, rRollLag, lPitchLag, lRollLag,
-                poseStack, buffer, combinedLight);
-    }
-
-    /** Overload 14 tham số giữ tương thích ngược. */
-    public static void renderKiritoFirstPerson(
-            AbstractClientPlayer player,
-            ItemStack mainStack,
-            ItemStack offStack,
-            boolean dualWield,
-            boolean swordInScabbard,
-            float guard,
-            float overhead,
-            float sprint,
-            float sheathe,
-            @Nullable NightSkyActionType act,
-            float actionAlpha,
-            PoseStack poseStack,
-            MultiBufferSource buffer,
-            int combinedLight
-    ) {
-        renderKiritoFirstPerson(player, mainStack, offStack, mainStack.is(ModItems.NIGHT_SKY_BLADE),
-                dualWield, swordInScabbard, 0.0F,
-                0.0F, guard, overhead, sprint, sheathe,
-                act, actionAlpha, 0.0F,
-                0.0F, 0.0F, 0.0F, 0.0F,
                 poseStack, buffer, combinedLight);
     }
 
@@ -323,8 +288,6 @@ public final class NightSkyFirstPersonRigRenderer {
             boolean swordInScabbard,
             float partialTicks,
             float walkBlend,
-            float guard,
-            float overhead,
             float sprint,
             float sheathe,
             @Nullable NightSkyActionType act,
@@ -348,11 +311,14 @@ public final class NightSkyFirstPersonRigRenderer {
         // 1. Cập nhật Camera Look Sway (`smoothYaw`, `smoothPitch`) & Strafe Tilt độc lập FPS
         updateCameraSway(player, partialTicks);
 
-        // 2. Chụp ảnh Pose-to-Pose FPP mỗi khi bắt đầu đòn mới để nối đòn mượt không giật về Idle!
+        // 2. Chụp ảnh `startPoseSnapshot` FPP ngay khoảnh khắc bắt đầu đòn mới để nối đòn 100% không giật!
         int playerId = player.getId();
-        boolean isCombo = (act != null && act.isComboStep());
+        boolean isComboOrCtx = (act != null) && (act.isComboStep()
+                || act == NightSkyActionType.AIR_SLASH
+                || act == NightSkyActionType.DASH_THRUST
+                || act == NightSkyActionType.CROUCH_UPPERCUT);
         boolean isDualSkill = (act != null && act.isDualSkill());
-        boolean actionLive = (act != null) && ((isCombo || isDualSkill)
+        boolean actionLive = (act != null) && ((isComboOrCtx || isDualSkill)
                 ? (actionAlpha > 0.001F && recoveryBlendOut < 0.999F)
                 : (actionAlpha > 0.001F && actionAlpha < 0.999F));
         if (playerId != lastFppPlayerId) {
@@ -365,8 +331,8 @@ public final class NightSkyFirstPersonRigRenderer {
         if (actionLive) {
             boolean newActionStarted = (act != lastFppAction) || (actionAlpha < lastFppAlpha - 0.15F);
             if (newActionStarted && hasLastNeutralFpp) {
-                PREV_END_RIGHT.copyFrom(LAST_NEUTRAL_RIGHT);
-                PREV_END_LEFT.copyFrom(LAST_NEUTRAL_LEFT);
+                START_SNAP_RIGHT.copyFrom(LAST_NEUTRAL_RIGHT);
+                START_SNAP_LEFT.copyFrom(LAST_NEUTRAL_LEFT);
                 hasPrevEndFpp = true;
             }
             lastFppAction = act;
@@ -381,12 +347,11 @@ public final class NightSkyFirstPersonRigRenderer {
         float limbPos = player.walkAnimation.position(partialTicks);
         float walkAmp = Mth.clamp(player.walkAnimation.speed(partialTicks), 0.0F, 1.0F);
         boolean lockPlant = (act == NightSkyActionType.WEAPON_ART_2 && actionLive);
-        float swayScale = lockPlant ? 0.0F
-                : (actionLive && actionAlpha < 0.999F ? 0.35F : (1.0F - 0.55F * guard));
+        float swayScale = lockPlant ? 0.0F : (actionLive && actionAlpha < 0.999F ? 0.35F : 1.0F);
 
         // 3. Tính & vẽ Tay Phải (Main Hand)
         evaluateHandPoseInto(SCRATCH_RIGHT, false, isNightSkyMain, dualWield,
-                walkBlend, guard, overhead, sprint, sheathe,
+                walkBlend, sprint, sheathe,
                 actionLive ? act : null, actionAlpha, recoveryBlendOut,
                 ageTicks, limbPos, walkAmp);
         LAST_NEUTRAL_RIGHT.copyFrom(SCRATCH_RIGHT);
@@ -398,7 +363,7 @@ public final class NightSkyFirstPersonRigRenderer {
                 && (mainStack.is(ModItems.NIGHT_SKY_BLADE) || mainStack.is(ModItems.BLUE_ROSE_SWORD)));
         if (dualWield && !offStack.isEmpty() && !hideOffhandForPlant) {
             evaluateHandPoseInto(SCRATCH_LEFT, true, isNightSkyMain, true,
-                    walkBlend, guard, overhead, sprint, sheathe,
+                    walkBlend, sprint, sheathe,
                     actionLive ? act : null, actionAlpha, recoveryBlendOut,
                     ageTicks, limbPos, walkAmp);
             LAST_NEUTRAL_LEFT.copyFrom(SCRATCH_LEFT);
@@ -465,8 +430,6 @@ public final class NightSkyFirstPersonRigRenderer {
             boolean isNightSkyMain,
             boolean dual,
             float walkBlend,
-            float guard,
-            float overhead,
             float sprint,
             float sheathe,
             @Nullable NightSkyActionType act,
@@ -480,22 +443,21 @@ public final class NightSkyFirstPersonRigRenderer {
         HandFppPose spr  = isLeft ? SPRINT_LEFT : SPRINT_RIGHT;
         float side = isLeft ? -1.0F : 1.0F;
 
-        // 1. Nền Idle <-> Walk <-> Combat Sprint (4 ticks cross-fade)
-        float sprCurve = SmoothAnimMath.easeInOutCubic(sprint);
+        // 1. Nền Idle <-> Walk <-> Combat Sprint (exponential damping blendSpeed = 18.0F độc lập FPS!)
+        float sprCurve = Mth.clamp(sprint, 0.0F, 1.0F);
         if (sprCurve > 0.001F) {
             SCRATCH_BASE.setLerp(idle, spr, sprCurve);
         } else {
             SCRATCH_BASE.set(idle);
         }
 
-        // Nhịp thở 2 lớp mềm mại khi đứng Idle (giữ gọn góc dưới thoáng 100% tâm ngắm `+`!)
+        // Nhịp thở 2 lớp mềm mại khi đứng Idle + độ trễ mũi kiếm 2 ticks (thoáng 100% tâm ngắm `+`!)
         float idleWeight = (1.0F - SmoothAnimMath.smoothstep(sprint))
-                * (1.0F - SmoothAnimMath.smoothstep(guard))
                 * (1.0F - SmoothAnimMath.smoothstep(sheathe));
         if (idleWeight > 0.005F) {
             float slowBreath = Mth.sin(ageTicks * 0.072F);
-            float microSway  = Mth.sin(ageTicks * 0.145F + 0.85F);
-            float tipLagSin  = Mth.sin(ageTicks * 0.072F - 0.55F);
+            float microSway  = Mth.sin(ageTicks * 0.148F + 0.85F);
+            float tipLagSin  = Mth.sin((ageTicks - 2.0F) * 0.072F);
             SCRATCH_BASE.tx += side * (slowBreath * 0.0045F + microSway * 0.0018F) * idleWeight;
             SCRATCH_BASE.ty += (slowBreath * 0.0110F + microSway * 0.0032F) * idleWeight;
             SCRATCH_BASE.pitch += tipLagSin * 1.55F * idleWeight;
@@ -503,7 +465,7 @@ public final class NightSkyFirstPersonRigRenderer {
         }
 
         // Đi bộ (Walk Figure-8 bob nhẹ theo bước chân)
-        float walkWeight = walkBlend * (1.0F - sprint) * (1.0F - guard) * (1.0F - sheathe);
+        float walkWeight = walkBlend * (1.0F - sprint) * (1.0F - sheathe);
         if (walkWeight > 0.005F) {
             float wAmp = Math.max(walkAmp, 0.25F * walkWeight) * SmoothAnimMath.easeInOutCubic(walkWeight);
             float stepCos = Mth.cos(limbPos * 0.6662F) * wAmp;
@@ -515,8 +477,8 @@ public final class NightSkyFirstPersonRigRenderer {
             SCRATCH_BASE.roll  += stepLag * 2.2F;
         }
 
-        // Chạy nước rút (Sprint — nghiêng nhẹ mũi kiếm ra ngoài + nhún nhịp nhàng theo bước chân!)
-        float sprBobWeight = sprCurve * (1.0F - guard) * (1.0F - sheathe);
+        // Chạy nước rút (Combat Sprint — hạ kiếm lướt gió + nhún nhịp nhàng theo bước chân!)
+        float sprBobWeight = sprCurve * (1.0F - sheathe);
         if (sprBobWeight > 0.005F) {
             float sAmp = Math.max(walkAmp, 0.65F) * sprBobWeight;
             float sCos = Mth.cos(limbPos * 0.6662F) * sAmp;
@@ -529,18 +491,6 @@ public final class NightSkyFirstPersonRigRenderer {
             SCRATCH_BASE.roll  += side * (-3.4F * sBob) + sLag * 2.4F;
         }
 
-        // 2. Guard (3 ticks smooth cross-fade)
-        if (guard > 0.001F) {
-            HandFppPose gFront = isLeft ? GUARD_DUAL_LEFT : (dual ? GUARD_DUAL_RIGHT : GUARD_1H_RIGHT);
-            HandFppPose gOver  = isLeft ? GUARD_OVER_LEFT : GUARD_OVER_RIGHT;
-            if (overhead > 0.001F) {
-                SCRATCH_GUARD.setLerp(gFront, gOver, SmoothAnimMath.smootherstep(overhead));
-            } else {
-                SCRATCH_GUARD.set(gFront);
-            }
-            SCRATCH_BASE.lerpTo(SCRATCH_GUARD, SmoothAnimMath.easeInOutCubic(guard));
-        }
-
         if (sheathe > 0.001F && act == null) {
             HandFppPose sh = isLeft ? SHEATHE_LEFT : SHEATHE_RIGHT;
             SCRATCH_BASE.lerpTo(sh, SmoothAnimMath.smootherstep(sheathe));
@@ -551,26 +501,27 @@ public final class NightSkyFirstPersonRigRenderer {
             return;
         }
 
-        // 3. Chiêu thức / Combo FPP đồng bộ 1:1 góc nhìn thứ ba (Pose-to-Pose + 4-Stage Anime Curve!)
+        // 2. Chiêu thức / Combo FPP đồng bộ 1:1 góc nhìn thứ ba (3-Phase Snapshot-to-Target + blendOut 5 ticks!)
         float clampedAlpha = Mth.clamp(alpha, 0.0F, 1.0F);
-        MutableFppPose prevEnd = hasPrevEndFpp ? (isLeft ? PREV_END_LEFT : PREV_END_RIGHT) : null;
-        evaluateActionHandPoseInto(SCRATCH_ACT, prevEnd, isLeft, isNightSkyMain, dual, act, clampedAlpha, idle);
+        MutableFppPose startSnap = hasPrevEndFpp ? (isLeft ? START_SNAP_LEFT : START_SNAP_RIGHT) : null;
+        evaluateActionHandPoseInto(SCRATCH_ACT, startSnap, isLeft, isNightSkyMain, dual, act, clampedAlpha, idle);
 
-        if (act.isComboStep() || act.isDualSkill()) {
-            // Nhịp thở siêu nhẹ khi đang giữ thế cuối nối đòn combo
-            if (act.isComboStep() && clampedAlpha >= 0.72F) {
+        boolean isComboOrCtx = act.isComboStep()
+                || act == NightSkyActionType.AIR_SLASH
+                || act == NightSkyActionType.DASH_THRUST
+                || act == NightSkyActionType.CROUCH_UPPERCUT;
+        if (isComboOrCtx || act.isDualSkill()) {
+            if (isComboOrCtx && clampedAlpha >= 0.75F) {
                 float holdBreath = Mth.sin(ageTicks * 0.11F) * 0.008F * (1.0F - recoveryBlendOut);
                 SCRATCH_ACT.ty += holdBreath;
                 SCRATCH_ACT.pitch += holdBreath * 90.0F;
             }
-            // Combo: blendOut 7 ticks | Dual Skill: cross-fade 3 ticks về Idle (ngắt mượt ngay nếu Guard/Sprint)!
-            float interrupt = (clampedAlpha >= 0.999F) ? Math.max(guard, sprint) : 0.0F;
+            float interrupt = (clampedAlpha >= 0.999F) ? sprint : 0.0F;
             float effectiveRec = Mth.clamp(Math.max(recoveryBlendOut, interrupt), 0.0F, 1.0F);
             if (effectiveRec > 0.001F) {
-                SCRATCH_ACT.lerpTo(SCRATCH_BASE, SmoothAnimMath.easeInOutCubic(effectiveRec));
+                SCRATCH_ACT.lerpTo(SCRATCH_BASE, effectiveRec);
             }
-        } else if (act != NightSkyActionType.SHEATHE && act != NightSkyActionType.UNSHEATHE
-                && act != NightSkyActionType.PARRY_DEFLECT && clampedAlpha > 0.84F) {
+        } else if (act != NightSkyActionType.SHEATHE && act != NightSkyActionType.UNSHEATHE && clampedAlpha > 0.84F) {
             float blendBack = SmoothAnimMath.easeInOutCubic((clampedAlpha - 0.84F) / 0.16F);
             SCRATCH_ACT.lerpTo(SCRATCH_BASE, blendBack);
         }
@@ -579,41 +530,42 @@ public final class NightSkyFirstPersonRigRenderer {
     }
 
     /**
-     * Đánh giá 1 quỹ đạo chém FPP theo đúng đường cong lực anime 4 giai đoạn:
-     * - `0.00 -> 0.22`: Chuyển thẳng Pose-to-Pose từ `prevEnd` sang tư thế lấy đà nén lực (`-0.14`).
-     * - `0.22 -> 0.55`: Bùng nổ quất cực nhanh `-0.14 -> +1.08` (`easeOutExpo`).
-     * - `0.55 -> 0.72`: Mũi kiếm vẩy vượt ngưỡng `+8%` rồi thu hồi êm `+1.08 -> +1.00`.
-     * - `0.72 -> 1.00`: Giữ chắc tư thế cuối (`+1.00`) sẵn sàng nối tiếp đòn sau!
+     * Đánh giá 1 quỹ đạo chém FPP theo đúng đường cong tốc độ 3 pha `Snapshot-to-Target`:
+     * - `0.00 -> 0.08` (`8%`): Nối trực tiếp từ `startSnap` nén cổ tay lấy đà vào `wind` (`0%` khựng).
+     * - `0.08 -> 0.55` (`47%`): Vung chém siêu tốc bằng `easeOutQuint`.
+     * - `0.55 -> 1.00` (`45%`): Thả trôi quán tính mũi kiếm giữ chắc cuối quỹ đạo chờ nối `Hit N+1`!
      */
     private static void evalFppAnimeSlash(
-            MutableFppPose out, @Nullable MutableFppPose prevEnd,
+            MutableFppPose out, @Nullable MutableFppPose startSnap,
             HandFppPose defaultFrom, HandFppPose wind, HandFppPose end,
             float alpha, boolean isLeft
     ) {
-        float curve = SmoothAnimMath.animeSlashCurve(alpha);
-        out.setLerpUnclamped(wind, end, curve);
-        if (alpha < 0.22F) {
-            float toWind = SmoothAnimMath.easeInOutCubic(alpha / 0.22F);
-            if (prevEnd != null) {
-                out.blendFrom(prevEnd, toWind);
+        if (alpha < 0.08F) {
+            float toWind = SmoothAnimMath.smoothstep(alpha / 0.08F);
+            out.setLerpUnclamped(wind, end, -0.05F * toWind);
+            if (startSnap != null) {
+                out.blendFrom(startSnap, toWind);
             } else {
                 out.blendFrom(defaultFrom, toWind);
             }
+        } else {
+            float curve = SmoothAnimMath.fastSlashCurve3Phase(alpha);
+            out.setLerpUnclamped(wind, end, curve);
         }
-        float tipLag = SmoothAnimMath.animeBladeTipLag(alpha);
+        float tipLag = SmoothAnimMath.fastBladeTipInertia(alpha);
         out.pitch += tipLag * 8.5F;
         out.roll  += (isLeft ? +1.0F : -1.0F) * tipLag * 4.2F;
     }
 
-    /** Tư thế thu giữ thăng bằng của tay không chém (nối mượt từ `prevEnd`, không snap). */
+    /** Tư thế thu giữ thăng bằng của tay không chém (nối mượt từ `startSnap`, không snap). */
     private static void evalFppSupportRecoil(
-            MutableFppPose out, @Nullable MutableFppPose prevEnd,
+            MutableFppPose out, @Nullable MutableFppPose startSnap,
             HandFppPose idle, HandFppPose recoil, float alpha
     ) {
-        float w = SmoothAnimMath.smoothstep(Mth.clamp(alpha / 0.55F, 0.0F, 1.0F));
+        float w = SmoothAnimMath.smoothstep(Mth.clamp(alpha / 0.50F, 0.0F, 1.0F));
         out.setLerp(idle, recoil, w * 0.78F);
-        if (alpha < 0.24F && prevEnd != null) {
-            out.blendFrom(prevEnd, SmoothAnimMath.easeInOutCubic(alpha / 0.24F));
+        if (alpha < 0.16F && startSnap != null) {
+            out.blendFrom(startSnap, SmoothAnimMath.smoothstep(alpha / 0.16F));
         }
     }
 
@@ -623,65 +575,43 @@ public final class NightSkyFirstPersonRigRenderer {
             NightSkyActionType act, float alpha, HandFppPose idle
     ) {
         switch (act) {
-            // ================= 10-HIT DUAL-BLADES FPP COMBO =================
+            // ================= 6-HIT DUAL-BLADES FPP COMBO (KHỚP 100% GÓC NHÌN THỨ BA!) =================
             case DUAL_1 -> {
-                // Hit 1 (Right): Chém chéo từ trên-phải -> dưới-trái
+                // Hit 1 (0.90x): Chém chéo từ trên-phải -> dưới-trái (45°) bằng kiếm phải
                 if (!isLeft) evalFppAnimeSlash(out, prevEnd, idle, H1_WIND_R, H1_END_R, alpha, false);
                 else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_L, alpha);
             }
             case DUAL_2 -> {
-                // Hit 2 (Left): Quét ngang từ trái -> phải
+                // Hit 2 (0.90x): Lật cổ tay trái chém ngang từ trái -> phải bằng kiếm trái
                 if (isLeft) evalFppAnimeSlash(out, prevEnd, idle, H2_WIND_L, H2_END_L, alpha, true);
                 else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_R, alpha);
             }
             case DUAL_3 -> {
-                // Hit 3 (Both): Chém chéo chữ X đồng thời 2 tay!
+                // Hit 3 (0.65x x2): Vung đồng thời cả 2 kiếm cắt chéo chữ X trước ngực!
                 HandFppPose w = isLeft ? H5_WIND_L : H5_WIND_R;
                 HandFppPose x = isLeft ? H5_CROSS_L : H5_CROSS_R;
                 evalFppAnimeSlash(out, prevEnd, idle, w, x, alpha, isLeft);
             }
             case DUAL_4 -> {
-                // Hit 4 (Right): Lật cổ tay chém ngược hất chéo từ dưới-trái lên trên-phải!
+                // Hit 4 (1.00x): Xoay ngược cổ tay phải hất chéo kiếm đen từ dưới lên trên!
                 if (!isLeft) evalFppAnimeSlash(out, prevEnd, H1_END_R, D4_BACK_DIP_R, D4_BACK_RISE_R, alpha, false);
                 else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_L, alpha);
             }
             case DUAL_5 -> {
-                // Hit 5 (Left): Đâm xoáy băng thẳng tới bằng tay trái (bladeTwist xoáy 180°)!
+                // Hit 5 (1.05x): Chồm thân tới đâm xoáy thẳng mũi kiếm xanh băng (bladeTwist xoáy 180°)!
                 if (isLeft) evalFppAnimeSlash(out, prevEnd, idle, THRUST_COIL_L, SPIRAL_PEAK_L, alpha, true);
                 else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_R, alpha);
             }
             case DUAL_6 -> {
-                // Hit 6 (Right): Chém vòng cung ngang rộng từ phải sang trái!
-                if (!isLeft) evalFppAnimeSlash(out, prevEnd, idle, H3_WIND_R, H3_END_R, alpha, false);
-                else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_L, alpha);
-            }
-            case DUAL_7 -> {
-                // Hit 7 (Left): Chém hất mạnh từ dưới lên cao bằng tay trái!
-                if (isLeft) evalFppAnimeSlash(out, prevEnd, idle, D7_DIP_L, RAISE_L, alpha, true);
-                else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_R, alpha);
-            }
-            case DUAL_8 -> {
-                // Hit 8 (Both): Xoay vòng chém quét ngang kép cả 2 lưỡi!
-                HandFppPose w = isLeft ? H3_WIND_L : H3_WIND_R;
-                HandFppPose e = isLeft ? H3_END_L : H3_END_R;
-                evalFppAnimeSlash(out, prevEnd, idle, w, e, alpha, isLeft);
-            }
-            case DUAL_9, DASH_THRUST -> {
-                // Hit 9 (Both): Thu kiếm 2 bên -> Đâm thẳng song song về tâm ngắm!
-                HandFppPose c = isLeft ? THRUST_COIL_L : THRUST_COIL_R;
-                HandFppPose p = isLeft ? THRUST_PEAK_L : THRUST_PEAK_R;
-                evalFppAnimeSlash(out, prevEnd, idle, c, p, alpha, isLeft);
-            }
-            case DUAL_10 -> {
-                // Hit 10 Finisher (Both): Giơ cao 2 kiếm -> Bổ chéo chữ X chốt hạ đầy uy lực!
+                // Hit 6 (1.35x x2 + Hitstop 2t): Nhướn người bổ chéo kép cả 2 kiếm xuống tạo chữ X kết liễu!
                 HandFppPose r = isLeft ? RAISE_L : RAISE_R;
                 HandFppPose x = isLeft ? H5_CROSS_L : H5_CROSS_R;
                 evalFppAnimeSlash(out, prevEnd, idle, r, x, alpha, isLeft);
             }
 
-            // ================= SOLO 5-HIT COMBO (ĐỒNG BỘ 1:1 NIGHT SKY vs BLUE ROSE) =================
+            // ================= SOLO 6-HIT FPP COMBO (TRỌN 6 QUỸ ĐẠO BẰNG THANH KIẾM ĐANG CẦM!) =================
             case ATTACK_1 -> {
-                // Solo Hit 1: Chém chéo từ trên-phải -> dưới-trái
+                // Hit 1 (0.90x): Chém chéo trên-phải -> dưới-trái (45°)
                 if (!isLeft) evalFppAnimeSlash(out, prevEnd, idle, H1_WIND_R, H1_END_R, alpha, false);
                 else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_L, alpha);
             }
@@ -689,12 +619,11 @@ public final class NightSkyFirstPersonRigRenderer {
                 if (dual) {
                     if (isLeft) evalFppAnimeSlash(out, prevEnd, idle, H2_WIND_L, H2_END_L, alpha, true);
                     else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_R, alpha);
-                } else if (isNightSkyMain) {
-                    // Night Sky Hit 2: Chém ngang từ trái -> phải ngang tầm ngực!
-                    evalFppAnimeSlash(out, prevEnd, H1_END_R, NS_H2_WIND_R, NS_H2_END_R, alpha, false);
                 } else {
-                    // Blue Rose Hit 2: Lật cổ tay Reverse Backhand quét ngang trái -> phải!
-                    evalFppAnimeSlash(out, prevEnd, H1_END_R, BR_H2_WIND_R, BR_H2_END_R, alpha, false);
+                    // Hit 2 (0.90x): Lật cổ tay chém ngang từ trái -> phải!
+                    HandFppPose w = isNightSkyMain ? NS_H2_WIND_R : BR_H2_WIND_R;
+                    HandFppPose e = isNightSkyMain ? NS_H2_END_R  : BR_H2_END_R;
+                    evalFppAnimeSlash(out, prevEnd, H1_END_R, w, e, alpha, false);
                 }
             }
             case ATTACK_3 -> {
@@ -702,47 +631,51 @@ public final class NightSkyFirstPersonRigRenderer {
                     HandFppPose w = isLeft ? H5_WIND_L : H5_WIND_R;
                     HandFppPose x = isLeft ? H5_CROSS_L : H5_CROSS_R;
                     evalFppAnimeSlash(out, prevEnd, idle, w, x, alpha, isLeft);
-                } else if (isNightSkyMain) {
-                    // Night Sky Hit 3: Bổ thẳng đứng từ trên đỉnh đầu xuống!
-                    evalFppAnimeSlash(out, prevEnd, NS_H2_END_R, NS_H3_OVER_R, NS_H3_DOWN_R, alpha, false);
                 } else {
-                    // Blue Rose Hit 3: Chém hất ngược từ dưới-trái lên trên-phải (Rising Crescent)!
-                    evalFppAnimeSlash(out, prevEnd, BR_H2_END_R, H2_1H_DIP_R, H2_1H_RISE_R, alpha, false);
+                    // Hit 3 (0.65x x2): Cắt chéo chữ X nhanh 2 nhịp trước ngực bằng thanh kiếm đang cầm!
+                    if (alpha < 0.46F) {
+                        evalFppAnimeSlash(out, prevEnd, NS_H2_END_R, H1_WIND_R, H1_END_R, alpha / 0.46F, false);
+                    } else {
+                        float u = (alpha - 0.46F) / 0.54F;
+                        float curve = SmoothAnimMath.fastSlashCurve3Phase(0.08F + u * 0.92F);
+                        float normC = Mth.clamp((curve + 0.05F) / 1.05F, 0.0F, 1.05F);
+                        out.setLerpUnclamped(H2_1H_DIP_R, H2_1H_RISE_R, normC);
+                        out.pitch += SmoothAnimMath.fastBladeTipInertia(0.08F + u * 0.92F) * 8.5F;
+                    }
                 }
             }
             case ATTACK_4 -> {
                 if (dual) {
-                    HandFppPose c = isLeft ? THRUST_COIL_L : THRUST_COIL_R;
-                    HandFppPose p = isLeft ? THRUST_PEAK_L : THRUST_PEAK_R;
-                    evalFppAnimeSlash(out, prevEnd, idle, c, p, alpha, isLeft);
-                } else if (isNightSkyMain) {
-                    // Night Sky Hit 4 (Rage Spike): Co lực -> Đâm thẳng mũi kiếm về tâm ngắm!
-                    evalFppAnimeSlash(out, prevEnd, NS_H3_DOWN_R, THRUST_COIL_R, THRUST_PEAK_R, alpha, false);
+                    if (!isLeft) evalFppAnimeSlash(out, prevEnd, H1_END_R, D4_BACK_DIP_R, D4_BACK_RISE_R, alpha, false);
+                    else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_L, alpha);
                 } else {
-                    // Blue Rose Hit 4 (Whirl Slash): Quét ngang diện rộng cực mượt!
-                    evalFppAnimeSlash(out, prevEnd, H2_1H_RISE_R, H3_WIND_R, H3_END_R, alpha, false);
+                    // Hit 4 (1.00x): Xoay ngược cổ tay hất chéo từ dưới lên trên!
+                    evalFppAnimeSlash(out, prevEnd, H2_1H_RISE_R, D4_BACK_DIP_R, D4_BACK_RISE_R, alpha, false);
                 }
             }
             case ATTACK_5 -> {
                 if (dual) {
+                    if (isLeft) evalFppAnimeSlash(out, prevEnd, idle, THRUST_COIL_L, SPIRAL_PEAK_L, alpha, true);
+                    else evalFppSupportRecoil(out, prevEnd, idle, RECOIL_R, alpha);
+                } else {
+                    // Hit 5 (1.05x): Chồm thân tới đâm xoáy thẳng mũi kiếm vào mục tiêu!
+                    evalFppAnimeSlash(out, prevEnd, D4_BACK_RISE_R, THRUST_COIL_R, SPIRAL_PEAK_R, alpha, false);
+                }
+            }
+            case ATTACK_6 -> {
+                if (dual) {
                     HandFppPose r = isLeft ? RAISE_L : RAISE_R;
                     HandFppPose x = isLeft ? H5_CROSS_L : H5_CROSS_R;
                     evalFppAnimeSlash(out, prevEnd, idle, r, x, alpha, isLeft);
-                } else if (isNightSkyMain) {
-                    // Night Sky Hit 5 (Savage Fulcrum Finisher): Hất chéo ngược lên -> Bổ chéo chữ X chốt hạ!
-                    if (alpha < 0.42F) {
-                        evalFppAnimeSlash(out, prevEnd, THRUST_PEAK_R, H2_1H_DIP_R, H2_1H_RISE_R, alpha / 0.42F, false);
-                    } else {
-                        float u = (alpha - 0.42F) / 0.58F;
-                        float curve = SmoothAnimMath.animeSlashCurve(0.18F + u * 0.82F);
-                        float normC = Mth.clamp((curve + 0.14F) / 1.14F, 0.0F, 1.08F);
-                        out.setLerpUnclamped(H1_WIND_R, H1_END_R, normC);
-                        out.pitch += SmoothAnimMath.animeBladeTipLag(0.18F + u * 0.82F) * 9.5F;
-                    }
                 } else {
-                    // Blue Rose Hit 5 (Glacial Pierce Finisher): Đâm xoáy 180° thẳng tới!
-                    evalFppAnimeSlash(out, prevEnd, H3_END_R, THRUST_COIL_R, SPIRAL_PEAK_R, alpha, false);
+                    // Hit 6 (1.35x x2 + Hitstop 2t): Nhướn người bổ chéo mạnh chốt hạ xuống dưới!
+                    evalFppAnimeSlash(out, prevEnd, SPIRAL_PEAK_R, RAISE_R, H1_END_R, alpha, false);
                 }
+            }
+            case DASH_THRUST -> {
+                HandFppPose c = isLeft ? THRUST_COIL_L : THRUST_COIL_R;
+                HandFppPose p = isLeft ? THRUST_PEAK_L : THRUST_PEAK_R;
+                evalFppAnimeSlash(out, prevEnd, idle, c, p, alpha, isLeft);
             }
             case AIR_SLASH -> {
                 HandFppPose r = isLeft ? RAISE_L : RAISE_R;
@@ -783,14 +716,6 @@ public final class NightSkyFirstPersonRigRenderer {
                 float tipLag = SmoothAnimMath.animeBladeTipLag(alpha);
                 out.pitch += tipLag * 9.5F;
                 out.roll  += (isLeft ? +1.0F : -1.0F) * tipLag * 5.0F;
-            }
-            case PARRY_DEFLECT -> {
-                HandFppPose g = isLeft ? GUARD_DUAL_LEFT : (dual ? GUARD_DUAL_RIGHT : GUARD_1H_RIGHT);
-                HandFppPose w = isLeft ? H5_WIND_L : H5_WIND_R;
-                HandFppPose x = isLeft ? H5_CROSS_L : (dual ? H5_CROSS_R : H1_END_R);
-                if (alpha < 0.32F) out.setLerp(g, w, SmoothAnimMath.easeOutExpo(alpha / 0.32F));
-                else if (alpha < 0.68F) out.setLerp(w, x, SmoothAnimMath.easeOutQuart((alpha - 0.32F) / 0.36F));
-                else out.setLerp(x, idle, SmoothAnimMath.easeInOutCubic((alpha - 0.68F) / 0.32F));
             }
             case SHEATHE -> out.setLerp(idle, isLeft ? SHEATHE_LEFT : SHEATHE_RIGHT,
                     SmoothAnimMath.smootherstep(Mth.clamp(alpha / 0.76F, 0.0F, 1.0F)));
@@ -893,6 +818,7 @@ public final class NightSkyFirstPersonRigRenderer {
         poseStack.mulPose(Axis.YP.rotationDegrees(p.bladeTwist));
 
         if (stack.is(ModItems.NIGHT_SKY_BLADE)) {
+            poseStack.translate(0.0F, NightSkyBladeGeoRenderer.FPP_GRIP_Y, 0.0F);
             poseStack.scale(FPP_SWORD_SCALE * NightSkyBladeGeoRenderer.BLADE_DEPTH_X,
                     FPP_SWORD_SCALE * FPP_SWORD_LENGTH_MULT,
                     FPP_SWORD_SCALE * NightSkyBladeGeoRenderer.BLADE_WIDTH_Z);
@@ -906,6 +832,7 @@ public final class NightSkyFirstPersonRigRenderer {
                 NightSkyBladeGeoRenderer.setCurrentRenderEntityId(-1);
             }
         } else if (stack.is(ModItems.BLUE_ROSE_SWORD)) {
+            poseStack.translate(0.0F, BlueRoseSwordGeoRenderer.FPP_GRIP_Y, 0.0F);
             poseStack.scale(FPP_SWORD_SCALE * BlueRoseSwordGeoRenderer.BLADE_DEPTH_X,
                     FPP_SWORD_SCALE * FPP_SWORD_LENGTH_MULT * BlueRoseSwordGeoRenderer.GEO_LENGTH_NORM,
                     FPP_SWORD_SCALE * BlueRoseSwordGeoRenderer.BLADE_WIDTH_Z);
@@ -943,16 +870,12 @@ public final class NightSkyFirstPersonRigRenderer {
             return;
         }
 
+        // Đồng bộ 1:1 model cánh tay & tỷ lệ vai của Dual Knife (`DualBladeGeoRenderer.renderReverseGripPlayerArm`, Zero-Allocation)
         float side = isLeftHand ? -1.0F : 1.0F;
-        SCRATCH_SWORD_Q.identity()
-                .rotateY(yaw * Mth.DEG_TO_RAD)
-                .rotateX(pitch * Mth.DEG_TO_RAD)
-                .rotateZ(roll * Mth.DEG_TO_RAD);
-        SCRATCH_SWORD_UP.set(0.0F, 1.0F, 0.0F).rotate(SCRATCH_SWORD_Q).normalize();
-        SCRATCH_GRIP.set(tx, ty, tz)
-                .fma(+0.085F, SCRATCH_SWORD_UP)
-                .add(side * 0.015F, -0.010F, +0.010F);
-        SCRATCH_SHOULDER.set(side * 1.08F, -0.74F, -0.34F);
+        SCRATCH_GRIP.set(tx, ty, tz);
+        float shX = side * 0.60F + (tx - side * 0.52F) * 0.14F;
+        float shY = -0.78F + (ty + 0.40F) * 0.10F;
+        SCRATCH_SHOULDER.set(shX, shY, +0.06F);
 
         SCRATCH_DELTA.set(SCRATCH_GRIP).sub(SCRATCH_SHOULDER);
         float dist = SCRATCH_DELTA.length();
@@ -973,10 +896,10 @@ public final class NightSkyFirstPersonRigRenderer {
                 .getNormalizedRotation(SCRATCH_ARM_Q);
 
         boolean slim = (player.getSkin().model() == PlayerSkin.Model.SLIM);
-        float fistOffX = (isLeftHand ? -1.0F : 1.0F) * (slim ? (5.5F / 16.0F) : (6.0F / 16.0F));
+        float fistOffX = side * (slim ? (5.5F / 16.0F) : (6.0F / 16.0F));
         float fistOffY = slim ? (-11.0F / 16.0F) : (-10.5F / 16.0F);
-        float armScaleXZ = 0.42F;
-        float armScaleY = Mth.clamp((dist / (10.5F / 16.0F)) * 0.96F, armScaleXZ, 0.78F);
+        float armScaleXZ = 0.72F;
+        float armScaleY = Mth.clamp((dist / (10.5F / 16.0F)) * 0.96F, armScaleXZ, 1.38F);
 
         poseStack.pushPose();
         poseStack.translate(SCRATCH_GRIP.x, SCRATCH_GRIP.y, SCRATCH_GRIP.z);

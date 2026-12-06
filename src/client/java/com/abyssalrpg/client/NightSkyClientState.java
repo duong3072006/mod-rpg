@@ -85,7 +85,7 @@ public final class NightSkyClientState {
 
         boolean twin = KiritoDualBladesHandler.isKiritoTwinBlades(player);
         var opt = NightSkyMixinBridge.onPlayerSwing(player);
-        boolean finisher = opt.map(t -> t.action() == NightSkyActionType.DUAL_10 || t.action() == NightSkyActionType.ATTACK_5).orElse(false);
+        boolean finisher = opt.map(t -> t.action() == NightSkyActionType.DUAL_6 || t.action() == NightSkyActionType.ATTACK_6).orElse(false);
         recordLocalAttackPacing(twin, finisher);
 
         if (sendAirPacket) {
@@ -173,13 +173,6 @@ public final class NightSkyClientState {
                 } else {
                     NightSkyMixinBridge.setSyncedSheathed(pl.getId(), move == NightSkyMoveType.SHEATHE);
                 }
-            }
-            return;
-        }
-
-        if (p.eventType() == NightSkySyncPayload.EVENT_PARRY) {
-            if (ent instanceof Player pl) {
-                NightSkyMixinBridge.triggerSyncedMove(pl, NightSkyMoveType.PARRY_DEFLECT);
             }
             return;
         }

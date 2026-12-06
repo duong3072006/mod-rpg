@@ -1,10 +1,7 @@
 package com.abyssalrpg.client.renderer.vfx;
 
 import com.abyssalrpg.client.NightSkyClientState;
-import com.abyssalrpg.client.anim.bluerose.BlueRoseActionType;
 import com.abyssalrpg.client.anim.bluerose.BlueRoseComboState;
-import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
-import com.abyssalrpg.client.anim.nightsky.NightSkyActionType;
 import com.abyssalrpg.client.anim.nightsky.NightSkyComboState;
 import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
 import com.abyssalrpg.config.WeaponsConfig;
@@ -24,7 +21,6 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -169,7 +165,6 @@ public final class KiritoVfxRenderer {
     private static final List<DualBladeSkillRenderer.BinaryVortex> DB_VORTICES = new ArrayList<>(8);
     private static final List<DualBladeSkillRenderer.SphericalCageArc> DB_CAGE_ARCS = new ArrayList<>(48);
     private static final List<DualBladeSkillRenderer.StarburstXWave> DB_X_WAVES = new ArrayList<>(8);
-    private static final List<DualBladeSkillRenderer.ParryClashFlash> DB_PARRY_FLASHES = new ArrayList<>(8);
     private static final List<DualBladeSkillRenderer.EclipseHalo> DB_ECLIPSE_HALOS = new ArrayList<>(8);
 
     private static final Map<Integer, Long> INCARNATION_UNTIL = new HashMap<>();
@@ -177,14 +172,6 @@ public final class KiritoVfxRenderer {
     private static int lastFlurryPlayerId = -1;
     private static long lastFlurryTick = -1L;
     private static int sameTickFlurryCount = 0;
-
-    // Bảng thông số 5 luồng lông cánh năng lượng Ý Niệm (Incarnation Wings) mỗi bên — Zero-Allocation!
-    // Hệ tọa độ PlayerModel.body: +Y hướng XUỐNG (nên âm Y là vươn cao lên trên vai!), +Z hướng RA SAU lưng!
-    private static final float[] WING_SPAN_X   = { 1.48F, 1.38F, 1.18F, 0.94F, 0.68F };
-    private static final float[] WING_MID_Y    = { -0.56F, -0.34F, -0.10F, +0.16F, +0.36F };
-    private static final float[] WING_TIP_Y    = { -0.78F, -0.44F, -0.08F, +0.28F, +0.58F };
-    private static final float[] WING_TIP_Z    = { +0.58F, +0.66F, +0.72F, +0.68F, +0.58F };
-    private static final float[] WING_RIBBON_W = { 0.145F, 0.135F, 0.125F, 0.112F, 0.095F };
 
     private KiritoVfxRenderer() {}
 
@@ -203,7 +190,6 @@ public final class KiritoVfxRenderer {
         DB_VORTICES.clear();
         DB_CAGE_ARCS.clear();
         DB_X_WAVES.clear();
-        DB_PARRY_FLASHES.clear();
         DB_ECLIPSE_HALOS.clear();
         INCARNATION_UNTIL.clear();
         lastFlurryPlayerId = -1;
@@ -262,110 +248,6 @@ public final class KiritoVfxRenderer {
                 0.0F, yEnd + 0.05F, +gTip, 0.0F, yEnd + 0.05F, -gTip,
                 0.0F, 1.0F, RGB_GOLD[0], RGB_GOLD[1], RGB_GOLD[2], glowA);
         poseStack.popPose();
-    }
-
-    /**
-     * Render **Đôi Cánh Ý Niệm (`Incarnation Wings`)** bán trong suốt màu vàng kim (`#FFD54F` -> `#FFF8E1`,
-     * `alpha 0.45`, `LightTexture.FULL_BRIGHT`) sau lưng nhân vật trong không gian `playerModel.body`
-     * (100% Zero-Allocation, uốn lượn mềm mại theo chuyển động & tốc độ di chuyển nhân vật!).
-     */
-    public static void renderIncarnationWings(PoseStack poseStack, MultiBufferSource bufferSource,
-                                              Player player, float partialTick,
-                                              float sprintBlend, float limbSwingAmount) {
-        if (!WeaponsConfig.get().enableSlashVfx) {
-            return;
-        }
-        long tick = NightSkyMixinBridge.getClientTick();
-        boolean active = isIncarnationActive(player.getId(), tick);
-        if (!active) {
-            NightSkyActionType nsAct = NightSkyMixinBridge.getActiveAction(player, partialTick);
-            BlueRoseActionType brAct = BlueRoseMixinBridge.getActiveAction(player, partialTick);
-            active = (nsAct == NightSkyActionType.STARBURST_STREAM || brAct == BlueRoseActionType.STARBURST_STREAM);
-        }
-        if (!active) {
-            return;
-        }
-
-        double now = SmoothAnimMath.exactTime(tick, partialTick);
-        float motionSweep = Mth.clamp(sprintBlend * 0.70F + limbSwingAmount * 0.45F, 0.0F, 1.0F);
-        float breathe = 0.90F + 0.10F * Mth.sin((float) (now * 0.16));
-        int baseAlpha = Mth.clamp(Math.round(115.0F * breathe), 72, 124); // đúng chuẩn alpha ~0.45 bán trong suốt!
-        int glowAlpha = Mth.clamp(Math.round(62.0F * breathe), 36, 74);
-
-        Matrix4f mat = poseStack.last().pose();
-
-        // Tách thành 2 pass tuần tự (Pass 0: SOLID_3D -> Pass 1: GLOW_ADD) để tuyệt đối không giữ 2 VertexConsumer cùng lúc!
-        int segs = 7;
-        for (int pass = 0; pass < 2; pass++) {
-            boolean glowPass = (pass == 1);
-            VertexConsumer vc = bufferSource.getBuffer(glowPass ? KiritoRenderTypes.GLOW_ADD : KiritoRenderTypes.SOLID_3D);
-            for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
-                float side = (sideIdx == 0) ? -1.0F : 1.0F;
-                for (int p = 0; p < 5; p++) {
-                    float phase = (float) (now * 0.15 + p * 0.62 + sideIdx * 0.35);
-                    float flutter = Mth.sin(phase) * (0.075F + 0.055F * motionSweep);
-                    float waveZ = Mth.cos(phase * 0.85F) * 0.065F;
-
-                    float x0 = side * (0.11F + p * 0.012F);
-                    float y0 = 0.14F + p * 0.060F;
-                    float z0 = 0.24F;
-
-                    // Điểm uốn giữa cánh (tự động vuốt nhẹ ra sau khi nhân vật chạy Sprint!)
-                    float span = WING_SPAN_X[p] * (1.0F - 0.14F * motionSweep);
-                    float x1 = side * (span * 0.56F);
-                    float y1 = WING_MID_Y[p] + flutter * 0.55F + 0.08F * motionSweep;
-                    float z1 = 0.36F + WING_TIP_Z[p] * 0.48F + 0.22F * motionSweep + waveZ;
-
-                    // Đầu chóp lông cánh vươn cong mềm mại
-                    float x2 = side * span;
-                    float y2 = WING_TIP_Y[p] + flutter + 0.18F * motionSweep;
-                    float z2 = WING_TIP_Z[p] + 0.36F * motionSweep + waveZ * 1.4F;
-
-                    float halfW = WING_RIBBON_W[p];
-                    float px = x0, py = y0, pz = z0;
-
-                    for (int i = 0; i < segs; i++) {
-                        float u0 = BEZ7_U[i], u1 = BEZ7_U[i + 1];
-                        float nx = BEZ7_W0[i + 1] * x0 + BEZ7_W1[i + 1] * x1 + BEZ7_W2[i + 1] * x2;
-                        float ny = BEZ7_W0[i + 1] * y0 + BEZ7_W1[i + 1] * y1 + BEZ7_W2[i + 1] * y2;
-                        float nz = BEZ7_W0[i + 1] * z0 + BEZ7_W1[i + 1] * z1 + BEZ7_W2[i + 1] * z2;
-
-                        float env0 = BEZ7_SIN[i];
-                        float env1 = BEZ7_SIN[i + 1];
-                        float w0 = halfW * (0.18F + 0.82F * env0) * (1.0F - u0 * 0.35F);
-                        float w1 = halfW * (0.18F + 0.82F * env1) * (1.0F - u1 * 0.35F);
-
-                        // Gốc lông cánh (#FFD54F) -> chóp sáng kem (#FFF8E1), tan mờ alpha -> 0 ở cả hai đầu!
-                        int r0 = Math.round(Mth.lerp(u0, RGB_GOLD[0], RGB_FLASH_GOLD[0]));
-                        int g0 = Math.round(Mth.lerp(u0, RGB_GOLD[1], RGB_FLASH_GOLD[1]));
-                        int b0 = Math.round(Mth.lerp(u0, RGB_GOLD[2], RGB_FLASH_GOLD[2]));
-                        int r1 = Math.round(Mth.lerp(u1, RGB_GOLD[0], RGB_FLASH_GOLD[0]));
-                        int g1 = Math.round(Mth.lerp(u1, RGB_GOLD[1], RGB_FLASH_GOLD[1]));
-                        int b1 = Math.round(Mth.lerp(u1, RGB_GOLD[2], RGB_FLASH_GOLD[2]));
-
-                        if (!glowPass) {
-                            int a0 = Mth.clamp(Math.round(baseAlpha * env0), 0, 128);
-                            int a1 = Mth.clamp(Math.round(baseAlpha * env1), 0, 128);
-                            addSolidGradQuad(vc, mat,
-                                    px, py - w0, pz, px, py + w0, pz,
-                                    nx, ny + w1, nz, nx, ny - w1, nz,
-                                    r0, g0, b0, a0, r1, g1, b1, a1);
-                        } else {
-                            int ga0 = Mth.clamp(Math.round(glowAlpha * env0), 0, 82);
-                            int ga1 = Mth.clamp(Math.round(glowAlpha * env1), 0, 82);
-                            float gw0 = w0 * 0.58F;
-                            float gw1 = w1 * 0.58F;
-                            addBeamGradQuad(vc, mat,
-                                    px, py - gw0, pz + 0.008F, px, py + gw0, pz + 0.008F,
-                                    nx, ny + gw1, nz + 0.008F, nx, ny - gw1, nz + 0.008F,
-                                    u0, u1, r0, g0, b0, ga0, r1, g1, b1, ga1);
-                        }
-
-                        px = nx; py = ny; pz = nz;
-                    }
-                }
-            }
-        }
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -458,8 +340,6 @@ public final class KiritoVfxRenderer {
             case KiritoSkillVfxPayload.SKILL_SONIC_LEAP -> handleSonicLeap(p, hit, x, y, z, currentTick);
             case KiritoSkillVfxPayload.SKILL_DOUBLE_CIRCULAR -> handleDoubleCircular(p, hit, x, y, z, currentTick);
             case KiritoSkillVfxPayload.SKILL_STARBURST_STREAM -> handleStarburstStream(p, hit, x, y, z, currentTick);
-            case KiritoSkillVfxPayload.SKILL_PARRY_FLASH -> DB_PARRY_FLASHES.add(
-                    new DualBladeSkillRenderer.ParryClashFlash(x, y, z, p.yawDeg(), currentTick, 9.0F));
             case KiritoSkillVfxPayload.SKILL_THE_ECLIPSE -> handleTheEclipse(p, hit, x, y, z, currentTick);
             case KiritoSkillVfxPayload.SKILL_DUAL_COMBO -> handleDualComboRibbon(p, hit, x, y, z, currentTick);
             case KiritoSkillVfxPayload.SKILL_SOLO_SLASH -> handleSoloSlashRibbon(p, hit, x, y, z, currentTick);
@@ -691,55 +571,30 @@ public final class KiritoVfxRenderer {
 
     private static void handleDualComboRibbon(KiritoSkillVfxPayload p, int hit,
                                               double x, double y, double z, long currentTick) {
+        // 1 vệt chém mờ thuôn nhọn 2 đầu (FULL_BRIGHT, alpha 0.65 -> 0.0 trong đúng 3.5 ticks) khớp trọn 6 quỹ đạo Hit 1..6!
         switch (hit) {
-            // Hit 1: Dark Slant (Phải — chém chéo 45° trên-phải -> dưới-trái, đen-vàng kim)
             case 1 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    -104.0F, +104.0F, +45.0F, 2.90F, 0.80F, 0.06F, 0.22F, 0.64F, p.rightStyle(), currentTick, 6.0F, true));
-            // Hit 2: Frost Sweep (Trái — chém ngang từ trái -> phải, xanh băng-trắng)
+                    -104.0F, +104.0F, +45.0F, 2.90F, 0.72F, 0.06F, 0.22F, 0.65F, p.rightStyle(), currentTick, 3.5F, true));
             case 2 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    +108.0F, -108.0F, -4.0F, 2.95F, 0.80F, 0.04F, 0.22F, 0.64F, p.leftStyle(), currentTick, 6.0F, true));
-            // Hit 3: Twin Cross (2 Kiếm — cắt chéo chữ X đồng thời trước mặt)
+                    +108.0F, -108.0F, -4.0F, 2.95F, 0.72F, 0.04F, 0.22F, 0.65F, p.leftStyle(), currentTick, 3.5F, true));
             case 3 -> {
                 RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -108.0F, +108.0F, +42.0F, 3.05F, 0.84F, 0.08F, 0.25F, 0.66F, p.rightStyle(), currentTick, 6.5F, true));
+                        -108.0F, +108.0F, +42.0F, 3.05F, 0.74F, 0.08F, 0.25F, 0.65F, p.rightStyle(), currentTick, 3.5F, true));
                 RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        +108.0F, -108.0F, -42.0F, 3.05F, 0.84F, 0.08F, 0.25F, 0.66F, p.leftStyle(), currentTick, 6.5F, true));
+                        +108.0F, -108.0F, -42.0F, 3.05F, 0.74F, 0.08F, 0.25F, 0.65F, p.leftStyle(), currentTick, 3.5F, true));
             }
-            // Hit 4: Reverse Fang (Phải — vung ngược hất chéo từ dưới lên)
             case 4 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    +102.0F, -102.0F, -46.0F, 2.95F, 0.80F, 0.12F, 0.22F, 0.64F, p.rightStyle(), currentTick, 6.0F, true));
-            // Hit 5: Spiral Thrust (Trái — đâm xoáy xanh băng thẳng ngực)
+                    +102.0F, -102.0F, -46.0F, 2.95F, 0.72F, 0.12F, 0.22F, 0.65F, p.rightStyle(), currentTick, 3.5F, true));
             case 5 -> {
                 RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -52.0F, +52.0F, +16.0F, 3.45F, 0.72F, 0.05F, 0.72F, 0.66F, p.leftStyle(), currentTick, 6.5F, true));
-                WAVES.add(new IncarnationWave(x, y, z, p.yawDeg(), p.pitchDeg(), 3.2F, p.leftStyle(), currentTick, 5.5F));
+                        -50.0F, +50.0F, +14.0F, 3.45F, 0.62F, 0.05F, 0.72F, 0.65F, p.leftStyle(), currentTick, 3.5F, true));
+                WAVES.add(new IncarnationWave(x, y, z, p.yawDeg(), p.pitchDeg(), 3.2F, p.leftStyle(), currentTick, 4.0F));
             }
-            // Hit 6: Shadow Arc (Phải — xoay hông chém vòng cung rộng ngang vai)
-            case 6 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    -138.0F, +138.0F, +4.0F, 3.45F, 0.88F, 0.04F, 0.22F, 0.66F, p.rightStyle(), currentTick, 6.5F, true));
-            // Hit 7: Glacial Uppercut (Trái — chém hất mạnh từ dưới lên)
-            case 7 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    +102.0F, -102.0F, +76.0F, 3.00F, 0.84F, 0.18F, 0.25F, 0.66F, p.leftStyle(), currentTick, 6.5F, true));
-            // Hit 8: Dual Whirlwind (2 Kiếm — xoay 360° quét 2 vòng cắt AOE)
-            case 8 -> {
-                RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), 0.0F,
-                        -185.0F, +185.0F, +8.0F, 3.55F, 0.90F, 0.00F, 0.0F, 0.66F, p.rightStyle(), currentTick, 8.0F, true));
-                RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), 0.0F,
-                        -185.0F, +185.0F, -8.0F, 3.80F, 0.84F, 0.14F, 0.0F, 0.64F, p.leftStyle(), currentTick, 8.0F, true));
-            }
-            // Hit 9: Twin Parallel Thrust (2 Kiếm — đâm song song về trước)
-            case 9 -> {
+            case 6 -> {
                 RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -48.0F, +48.0F, +12.0F, 3.60F, 0.72F, 0.08F, 0.78F, 0.66F, p.rightStyle(), currentTick, 6.5F, true));
+                        -128.0F, +128.0F, +45.0F, 3.85F, 0.86F, 0.10F, 0.38F, 0.65F, p.rightStyle(), currentTick, 3.5F, true));
                 RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        +48.0F, -48.0F, -12.0F, 3.60F, 0.72F, -0.02F, 0.78F, 0.66F, p.leftStyle(), currentTick, 6.5F, true));
-            }
-            // Hit 10: Eclipse Finisher (2 Kiếm — bổ chéo chữ X khổng lồ!)
-            case 10 -> {
-                RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -134.0F, +134.0F, +45.0F, 4.15F, 1.08F, 0.10F, 0.42F, 0.72F, p.rightStyle(), currentTick, 9.5F, true));
-                RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        +134.0F, -134.0F, -45.0F, 4.15F, 1.08F, 0.10F, 0.42F, 0.72F, p.leftStyle(), currentTick, 9.5F, true));
+                        +128.0F, -128.0F, -45.0F, 3.85F, 0.86F, 0.10F, 0.38F, 0.65F, p.leftStyle(), currentTick, 3.5F, true));
             }
             default -> {}
         }
@@ -747,51 +602,34 @@ public final class KiritoVfxRenderer {
 
     private static void handleSoloSlashRibbon(KiritoSkillVfxPayload p, int hit,
                                               double x, double y, double z, long currentTick) {
-        boolean isBlueRose = (p.rightStyle() == KiritoSkillVfxPayload.STYLE_BLUE_ROSE);
-        if (!isBlueRose) {
-            // Night Sky Sword Solo 5-Hit (Đen tuyền #0D0214 viền vàng kim #FFD54F):
-            // 1: Slant 45° | 2: Horizontal | 3: Vertical Arc | 4: Rage Spike | 5: Savage Fulcrum (Chữ X!)
-            switch (hit) {
-                case 1 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -106.0F, +106.0F, +45.0F, 2.95F, 0.80F, 0.06F, 0.22F, 0.64F, p.rightStyle(), currentTick, 6.0F, true));
-                case 2 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        +112.0F, -112.0F, +2.0F, 3.05F, 0.82F, 0.04F, 0.22F, 0.64F, p.rightStyle(), currentTick, 6.0F, true));
-                case 3 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -108.0F, +108.0F, +88.0F, 3.15F, 0.84F, 0.12F, 0.26F, 0.66F, p.rightStyle(), currentTick, 6.5F, true));
-                case 4 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -42.0F, +42.0F, +6.0F, 3.55F, 0.68F, 0.04F, 0.76F, 0.66F, p.rightStyle(), currentTick, 6.0F, true));
-                case 5 -> {
-                    // Savage Fulcrum: Vung chéo ngược lên + bổ chéo xuống tạo 1 vệt sáng chữ X sắc nét!
-                    RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                            +116.0F, -116.0F, -42.0F, 3.55F, 0.92F, 0.08F, 0.36F, 0.68F, p.rightStyle(), currentTick, 8.0F, true));
-                    RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                            -116.0F, +116.0F, +42.0F, 3.65F, 0.96F, 0.08F, 0.40F, 0.70F, p.rightStyle(), currentTick + 1L, 8.0F, true));
-                }
-                default -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -106.0F, +106.0F, +34.0F, 3.05F, 0.80F, 0.06F, 0.24F, 0.64F, p.rightStyle(), currentTick, 6.0F, true));
-            }
-            return;
-        }
-
-        // Blue Rose Sword Solo 5-Hit (Xanh băng #00E5FF viền trắng #FFFFFF):
-        // 1: Diagonal Sweep | 2: Reverse Backhand | 3: Rising Crescent | 4: Whirl Slash | 5: Glacial Pierce (+ tia băng mảnh!)
+        // Cầm lẻ 1 kiếm thực hiện trọn 6 quỹ đạo Hit 1..6 (FULL_BRIGHT, alpha 0.65 -> 0.0 trong đúng 3.5 ticks!)
+        byte style = p.rightStyle();
         switch (hit) {
             case 1 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    -104.0F, +104.0F, +40.0F, 2.90F, 0.78F, 0.06F, 0.20F, 0.64F, p.rightStyle(), currentTick, 6.0F, true));
+                    -104.0F, +104.0F, +45.0F, 2.90F, 0.72F, 0.06F, 0.22F, 0.65F, style, currentTick, 3.5F, true));
             case 2 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    +110.0F, -110.0F, -4.0F, 3.00F, 0.80F, 0.04F, 0.22F, 0.64F, p.rightStyle(), currentTick, 6.0F, true));
-            case 3 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    +106.0F, -106.0F, +74.0F, 3.05F, 0.82F, 0.14F, 0.24F, 0.66F, p.rightStyle(), currentTick, 6.5F, true));
-            case 4 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), 0.0F,
-                    -148.0F, +148.0F, +4.0F, 3.55F, 0.86F, 0.04F, 0.18F, 0.66F, p.rightStyle(), currentTick, 7.0F, true));
-            case 5 -> {
-                // Glacial Pierce: Đâm xoáy thẳng tới kèm 1 tia băng mảnh sắc bén!
+                    +110.0F, -110.0F, -4.0F, 2.95F, 0.72F, 0.04F, 0.22F, 0.65F, style, currentTick, 3.5F, true));
+            case 3 -> {
                 RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                        -46.0F, +46.0F, +14.0F, 3.60F, 0.68F, 0.05F, 0.78F, 0.68F, p.rightStyle(), currentTick, 7.0F, true));
-                WAVES.add(new IncarnationWave(x, y, z, p.yawDeg(), p.pitchDeg(), 4.2F, p.rightStyle(), currentTick, 6.5F));
+                        -106.0F, +106.0F, +42.0F, 3.05F, 0.72F, 0.08F, 0.25F, 0.65F, style, currentTick, 3.5F, true));
+                RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
+                        +106.0F, -106.0F, -42.0F, 3.05F, 0.72F, 0.08F, 0.25F, 0.65F, style, currentTick + 1L, 3.5F, true));
+            }
+            case 4 -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
+                    +104.0F, -104.0F, -46.0F, 2.95F, 0.72F, 0.12F, 0.22F, 0.65F, style, currentTick, 3.5F, true));
+            case 5 -> {
+                RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
+                        -48.0F, +48.0F, +12.0F, 3.50F, 0.62F, 0.05F, 0.74F, 0.65F, style, currentTick, 3.5F, true));
+                WAVES.add(new IncarnationWave(x, y, z, p.yawDeg(), p.pitchDeg(), 3.4F, style, currentTick, 4.0F));
+            }
+            case 6 -> {
+                RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
+                        -126.0F, +126.0F, +45.0F, 3.75F, 0.84F, 0.10F, 0.36F, 0.65F, style, currentTick, 3.5F, true));
+                RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
+                        +126.0F, -126.0F, -45.0F, 3.75F, 0.84F, 0.10F, 0.36F, 0.65F, style, currentTick + 1L, 3.5F, true));
             }
             default -> RIBBONS.add(new SlashRibbon(p.playerId(), x, y, z, p.yawDeg(), p.pitchDeg(),
-                    -104.0F, +104.0F, +32.0F, 3.00F, 0.78F, 0.06F, 0.22F, 0.64F, p.rightStyle(), currentTick, 6.0F, true));
+                    -104.0F, +104.0F, +38.0F, 2.95F, 0.72F, 0.06F, 0.22F, 0.65F, style, currentTick, 3.5F, true));
         }
     }
 
@@ -801,12 +639,11 @@ public final class KiritoVfxRenderer {
 
     public static void renderWorld(WorldRenderContext context, long currentTick) {
         float partialTick = context.tickCounter().getGameTimeDeltaPartialTick(true);
-        boolean hasCrossBlock = DualBladeSkillRenderer.anyPlayerCrossBlocking(partialTick);
-        if (!hasCrossBlock && RIBBONS.isEmpty() && WAVES.isEmpty()
+        if (RIBBONS.isEmpty() && WAVES.isEmpty()
                 && NS_DOMAINS.isEmpty() && NS_TARGET_ROOTS.isEmpty() && NS_CONVERGENCE.isEmpty() && NS_VORPALS.isEmpty()
                 && BR_DOMAINS.isEmpty() && BR_ROSES.isEmpty() && BR_SHATTERS.isEmpty() && BR_SONIC_LEAPS.isEmpty()
                 && DB_BACK_SIGILS.isEmpty() && DB_VORTICES.isEmpty() && DB_CAGE_ARCS.isEmpty() && DB_X_WAVES.isEmpty()
-                && DB_PARRY_FLASHES.isEmpty() && DB_ECLIPSE_HALOS.isEmpty()) {
+                && DB_ECLIPSE_HALOS.isEmpty()) {
             return;
         }
         double now = SmoothAnimMath.exactTime(currentTick, partialTick);
@@ -824,9 +661,9 @@ public final class KiritoVfxRenderer {
                 || !NS_CONVERGENCE.isEmpty() || !NS_VORPALS.isEmpty();
         boolean hasBlueRose = !BR_DOMAINS.isEmpty() || !BR_ROSES.isEmpty()
                 || !BR_SHATTERS.isEmpty() || !BR_SONIC_LEAPS.isEmpty();
-        boolean hasDual = hasCrossBlock || !DB_BACK_SIGILS.isEmpty() || !DB_VORTICES.isEmpty()
+        boolean hasDual = !DB_BACK_SIGILS.isEmpty() || !DB_VORTICES.isEmpty()
                 || !DB_CAGE_ARCS.isEmpty() || !DB_X_WAVES.isEmpty()
-                || !DB_PARRY_FLASHES.isEmpty() || !DB_ECLIPSE_HALOS.isEmpty();
+                || !DB_ECLIPSE_HALOS.isEmpty();
 
         Matrix4f viewMat = poseStack.last().pose();
 
@@ -843,13 +680,13 @@ public final class KiritoVfxRenderer {
             }
             if (hasDual) {
                 DualBladeSkillRenderer.renderSolidBatch(viewMat, solidVc, camera, camPos, now, partialTick,
-                        DB_BACK_SIGILS, DB_VORTICES, DB_CAGE_ARCS, DB_X_WAVES, DB_PARRY_FLASHES, DB_ECLIPSE_HALOS);
+                        DB_BACK_SIGILS, DB_VORTICES, DB_CAGE_ARCS, DB_X_WAVES, DB_ECLIPSE_HALOS);
             }
         }
 
         // PASS 2: Single-Batch GLOW_ADD (nhẹ nhàng, KHÔNG gây lóa mù màn hình khi nổ băng!)
         boolean hasDualGlow = !DB_VORTICES.isEmpty() || !DB_CAGE_ARCS.isEmpty() || !DB_X_WAVES.isEmpty()
-                || !DB_PARRY_FLASHES.isEmpty() || !DB_ECLIPSE_HALOS.isEmpty();
+                || !DB_ECLIPSE_HALOS.isEmpty();
         boolean hasGlow = !NS_DOMAINS.isEmpty() || !NS_CONVERGENCE.isEmpty() || !NS_VORPALS.isEmpty()
                 || !BR_SONIC_LEAPS.isEmpty() || hasDualGlow;
         if (hasGlow) {
@@ -863,7 +700,7 @@ public final class KiritoVfxRenderer {
             }
             if (hasDualGlow) {
                 DualBladeSkillRenderer.renderGlowBatch(viewMat, glowVc, camera, camPos, now, partialTick,
-                        DB_VORTICES, DB_CAGE_ARCS, DB_X_WAVES, DB_PARRY_FLASHES, DB_ECLIPSE_HALOS);
+                        DB_VORTICES, DB_CAGE_ARCS, DB_X_WAVES, DB_ECLIPSE_HALOS);
             }
         }
 
@@ -892,7 +729,6 @@ public final class KiritoVfxRenderer {
         for (int i = DB_BACK_SIGILS.size() - 1; i >= 0; i--) if ((now - DB_BACK_SIGILS.get(i).startTick) >= DB_BACK_SIGILS.get(i).durationTicks) DB_BACK_SIGILS.remove(i);
         for (int i = DB_VORTICES.size() - 1; i >= 0; i--) if ((now - DB_VORTICES.get(i).startTick) >= DB_VORTICES.get(i).durationTicks) DB_VORTICES.remove(i);
         for (int i = DB_X_WAVES.size() - 1; i >= 0; i--) if ((now - DB_X_WAVES.get(i).startTick) >= DB_X_WAVES.get(i).durationTicks) DB_X_WAVES.remove(i);
-        for (int i = DB_PARRY_FLASHES.size() - 1; i >= 0; i--) if ((now - DB_PARRY_FLASHES.get(i).startTick) >= DB_PARRY_FLASHES.get(i).durationTicks) DB_PARRY_FLASHES.remove(i);
         for (int i = DB_ECLIPSE_HALOS.size() - 1; i >= 0; i--) {
             DualBladeSkillRenderer.EclipseHalo h = DB_ECLIPSE_HALOS.get(i);
             boolean done = (h.shatterTick >= 0L) ? ((now - h.shatterTick) >= 2.0) : ((now - h.startTick) >= h.durationTicks);
@@ -929,7 +765,8 @@ public final class KiritoVfxRenderer {
             SlashRibbon arc = RIBBONS.get(idx);
             if (now < arc.startTick) continue;
             float age = Mth.clamp((float) ((now - arc.startTick) / arc.durationTicks), 0.0F, 1.0F);
-            float fade = SmoothAnimMath.envelope(age, 0.14F, 0.58F);
+            // Lóe sáng cực nhanh đầu vệt chém rồi tan êm từ alpha 0.65 -> 0.0 trong đúng 4 ticks!
+            float fade = (age < 0.08F) ? SmoothAnimMath.smoothstep(age / 0.08F) : (1.0F - SmoothAnimMath.easeInQuad((age - 0.08F) / 0.92F));
             if (fade <= 0.01F) continue;
 
             double cx = arc.fx, cy = arc.fy, cz = arc.fz;
@@ -945,11 +782,11 @@ public final class KiritoVfxRenderer {
 
             boolean lowLod = isFarLod(camPos, cx, cy, cz);
             boolean fullCircle = Math.abs(arc.endDeg - arc.startDeg) > 280.0F;
-            float uHead = Mth.clamp(age / (fullCircle ? 0.48F : 0.36F), 0.0F, 1.0F);
-            float sweep = SmoothAnimMath.easeOutQuart(uHead);
+            float uHead = Mth.clamp(age / (fullCircle ? 0.52F : 0.42F), 0.0F, 1.0F);
+            float sweep = SmoothAnimMath.easeOutQuint(uHead);
             float curEnd = Mth.lerp(sweep, arc.startDeg, arc.endDeg);
             float curStart = Mth.lerp(
-                    SmoothAnimMath.easeInOutCubic(Mth.clamp((age - (fullCircle ? 0.22F : 0.15F)) / 0.78F, 0.0F, 1.0F)),
+                    SmoothAnimMath.easeInOutCubic(Mth.clamp((age - (fullCircle ? 0.22F : 0.14F)) / 0.80F, 0.0F, 1.0F)),
                     arc.startDeg, arc.endDeg);
 
             poseStack.pushPose();
@@ -985,8 +822,8 @@ public final class KiritoVfxRenderer {
                 float ox1 = Mth.sin(a1) * rOuter, oz1 = Mth.cos(a1) * rOuter;
                 float ix1 = Mth.sin(a1) * ri1, iz1 = Mth.cos(a1) * ri1;
 
-                int alphaOut = Mth.clamp(Math.round(baseAlpha * (0.42F + 0.58F * Math.max(env0, env1))), 0, 210);
-                int alphaIn  = Mth.clamp(Math.round(alphaOut * 0.78F), 0, 175);
+                int alphaOut = Mth.clamp(Math.round(baseAlpha * (0.35F + 0.65F * Math.max(env0, env1))), 0, 170);
+                int alphaIn  = Mth.clamp(Math.round(alphaOut * 0.72F), 0, 130);
                 addUvGradQuad(vc, mat, ix0, 0.0F, iz0, ox0, 0.0F, oz0, ox1, 0.0F, oz1, ix1, 0.0F, iz1,
                         u0, u1, inRgb[0], inRgb[1], inRgb[2], alphaIn, outRgb[0], outRgb[1], outRgb[2], alphaOut);
             }

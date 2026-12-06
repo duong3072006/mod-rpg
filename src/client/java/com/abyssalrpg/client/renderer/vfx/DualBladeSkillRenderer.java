@@ -1,16 +1,11 @@
 package com.abyssalrpg.client.renderer.vfx;
 
-import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
-import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
-import com.abyssalrpg.combat.KiritoDualBladesHandler;
-import com.abyssalrpg.registry.ModItems;
 import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -20,14 +15,11 @@ import static com.abyssalrpg.client.renderer.vfx.KiritoVfxLut.*;
 
 /**
  * Renderer gom batch duy nhất (**Single-Batch, Zero `pushPose/popPose`, Precomputed LUT, Distance LOD > 18b**)
- * cho toàn bộ hệ thống Song Kiếm Kirito chuẩn anime *SAO: Alicization — War of Underworld (Season 4)*:
- * - **Cross Block Shield Sigil:** Vòng ấn Sacred Arts phòng thủ mỏng (`R = 1.1b`, `alpha 0.35`, nửa Vàng-Tím nửa Xanh Băng)
- *   xoay nhẹ trước giao điểm chữ X khi giữ `[RMB]`.
- * - **Perfect Parry Clash Flash:** Tia lóe sáng vàng kim (`#FFD54F`) – xanh băng (`#00E5FF`) tại giao điểm kiếm.
+ * cho toàn bộ kỹ năng Song Kiếm Kirito chuẩn anime *SAO: Alicization — War of Underworld (Season 4)*:
  * - **`[RMB]` Double Circular (`6.0b`):** 2 vòng lốc xoáy chém đồng tâm (ngoài Đen tuyền `#0A0214` viền vàng kim `#FFD54F`,
  *   trong Xanh băng `#00E5FF` viền trắng `#FFFFFF`).
  * - **`[R]` Starburst Stream (`16 Liên Trảm`):** Vòng ấn Sacred Arts nhị nguyên (nửa Đen-Vàng, nửa Xanh Băng) sau lưng,
- *   lồng 16 vết chém 3D (Đen-Vàng & Xanh-Trắng) và sóng kiếm khí chữ X khổng lồ (`4.5b`) vỡ tan thành pha lê.
+ *   lồng 16 vết chém 3D (Đen-Vàng & Xanh-Trắng) và sóng kiếm khí chữ X khổng lồ (`4.5b`).
  * - **`[Shift + R]` The Eclipse (`27 Liên Trảm`):** Vòng hào quang **Nhật Thực** (lõi đen tuyền `#05000B`, vành vàng rực `#FFD54F`
  *   & cung trăng xanh băng `#00E5FF`) bao quanh mục tiêu + 27 vết chém siêu tốc + đòn Bổ Chéo Kép chốt hạ!
  */
@@ -102,18 +94,6 @@ final class DualBladeSkillRenderer {
         }
     }
 
-    static final class ParryClashFlash {
-        final double x, y, z;
-        final float yawDeg;
-        final long startTick;
-        final float durationTicks;
-
-        ParryClashFlash(double x, double y, double z, float yawDeg, long startTick, float durationTicks) {
-            this.x = x; this.y = y; this.z = z;
-            this.yawDeg = yawDeg; this.startTick = startTick; this.durationTicks = durationTicks;
-        }
-    }
-
     static final class EclipseHalo {
         final int playerId;
         final double cx, cy, cz;
@@ -143,15 +123,12 @@ final class DualBladeSkillRenderer {
                                  List<BinaryVortex> vortices,
                                  List<SphericalCageArc> cageArcs,
                                  List<StarburstXWave> xWaves,
-                                 List<ParryClashFlash> parryFlashes,
                                  List<EclipseHalo> eclipseHalos) {
-        renderCrossBlockSigils(viewMat, vc, camera, camPos, now, partialTick);
         if (!backSigils.isEmpty())   renderDualBackSigils(viewMat, vc, camera, camPos, now, partialTick, backSigils);
         if (!vortices.isEmpty())     renderBinaryVortices(viewMat, vc, camera, camPos, now, partialTick, vortices, false);
         if (!eclipseHalos.isEmpty()) renderEclipseHalos(viewMat, vc, camera, camPos, now, eclipseHalos, false);
         if (!cageArcs.isEmpty())     renderSphericalCage(viewMat, vc, camera, camPos, now, cageArcs, false);
         if (!xWaves.isEmpty())       renderStarburstXWaves(viewMat, vc, camera, camPos, now, xWaves, false);
-        if (!parryFlashes.isEmpty()) renderParryFlashes(viewMat, vc, camera, camPos, now, parryFlashes, false);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -163,77 +140,11 @@ final class DualBladeSkillRenderer {
                                 List<BinaryVortex> vortices,
                                 List<SphericalCageArc> cageArcs,
                                 List<StarburstXWave> xWaves,
-                                List<ParryClashFlash> parryFlashes,
                                 List<EclipseHalo> eclipseHalos) {
         if (!vortices.isEmpty())     renderBinaryVortices(viewMat, vc, camera, camPos, now, partialTick, vortices, true);
         if (!eclipseHalos.isEmpty()) renderEclipseHalos(viewMat, vc, camera, camPos, now, eclipseHalos, true);
         if (!cageArcs.isEmpty())     renderSphericalCage(viewMat, vc, camera, camPos, now, cageArcs, true);
         if (!xWaves.isEmpty())       renderStarburstXWaves(viewMat, vc, camera, camPos, now, xWaves, true);
-        if (!parryFlashes.isEmpty()) renderParryFlashes(viewMat, vc, camera, camPos, now, parryFlashes, true);
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // 0. CROSS BLOCK DEFENSIVE SACRED ARTS SIGIL (R = 1.1b, alpha 0.35, nửa Vàng-Tím / Xanh Băng)
-    // ─────────────────────────────────────────────────────────────────────────
-
-    static boolean anyPlayerCrossBlocking(float partialTick) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) return false;
-        List<? extends Player> players = mc.level.players();
-        for (int i = 0; i < players.size(); i++) {
-            Player p = players.get(i);
-            if (!p.isAlive() || p.isSpectator() || !KiritoDualBladesHandler.isKiritoTwinBlades(p)) continue;
-            float g = getDualGuardBlend(p, partialTick);
-            if (g > 0.04F) return true;
-        }
-        return false;
-    }
-
-    private static float getDualGuardBlend(Player p, float pt) {
-        if (p.getMainHandItem().is(ModItems.NIGHT_SKY_BLADE)) {
-            return NightSkyMixinBridge.getGuardBlend(p.getId(), pt);
-        }
-        if (p.getMainHandItem().is(ModItems.BLUE_ROSE_SWORD)) {
-            return BlueRoseMixinBridge.getGuardBlend(p.getId(), pt);
-        }
-        return 0.0F;
-    }
-
-    private static void renderCrossBlockSigils(Matrix4f mat, VertexConsumer vc, Camera camera, Vec3 camPos,
-                                               double now, float partialTick) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) return;
-        List<? extends Player> players = mc.level.players();
-        for (int i = 0; i < players.size(); i++) {
-            Player p = players.get(i);
-            if (!p.isAlive() || p.isSpectator() || !KiritoDualBladesHandler.isKiritoTwinBlades(p)) continue;
-            float guard = getDualGuardBlend(p, partialTick);
-            if (guard <= 0.04F) continue;
-            // Khi ở góc nhìn thứ nhất của chính người chơi, đẩy vòng ấn ra thêm một chút để không chắn sát mắt
-            boolean isLocalFpp = (p == mc.player && mc.options.getCameraType().isFirstPerson());
-
-            float yawDeg = Mth.rotLerp(partialTick, p.yRotO, p.getYRot());
-            float yr = yawDeg * Mth.DEG_TO_RAD;
-            float fx = -Mth.sin(yr), fz = Mth.cos(yr);
-            float lx =  Mth.cos(yr), lz = Mth.sin(yr);
-
-            float fwdDist = isLocalFpp ? 1.25F : 0.92F;
-            double cx = Mth.lerp(partialTick, p.xo, p.getX()) + fx * fwdDist;
-            double cy = Mth.lerp(partialTick, p.yo, p.getY()) + p.getBbHeight() * (isLocalFpp ? 0.72 : 0.65);
-            double cz = Mth.lerp(partialTick, p.zo, p.getZ()) + fz * fwdDist;
-            if (!VfxRenderHelper.isSphereInRange(camera, camPos, cx, cy, cz, 1.5, MAX_VFX_DIST)) continue;
-
-            boolean lowLod = isFarLod(camPos, cx, cy, cz);
-            float scale = SmoothAnimMath.easeOutBack(Mth.clamp(guard, 0.0F, 1.0F));
-            float rad = 1.10F * Mth.clamp(scale, 0.15F, 1.03F);
-            float spinRad = (float) (now * 0.045);
-            int alpha = Mth.clamp(Math.round((isLocalFpp ? 68.0F : 90.0F) * guard), 0, 96); // ~alpha 0.35 mỏng tinh tế!
-
-            emitSacredArtsSigil(vc, mat,
-                    (float) (cx - camPos.x), (float) (cy - camPos.y), (float) (cz - camPos.z),
-                    lx, 0.0F, lz, 0.0F, 1.0F, 0.0F,
-                    rad, spinRad, alpha, RGB_SIGIL_BRIGHT, RGB_BLUE_ROSE, SIGIL_MODE_DUAL_GOLD_VIOLET, lowLod);
-        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -601,74 +512,7 @@ final class DualBladeSkillRenderer {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 5. PERFECT PARRY CLASH FLASH (TIA LÓE SÁNG VÀNG KIM – XANH BĂNG TẠI GIAO ĐIỂM X)
-    // ─────────────────────────────────────────────────────────────────────────
-
-    private static void renderParryFlashes(Matrix4f mat, VertexConsumer vc, Camera camera, Vec3 camPos,
-                                           double now, List<ParryClashFlash> flashes, boolean glowPass) {
-        for (int idx = 0; idx < flashes.size(); idx++) {
-            ParryClashFlash pf = flashes.get(idx);
-            float age = Mth.clamp((float) ((now - pf.startTick) / pf.durationTicks), 0.0F, 1.0F);
-            float fade = 1.0F - SmoothAnimMath.easeInOutCubic(age);
-            if (fade <= 0.01F) continue;
-            if (!VfxRenderHelper.isSphereInRange(camera, camPos, pf.x, pf.y, pf.z, 2.2, MAX_VFX_DIST)) continue;
-
-            float cx = (float) (pf.x - camPos.x);
-            float cy = (float) (pf.y - camPos.y);
-            float cz = (float) (pf.z - camPos.z);
-            float yr = pf.yawDeg * Mth.DEG_TO_RAD;
-            float lx = Mth.cos(yr), lz = Mth.sin(yr);
-
-            float expand = SmoothAnimMath.easeOutExpo(age);
-            // 1. Vòng xung kích va chạm thanh mảnh chia 2 sắc Vàng kim (#FFD54F) – Xanh băng (#00E5FF)
-            if (!glowPass) {
-                float rOut = Mth.lerp(expand, 0.16F, 1.42F);
-                float rIn  = Math.max(0.05F, rOut - Mth.lerp(age, 0.12F, 0.03F));
-                int ringA  = Mth.clamp(Math.round(215.0F * fade), 0, 225);
-                for (int i = 0; i < 18; i++) {
-                    float c0 = RING18_COS[i], s0 = RING18_SIN[i];
-                    float c1 = RING18_COS[i + 1], s1 = RING18_SIN[i + 1];
-                    int[] col = ((c0 + c1) >= 0.0F) ? RGB_ICE_CYAN : RGB_GOLD;
-                    addSolidQuad(vc, mat,
-                            cx + lx * (c0 * rIn),  cy + s0 * rIn,  cz + lz * (c0 * rIn),
-                            cx + lx * (c0 * rOut), cy + s0 * rOut, cz + lz * (c0 * rOut),
-                            cx + lx * (c1 * rOut), cy + s1 * rOut, cz + lz * (c1 * rOut),
-                            cx + lx * (c1 * rIn),  cy + s1 * rIn,  cz + lz * (c1 * rIn),
-                            col[0], col[1], col[2], ringA);
-                }
-            }
-
-            // 2. Tia lóe sáng chéo 8 hướng vàng kim & xanh băng rực sắc tại giao điểm 2 kiếm!
-            float rayLen = Mth.lerp(expand, 0.25F, 1.65F);
-            float rayW   = Mth.lerp(age, glowPass ? 0.11F : 0.065F, 0.012F);
-            int rayA     = Mth.clamp(Math.round((glowPass ? 185.0F : 235.0F) * fade), 0, 245);
-            for (int r = 0; r < 8; r++) {
-                float ang = (Mth.TWO_PI * r) / 8.0F + 0.39F;
-                float ca = Mth.cos(ang), sa = Mth.sin(ang);
-                float len = rayLen * ((r % 2 == 0) ? 1.0F : 0.62F);
-                float dx = lx * ca, dy = sa, dz = lz * ca;
-                float px = -lx * sa * rayW, py = ca * rayW, pz = -lz * sa * rayW;
-                int[] col = (r % 2 == 0) ? RGB_GOLD : RGB_ICE_CYAN;
-                float tx = cx + dx * len, ty = cy + dy * len, tz = cz + dz * len;
-                if (glowPass) {
-                    addBeamGradQuad(vc, mat,
-                            cx - px, cy - py, cz - pz, cx + px, cy + py, cz + pz,
-                            tx, ty, tz, tx, ty, tz,
-                            0.0F, 1.0F, RGB_SNOW_WHITE[0], RGB_SNOW_WHITE[1], RGB_SNOW_WHITE[2], rayA,
-                            col[0], col[1], col[2], 0);
-                } else {
-                    addSolidGradQuad(vc, mat,
-                            cx - px, cy - py, cz - pz, cx + px, cy + py, cz + pz,
-                            tx, ty, tz, tx, ty, tz,
-                            RGB_SNOW_WHITE[0], RGB_SNOW_WHITE[1], RGB_SNOW_WHITE[2], rayA,
-                            col[0], col[1], col[2], 0);
-                }
-            }
-        }
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // 6. THE ECLIPSE HALO (VÒNG HÀO QUANG NHẬT THỰC: LÕI ĐEN TUYỀN VIỀN VÀNG RỰC & XANH BĂNG)
+    // 5. THE ECLIPSE HALO (VÒNG HÀO QUANG NHẬT THỰC: LÕI ĐEN TUYỀN VIỀN VÀNG RỰC & XANH BĂNG)
     // ─────────────────────────────────────────────────────────────────────────
 
     private static void renderEclipseHalos(Matrix4f mat, VertexConsumer vc, Camera camera, Vec3 camPos,

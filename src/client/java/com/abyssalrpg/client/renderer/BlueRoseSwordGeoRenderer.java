@@ -31,13 +31,17 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
  *   qua {@link BlueRoseScabbardFeatureRenderer} và {@link #renderHipScabbard}.
  */
 public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwordItem> {
-    /** Góc nhìn thứ 3 (F5): tỷ lệ cân đối sắc nét (`0.98F`, `length = 1.00F`, chuẩn hóa geo v3 `0.78F` khớp 1:1 Night-Sky). */
-    public static final float THIRD_PERSON_SCALE = 0.98F;
-    public static final float THIRD_PERSON_LENGTH_MULT = 1.00F;
+    /** Góc nhìn thứ 3 (F5): giữ nguyên 100% chiều rộng & độ dày (`1.0F`), CHỈ thu ngắn trục chiều dài Y về `0.72F` (chuẩn hóa geo v3 `0.78F`). */
+    public static final float THIRD_PERSON_SCALE = 1.00F;
+    public static final float THIRD_PERSON_LENGTH_MULT = 0.72F;
+    /** Dịch tâm cầm nắm dọc trục Y để lòng bàn tay ôm sát ngay dưới cụm Hoa Hồng chắn tay, đuôi chuôi nhô ~0.12 block sau nắm đấm. */
+    public static final float THIRD_PERSON_GRIP_Y = -0.040F;
+    public static final float FPP_GRIP_Y = +0.020F;
     public static final float GEO_LENGTH_NORM = 0.78F;
     public static final float BLADE_DEPTH_X = 1.00F;
     public static final float BLADE_WIDTH_Z = 1.00F;
-    private static final float BACK_SCABBARD_SCALE = 0.56F;
+    private static final float BACK_SCABBARD_SCALE = 0.72F;
+    private static final float BACK_SCABBARD_LENGTH_MULT = 0.72F;
 
     private static int currentRenderEntityId = -1;
     private static @Nullable BlueRoseSwordGeoRenderer instance;
@@ -109,7 +113,8 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
             poseStack.translate(0.5F, 0.5F, 0.5F);
             poseStack.mulPose(Axis.ZP.rotationDegrees(-45.0F));
             poseStack.mulPose(Axis.YP.rotationDegrees(90.0F));
-            poseStack.scale(0.54F, 0.54F, 0.54F);
+            // Co trục chiều dài Y = 0.72F trong không gian cục bộ (áp trước góc xoay -45° -> 0% méo hình bình hành!)
+            poseStack.scale(0.54F, 0.54F * THIRD_PERSON_LENGTH_MULT, 0.54F);
             poseStack.translate(0.0F, -14.25F / 16.0F, 0.0F);
             poseStack.translate(-0.5F, -0.5F, -0.5F);
             renderVariant(stack, transformType, poseStack, bufferSource, LightTexture.FULL_BRIGHT, packedOverlay,
@@ -127,12 +132,12 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
             if (transformType == ItemDisplayContext.FIXED) {
                 poseStack.mulPose(Axis.ZP.rotationDegrees(-45.0F));
                 poseStack.mulPose(Axis.YP.rotationDegrees(90.0F));
-                poseStack.scale(0.56F, 0.56F, 0.56F);
+                poseStack.scale(0.56F, 0.56F * THIRD_PERSON_LENGTH_MULT, 0.56F);
                 poseStack.translate(0.0F, -14.25F / 16.0F, 0.0F);
             } else {
-                poseStack.scale(0.52F, 0.52F, 0.52F);
                 poseStack.mulPose(Axis.YP.rotationDegrees(18.0F));
                 poseStack.mulPose(Axis.XP.rotationDegrees(-12.0F));
+                poseStack.scale(0.52F, 0.52F * THIRD_PERSON_LENGTH_MULT, 0.52F);
                 poseStack.translate(0.0F, -6.0F / 16.0F, 0.0F);
             }
             poseStack.translate(-0.5F, -0.5F, -0.5F);
@@ -149,7 +154,7 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
                 || transformType == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
 
         if (isFirstPerson) {
-            // Nhánh dự phòng cho tay phụ — đồng bộ tư thế FPP lộ tay nắm chuôi (`scale 0.76F`)
+            // Nhánh dự phòng cho tay phụ — đồng bộ FPP rộng/dày 1.0F × dài 0.72F, ôm khít dưới cụm Hoa Hồng
             float side = isLeftHand ? -1.0F : 1.0F;
             NightSkyFirstPersonRigRenderer.HandFppPose p = isLeftHand
                     ? NightSkyFirstPersonRigRenderer.IDLE_LEFT
@@ -166,6 +171,7 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
             poseStack.mulPose(Axis.XP.rotationDegrees(p.pitch()));
             poseStack.mulPose(Axis.ZP.rotationDegrees(p.roll()));
             poseStack.mulPose(Axis.YP.rotationDegrees(p.bladeTwist()));
+            poseStack.translate(0.0F, FPP_GRIP_Y, 0.0F);
             poseStack.scale(NightSkyFirstPersonRigRenderer.FPP_SWORD_SCALE * BLADE_DEPTH_X,
                     NightSkyFirstPersonRigRenderer.FPP_SWORD_SCALE
                             * NightSkyFirstPersonRigRenderer.FPP_SWORD_LENGTH_MULT * GEO_LENGTH_NORM,
@@ -190,8 +196,10 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
             }
         }
 
+        // Third-Person F5: giữ nguyên rộng/dày `1.0F`, CHỈ co chiều dài trục Y về `0.72F` + căn Grip Pivot ôm sát Hoa Hồng chắn tay
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
+        poseStack.translate(0.0F, THIRD_PERSON_GRIP_Y, 0.0F);
         poseStack.scale(THIRD_PERSON_SCALE * BLADE_DEPTH_X,
                 THIRD_PERSON_SCALE * THIRD_PERSON_LENGTH_MULT * GEO_LENGTH_NORM,
                 THIRD_PERSON_SCALE * BLADE_WIDTH_Z);
@@ -214,12 +222,14 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
         BlueRoseSwordGeoRenderer renderer = getOrCreateInstance();
 
         poseStack.pushPose();
-        poseStack.translate(rightShoulderMirror ? -0.30F : +0.30F, 0.14F, rightShoulderMirror ? +0.20F : +0.25F);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(rightShoulderMirror ? -34.0F : +34.0F));
+        poseStack.translate(rightShoulderMirror ? -0.26F : +0.26F, 0.13F, rightShoulderMirror ? +0.185F : +0.220F);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(rightShoulderMirror ? -36.0F : +36.0F));
         poseStack.mulPose(Axis.XP.rotationDegrees(+14.0F + 12.0F * Mth.clamp(sprintBlend, 0.0F, 1.0F)));
         poseStack.mulPose(Axis.YP.rotationDegrees(90.0F));
-        poseStack.scale(BACK_SCABBARD_SCALE, BACK_SCABBARD_SCALE, BACK_SCABBARD_SCALE);
-        poseStack.scale(1.15F, 1.18F * GEO_LENGTH_NORM, 1.15F);
+        // Đồng bộ bao kiếm sau lưng: giữ nguyên độ rộng/dày (1.0F) và co riêng trục chiều dài Y = 0.72F trước các phép xoay!
+        poseStack.scale(BACK_SCABBARD_SCALE,
+                BACK_SCABBARD_SCALE * BACK_SCABBARD_LENGTH_MULT * GEO_LENGTH_NORM,
+                BACK_SCABBARD_SCALE);
         poseStack.translate(0.0F, -4.4F / 16.0F, 0.0F);
 
         poseStack.pushPose();

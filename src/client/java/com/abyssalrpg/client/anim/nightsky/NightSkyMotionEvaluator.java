@@ -58,22 +58,6 @@ public final class NightSkyMotionEvaluator {
         }
 
         /**
-         * Tư thế đỡ kiếm Hold RMB ở F5: nâng lưỡi kiếm chéo chắn ngang trước ngực (từ
-         * hông phải chéo lên vai trái), đầu thẳng 0°.
-         */
-        public static NightSkyPoseFrame guardPose() {
-                return NightSkyPoseFrame.ofDegrees(
-                                -1.4f,
-                                10.0f, -18.0f, 1.5f,
-                                -8.0f, 18.0f,
-                                -56.0f, 40.0f, -22.0f, -58.0f,
-                                -22.0f, 16.0f, -14.0f, -42.0f,
-                                -20.0f, 8.0f, 9.0f,
-                                20.0f, -8.0f, -9.0f,
-                                26.0f, -24.0f, -78.0f);
-        }
-
-        /**
          * Tư thế tra kiếm vào vỏ xanh navy bên hông trái: vai thả lỏng tự nhiên, tay
          * trái đặt nhẹ gần vỏ kiếm.
          */
@@ -125,9 +109,6 @@ public final class NightSkyMotionEvaluator {
                 if (airBlend > 0.001f && sheatheBlend < 0.85f) {
                         base = NightSkyPoseFrame.lerp(base, airbornePose(verticalVelocity),
                                         smoothStep(airBlend) * (1.0f - sheatheBlend * 0.7f));
-                }
-                if (guardBlend > 0.001f) {
-                        base = NightSkyPoseFrame.lerp(base, guardPose(), smoothStep(guardBlend));
                 }
 
                 if (activeAction == null || actionProgress <= 0.0f || actionProgress >= 1.0f) {
@@ -285,16 +266,8 @@ public final class NightSkyMotionEvaluator {
                                                                 easeOutExpo((t - 0.35f) / 0.65f));
                         }
 
-            // Phản lực gạt đòn khi Parry thành công!
-            case PARRY_DEFLECT -> blendHit(guardPose(),
-                    NightSkyPoseFrame.ofDegrees(-1.8f, 10.0f, 14.0f, -3.5f, -8.0f, -14.0f,
-                            -82.0f, -18.0f, 18.0f, -34.0f, -12.0f, 22.0f, -20.0f, -34.0f,
-                            -22.0f, 8.0f, 9.0f, 22.0f, -8.0f, -9.0f, -26.0f, -18.0f, -22.0f),
-                    guardPose(), t, 0.25f, 0.60f, 0.72f);
-
-            case DOUBLE_CIRCULAR, STARBURST_STREAM, THE_ECLIPSE,
-                 DUAL_1, DUAL_2, DUAL_3, DUAL_4, DUAL_5,
-                 DUAL_6, DUAL_7, DUAL_8, DUAL_9, DUAL_10 -> base;
+            case ATTACK_6, DOUBLE_CIRCULAR, STARBURST_STREAM, THE_ECLIPSE,
+                 DUAL_1, DUAL_2, DUAL_3, DUAL_4, DUAL_5, DUAL_6 -> base;
         };
     }
 

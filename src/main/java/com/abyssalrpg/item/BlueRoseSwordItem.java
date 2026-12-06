@@ -25,7 +25,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.Tool;
@@ -186,22 +185,12 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
     }
 
     @Override
-    public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return 72000;
-    }
-
-    @Override
-    public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.NONE;
-    }
-
-    @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResultHolder.pass(stack);
         }
-        // Global Cast Lock: chặn hoàn toàn đỡ đòn hoặc bấm skill chồng khi đang thi triển chiêu!
+        // Global Cast Lock: chặn bấm skill chồng khi đang thi triển chiêu!
         if (!level.isClientSide && player instanceof ServerPlayer sp
                 && com.abyssalrpg.combat.KiritoDualBladesHandler.isCastLocked(sp, level.getGameTime())) {
             return InteractionResultHolder.fail(stack);
@@ -209,37 +198,13 @@ public final class BlueRoseSwordItem extends Item implements GeoItem {
         if (level.isClientSide && clientCastLockCheck.getAsBoolean()) {
             return InteractionResultHolder.fail(stack);
         }
-        // Shift + RMB: tung ngay Skill 1 (Đơn kiếm: Sonic Leap | Song kiếm: Double Circular)
-        if (player.isShiftKeyDown()) {
-            if (!level.isClientSide && player instanceof ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel sl) {
-                BlueRoseCombatHandler.tryCastWeaponArt(sp, sl, stack, 1);
-            }
-            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        // Bấm RMB: kích hoạt trực tiếp Skill [RMB] (Đơn kiếm: Sonic Leap | Song kiếm: Double Circular, CD cố định 6.0s)!
+        if (!level.isClientSide && player instanceof ServerPlayer sp
+                && level instanceof net.minecraft.server.level.ServerLevel sl) {
+            boolean casted = BlueRoseCombatHandler.tryCastWeaponArt(sp, sl, stack, 1);
+            return casted ? InteractionResultHolder.success(stack) : InteractionResultHolder.fail(stack);
         }
-        // Giữ RMB = Đỡ Kiếm & Perfect Parry (5 ticks); nhấp nhanh RMB (<= 4 ticks) = Skill 1!
-        if (level.isClientSide) {
-            player.startUsingItem(hand);
-            return InteractionResultHolder.consume(stack);
-        }
-        if (player instanceof ServerPlayer sp) {
-            BlueRoseCombatHandler.onStartGuard(sp, stack);
-            player.startUsingItem(hand);
-        }
-        return InteractionResultHolder.consume(stack);
-    }
-
-    @Override
-    public void releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeCharged) {
-        if (level.isClientSide || !(entity instanceof ServerPlayer sp) || !(level instanceof net.minecraft.server.level.ServerLevel sl)) {
-            return;
-        }
-        int heldTicks = getUseDuration(stack, entity) - timeCharged;
-        boolean didBlockOrParry = BlueRoseCombatHandler.consumeDidBlockDuringGuard(sp);
-        BlueRoseCombatHandler.onReleaseGuard(sp, sl, heldTicks, didBlockOrParry);
-        if (heldTicks <= 4 && !didBlockOrParry
-                && !com.abyssalrpg.combat.KiritoDualBladesHandler.isCastLocked(sp, sl.getGameTime())) {
-            BlueRoseCombatHandler.tryCastWeaponArt(sp, sl, stack, 1);
-        }
+        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
     @Override

@@ -54,7 +54,7 @@ public final class BlueRoseClientState {
 
         boolean twin = KiritoDualBladesHandler.isKiritoTwinBlades(player);
         var opt = BlueRoseMixinBridge.onPlayerSwing(player);
-        boolean finisher = opt.map(t -> t.action() == BlueRoseActionType.DUAL_10 || t.action() == BlueRoseActionType.ATTACK_5).orElse(false);
+        boolean finisher = opt.map(t -> t.action() == BlueRoseActionType.DUAL_6 || t.action() == BlueRoseActionType.ATTACK_6).orElse(false);
         NightSkyClientState.recordLocalAttackPacing(twin, finisher);
 
         if (sendAirPacket) {
@@ -142,13 +142,6 @@ public final class BlueRoseClientState {
                 } else {
                     BlueRoseMixinBridge.setSyncedSheathed(pl.getId(), move == BlueRoseMoveType.SHEATHE);
                 }
-            }
-            return;
-        }
-
-        if (p.eventType() == BlueRoseSyncPayload.EVENT_PARRY) {
-            if (ent instanceof Player pl) {
-                BlueRoseMixinBridge.triggerSyncedMove(pl, BlueRoseMoveType.PARRY_DEFLECT);
             }
             return;
         }
