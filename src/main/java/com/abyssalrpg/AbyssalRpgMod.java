@@ -34,6 +34,8 @@ import com.abyssalrpg.registry.ModEntities;
 import com.abyssalrpg.registry.ModItems;
 import com.abyssalrpg.registry.ModSounds;
 import com.abyssalrpg.registry.ModStructures;
+import com.abyssalrpg.entity.boss.wezaemon.WezaemonRegistry;
+import com.abyssalrpg.weapon.cultivation.frostsword.FrostSwordRegistry;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -69,6 +71,8 @@ public class AbyssalRpgMod implements ModInitializer {
         ModBlockEntities.init();
         ModEntities.init();
         ModItems.init();
+        FrostSwordRegistry.init();
+        WezaemonRegistry.init();
         ModStructures.init();
         ModCreativeTab.init();
 
@@ -126,6 +130,6 @@ public class AbyssalRpgMod implements ModInitializer {
             CerberusArmorHandler.syncPlayerImmediate(player);
         });
 
-        LOGGER.info("Abyssal Spire RPG initialized — 13 Colossal Multi-Phase Bosses & 7 Mythic Boss Temples ready!");
+        LOGGER.info("Abyssal Spire RPG initialized — 8 Colossal Bosses & 8 Boss-Themed Mythic Temples ready!");
     }
 }

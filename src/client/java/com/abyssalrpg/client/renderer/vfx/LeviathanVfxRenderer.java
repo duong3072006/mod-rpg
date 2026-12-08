@@ -536,16 +536,9 @@ public final class LeviathanVfxRenderer {
         HEX_SPIKES.removeIf(e -> now - e.startTick >= e.durationTicks);
         VORTEX_FUNNELS.removeIf(e -> now - e.startTick >= e.durationTicks);
 
-        // PASS 1: Vòng phép thuật 2D kiểu Fairy Tail (Outer -> Inner tuần tự)
-        if (!FLAT_CIRCLES.isEmpty() || !VERTICAL_CIRCLES.isEmpty()) {
-            VertexConsumer outerVc = consumers.getBuffer(LevRenderTypes.MAGIC_OUTER);
-            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(outerVc, ps, cam, camPos, frustum, fc, now, false);
-            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(outerVc, ps, cam, camPos, frustum, vc, now, false);
-
-            VertexConsumer innerVc = consumers.getBuffer(LevRenderTypes.MAGIC_INNER);
-            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(innerVc, ps, cam, camPos, frustum, fc, now, true);
-            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(innerVc, ps, cam, camPos, frustum, vc, now, true);
-        }
+        // PASS 1: Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        FLAT_CIRCLES.clear();
+        VERTICAL_CIRCLES.clear();
 
         // PASS 2: Dòng chảy thủy nhiệt cuộn UV tốc độ cao (3-layer 24-seg Cones + Torpedo X-Ribbon Tails!)
         if (!NESTED_BEAMS.isEmpty() || !TORPEDOES.isEmpty()) {

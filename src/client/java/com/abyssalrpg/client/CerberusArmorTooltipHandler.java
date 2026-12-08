@@ -26,20 +26,6 @@ public final class CerberusArmorTooltipHandler {
             return;
         }
         Item item = stack.getItem();
-        if (item == ModItems.CERBERUS_HEART) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.cerberus_heart.desc")
-                    .withStyle(ChatFormatting.RED));
-            lines.add(Component.translatable("tooltip.abyssalrpg.cerberus_heart.source")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-            return;
-        }
-        if (item == ModItems.CERBERUS_HIDE) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.cerberus_hide.desc")
-                    .withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable("tooltip.abyssalrpg.cerberus_hide.source")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-            return;
-        }
         if (!(item instanceof CerberusArmorItem)) {
             return;
         }

@@ -94,20 +94,9 @@ public class MagicCircleEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
-        if (this.level().isClientSide) return;
-
-        ServerLevel serverLevel = (ServerLevel) this.level();
-        int charge = getChargeTicks();
-        if (!isErupted()) {
-            if (this.tickCount >= charge) {
-                detonate(serverLevel);
-            }
-        } else {
-            eruptedTicks++;
-            int fadeDuration = isSummonMode() ? 20 : 14;
-            if (eruptedTicks >= fadeDuration) {
-                this.discard();
-            }
+        if (!this.level().isClientSide) {
+            // Đã gỡ bỏ toàn bộ vòng phép thuật: tự hủy mọi thực thể cũ nạp từ world save!
+            this.discard();
         }
     }
 

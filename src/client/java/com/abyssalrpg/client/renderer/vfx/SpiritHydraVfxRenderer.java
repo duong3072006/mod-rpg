@@ -735,16 +735,9 @@ public final class SpiritHydraVfxRenderer {
             renderVanillaBlockFireCells(poseStack, consumers.getBuffer(HydraRenderTypes.VANILLA_BLOCK_FIRE), camera, camPos, clientTick);
         }
 
-        // PASS 3: VÒNG MA PHÁP TRẬN 2D FAIRY TAIL (Outer trước -> Inner sau, tuyệt đối không lồng 2 getBuffer!)
-        if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
-            VertexConsumer outerVc = consumers.getBuffer(HydraRenderTypes.MAGIC_OUTER);
-            renderFlatCircles(poseStack, outerVc, camera, camPos, frustum, now, true);
-            renderVerticalCircles(poseStack, outerVc, camera, camPos, frustum, partialTick, now, true);
-
-            VertexConsumer innerVc = consumers.getBuffer(HydraRenderTypes.MAGIC_INNER);
-            renderFlatCircles(poseStack, innerVc, camera, camPos, frustum, now, false);
-            renderVerticalCircles(poseStack, innerVc, camera, camPos, frustum, partialTick, now, false);
-        }
+        // PASS 3: Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        FLAT_CIRCLES.clear();
+        VERT_CIRCLES.clear();
 
         // PASS 4: CỘT GAI PHA LÊ XANH ĐEN 3D, CHÙM TIA HỘI TỤ 40B, XÍCH LINH HỒN & MŨI ĐÂM
         if (!SPIKES.isEmpty() || !BEAMS.isEmpty() || !LINES.isEmpty()) {

@@ -276,8 +276,8 @@ public final class CyclopsVfxRenderer {
         double now = SmoothAnimMath.exactTime(clientTick, pt);
         Vec3 cam = camera.getPosition();
 
-        renderFlatCircles(ps, consumers, camera, cam, now);
-        renderVerticalCircles(ps, consumers, camera, cam, now);
+        FLAT_CIRCLES.clear();
+        VERT_CIRCLES.clear();
         renderRings(ps, consumers, camera, cam, now);
         renderArcs(ps, consumers, camera, cam, now);
         renderStoneSpikes(ps, consumers, camera, cam, now);

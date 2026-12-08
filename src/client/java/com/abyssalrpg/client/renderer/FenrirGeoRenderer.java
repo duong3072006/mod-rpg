@@ -166,32 +166,6 @@ public final class FenrirGeoRenderer extends GeoEntityRenderer<FenrirBossEntity>
             }
         }
 
-        // 2. 3 lớp vòng phép 2D Fairy Tail xanh bạc xoay nghiêng đa trục bảo vệ quanh thân (0 cấp phát!)
-        int ca = Math.round(225 * fade);
-
-        VertexConsumer outerVc = bufferSource.getBuffer(BarrierTypes.CIRCLE_OUTER);
-        for (int i = 0; i < BARRIER_TILTS.length; i++) {
-            float dir = (i % 2 == 0) ? 1.0f : -1.0f;
-            float[] t = BARRIER_TILTS[i];
-            poseStack.pushPose();
-            poseStack.mulPose(SCRATCH_Q.rotationY((t[1] + age * 4.5f * dir) * Mth.DEG_TO_RAD));
-            poseStack.mulPose(SCRATCH_Q.rotationX(t[0] * Mth.DEG_TO_RAD));
-            poseStack.mulPose(SCRATCH_Q.rotationZ((age * 7.0f * dir) * Mth.DEG_TO_RAD));
-            drawBarrierQuad(outerVc, poseStack.last().pose(), t[2], 145, 235, 255, ca);
-            poseStack.popPose();
-        }
-
-        VertexConsumer innerVc = bufferSource.getBuffer(BarrierTypes.CIRCLE_INNER);
-        for (int i = 0; i < BARRIER_TILTS.length; i++) {
-            float dir = (i % 2 == 0) ? 1.0f : -1.0f;
-            float[] t = BARRIER_TILTS[i];
-            poseStack.pushPose();
-            poseStack.mulPose(SCRATCH_Q.rotationY((t[1] + age * 4.5f * dir) * Mth.DEG_TO_RAD));
-            poseStack.mulPose(SCRATCH_Q.rotationX(t[0] * Mth.DEG_TO_RAD));
-            poseStack.mulPose(SCRATCH_Q.rotationZ((-age * 4.5f * dir) * Mth.DEG_TO_RAD));
-            drawBarrierQuad(innerVc, poseStack.last().pose(), t[2] * 0.92f, 224, 250, 255, ca);
-            poseStack.popPose();
-        }
         poseStack.popPose();
     }
 

@@ -172,14 +172,7 @@ final class BlueRoseSkillRenderer {
                 }
             }
 
-            // B. Ấn Ký Thần Thánh Thuật xanh băng (#00B0FF -> #E0F7FA, alpha 0.58) sắc nét phía trên lớp sương băng!
-            float sigilExpand = SmoothAnimMath.easeOutBack(Mth.clamp(age / 0.22F, 0.0F, 1.0F));
-            float sigilR = d.radius * Mth.clamp(sigilExpand, 0.08F, 1.03F);
-            float sigilSpin = (float) ((now - d.startTick) * 0.032);
-            int sigilA = Mth.clamp(Math.round(150.0F * fade), 0, 165);
-            emitSacredArtsSigil(vc, mat, bx, by + 0.048F, bz,
-                    1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F,
-                    sigilR, sigilSpin, sigilA, RGB_BLUE_ROSE, RGB_ICE_MIST, false, lowLod);
+            // B. Đã xóa vòng ấn ký phép thuật mặt đất; giữ nguyên mặt sương băng, dây leo băng & cụm tinh thể!
 
             // C. 12 Dải Dây Leo Băng Có Gai Nhọn bò uốn lượn sát mặt cỏ tỏa từ tâm vòng ấn!
             float vineGrow = SmoothAnimMath.easeOutQuart(Mth.clamp(age / 0.36F, 0.0F, 1.0F));

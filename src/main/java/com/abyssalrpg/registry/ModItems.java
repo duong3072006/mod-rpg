@@ -2,10 +2,9 @@ package com.abyssalrpg.registry;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.item.BlueRoseSwordItem;
+import com.abyssalrpg.item.BossMaterialItem;
 import com.abyssalrpg.item.CerberusArmorItem;
-import com.abyssalrpg.item.CerberusHeartItem;
 import com.abyssalrpg.item.CinderDragonArmorItem;
-import com.abyssalrpg.item.CinderDragonHeartItem;
 import com.abyssalrpg.item.CrimsonPolearmItem;
 import com.abyssalrpg.item.DualBladeItem;
 import com.abyssalrpg.item.ExcaliburItem;
@@ -13,11 +12,10 @@ import com.abyssalrpg.item.KatanaItem;
 import com.abyssalrpg.item.MuramasaItem;
 import com.abyssalrpg.item.NightSkyBladeItem;
 import com.abyssalrpg.item.NightmareArmorItem;
-import com.abyssalrpg.item.NightmareCoreItem;
 import com.abyssalrpg.item.SeaTridentItem;
 import com.abyssalrpg.item.SpiritHydraArmorItem;
-import com.abyssalrpg.item.SpiritHydraHeartItem;
 import com.abyssalrpg.item.TogetsuItem;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ArmorItem;
@@ -26,47 +24,78 @@ import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.SpawnEggItem;
 
 public final class ModItems {
-        // Boss Relics & Trophies
-        public static final Item SOUL_SHARD = register("soul_shard",
-                        new Item(new Item.Properties().rarity(Rarity.UNCOMMON)));
+        // =====================================================================
+        // BESPOKE MODEL-MATCHED BOSS DROPS (28 Unique Items across 7 Bosses — Excluding Cyclops)
+        // =====================================================================
+        // 1. Fenrir (Fel — Bạch Lang Thần Thú: Bờm Lông, Nanh Sói, Móng Vuốt, Nhãn Châu Lục Bảo)
+        public static final Item FENRIR_MANE = register("fenrir_mane",
+                        new BossMaterialItem("fenrir_mane", false, ChatFormatting.WHITE));
+        public static final Item FENRIR_FANG = register("fenrir_fang",
+                        new BossMaterialItem("fenrir_fang", false, ChatFormatting.AQUA));
+        public static final Item FENRIR_CLAW = register("fenrir_claw",
+                        new BossMaterialItem("fenrir_claw", false, ChatFormatting.AQUA));
+        public static final Item FENRIR_EYE = register("fenrir_eye",
+                        new BossMaterialItem("fenrir_eye", true, ChatFormatting.GREEN));
 
-        public static final Item ABYSSAL_CORE = register("abyssal_core",
-                        new Item(new Item.Properties().rarity(Rarity.RARE).fireResistant()));
-
-        public static final Item OVERLORD_CROWN = register("overlord_crown",
-                        new Item(new Item.Properties().rarity(Rarity.EPIC).stacksTo(1).fireResistant()));
-
-        public static final Item SPIRIT_HYDRA_FANG = register("spirit_hydra_fang",
-                        new Item(new Item.Properties().rarity(Rarity.RARE).fireResistant()));
-
-        public static final Item CERBERUS_HELLFANG = register("cerberus_hellfang",
-                        new Item(new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
-
-        public static final Item NIGHTMARE_HEART = register("nightmare_heart",
-                        new Item(new Item.Properties().rarity(Rarity.EPIC).stacksTo(16).fireResistant()));
-
-        public static final Item JORMUNGANDR_VENOM_FANG = register("jormungandr_venom_fang",
-                        new Item(new Item.Properties().rarity(Rarity.EPIC).stacksTo(16).fireResistant()));
-
-        // Nightmare Knight Boss Armor Materials (Phase 2 Drops)
-        public static final Item NIGHTMARE_CORE = register("nightmare_core", new NightmareCoreItem());
-        public static final Item NIGHTMARE_ARMOR_SHARD = register("nightmare_armor_shard",
-                        new Item(new Item.Properties().rarity(Rarity.RARE).fireResistant()));
-
-        // Cinder Dragon Boss Armor Materials (Phase 2 Drops)
-        public static final Item CINDER_DRAGON_HEART = register("cinder_dragon_heart", new CinderDragonHeartItem());
-        public static final Item CINDER_DRAGON_SCALE = register("cinder_dragon_scale",
-                        new Item(new Item.Properties().rarity(Rarity.RARE).fireResistant()));
-
-        // Spirit Hydra Boss Armor Materials (Phase 2 Drops)
-        public static final Item SPIRIT_HYDRA_HEART = register("spirit_hydra_heart", new SpiritHydraHeartItem());
+        // 2. Spirit Hydra (Tứ Đầu Linh Xà: Vảy Đá Lửa Hồn, Mang Gai Băng, Sừng Cổ, Trái Tim Hồn Xà)
         public static final Item SPIRIT_HYDRA_SCALE = register("spirit_hydra_scale",
-                        new Item(new Item.Properties().rarity(Rarity.RARE).fireResistant()));
+                        new BossMaterialItem("spirit_hydra_scale", false, ChatFormatting.DARK_AQUA));
+        public static final Item SPIRIT_HYDRA_FRILL = register("spirit_hydra_frill",
+                        new BossMaterialItem("spirit_hydra_frill", false, ChatFormatting.AQUA));
+        public static final Item SPIRIT_HYDRA_HORN = register("spirit_hydra_horn",
+                        new BossMaterialItem("spirit_hydra_horn", false, ChatFormatting.AQUA));
+        public static final Item SPIRIT_HYDRA_HEART = register("spirit_hydra_heart",
+                        new BossMaterialItem("spirit_hydra_heart", true, ChatFormatting.AQUA));
 
-        // Cerberus Boss Armor Materials (Phase 2 Drops)
-        public static final Item CERBERUS_HEART = register("cerberus_heart", new CerberusHeartItem());
+        // 3. Jörmungandr (Hắc Xà Khổng Lồ không chân: Vảy Bóng Đêm, Bành Mang Cổ Ngữ, Nanh Cổ Độc, Nhãn Xà Đỏ)
+        public static final Item JORMUNGANDR_SCALE = register("jormungandr_scale",
+                        new BossMaterialItem("jormungandr_scale", false, ChatFormatting.DARK_PURPLE));
+        public static final Item JORMUNGANDR_HOOD_CREST = register("jormungandr_hood_crest",
+                        new BossMaterialItem("jormungandr_hood_crest", false, ChatFormatting.LIGHT_PURPLE));
+        public static final Item JORMUNGANDR_FANG = register("jormungandr_fang",
+                        new BossMaterialItem("jormungandr_fang", false, ChatFormatting.LIGHT_PURPLE));
+        public static final Item JORMUNGANDR_EYE = register("jormungandr_eye",
+                        new BossMaterialItem("jormungandr_eye", true, ChatFormatting.RED));
+
+        // 4. Leviathan (Hải Vương Địa Nhiệt: Vảy Biển Sâu, Vây Lưng Thủy Nhiệt, Mang Điện Quang, Lõi Thủy Triều)
+        public static final Item LEVIATHAN_SCALE = register("leviathan_scale",
+                        new BossMaterialItem("leviathan_scale", false, ChatFormatting.DARK_AQUA));
+        public static final Item LEVIATHAN_FIN = register("leviathan_fin",
+                        new BossMaterialItem("leviathan_fin", false, ChatFormatting.GOLD));
+        public static final Item LEVIATHAN_GILL_CREST = register("leviathan_gill_crest",
+                        new BossMaterialItem("leviathan_gill_crest", false, ChatFormatting.AQUA));
+        public static final Item LEVIATHAN_HEART = register("leviathan_heart",
+                        new BossMaterialItem("leviathan_heart", true, ChatFormatting.AQUA));
+
+        // 5. Cinder Dragon (Hỏa Long Bazan: Vảy Bazan Nứt Lửa, Màng Cánh Huyết Hỏa, Hắc Giác, Trái Tim Hỏa Long)
+        public static final Item CINDER_DRAGON_SCALE = register("cinder_dragon_scale",
+                        new BossMaterialItem("cinder_dragon_scale", false, ChatFormatting.GOLD));
+        public static final Item CINDER_DRAGON_WING_MEMBRANE = register("cinder_dragon_wing_membrane",
+                        new BossMaterialItem("cinder_dragon_wing_membrane", false, ChatFormatting.RED));
+        public static final Item CINDER_DRAGON_HORN = register("cinder_dragon_horn",
+                        new BossMaterialItem("cinder_dragon_horn", false, ChatFormatting.GOLD));
+        public static final Item CINDER_DRAGON_HEART = register("cinder_dragon_heart",
+                        new BossMaterialItem("cinder_dragon_heart", true, ChatFormatting.GOLD));
+
+        // 6. Cerberus (Tam Đầu Khuyển: Da Nứt Mạch Lửa/Tím, Sừng Vai Vòng Sắt, Hỏa Đuôi Địa Ngục, Tim Tam Lõi)
         public static final Item CERBERUS_HIDE = register("cerberus_hide",
-                        new Item(new Item.Properties().rarity(Rarity.RARE).fireResistant()));
+                        new BossMaterialItem("cerberus_hide", false, ChatFormatting.DARK_RED));
+        public static final Item CERBERUS_SHOULDER_HORN = register("cerberus_shoulder_horn",
+                        new BossMaterialItem("cerberus_shoulder_horn", false, ChatFormatting.RED));
+        public static final Item CERBERUS_TAIL_EMBER = register("cerberus_tail_ember",
+                        new BossMaterialItem("cerberus_tail_ember", false, ChatFormatting.GOLD));
+        public static final Item CERBERUS_HEART = register("cerberus_heart",
+                        new BossMaterialItem("cerberus_heart", true, ChatFormatting.RED));
+
+        // 7. Nightmare Knight (Hắc Kỵ Sĩ Giáp Cổ: Mảnh Giáp Gothic, Tàn Choàng Đỏ, Cánh Huyết Dực, Huyết Tâm Lồng Sắt)
+        public static final Item NIGHTMARE_ARMOR_SHARD = register("nightmare_armor_shard",
+                        new BossMaterialItem("nightmare_armor_shard", false, ChatFormatting.RED));
+        public static final Item NIGHTMARE_CRIMSON_CAPE = register("nightmare_crimson_cape",
+                        new BossMaterialItem("nightmare_crimson_cape", false, ChatFormatting.DARK_RED));
+        public static final Item NIGHTMARE_WING_PLUME = register("nightmare_wing_plume",
+                        new BossMaterialItem("nightmare_wing_plume", false, ChatFormatting.RED));
+        public static final Item NIGHTMARE_HEART = register("nightmare_heart",
+                        new BossMaterialItem("nightmare_heart", true, ChatFormatting.DARK_RED));
 
         // Endgame 4-Piece Nightmare Knight 3D Armor Set (GeckoLib GeoArmorRenderer)
         public static Item NIGHTMARE_HELMET;

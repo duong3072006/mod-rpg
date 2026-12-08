@@ -2,6 +2,7 @@ package com.abyssalrpg.client.renderer;
 
 import com.abyssalrpg.client.model.CinderDragonGeoModel;
 import com.abyssalrpg.entity.mythic.CinderDragonBossEntity;
+import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LightTexture;
@@ -68,7 +69,30 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
     @Override
     public void render(CinderDragonBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
-        this.shadowRadius = 4.6f * entity.getScaleRatio();
+        float ratio = entity.getScaleRatio();
+        float emergeShadow = 1.0f;
+
+        poseStack.pushPose();
+        if (entity.isSpawningIn()) {
+            float p = entity.getSpawnProgress(partialTick);
+            // Trồi mạnh từ sâu -12.5*ratio block dưới lòng đất lên mặt đất (Y = 0 tại p = 0.50 -> 1.60s) bằng easeOutCubic
+            // để phần đầu & vai phá đất trồi lên trước rồi hãm lực uy nghi trước khi vươn ngực gầm mở cánh!
+            float riseT = Mth.clamp(p / 0.50f, 0.0f, 1.0f);
+            float inv = 1.0f - riseT;
+            float riseEase = 1.0f - inv * inv * inv;
+            float yRise = -(1.0f - riseEase) * 12.5f * ratio;
+
+            // Rung chấn ngang chân thực lúc phá tầng đá, tắt dần mượt về 0 khi chạm mặt đất
+            float tremorAmp = (1.0f - riseEase) * 0.24f * ratio;
+            float age = entity.tickCount + partialTick;
+            float tx = Mth.sin(age * 4.3f) * tremorAmp;
+            float tz = Mth.cos(age * 3.7f) * tremorAmp;
+
+            poseStack.translate(tx, yRise, tz);
+            emergeShadow = SmoothAnimMath.smoothstep(Mth.clamp((p - 0.12f) / 0.42f, 0.0f, 1.0f));
+        }
+
+        this.shadowRadius = 4.6f * ratio * emergeShadow;
         // Quy tắc I: Khi đang thi triển bất kỳ skill/đòn nào -> ép netHeadPitch = 0 tuyệt đối!
         if (entity.isCastingSkill()) {
             entity.setXRot(0.0f);
@@ -76,6 +100,7 @@ public final class CinderDragonGeoRenderer extends GeoEntityRenderer<CinderDrago
         }
         float safeYaw = Mth.wrapDegrees(entityYaw);
         super.render(entity, safeYaw, partialTick, poseStack, bufferSource, packedLight);
+        poseStack.popPose();
     }
 
     @Override

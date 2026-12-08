@@ -513,18 +513,9 @@ public final class ExcaliburVfxRenderer {
         BEAMS.removeIf(b -> (now - b.startTick) >= b.durationTicks);
         SPARKLES.removeIf(sp -> (now - sp.startTick) >= sp.durationTicks);
 
-        // PASS 1: VÒNG PHÉP THUẬT 2D FAIRY TAIL (Outer Ring + Counter-Rotating Inner Hexagram!)
-        if (!FLAT_MAGIC_CIRCLES.isEmpty() || !VERT_MAGIC_CIRCLES.isEmpty() || !BEAMS.isEmpty()) {
-            VertexConsumer magicOuterVc = consumers.getBuffer(ExcaliburRenderTypes.MAGIC_OUTER);
-            renderFlatMagicCirclesPass(poseStack, magicOuterVc, camera, camPos, now, partialTick, true);
-            renderVerticalMagicCirclesPass(poseStack, magicOuterVc, camera, camPos, now, true);
-            renderBeamMagicCirclesPass(poseStack, magicOuterVc, camera, camPos, now, true);
-
-            VertexConsumer magicInnerVc = consumers.getBuffer(ExcaliburRenderTypes.MAGIC_INNER);
-            renderFlatMagicCirclesPass(poseStack, magicInnerVc, camera, camPos, now, partialTick, false);
-            renderVerticalMagicCirclesPass(poseStack, magicInnerVc, camera, camPos, now, false);
-            renderBeamMagicCirclesPass(poseStack, magicInnerVc, camera, camPos, now, false);
-        }
+        // PASS 1: Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        FLAT_MAGIC_CIRCLES.clear();
+        VERT_MAGIC_CIRCLES.clear();
 
         // PASS 2: BODY (Vệt chém vàng mảnh, Lưỡi liềm trượt đất, Chùm tia)
         if (!SLASHES.isEmpty() || !CRESCENT_WAVES.isEmpty() || !BEAMS.isEmpty()) {

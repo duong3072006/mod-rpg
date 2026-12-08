@@ -664,35 +664,8 @@ public final class TogetsuVfxRenderer {
             }
         }
 
-        // Pass 3 & 4: Vòng Phép Thuật 2D Nguyệt Quang phong cách Fairy Tail (tách 2 pass tuần tự an toàn BufferBuilder 1.21.1!)
-        if (!MAGIC_CIRCLES.isEmpty()) {
-            MAGIC_CIRCLES.removeIf(mcir -> Math.max(0.0, now - mcir.startTick) >= mcir.durationTicks);
-        }
-        if (!MAGIC_CIRCLES.isEmpty()) {
-            boolean anyOuter = false;
-            for (LunarMagicCircle c : MAGIC_CIRCLES) {
-                if (c.drawOuter && VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, c.radius + 0.5, 88.0)) {
-                    anyOuter = true;
-                    break;
-                }
-            }
-            if (anyOuter) {
-                VertexConsumer outerVc = consumers.getBuffer(LunarRenderTypes.LUNAR_CIRCLE_OUTER);
-                for (LunarMagicCircle c : MAGIC_CIRCLES) {
-                    if (c.drawOuter && VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, c.radius + 0.5, 88.0)) {
-                        float age = Math.max(0.0F, (float) (now - c.startTick));
-                        renderMagicCircleLayer(poseStack, outerVc, camPos, c, age, true);
-                    }
-                }
-            }
-            VertexConsumer innerVc = consumers.getBuffer(LunarRenderTypes.LUNAR_CIRCLE_INNER);
-            for (LunarMagicCircle c : MAGIC_CIRCLES) {
-                if (VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, c.radius + 0.5, 88.0)) {
-                    float age = Math.max(0.0F, (float) (now - c.startTick));
-                    renderMagicCircleLayer(poseStack, innerVc, camPos, c, age, false);
-                }
-            }
-        }
+        // Pass 3 & 4: Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        MAGIC_CIRCLES.clear();
     }
 
     private static void renderSlash(PoseStack poseStack, VertexConsumer vc, ClientLevel level, Camera camera, Vec3 camPos,

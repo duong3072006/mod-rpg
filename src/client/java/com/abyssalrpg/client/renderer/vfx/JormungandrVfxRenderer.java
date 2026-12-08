@@ -454,16 +454,9 @@ public final class JormungandrVfxRenderer {
         SCALE_SPIKES.removeIf(e -> now - e.startTick >= e.durationTicks);
         PHANTOM_LUNGES.removeIf(e -> now - e.startTick >= e.durationTicks);
 
-        // PASS 1: Vòng phép ngoài Fairy Tail (phẳng & đứng)
-        if (!FLAT_CIRCLES.isEmpty() || !VERTICAL_CIRCLES.isEmpty()) {
-            VertexConsumer outerVc = consumers.getBuffer(JormRenderTypes.MAGIC_OUTER);
-            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(outerVc, ps, cam, camPos, frustum, fc, now, false);
-            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(outerVc, ps, cam, camPos, frustum, vc, now, false);
-
-            VertexConsumer innerVc = consumers.getBuffer(JormRenderTypes.MAGIC_INNER);
-            for (FlatMagicCircle fc : FLAT_CIRCLES) renderFlatCircle(innerVc, ps, cam, camPos, frustum, fc, now, true);
-            for (VerticalCircle vc : VERTICAL_CIRCLES) renderVerticalCircle(innerVc, ps, cam, camPos, frustum, vc, now, true);
-        }
+        // PASS 1: Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        FLAT_CIRCLES.clear();
+        VERTICAL_CIRCLES.clear();
 
         // PASS 2: Đường nứt sáng tím đen trên cỏ
         if (!GROUND_CRACKS.isEmpty()) {

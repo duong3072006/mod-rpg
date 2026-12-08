@@ -21,11 +21,11 @@
       },
       "trigger": "minecraft:inventory_changed"
     },
-    "has_nightmare_core": {
+    "has_nightmare_heart": {
       "conditions": {
         "items": [
           {
-            "items": "abyssalrpg:nightmare_core"
+            "items": "abyssalrpg:nightmare_heart"
           }
         ]
       },
@@ -41,7 +41,7 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_nightmare_core",
+      "has_nightmare_heart",
       "has_nightmare_armor_shard",
       "has_diamond_chestplate"
     ]

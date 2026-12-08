@@ -7,7 +7,11 @@
     "LivingEntityAccessor",
     "LivingEntityMixin",
     "OverworldBiomeBuilderMixin",
-    "PlayerMixin"
+    "PlayerMixin",
+    "frostsword.FrostSwordPlayerFlightMixin",
+    "frostsword.FrostSwordServerFlightAntiKickMixin",
+    "frostsword.FrostSwordSwingDurationMixin",
+    "frostsword.FrostSwordArmorPierceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

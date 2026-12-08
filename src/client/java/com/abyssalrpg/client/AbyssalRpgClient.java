@@ -117,6 +117,10 @@ import com.abyssalrpg.registry.ModBlockEntities;
 import com.abyssalrpg.registry.ModBlocks;
 import com.abyssalrpg.registry.ModEntities;
 import com.abyssalrpg.registry.ModItems;
+import com.abyssalrpg.client.entity.boss.wezaemon.WezaemonClientInit;
+import com.abyssalrpg.client.entity.boss.wezaemon.WezaemonVfxRenderer;
+import com.abyssalrpg.client.weapon.cultivation.frostsword.FrostSwordClientInit;
+import com.abyssalrpg.client.weapon.cultivation.frostsword.FrostSwordClientState;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -172,6 +176,8 @@ public class AbyssalRpgClient implements ClientModInitializer {
         MuramasaVfxRenderer.clear();
         CrimsonPolearmVfxRenderer.clear();
         KiritoVfxRenderer.clearAll();
+        FrostSwordClientState.clearAll();
+        WezaemonVfxRenderer.clearAll();
     }
 
     @Override
@@ -219,6 +225,8 @@ public class AbyssalRpgClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register(MuramasaFlashHudRenderer::render);
         TogetsuClientState.initKeybinds();
         KatanaClientState.initKeybinds();
+        FrostSwordClientInit.initClient();
+        WezaemonClientInit.initClient();
 
         // Đăng ký GeoItemRenderer 3D fullbright qua Fabric BuiltinItemRendererRegistry
         // (thuần client, 0 leak sang main)

@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_abyssal_core": {
+    "has_nightmare_heart": {
       "conditions": {
         "items": [
           {
-            "items": "abyssalrpg:abyssal_core"
+            "items": "abyssalrpg:nightmare_heart"
           }
         ]
       },
@@ -31,7 +31,7 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_abyssal_core",
+      "has_nightmare_heart",
       "has_diamond_sword"
     ]
   ],

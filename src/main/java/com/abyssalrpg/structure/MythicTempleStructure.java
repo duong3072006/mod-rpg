@@ -25,9 +25,9 @@ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSeriali
 import java.util.Optional;
 
 /**
- * Biome-aware Mythological Boss Summoning Temple ("Thần Điện Boss Thần Thoại").
- * Selects the matching Mythological God (0..6) based on the biome it generates in,
- * falling back to an even deterministic distribution across all 7 Gods in generic biomes.
+ * Biome-aware Mythological Boss Summoning Temple ("Thần Điện Boss").
+ * Selects the matching Boss Temple (0..6) based on the biome it generates in,
+ * falling back to an even deterministic distribution across all 7 Bosses in generic biomes.
  */
 public class MythicTempleStructure extends Structure {
     public static final MapCodec<MythicTempleStructure> CODEC = simpleCodec(MythicTempleStructure::new);
@@ -55,19 +55,35 @@ public class MythicTempleStructure extends Structure {
     }
 
     private static int chooseGodForBiome(Holder<Biome> biome, ChunkPos chunkPos) {
-        if (biome.is(ModBiomes.JADE_MYTHIC_JUNGLE) || biome.is(Biomes.JUNGLE) || biome.is(Biomes.BAMBOO_JUNGLE)
-                || biome.is(Biomes.SWAMP) || biome.is(Biomes.MANGROVE_SWAMP) || biome.is(Biomes.DARK_FOREST)) {
-            return MythicSummonAltarBlock.GOD_HYDRA;
+        boolean parity = ((chunkPos.x + chunkPos.z) & 1) == 0;
+        if (biome.is(ModBiomes.ASHEN_VOLCANIC_PEAKS) || biome.is(Biomes.BADLANDS)
+                || biome.is(Biomes.ERODED_BADLANDS) || biome.is(Biomes.SAVANNA_PLATEAU)) {
+            return parity ? MythicSummonAltarBlock.GOD_CINDER_DRAGON : MythicSummonAltarBlock.GOD_CERBERUS;
         }
-        if (biome.is(ModBiomes.FROZEN_RAGNAROK_TUNDRA) || biome.is(Biomes.SNOWY_PLAINS) || biome.is(Biomes.ICE_SPIKES)) {
-            return ((chunkPos.x + chunkPos.z) & 1) == 0
-                    ? MythicSummonAltarBlock.GOD_FENRIR
-                    : MythicSummonAltarBlock.GOD_JORMUNGANDR;
+        if (biome.is(ModBiomes.ABYSSAL_WASTELAND) || biome.is(Biomes.DARK_FOREST)) {
+            return parity ? MythicSummonAltarBlock.GOD_NIGHTMARE_KNIGHT : MythicSummonAltarBlock.GOD_HYDRA;
+        }
+        if (biome.is(ModBiomes.FROZEN_RAGNAROK_TUNDRA) || biome.is(Biomes.SNOWY_PLAINS)
+                || biome.is(Biomes.SNOWY_TAIGA) || biome.is(Biomes.ICE_SPIKES)) {
+            return MythicSummonAltarBlock.GOD_FENRIR;
+        }
+        if (biome.is(ModBiomes.JADE_MYTHIC_JUNGLE) || biome.is(Biomes.JUNGLE) || biome.is(Biomes.BAMBOO_JUNGLE)
+                || biome.is(Biomes.SWAMP) || biome.is(Biomes.MANGROVE_SWAMP)) {
+            return parity ? MythicSummonAltarBlock.GOD_JORMUNGANDR : MythicSummonAltarBlock.GOD_HYDRA;
         }
         if (biome.is(Biomes.BEACH) || biome.is(Biomes.STONY_SHORE)) {
             return MythicSummonAltarBlock.GOD_LEVIATHAN;
         }
-        // Generic biomes distribute evenly across all 4 Mythological Gods
+        if (biome.is(Biomes.WINDSWEPT_HILLS)) {
+            return parity ? MythicSummonAltarBlock.GOD_CINDER_DRAGON : MythicSummonAltarBlock.GOD_NIGHTMARE_KNIGHT;
+        }
+        if (biome.is(Biomes.TAIGA)) {
+            return MythicSummonAltarBlock.GOD_FENRIR;
+        }
+        if (biome.is(Biomes.DESERT) || biome.is(Biomes.SAVANNA)) {
+            return parity ? MythicSummonAltarBlock.GOD_CERBERUS : MythicSummonAltarBlock.GOD_CINDER_DRAGON;
+        }
+        // Generic biomes distribute evenly across all 7 Boss Temples
         return Math.floorMod(chunkPos.x * 31 + chunkPos.z * 17, MythicSummonAltarBlock.GOD_COUNT);
     }
 
@@ -82,8 +98,8 @@ public class MythicTempleStructure extends Structure {
 
         public Piece(BlockPos origin, int bossType) {
             super(ModStructures.MYTHIC_TEMPLE_PIECE, 0, new BoundingBox(
-                    origin.getX() - 40, origin.getY() - 14, origin.getZ() - 40,
-                    origin.getX() + 40, origin.getY() + 54, origin.getZ() + 40
+                    origin.getX() - 76, origin.getY() - 22, origin.getZ() - 76,
+                    origin.getX() + 76, origin.getY() + 96, origin.getZ() + 76
             ));
             this.origin = origin;
             this.bossType = bossType;

@@ -15,46 +15,79 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
- * High-performance chunk-clipped procedural builders for ALL Massive Overworld Structures & Mythic Boss Temples:
- * - Clamps every 2D/3D loop strictly to the active chunk BoundingBox (10x-16x fewer iterations in worldgen).
- * - Uses a single reusable BlockPos.MutableBlockPos (zero per-block BlockPos GC allocations).
- * - Skips redundant AIR overwrites and identical-state setBlock calls (eliminates ~90% of light-engine thrashing).
+ * Core high-performance chunk-clipped procedural builder & dispatcher for ALL 7 Boss-Themed Colossal Temples:
+ * Every temple is designed from scratch to match its Boss's exact model anatomy, texture palette, glowmask
+ * colors, combat silhouette, and colossal rendered dimensions (13–60+ blocks):
+ *   0. Fenrir           -> Bạch Lang Phong Băng Đàn (Snow-White, Pale-Ice & Mint-Gale Wolf Fang Sanctum)
+ *   1. Spirit Hydra     -> U Linh Tứ Thủ Điện (Abyssal Slate, Spectral Bone & Soul-Cyan 4-Headed Citadel)
+ *   2. Jörmungandr      -> Hắc Xà Cổ Độc Đàn (Obsidian-Amethyst Cobra Colosseum, Venom Canals & 3-Tier Cobra Hood)
+ *   3. Leviathan        -> Thủy Nhiệt Hải Vực Cung (Deep Ocean Prismarine, Cyan Bioluminescence & Hydrothermal Magma Vents)
+ *   4. Cinder Dragon    -> Hỏa Long Nham Thạch Đỉnh (Open-Sky Volcanic Basalt Caldera & Giant Dragon-Wing Arches)
+ *   5. Cerberus         -> Địa Ngục Tam Thủ Đàn (Tri-Fold Underworld Bastion: Alpha Crimson / Fire Gold / Shadow Violet)
+ *   6. Nightmare Knight -> Ác Mộng Huyết Thánh Đường (Open-Roof Blood-Crimson Gothic Ruin Cathedral & 82b Greatsword)
  */
 public final class OverworldStructureBuilder {
-    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
+    static final BlockState AIR = Blocks.AIR.defaultBlockState();
 
     private OverworldStructureBuilder() {}
 
-    private static int clampMinX(int localMin, int ox, BoundingBox clip) {
+    public static void buildMythicTemple(WorldGenLevel level, BlockPos origin, BoundingBox clip,
+                                         RandomSource rand, int bossType) {
+        final int ox = origin.getX(), oy = origin.getY(), oz = origin.getZ();
+        if (!intersectsXZ(clip, ox, oz, 75, 75)) return;
+
+        BlockPos.MutableBlockPos mut = new BlockPos.MutableBlockPos();
+        int god = Math.floorMod(bossType, MythicSummonAltarBlock.GOD_COUNT);
+        switch (god) {
+            case MythicSummonAltarBlock.GOD_FENRIR ->
+                    BossTemplesPartA.buildFenrirSanctum(level, mut, ox, oy, oz, clip, rand);
+            case MythicSummonAltarBlock.GOD_HYDRA ->
+                    BossTemplesPartA.buildSpiritHydraCitadel(level, mut, ox, oy, oz, clip, rand);
+            case MythicSummonAltarBlock.GOD_JORMUNGANDR ->
+                    BossTemplesPartA.buildJormungandrVenomPit(level, mut, ox, oy, oz, clip, rand);
+            case MythicSummonAltarBlock.GOD_LEVIATHAN ->
+                    BossTemplesPartA.buildLeviathanTrenchPalace(level, mut, ox, oy, oz, clip, rand);
+            case MythicSummonAltarBlock.GOD_CINDER_DRAGON ->
+                    BossTemplesPartB.buildCinderDragonCaldera(level, mut, ox, oy, oz, clip, rand);
+            case MythicSummonAltarBlock.GOD_CERBERUS ->
+                    BossTemplesPartB.buildCerberusUnderworldGate(level, mut, ox, oy, oz, clip, rand);
+            default ->
+                    BossTemplesPartB.buildNightmareGothicCathedral(level, mut, ox, oy, oz, clip, rand);
+        }
+    }
+
+    // =========================================================================
+    // SHARED CHUNK-CLIPPED FAST PRIMITIVES (ZERO PER-BLOCK ALLOCATIONS)
+    // =========================================================================
+
+    static int clampMinX(int localMin, int ox, BoundingBox clip) {
         return clip == null ? localMin : Math.max(localMin, clip.minX() - ox);
     }
 
-    private static int clampMaxX(int localMax, int ox, BoundingBox clip) {
+    static int clampMaxX(int localMax, int ox, BoundingBox clip) {
         return clip == null ? localMax : Math.min(localMax, clip.maxX() - ox);
     }
 
-    private static int clampMinZ(int localMin, int oz, BoundingBox clip) {
+    static int clampMinZ(int localMin, int oz, BoundingBox clip) {
         return clip == null ? localMin : Math.max(localMin, clip.minZ() - oz);
     }
 
-    private static int clampMaxZ(int localMax, int oz, BoundingBox clip) {
+    static int clampMaxZ(int localMax, int oz, BoundingBox clip) {
         return clip == null ? localMax : Math.min(localMax, clip.maxZ() - oz);
     }
 
-    private static boolean intersectsXZ(BoundingBox clip, int ox, int oz, int halfX, int halfZ) {
+    static boolean intersectsXZ(BoundingBox clip, int ox, int oz, int halfX, int halfZ) {
         if (clip == null) return true;
         return clip.maxX() >= ox - halfX && clip.minX() <= ox + halfX
                 && clip.maxZ() >= oz - halfZ && clip.minZ() <= oz + halfZ;
     }
 
-    /**
-     * Fast placement using a reusable MutableBlockPos; skips redundant setBlock when block already matches.
-     */
-    private static void set(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                            int wx, int wy, int wz, BlockState state, BoundingBox clip) {
+    static void set(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                    int wx, int wy, int wz, BlockState state, BoundingBox clip) {
         if (clip != null && !clip.isInside(wx, wy, wz)) return;
         mut.set(wx, wy, wz);
         BlockState existing = level.getBlockState(mut);
@@ -63,13 +96,14 @@ public final class OverworldStructureBuilder {
         level.setBlock(mut, state, Block.UPDATE_CLIENTS);
     }
 
-    /**
-     * Clears only non-air blocks in a vertical column [yFrom..yTo], skipping open sky air completely.
-     */
-    private static void clearColumn(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                    int wx, int wz, int yFrom, int yTo, BoundingBox clip) {
+    static void clearColumn(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                            int wx, int wz, int yFrom, int yTo, BoundingBox clip) {
         int y0 = clip == null ? yFrom : Math.max(yFrom, clip.minY());
         int y1 = clip == null ? yTo : Math.min(yTo, clip.maxY());
+        int surfaceTop = level.getHeight(Heightmap.Types.WORLD_SURFACE, wx, wz) + 2;
+        if (surfaceTop >= level.getMinBuildHeight()) {
+            y1 = Math.min(y1, surfaceTop);
+        }
         for (int wy = y0; wy <= y1; wy++) {
             mut.set(wx, wy, wz);
             if (!level.getBlockState(mut).isAir()) {
@@ -78,63 +112,9 @@ public final class OverworldStructureBuilder {
         }
     }
 
-    private static void placeSpawner(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                     int wx, int wy, int wz, BoundingBox clip,
-                                     EntityType<?> mobType, RandomSource rand) {
-        if (clip != null && !clip.isInside(wx, wy, wz)) return;
-        mut.set(wx, wy, wz);
-        level.setBlock(mut, Blocks.SPAWNER.defaultBlockState(), Block.UPDATE_CLIENTS);
-        BlockEntity be = level.getBlockEntity(mut);
-        if (be instanceof SpawnerBlockEntity spawner) {
-            spawner.setEntityId(mobType, rand);
-        }
-    }
-
-    private static void placeSpawnerCage(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                         int wx, int wy, int wz, BoundingBox clip,
-                                         EntityType<?> mobType, RandomSource rand, BlockState plinthBlock) {
-        if (clip != null && (clip.maxX() < wx - 1 || clip.minX() > wx + 1 || clip.maxZ() < wz - 1 || clip.minZ() > wz + 1)) {
-            return;
-        }
-        set(level, mut, wx, wy, wz, plinthBlock, clip);
-        placeSpawner(level, mut, wx, wy + 1, wz, clip, mobType, rand);
-        set(level, mut, wx, wy + 2, wz, Blocks.SOUL_LANTERN.defaultBlockState(), clip);
-        BlockState bars = Blocks.IRON_BARS.defaultBlockState();
-        int[][] offsets = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        for (int[] o : offsets) {
-            set(level, mut, wx + o[0], wy, wz + o[1], plinthBlock, clip);
-            set(level, mut, wx + o[0], wy + 1, wz + o[1], bars, clip);
-            set(level, mut, wx + o[0], wy + 2, wz + o[1], bars, clip);
-            set(level, mut, wx + o[0], wy + 3, wz + o[1], plinthBlock, clip);
-        }
-        set(level, mut, wx, wy + 3, wz, plinthBlock, clip);
-    }
-
-    private static void placeLootChest(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                       int wx, int wy, int wz, BoundingBox clip, int tier, RandomSource rand) {
-        if (clip != null && !clip.isInside(wx, wy, wz)) return;
-        mut.set(wx, wy, wz);
-        level.setBlock(mut, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
-        BlockEntity be = level.getBlockEntity(mut);
-        if (be instanceof ChestBlockEntity chest) {
-            int s = 0;
-            chest.setItem(s++, new ItemStack(ModItems.SOUL_SHARD, 4 + tier * 3));
-            chest.setItem(s++, new ItemStack(Items.GOLDEN_APPLE, 2 + tier));
-            chest.setItem(s++, new ItemStack(Items.DIAMOND, 3 + tier * 2));
-            chest.setItem(s++, new ItemStack(Items.EXPERIENCE_BOTTLE, 4 + tier * 2));
-            if (tier >= 2) {
-                chest.setItem(s++, new ItemStack(ModItems.ABYSSAL_CORE, 1 + rand.nextInt(2)));
-            }
-            if (tier >= 3) {
-                chest.setItem(s++, new ItemStack(Items.NETHERITE_SCRAP, 1 + rand.nextInt(2)));
-                chest.setItem(s++, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 1));
-            }
-        }
-    }
-
-    private static void fillFoundation(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                       int ox, int oy, int oz, int minX, int maxX, int minZ, int maxZ,
-                                       int depth, BlockState fillBlock, BoundingBox clip) {
+    static void fillFoundation(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                               int ox, int oy, int oz, int minX, int maxX, int minZ, int maxZ,
+                               int depth, BlockState fillBlock, BoundingBox clip) {
         int x0 = clampMinX(minX, ox, clip);
         int x1 = clampMaxX(maxX, ox, clip);
         int z0 = clampMinZ(minZ, oz, clip);
@@ -158,613 +138,18 @@ public final class OverworldStructureBuilder {
         }
     }
 
-    // =========================================================================
-    // 6. FOUR COMPLETELY DISTINCT MYTHOLOGICAL BOSS TEMPLES (up to 77 x 52 x 77)
-    //    Each God has a 100% unique footprint, silhouette, architecture & atmosphere!
-    // =========================================================================
-    public static void buildMythicTemple(WorldGenLevel level, BlockPos origin, BoundingBox clip,
-                                         RandomSource rand, int bossType) {
-        final int ox = origin.getX(), oy = origin.getY(), oz = origin.getZ();
-        if (!intersectsXZ(clip, ox, oz, 39, 39)) return;
-
-        BlockPos.MutableBlockPos mut = new BlockPos.MutableBlockPos();
-        int god = Math.floorMod(bossType, MythicSummonAltarBlock.GOD_COUNT);
-        switch (god) {
-            case MythicSummonAltarBlock.GOD_FENRIR -> buildTempleFenrir(level, mut, ox, oy, oz, clip, rand);
-            case MythicSummonAltarBlock.GOD_HYDRA -> buildTempleHydra(level, mut, ox, oy, oz, clip, rand);
-            case MythicSummonAltarBlock.GOD_JORMUNGANDR -> buildTempleJormungandr(level, mut, ox, oy, oz, clip, rand);
-            default -> buildTempleLeviathan(level, mut, ox, oy, oz, clip, rand);
-        }
+    static void placeAltar(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                           int wx, int wy, int wz, BoundingBox clip, int bossType) {
+        set(level, mut, wx, wy - 1, wz, ModBlocks.RUNIC_DEEPSLATE.defaultBlockState(), clip);
+        set(level, mut, wx, wy, wz, ModBlocks.MYTHIC_SUMMON_ALTAR.defaultBlockState()
+                .setValue(MythicSummonAltarBlock.BOSS_TYPE, bossType), clip);
     }
 
-    // -------------------------------------------------------------------------
-    // 6.1 FENRIR — Norse Timber Valhalla Longhouse + Sunken Glacial Chained Crater!
-    // -------------------------------------------------------------------------
-    private static void buildTempleFenrir(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                          int ox, int oy, int oz, BoundingBox clip, RandomSource rand) {
-        BlockState snow = Blocks.SNOW_BLOCK.defaultBlockState();
-        BlockState ice = Blocks.PACKED_ICE.defaultBlockState();
-        BlockState blueIce = Blocks.BLUE_ICE.defaultBlockState();
-        BlockState slate = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
-        BlockState cobble = Blocks.COBBLED_DEEPSLATE.defaultBlockState();
-        BlockState spruceLog = Blocks.SPRUCE_LOG.defaultBlockState();
-        BlockState sprucePlank = Blocks.SPRUCE_PLANKS.defaultBlockState();
-        BlockState darkOak = Blocks.DARK_OAK_PLANKS.defaultBlockState();
-        BlockState iron = Blocks.IRON_BLOCK.defaultBlockState();
-        BlockState chain = Blocks.CHAIN.defaultBlockState();
-        BlockState campfire = Blocks.SOUL_CAMPFIRE.defaultBlockState();
-
-        fillFoundation(level, mut, ox, oy, oz, -34, 34, -36, 36, 12, cobble, clip);
-
-        // 1. Snowfield + Sunken North Glacial Impact Crater (centered at z = -12, r = 22, depth -4)
-        int x0 = clampMinX(-34, ox, clip), x1 = clampMaxX(34, ox, clip);
-        int z0 = clampMinZ(-36, oz, clip), z1 = clampMaxZ(36, oz, clip);
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                double dCrater = Math.hypot(x, z + 12);
-                boolean inLonghouse = (Math.abs(x) <= 13 && z >= 8 && z <= 34);
-                if (dCrater > 24.5 && !inLonghouse) continue;
-                clearColumn(level, mut, ox + x, oz + z, oy + 1, oy + 46, clip);
-                if (inLonghouse) {
-                    set(level, mut, ox + x, oy, oz + z, (Math.abs(x) <= 2 ? slate : sprucePlank), clip);
-                } else if (dCrater <= 20.0) {
-                    int depth = (dCrater < 6.0) ? 0 : (int) Math.round(-4.0 * Math.sin(((dCrater - 6.0) / 14.0) * Math.PI));
-                    for (int y = -5; y <= depth; y++) {
-                        set(level, mut, ox + x, oy + y, oz + z, (y == depth ? (dCrater < 6.5 ? slate : (rand.nextInt(3) == 0 ? blueIce : ice)) : cobble), clip);
-                    }
-                    for (int y = depth + 1; y <= 0; y++) {
-                        set(level, mut, ox + x, oy + y, oz + z, AIR, clip);
-                    }
-                } else {
-                    // Jagged raised frozen crater rim!
-                    int rimH = 2 + (int) Math.round((24.5 - dCrater) * 1.4);
-                    for (int y = 0; y <= rimH; y++) {
-                        set(level, mut, ox + x, oy + y, oz + z, (y == rimH ? snow : (y % 2 == 0 ? ice : cobble)), clip);
-                    }
-                }
-            }
-        }
-
-        // 2. SOUTH VIKING MEAD LONGHOUSE WITH STEEP A-FRAME TIMBER ROOF (x = -12..12, z = 10..33)
-        if (intersectsXZ(clip, ox, oz + 21, 14, 14)) {
-            int lx0 = clampMinX(-12, ox, clip), lx1 = clampMaxX(12, ox, clip);
-            int lz0 = clampMinZ(10, oz, clip), lz1 = clampMaxZ(33, oz, clip);
-            for (int x = lx0; x <= lx1; x++) {
-                int ax = Math.abs(x);
-                for (int z = lz0; z <= lz1; z++) {
-                    boolean sideWall = (ax == 10);
-                    boolean endWall = (z == 10 || z == 33) && ax <= 10;
-                    boolean doorway = (ax <= 3);
-                    if (sideWall && z >= 10 && z <= 33) {
-                        for (int y = 1; y <= 8; y++) {
-                            set(level, mut, ox + x, oy + y, oz + z, (z % 4 == 0 ? spruceLog : (y <= 2 ? slate : sprucePlank)), clip);
-                        }
-                    } else if (endWall) {
-                        int gableH = 8 + (10 - ax);
-                        for (int y = 1; y <= gableH; y++) {
-                            if (doorway && y <= 6) continue;
-                            set(level, mut, ox + x, oy + y, oz + z, (y <= 2 ? slate : (ax % 3 == 0 ? spruceLog : sprucePlank)), clip);
-                        }
-                    }
-                    // Steep Viking A-frame pitched timber roof (x = -12..12)
-                    if (z >= 9 && z <= 34 && ax <= 12) {
-                        int roofY = 20 - ax;
-                        set(level, mut, ox + x, oy + roofY, oz + z, (ax == 0 || z == 9 || z == 34) ? spruceLog : darkOak, clip);
-                        set(level, mut, ox + x, oy + roofY + 1, oz + z, (ax % 2 == 0 ? snow : darkOak), clip);
-                    }
-                }
-            }
-            // Viking dragon-prow crossed gable beams jutting out at North & South roof peaks!
-            for (int gz : new int[]{9, 34}) {
-                for (int t = 1; t <= 5; t++) {
-                    set(level, mut, ox - t, oy + 20 + t, oz + gz, spruceLog, clip);
-                    set(level, mut, ox + t, oy + 20 + t, oz + gz, spruceLog, clip);
-                }
-            }
-            // Blazing central Viking soul-fire hearth inside Longhouse
-            for (int z = 15; z <= 28; z += 4) {
-                set(level, mut, ox, oy + 1, oz + z, campfire, clip);
-            }
-        }
-
-        // 3. THREE MASSIVE LEANING GLEIPNIR IRON ANCHOR MONOLITHS + GIANT CHAINS BINDING FENRIR'S CRATER!
-        int[][] anchors = {{-22, -26}, {22, -26}, {0, -34}};
-        for (int[] a : anchors) {
-            if (intersectsXZ(clip, ox + a[0], oz + a[1], 4, 4)) {
-                for (int y = 1; y <= 36; y++) {
-                    int rad = (y <= 10) ? 3 : (y <= 26 ? 2 : 1);
-                    BlockState st = (y % 5 == 0 ? iron : (y % 3 == 0 ? blueIce : slate));
-                    for (int dx = -rad; dx <= rad; dx++) {
-                        for (int dz = -rad; dz <= rad; dz++) {
-                            if (rad == 3 && Math.abs(dx) == 3 && Math.abs(dz) == 3) continue;
-                            set(level, mut, ox + a[0] + dx, oy + y, oz + a[1] + dz, st, clip);
-                        }
-                    }
-                }
-                set(level, mut, ox + a[0], oy + 37, oz + a[1], Blocks.SEA_LANTERN.defaultBlockState(), clip);
-            }
-            // Thick taut iron-block & chain binding cables straight to the crater's central altar (0, y+3, -12)
-            for (int t = 1; t <= 26; t++) {
-                double frac = t / 27.0;
-                int cx = (int) Math.round(a[0] * (1.0 - frac));
-                int cz = (int) Math.round(a[1] * (1.0 - frac) + (-12.0) * frac);
-                int cy = (int) Math.round(31.0 * (1.0 - frac) + 4.0 * frac - Math.sin(frac * Math.PI) * 5.0);
-                set(level, mut, ox + cx, oy + cy, oz + cz, (t % 3 == 0) ? iron : chain, clip);
-                set(level, mut, ox + cx, oy + cy + 1, oz + cz, chain, clip);
-            }
-        }
-
-        // Jagged Ice Fang Spikes ringing the crater
-        for (int i = 0; i < 10; i++) {
-            double ang = i * (Math.PI / 5.0) + 0.3;
-            int fx = (int) Math.round(Math.cos(ang) * 21.0);
-            int fz = -12 + (int) Math.round(Math.sin(ang) * 21.0);
-            if (fz > 6) continue;
-            if (!intersectsXZ(clip, ox + fx, oz + fz, 2, 2)) continue;
-            int h = 11 + (i % 3) * 4;
-            for (int y = 1; y <= h; y++) {
-                int r = (y < h / 2) ? 1 : 0;
-                for (int dx = -r; dx <= r; dx++) {
-                    for (int dz = -r; dz <= r; dz++) {
-                        set(level, mut, ox + fx + dx, oy + y, oz + fz + dz, (y > h - 3 ? blueIce : ice), clip);
-                    }
-                }
-            }
-        }
-
-        // Shattered Central Basalt Dais at Crater Heart (0, 0, -12) + Fenrir Summoning Altar!
-        buildSteppedDais(level, mut, ox, oy, oz - 12, clip, 6, 3, slate, blueIce, iron);
-        set(level, mut, ox, oy + 3, oz - 12, ModBlocks.RUNIC_DEEPSLATE.defaultBlockState(), clip);
-        set(level, mut, ox, oy + 4, oz - 12, ModBlocks.MYTHIC_SUMMON_ALTAR.defaultBlockState()
-                .setValue(MythicSummonAltarBlock.BOSS_TYPE, MythicSummonAltarBlock.GOD_FENRIR), clip);
-
-        // 6 Guard Spawners + 4 Viking Hoard Chests
-        placeSpawnerCage(level, mut, ox - 7, oy + 1, oz + 22, clip, EntityType.VINDICATOR, rand, slate);
-        placeSpawnerCage(level, mut, ox + 7, oy + 1, oz + 22, clip, EntityType.STRAY, rand, slate);
-        placeSpawnerCage(level, mut, ox - 15, oy - 2, oz - 12, clip, EntityType.STRAY, rand, ice);
-        placeSpawnerCage(level, mut, ox + 15, oy - 2, oz - 12, clip, EntityType.SKELETON, rand, ice);
-        placeSpawnerCage(level, mut, ox - 11, oy - 2, oz - 24, clip, EntityType.VINDICATOR, rand, iron);
-        placeSpawnerCage(level, mut, ox + 11, oy - 2, oz - 24, clip, EntityType.STRAY, rand, iron);
-
-        placeLootChest(level, mut, ox - 8, oy + 1, oz + 12, clip, 3, rand);
-        placeLootChest(level, mut, ox + 8, oy + 1, oz + 12, clip, 3, rand);
-        placeLootChest(level, mut, ox - 4, oy + 1, oz - 28, clip, 3, rand);
-        placeLootChest(level, mut, ox + 4, oy + 1, oz - 28, clip, 3, rand);
-    }
-
-    // -------------------------------------------------------------------------
-    // 6.3 HYDRA — Overgrown Greek Parthenon Temple & 7 Arching Swamp-Serpent Necks!
-    // -------------------------------------------------------------------------
-    private static void buildTempleHydra(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                         int ox, int oy, int oz, BoundingBox clip, RandomSource rand) {
-        BlockState quartz = Blocks.QUARTZ_BRICKS.defaultBlockState();
-        BlockState pillar = Blocks.QUARTZ_PILLAR.defaultBlockState();
-        BlockState mossy = Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
-        BlockState moss = Blocks.MOSS_BLOCK.defaultBlockState();
-        BlockState mud = Blocks.MUD.defaultBlockState();
-        BlockState prismarine = Blocks.PRISMARINE_BRICKS.defaultBlockState();
-        BlockState darkPris = Blocks.DARK_PRISMARINE.defaultBlockState();
-        BlockState emerald = Blocks.EMERALD_BLOCK.defaultBlockState();
-        BlockState seaLantern = Blocks.SEA_LANTERN.defaultBlockState();
-        BlockState water = Blocks.WATER.defaultBlockState();
-        BlockState slime = Blocks.SLIME_BLOCK.defaultBlockState();
-
-        fillFoundation(level, mut, ox, oy, oz, -35, 35, -35, 35, 10, Blocks.MOSSY_COBBLESTONE.defaultBlockState(), clip);
-
-        // 1. Organic Poisoned Swamp Lagoon surrounding the Parthenon (irregular sinusoidal shoreline!)
-        int x0 = clampMinX(-35, ox, clip), x1 = clampMaxX(35, ox, clip);
-        int z0 = clampMinZ(-35, oz, clip), z1 = clampMaxZ(35, oz, clip);
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                double ang = Math.atan2(z, x);
-                double maxR = 31.5 + Math.sin(ang * 3.0) * 3.2 + Math.cos(ang * 5.0) * 2.0;
-                double r = Math.hypot(x, z);
-                if (r > maxR) continue;
-                clearColumn(level, mut, ox + x, oz + z, oy + 1, oy + 46, clip);
-                boolean insideCrepidoma = (Math.abs(x) <= 17 && Math.abs(z) <= 23);
-                boolean southBridge = (Math.abs(x) <= 3 && z > 23);
-                if (insideCrepidoma) {
-                    set(level, mut, ox + x, oy, oz + z, mossy, clip);
-                } else if (southBridge) {
-                    set(level, mut, ox + x, oy, oz + z, ((x + z) & 1) == 0 ? quartz : mossy, clip);
-                } else if (r < maxR - 3.5) {
-                    set(level, mut, ox + x, oy - 2, oz + z, mud, clip);
-                    set(level, mut, ox + x, oy - 1, oz + z, ((x * x + z * z) % 19 == 0) ? slime : mud, clip);
-                    set(level, mut, ox + x, oy, oz + z, water, clip);
-                } else {
-                    set(level, mut, ox + x, oy, oz + z, rand.nextBoolean() ? moss : mud, clip);
-                }
-            }
-        }
-
-        // 2. AUTHENTIC RECTANGULAR GREEK PARTHENON (x = -16..16, z = -22..22)
-        if (intersectsXZ(clip, ox, oz, 18, 24)) {
-            // 3-Step Classical Marble Crepidoma Base (y = 1..3)
-            for (int step = 0; step < 3; step++) {
-                int rx = 16 - step, rz = 22 - step;
-                for (int x = clampMinX(-rx, ox, clip); x <= clampMaxX(rx, ox, clip); x++) {
-                    for (int z = clampMinZ(-rz, oz, clip); z <= clampMaxZ(rz, oz, clip); z++) {
-                        set(level, mut, ox + x, oy + 1 + step, oz + z,
-                                (rand.nextInt(5) == 0 ? mossy : quartz), clip);
-                    }
-                }
-            }
-            // Peripteral Ring of Fluted White Marble Columns (8 along front/back, 10 along sides, height 15!)
-            for (int x = -12; x <= 12; x += 4) {
-                for (int z : new int[]{-18, 18}) {
-                    buildGreekColumn(level, mut, ox + x, oy + 4, oz + z, clip, 15, pillar, mossy, quartz);
-                }
-            }
-            for (int z = -14; z <= 14; z += 4) {
-                for (int x : new int[]{-12, 12}) {
-                    buildGreekColumn(level, mut, ox + x, oy + 4, oz + z, clip, 15, pillar, mossy, quartz);
-                }
-            }
-            // Entablature Architrave & Iconic Triangular Greek Pediment Roof (y = 19..28!)
-            int px0 = clampMinX(-14, ox, clip), px1 = clampMaxX(14, ox, clip);
-            int pz0 = clampMinZ(-20, oz, clip), pz1 = clampMaxZ(20, oz, clip);
-            for (int x = px0; x <= px1; x++) {
-                int ax = Math.abs(x);
-                int roofY = 27 - (ax / 2);
-                for (int z = pz0; z <= pz1; z++) {
-                    int az = Math.abs(z);
-                    // Entablature perimeter beam at y = 19..20
-                    if ((ax == 13 || az == 19) && ax <= 13 && az <= 19) {
-                        set(level, mut, ox + x, oy + 19, oz + z, quartz, clip);
-                        set(level, mut, ox + x, oy + 20, oz + z, prismarine, clip);
-                    }
-                    // Triangular Pediment Gables at North & South ends (z = +-19)
-                    if (az == 19 && ax <= 13) {
-                        for (int y = 21; y <= roofY; y++) {
-                            boolean tympanum = (y < roofY && ax < 12);
-                            set(level, mut, ox + x, oy + y, oz + z,
-                                    tympanum ? (ax <= 2 && y <= 25 ? emerald : mossy) : quartz, clip);
-                        }
-                    }
-                    // Sloped Parthenon Roof Tiles (partially broken open in center so sky illuminates the Altar!)
-                    boolean ruinedHole = (ax <= 6 && az <= 8);
-                    if (!ruinedHole && ax <= 14 && az <= 20) {
-                        set(level, mut, ox + x, oy + roofY, oz + z,
-                                ((x + z) % 3 == 0 ? mossy : prismarine), clip);
-                    }
-                }
-            }
-        }
-
-        // 3. SEVEN COLOSSAL SINUOUS STONE-AND-PRISMARINE HYDRA NECKS arching out of the Swamp over the Parthenon!
-        for (int i = 0; i < 7; i++) {
-            double ang = -Math.PI + (i / 6.0) * Math.PI * 1.25 - 0.125;
-            double dirX = Math.cos(ang), dirZ = Math.sin(ang);
-            int peakH = 30 + (i == 3 ? 10 : (i == 2 || i == 4 ? 5 : 0));
-            for (int t = 0; t <= 22; t++) {
-                double frac = t / 22.0;
-                double dist = 30.0 - frac * 17.0;
-                int sx = (int) Math.round(dirX * dist);
-                int sz = (int) Math.round(dirZ * dist);
-                int sy = (int) Math.round(Math.sin(frac * Math.PI * 0.78) * peakH);
-                if (sy < 1) sy = 1;
-                if (clip != null && (ox + sx < clip.minX() - 2 || ox + sx > clip.maxX() + 2 || oz + sz < clip.minZ() - 2 || oz + sz > clip.maxZ() + 2)) {
-                    continue;
-                }
-                int rad = (t >= 19) ? 2 : 1;
-                for (int dx = -rad; dx <= rad; dx++) {
-                    for (int dy = -rad; dy <= rad; dy++) {
-                        for (int dz = -rad; dz <= rad; dz++) {
-                            if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > rad + 1) continue;
-                            BlockState st = (t >= 20 && dy == 0) ? emerald : ((t % 3 == 0) ? prismarine : darkPris);
-                            set(level, mut, ox + sx + dx, oy + sy + dy, oz + sz + dz, st, clip);
-                        }
-                    }
-                }
-                if (t == 22) {
-                    set(level, mut, ox + sx, oy + sy + 2, oz + sz, seaLantern, clip);
-                }
-            }
-        }
-
-        // Central Parthenon Altar Dais (y = 4..5)
-        set(level, mut, ox, oy + 4, oz, ModBlocks.RUNIC_DEEPSLATE.defaultBlockState(), clip);
-        set(level, mut, ox, oy + 5, oz, ModBlocks.MYTHIC_SUMMON_ALTAR.defaultBlockState()
-                .setValue(MythicSummonAltarBlock.BOSS_TYPE, MythicSummonAltarBlock.GOD_HYDRA), clip);
-
-        // 6 Swamp & Ruin Spawners + 4 Greek Temple Chests
-        placeSpawnerCage(level, mut, ox - 8, oy + 4, oz - 12, clip, EntityType.WITCH, rand, prismarine);
-        placeSpawnerCage(level, mut, ox + 8, oy + 4, oz - 12, clip, EntityType.CAVE_SPIDER, rand, prismarine);
-        placeSpawnerCage(level, mut, ox - 8, oy + 4, oz + 12, clip, EntityType.SKELETON, rand, mossy);
-        placeSpawnerCage(level, mut, ox + 8, oy + 4, oz + 12, clip, EntityType.WITCH, rand, mossy);
-        placeSpawnerCage(level, mut, ox - 23, oy + 1, oz + 14, clip, EntityType.DROWNED, rand, darkPris);
-        placeSpawnerCage(level, mut, ox + 23, oy + 1, oz + 14, clip, EntityType.CAVE_SPIDER, rand, darkPris);
-
-        placeLootChest(level, mut, ox - 10, oy + 4, oz, clip, 3, rand);
-        placeLootChest(level, mut, ox + 10, oy + 4, oz, clip, 3, rand);
-        placeLootChest(level, mut, ox - 4, oy + 4, oz - 15, clip, 3, rand);
-        placeLootChest(level, mut, ox + 4, oy + 4, oz - 15, clip, 3, rand);
-    }
-
-    private static void buildGreekColumn(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                         int wx, int wy, int wz, BoundingBox clip, int height,
-                                         BlockState pillar, BlockState mossy, BlockState cap) {
-        if (!intersectsXZ(clip, wx, wz, 1, 1)) return;
-        for (int y = 0; y < height; y++) {
-            set(level, mut, wx, wy + y, wz, (y == 0 || y == height - 1) ? cap : (y % 5 == 0 ? mossy : pillar), clip);
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 6.4 JORMUNGANDR — Wide-Open Glacial Serpent Arena, Outer Ribcage Rim & 36-Block Ice Skull!
-    // -------------------------------------------------------------------------
-    private static void buildTempleJormungandr(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                               int ox, int oy, int oz, BoundingBox clip, RandomSource rand) {
-        BlockState packedIce = Blocks.PACKED_ICE.defaultBlockState();
-        BlockState blueIce = Blocks.BLUE_ICE.defaultBlockState();
-        BlockState snow = Blocks.SNOW_BLOCK.defaultBlockState();
-        BlockState bone = Blocks.BONE_BLOCK.defaultBlockState();
-        BlockState slate = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
-        BlockState runic = ModBlocks.RUNIC_DEEPSLATE.defaultBlockState();
-        BlockState lantern = Blocks.SEA_LANTERN.defaultBlockState();
-
-        fillFoundation(level, mut, ox, oy, oz, -36, 36, -36, 36, 10, packedIce, clip);
-
-        // 1. Massive Wide-Open Frozen Arena Floor (54-block-wide clear combat zone inside r <= 27 so Jormungandr slithers freely!)
-        int x0 = clampMinX(-36, ox, clip), x1 = clampMaxX(36, ox, clip);
-        int z0 = clampMinZ(-36, oz, clip), z1 = clampMaxZ(36, oz, clip);
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                double r = Math.hypot(x, z);
-                if (r > 36.2) continue;
-                clearColumn(level, mut, ox + x, oz + z, oy + 1, oy + 48, clip);
-                double ang = Math.atan2(z, x);
-                double spiral = Math.sin(ang * 2.0 + r * 0.30);
-                BlockState fl = (r < 7.5) ? (r > 6.2 ? runic : blueIce)
-                        : (spiral > 0.65 ? blueIce : (spiral < -0.5 ? snow : packedIce));
-                set(level, mut, ox + x, oy, oz + z, fl, clip);
-            }
-        }
-
-        // 2. OUTER COILING WORLD-SERPENT BODY WALL strictly on the perimeter (r = 28..34) with 4 WIDE 11-BLOCK OPEN GATES!
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                double r = Math.hypot(x, z);
-                if (r < 28.0 || r > 34.5) continue;
-                // Keep wide 11-block open gateways on South, East, West (so boss & players never get stuck!)
-                if ((z > 20 && Math.abs(x) <= 5) || (Math.abs(z) <= 5 && Math.abs(x) > 20)) continue;
-                double ang = Math.atan2(z, x);
-                int waveH = 11 + (int) Math.round(Math.sin(ang * 4.0) * 4.5);
-                double tube = Math.abs(r - 31.2) / 3.3;
-                int localH = Math.max(4, (int) Math.round(waveH * (1.0 - tube * 0.45)));
-                for (int y = 1; y <= localH; y++) {
-                    BlockState st = (y == localH && Math.abs(r - 31.2) < 1.1) ? lantern
-                            : (y % 4 == 0 ? slate : (y % 2 == 0 ? blueIce : packedIce));
-                    set(level, mut, ox + x, oy + y, oz + z, st, clip);
-                }
-            }
-        }
-
-        // 3. TWELVE HIGH-SOARING WHITE-BONE & BLUE-ICE RIBCAGE HORNS curving ONLY around the OUTER RIM (r = 21..34, height 18..36 — ZERO low obstructions!)
-        for (int i = 0; i < 12; i++) {
-            double ang = i * (Math.PI / 6.0) + 0.13;
-            // Skip right in front of the North skull and South grand entrance
-            if (Math.abs(Math.cos(ang)) < 0.25) continue;
-            double ux = Math.cos(ang), uz = Math.sin(ang);
-            for (int step = 0; step <= 14; step++) {
-                double frac = step / 14.0;
-                double radius = 33.5 - frac * 11.5; // starts on outer wall (33.5), arches gracefully inward to r = 22 high in the sky!
-                int rx = (int) Math.round(ux * radius);
-                int rz = (int) Math.round(uz * radius);
-                int ry = 10 + (int) Math.round(Math.sin(frac * Math.PI * 0.65) * 24.0);
-                set(level, mut, ox + rx, oy + ry, oz + rz, (step % 3 == 0 ? blueIce : bone), clip);
-                set(level, mut, ox + rx, oy + ry + 1, oz + rz, (step >= 12 ? lantern : bone), clip);
-            }
-        }
-
-        // 4. GIANT 36-BLOCK SCULPTED FROZEN WORLD-SERPENT SKULL perched majestically on the FAR NORTH RIM (0, 14..38, -30)!
-        if (intersectsXZ(clip, ox, oz - 30, 10, 10)) {
-            for (int dx = -7; dx <= 7; dx++) {
-                for (int dz = -6; dz <= 6; dz++) {
-                    for (int y = 14; y <= 34; y++) {
-                        double dy = (y - 24.0) / 9.5;
-                        double d = Math.hypot(dx / 6.8, Math.hypot(dy, dz / 6.5));
-                        if (d > 1.05 || d < 0.72) continue;
-                        if (dz > 2 && y < 25 && y > 17 && Math.abs(dx) <= 4) continue;
-                        boolean eye = (Math.abs(dx) >= 4 && Math.abs(dx) <= 6 && y >= 25 && y <= 27 && dz >= 1 && dz <= 4);
-                        set(level, mut, ox + dx, oy + y, oz - 30 + dz,
-                                eye ? lantern : (y % 4 == 0 ? blueIce : bone), clip);
-                    }
-                }
-            }
-            for (int fx : new int[]{-3, -1, 1, 3}) {
-                for (int y = 21; y <= 25; y++) {
-                    set(level, mut, ox + fx, oy + y, oz - 24, bone, clip);
-                }
-            }
-            for (int side : new int[]{-1, 1}) {
-                for (int t = 0; t <= 9; t++) {
-                    set(level, mut, ox + side * (5 + t / 2), oy + 31 + t, oz - 32 - t / 2, blueIce, clip);
-                    set(level, mut, ox + side * (5 + t / 2), oy + 32 + t, oz - 32 - t / 2, lantern, clip);
-                }
-            }
-        }
-
-        // Low, Smooth 2-Step Central Glacial Dais (easy to walk/slither over!) + Jormungandr Altar
-        buildSteppedDais(level, mut, ox, oy, oz, clip, 5, 2, packedIce, blueIce, runic);
-        set(level, mut, ox, oy + 2, oz, runic, clip);
-        set(level, mut, ox, oy + 3, oz, ModBlocks.MYTHIC_SUMMON_ALTAR.defaultBlockState()
-                .setValue(MythicSummonAltarBlock.BOSS_TYPE, MythicSummonAltarBlock.GOD_JORMUNGANDR), clip);
-
-        // 6 Perimeter Glacial Spawners tucked near the outer ice wall (leaving center wide open!) + 4 Frost Chests
-        placeSpawnerCage(level, mut, ox - 24, oy + 1, oz + 12, clip, EntityType.STRAY, rand, blueIce);
-        placeSpawnerCage(level, mut, ox + 24, oy + 1, oz + 12, clip, EntityType.DROWNED, rand, blueIce);
-        placeSpawnerCage(level, mut, ox - 24, oy + 1, oz - 12, clip, EntityType.SKELETON, rand, slate);
-        placeSpawnerCage(level, mut, ox + 24, oy + 1, oz - 12, clip, EntityType.STRAY, rand, slate);
-        placeSpawnerCage(level, mut, ox - 12, oy + 1, oz + 24, clip, EntityType.WITHER_SKELETON, rand, runic);
-        placeSpawnerCage(level, mut, ox + 12, oy + 1, oz + 24, clip, EntityType.STRAY, rand, bone);
-
-        placeLootChest(level, mut, ox - 8, oy + 1, oz + 26, clip, 3, rand);
-        placeLootChest(level, mut, ox + 8, oy + 1, oz + 26, clip, 3, rand);
-        placeLootChest(level, mut, ox - 14, oy + 1, oz - 23, clip, 3, rand);
-        placeLootChest(level, mut, ox + 14, oy + 1, oz - 23, clip, 3, rand);
-    }
-
-    // -------------------------------------------------------------------------
-    // 6.6 LEVIATHAN — Sunken Atlantis Sea-Glass Dome Palace, Coral Reefs & 48-Block Trident!
-    // -------------------------------------------------------------------------
-    private static void buildTempleLeviathan(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                             int ox, int oy, int oz, BoundingBox clip, RandomSource rand) {
-        BlockState darkPris = Blocks.DARK_PRISMARINE.defaultBlockState();
-        BlockState prisBrick = Blocks.PRISMARINE_BRICKS.defaultBlockState();
-        BlockState prismarine = Blocks.PRISMARINE.defaultBlockState();
-        BlockState copper = Blocks.OXIDIZED_CUT_COPPER.defaultBlockState();
-        BlockState seaLantern = Blocks.SEA_LANTERN.defaultBlockState();
-        BlockState cyanGlass = Blocks.CYAN_STAINED_GLASS.defaultBlockState();
-        BlockState aquaGlass = Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState();
-        BlockState water = Blocks.WATER.defaultBlockState();
-        BlockState coralA = Blocks.TUBE_CORAL_BLOCK.defaultBlockState();
-        BlockState coralB = Blocks.BRAIN_CORAL_BLOCK.defaultBlockState();
-        BlockState coralC = Blocks.HORN_CORAL_BLOCK.defaultBlockState();
-
-        fillFoundation(level, mut, ox, oy, oz, -36, 36, -36, 36, 10, darkPris, clip);
-
-        // 1. Octagonal Sunken Atlantis Ocean Basin with Glowing Coral Reefs (r = 35)
-        int x0 = clampMinX(-36, ox, clip), x1 = clampMaxX(36, ox, clip);
-        int z0 = clampMinZ(-36, oz, clip), z1 = clampMaxZ(36, oz, clip);
-        for (int x = x0; x <= x1; x++) {
-            int ax = Math.abs(x);
-            for (int z = z0; z <= z1; z++) {
-                int az = Math.abs(z);
-                int oct = Math.max(Math.max(ax, az), (ax + az) * 7 / 10);
-                if (oct > 35) continue;
-                clearColumn(level, mut, ox + x, oz + z, oy + 1, oy + 50, clip);
-                double r = Math.hypot(x, z);
-                boolean walkway = (ax <= 3 || az <= 3);
-                if (oct >= 33) {
-                    // Ornate octagonal Atlantis sea-wall rim
-                    set(level, mut, ox + x, oy, oz + z, darkPris, clip);
-                    if (!walkway) {
-                        set(level, mut, ox + x, oy + 1, oz + z, copper, clip);
-                        if (oct == 35 && ((x + z) & 1) == 0) {
-                            set(level, mut, ox + x, oy + 2, oz + z, seaLantern, clip);
-                        }
-                    }
-                } else if (r <= 19.0) {
-                    // Dry inner Atlantis Cathedral Palace Floor inside the Giant Sea-Glass Dome!
-                    BlockState fl = (Math.abs(r - 12.0) < 0.8 || Math.abs(r - 18.2) < 0.9) ? seaLantern
-                            : (((x + z) & 1) == 0 ? prisBrick : darkPris);
-                    set(level, mut, ox + x, oy, oz + z, fl, clip);
-                } else if (walkway) {
-                    set(level, mut, ox + x, oy, oz + z, (ax == 3 || az == 3) ? copper : prisBrick, clip);
-                } else {
-                    // Deep Luminous Coral Reef Ocean Moat (y = -3..0)
-                    set(level, mut, ox + x, oy - 3, oz + z, darkPris, clip);
-                    int coralHash = Math.abs(x * 31 + z * 17) % 23;
-                    BlockState bed = (coralHash == 0) ? coralA : (coralHash == 1 ? coralB : (coralHash == 2 ? coralC : (coralHash == 3 ? seaLantern : prismarine)));
-                    set(level, mut, ox + x, oy - 2, oz + z, bed, clip);
-                    set(level, mut, ox + x, oy - 1, oz + z, water, clip);
-                    set(level, mut, ox + x, oy, oz + z, water, clip);
-                }
-            }
-        }
-
-        // 2. COLOSSAL RIBBED PRISMARINE & SEA-GLASS ATLANTIS DOME PALACE (r = 19.5, height = 27!)
-        int dx0 = clampMinX(-20, ox, clip), dx1 = clampMaxX(20, ox, clip);
-        int dz0 = clampMinZ(-20, oz, clip), dz1 = clampMaxZ(20, oz, clip);
-        for (int x = dx0; x <= dx1; x++) {
-            for (int z = dz0; z <= dz1; z++) {
-                double r = Math.hypot(x, z);
-                if (r > 20.2) continue;
-                double ang = Math.atan2(z, x);
-                boolean rib = Math.abs(Math.sin(ang * 4.0)) < 0.14;
-                boolean cardinalDoor = (Math.abs(x) <= 3 || Math.abs(z) <= 3);
-                // Cylindrical arched base wall (y = 1..9 at r = 18.5..20)
-                if (r >= 18.3 && r <= 19.8) {
-                    for (int y = 1; y <= 9; y++) {
-                        if (cardinalDoor && y <= 7) continue;
-                        set(level, mut, ox + x, oy + y, oz + z,
-                                rib ? (y % 3 == 0 ? seaLantern : darkPris) : (y == 9 ? copper : (y >= 4 && y <= 7 ? cyanGlass : prisBrick)), clip);
-                    }
-                }
-                // Hemispherical Translucent Sea-Glass & Ribbed Copper Dome (y = 10..27)!
-                if (r <= 19.5) {
-                    double domeH = Math.sqrt(Math.max(0.0, 19.5 * 19.5 - r * r)) * 0.92;
-                    int yDome = 9 + (int) Math.round(domeH);
-                    if (yDome >= 10) {
-                        BlockState domeBlock;
-                        if (rib || yDome == 10 || yDome == 18) {
-                            domeBlock = (yDome % 4 == 0) ? seaLantern : copper;
-                        } else {
-                            domeBlock = (((x + z) & 1) == 0) ? cyanGlass : aquaGlass;
-                        }
-                        set(level, mut, ox + x, oy + yDome, oz + z, domeBlock, clip);
-                    }
-                }
-            }
-        }
-
-        // 3. GIANT 48-BLOCK GLOWING AQUAMARINE & GOLD TRIDENT SPIRE piercing straight through the Dome Crown!
-        if (intersectsXZ(clip, ox, oz, 6, 6)) {
-            for (int y = 26; y <= 48; y++) {
-                set(level, mut, ox, oy + y, oz, (y >= 44 ? seaLantern : (y % 3 == 0 ? copper : darkPris)), clip);
-                if (y <= 32) {
-                    set(level, mut, ox + 1, oy + y, oz, prisBrick, clip);
-                    set(level, mut, ox - 1, oy + y, oz, prisBrick, clip);
-                    set(level, mut, ox, oy + y, oz + 1, prisBrick, clip);
-                    set(level, mut, ox, oy + y, oz - 1, prisBrick, clip);
-                }
-            }
-            // Giant sweeping Trident Crossbar & Side Prongs (y = 36..46, span x = -5..+5)
-            for (int x = -5; x <= 5; x++) {
-                set(level, mut, ox + x, oy + 37, oz, copper, clip);
-                set(level, mut, ox + x, oy + 38, oz, seaLantern, clip);
-            }
-            for (int side : new int[]{-5, 5}) {
-                for (int y = 38; y <= 46; y++) {
-                    set(level, mut, ox + side, oy + y, oz, (y >= 44 ? seaLantern : copper), clip);
-                }
-            }
-        }
-
-        // 4. Four Outer Atlantis Coral Lighthouse Towers at the 4 diagonal corners (+-26, +-26)
-        int[][] lighthouses = {{-26, -26}, {26, -26}, {-26, 26}, {26, 26}};
-        for (int[] lh : lighthouses) {
-            if (!intersectsXZ(clip, ox + lh[0], oz + lh[1], 3, 3)) continue;
-            for (int y = 1; y <= 24; y++) {
-                int rad = (y <= 6) ? 2 : 1;
-                BlockState st = (y >= 20 ? seaLantern : (y % 4 == 0 ? copper : darkPris));
-                for (int dx = -rad; dx <= rad; dx++) {
-                    for (int dz = -rad; dz <= rad; dz++) {
-                        if (rad == 2 && Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
-                        set(level, mut, ox + lh[0] + dx, oy + y, oz + lh[1] + dz, st, clip);
-                    }
-                }
-            }
-            set(level, mut, ox + lh[0], oy + 25, oz + lh[1], copper, clip);
-            set(level, mut, ox + lh[0], oy + 26, oz + lh[1], seaLantern, clip);
-        }
-
-        // Central Pearl-Prismarine Sanctuary Dais inside the Dome + Leviathan Altar!
-        buildSteppedDais(level, mut, ox, oy, oz, clip, 6, 3, prisBrick, copper, seaLantern);
-        set(level, mut, ox, oy + 3, oz, ModBlocks.RUNIC_DEEPSLATE.defaultBlockState(), clip);
-        set(level, mut, ox, oy + 4, oz, ModBlocks.MYTHIC_SUMMON_ALTAR.defaultBlockState()
-                .setValue(MythicSummonAltarBlock.BOSS_TYPE, MythicSummonAltarBlock.GOD_LEVIATHAN), clip);
-
-        // 6 Guardian Spawners + 4 Sunken Atlantis Vault Chests
-        placeSpawnerCage(level, mut, ox - 12, oy + 1, oz + 8, clip, EntityType.GUARDIAN, rand, darkPris);
-        placeSpawnerCage(level, mut, ox + 12, oy + 1, oz + 8, clip, EntityType.DROWNED, rand, darkPris);
-        placeSpawnerCage(level, mut, ox - 12, oy + 1, oz - 8, clip, EntityType.DROWNED, rand, copper);
-        placeSpawnerCage(level, mut, ox + 12, oy + 1, oz - 8, clip, EntityType.GUARDIAN, rand, copper);
-        placeSpawnerCage(level, mut, ox, oy + 1, oz + 28, clip, EntityType.SKELETON, rand, prisBrick);
-        placeSpawnerCage(level, mut, ox, oy + 1, oz - 28, clip, EntityType.WITHER_SKELETON, rand, prisBrick);
-
-        placeLootChest(level, mut, ox - 8, oy + 1, oz + 12, clip, 3, rand);
-        placeLootChest(level, mut, ox + 8, oy + 1, oz + 12, clip, 3, rand);
-        placeLootChest(level, mut, ox - 8, oy + 1, oz - 12, clip, 3, rand);
-        placeLootChest(level, mut, ox + 8, oy + 1, oz - 12, clip, 3, rand);
-    }
-
-    private static void buildSteppedDais(WorldGenLevel level, BlockPos.MutableBlockPos mut,
-                                         int ox, int oy, int oz, BoundingBox clip,
-                                         int baseRadius, int height, BlockState main, BlockState trim, BlockState glow) {
+    static void buildSteppedDais(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                                 int ox, int oy, int oz, BoundingBox clip,
+                                 int baseRadius, int height, BlockState main, BlockState trim, BlockState glow) {
         for (int y = 1; y <= height; y++) {
-            int r = Math.max(3, baseRadius - (y - 1));
+            int r = Math.max(4, baseRadius - (y - 1));
             int dx0 = clampMinX(-r, ox, clip), dx1 = clampMaxX(r, ox, clip);
             int dz0 = clampMinZ(-r, oz, clip), dz1 = clampMaxZ(r, oz, clip);
             for (int x = dx0; x <= dx1; x++) {
@@ -775,6 +160,166 @@ public final class OverworldStructureBuilder {
                         set(level, mut, ox + x, oy + y, oz + z, rim ? (y == height ? glow : trim) : main, clip);
                     }
                 }
+            }
+        }
+    }
+
+    /** Sculpted 3D thick rounded voxel blob (for colossal fangs, horns, serpent heads, dragon wings, eyes). */
+    static void drawSphereBlob(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                               int wx, int wy, int wz, int rad, BlockState st, BoundingBox clip) {
+        if (!intersectsXZ(clip, wx, wz, rad + 1, rad + 1)) return;
+        for (int dx = -rad; dx <= rad; dx++) {
+            for (int dy = -rad; dy <= rad; dy++) {
+                for (int dz = -rad; dz <= rad; dz++) {
+                    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
+                    set(level, mut, wx + dx, wy + dy, wz + dz, st, clip);
+                }
+            }
+        }
+    }
+
+    /** Deterministic 5-block weighted masonry selector (36% / 26% / 16% / 12% / 10%) for organic ancient stone. */
+    static BlockState pickWeightedStone(int x, int y, int z,
+                                        BlockState primary, BlockState secondary,
+                                        BlockState worn, BlockState accent, BlockState rough) {
+        int h = Math.floorMod(x * 73856093 ^ y * 19349663 ^ z * 83492791, 100);
+        if (h < 36) return primary;
+        if (h < 62) return secondary;
+        if (h < 78) return worn;
+        if (h < 90) return accent;
+        return rough;
+    }
+
+    /** Heavy sagging dark-forged chain cable linking two 3D points with auto-dense spacing (zero detached gaps!). */
+    static void drawChainCable(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                               int x0, int y0, int z0, int x1, int y1, int z1,
+                               double sag, int minSteps, BlockState anchorBlock, BlockState chainBlock, BoundingBox clip) {
+        double dist = Math.sqrt((double) (x1 - x0) * (x1 - x0)
+                + (double) (y1 - y0) * (y1 - y0)
+                + (double) (z1 - z0) * (z1 - z0) + sag * sag * 4.0);
+        int steps = Math.max(minSteps, (int) Math.ceil(dist * 1.45));
+        for (int i = 1; i < steps; i++) {
+            double frac = i / (double) steps;
+            int cx = (int) Math.round(x0 + (x1 - x0) * frac);
+            int cz = (int) Math.round(z0 + (z1 - z0) * frac);
+            int cy = (int) Math.round(y0 + (y1 - y0) * frac - Math.sin(frac * Math.PI) * sag);
+            set(level, mut, cx, cy, cz, (i % 4 == 0 ? anchorBlock : chainBlock), clip);
+            set(level, mut, cx, cy + 1, cz, chainBlock, clip);
+        }
+    }
+
+    /** Grounded 3-layer ceremonial brazier/lantern pillar so temple walkways & arena perimeters never feel empty. */
+    static void placeBrazierPillar(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                                   int wx, int wy, int wz, BoundingBox clip,
+                                   int height, BlockState base, BlockState shaft, BlockState trim,
+                                   BlockState fuelOrGlow, BlockState flameOrTop) {
+        if (!intersectsXZ(clip, wx, wz, 2, 2)) return;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                set(level, mut, wx + dx, wy, wz + dz, (dx == 0 && dz == 0 ? trim : base), clip);
+                if (dx == 0 || dz == 0) {
+                    set(level, mut, wx + dx, wy + 1, wz + dz, (dx == 0 && dz == 0 ? shaft : trim), clip);
+                }
+            }
+        }
+        for (int y = 2; y < height; y++) {
+            set(level, mut, wx, wy + y, wz, (y % 3 == 0 ? trim : shaft), clip);
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (Math.abs(dx) == 1 && Math.abs(dz) == 1) continue;
+                set(level, mut, wx + dx, wy + height, wz + dz, (dx == 0 && dz == 0 ? fuelOrGlow : trim), clip);
+            }
+        }
+        if (flameOrTop != null) {
+            set(level, mut, wx, wy + height + 1, wz, flameOrTop, clip);
+        }
+    }
+
+    /** Sculpted 3x5x3 Reliquary Canopy Shrine framing every temple Loot Chest (zero bare chests sitting on flat floor!). */
+    static void placeRelicChestShrine(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                                      int wx, int wy, int wz, BoundingBox clip, int tier, RandomSource rand,
+                                      BlockState base, BlockState pillar, BlockState trim, BlockState lightCore) {
+        if (!intersectsXZ(clip, wx, wz, 3, 3)) return;
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
+                set(level, mut, wx + dx, wy, wz + dz, (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 ? trim : base), clip);
+            }
+        }
+        for (int cx : new int[]{-2, 2}) {
+            for (int cz : new int[]{-2, 2}) {
+                // Corner pillars at (±1, ±1) for a crisp 3x3 reliquary canopy with open front/sides
+                int px = wx + (cx > 0 ? 1 : -1);
+                int pz = wz + (cz > 0 ? 1 : -1);
+                set(level, mut, px, wy + 1, pz, pillar, clip);
+                set(level, mut, px, wy + 2, pz, pillar, clip);
+                set(level, mut, px, wy + 3, pz, trim, clip);
+            }
+        }
+        // Overhanging stepped shrine roof (`y = wy + 4..5`) + glowing finial
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
+                set(level, mut, wx + dx, wy + 4, wz + dz,
+                        (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 ? base : trim), clip);
+            }
+        }
+        set(level, mut, wx, wy + 5, wz, lightCore, clip);
+        // Chest rests solidly atop the `wy` trim pedestal inside the open canopy!
+        placeLootChest(level, mut, wx, wy + 1, wz, clip, tier, rand);
+    }
+
+    static void placeSpawner(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                             int wx, int wy, int wz, BoundingBox clip,
+                             EntityType<?> mobType, RandomSource rand) {
+        if (clip != null && !clip.isInside(wx, wy, wz)) return;
+        mut.set(wx, wy, wz);
+        level.setBlock(mut, Blocks.SPAWNER.defaultBlockState(), Block.UPDATE_CLIENTS);
+        BlockEntity be = level.getBlockEntity(mut);
+        if (be instanceof SpawnerBlockEntity spawner) {
+            spawner.setEntityId(mobType, rand);
+        }
+    }
+
+    static void placeSpawnerCage(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                                 int wx, int wy, int wz, BoundingBox clip,
+                                 EntityType<?> mobType, RandomSource rand, BlockState plinthBlock) {
+        if (clip != null && (clip.maxX() < wx - 1 || clip.minX() > wx + 1 || clip.maxZ() < wz - 1 || clip.minZ() > wz + 1)) {
+            return;
+        }
+        set(level, mut, wx, wy, wz, plinthBlock, clip);
+        placeSpawner(level, mut, wx, wy + 1, wz, clip, mobType, rand);
+        set(level, mut, wx, wy + 2, wz, Blocks.SOUL_LANTERN.defaultBlockState(), clip);
+        BlockState bars = Blocks.IRON_BARS.defaultBlockState();
+        int[][] offsets = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] o : offsets) {
+            set(level, mut, wx + o[0], wy, wz + o[1], plinthBlock, clip);
+            set(level, mut, wx + o[0], wy + 1, wz + o[1], bars, clip);
+            set(level, mut, wx + o[0], wy + 2, wz + o[1], bars, clip);
+            set(level, mut, wx + o[0], wy + 3, wz + o[1], plinthBlock, clip);
+        }
+        set(level, mut, wx, wy + 3, wz, plinthBlock, clip);
+    }
+
+    static void placeLootChest(WorldGenLevel level, BlockPos.MutableBlockPos mut,
+                               int wx, int wy, int wz, BoundingBox clip, int tier, RandomSource rand) {
+        if (clip != null && !clip.isInside(wx, wy, wz)) return;
+        mut.set(wx, wy, wz);
+        level.setBlock(mut, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
+        BlockEntity be = level.getBlockEntity(mut);
+        if (be instanceof ChestBlockEntity chest) {
+            int s = 0;
+            chest.setItem(s++, new ItemStack(Items.AMETHYST_SHARD, 4 + tier * 3));
+            chest.setItem(s++, new ItemStack(Items.GOLDEN_APPLE, 2 + tier));
+            chest.setItem(s++, new ItemStack(Items.DIAMOND, 3 + tier * 2));
+            chest.setItem(s++, new ItemStack(Items.EXPERIENCE_BOTTLE, 4 + tier * 2));
+            if (tier >= 2) {
+                chest.setItem(s++, new ItemStack(Items.GOLD_INGOT, 4 + rand.nextInt(5)));
+            }
+            if (tier >= 3) {
+                chest.setItem(s++, new ItemStack(Items.NETHERITE_SCRAP, 1 + rand.nextInt(2)));
+                chest.setItem(s++, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 1));
             }
         }
     }

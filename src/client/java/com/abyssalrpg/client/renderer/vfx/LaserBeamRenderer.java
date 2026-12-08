@@ -74,15 +74,6 @@ public class LaserBeamRenderer extends EntityRenderer<LaserBeamEntity> {
         poseStack.pushPose();
         poseStack.mulPose(SCRATCH_ALIGN);
 
-        // 1. Muzzle Casting Arcane Magic Circle right in front of the Boss's jaw!
-        VertexConsumer sigilGlow = buffers.getBuffer(VfxRenderHelper.EYES_MAGIC_CIRCLE);
-        poseStack.pushPose();
-        poseStack.mulPose(SCRATCH_Q.rotationY(age * (18f * Mth.DEG_TO_RAD)));
-        VfxRenderHelper.drawHorizontalQuad(sigilGlow, poseStack.last(), 0.15f, radius * 2.6f,
-                VfxRenderHelper.mixWhite(cr, 0.55f), VfxRenderHelper.mixWhite(cg, 0.55f), VfxRenderHelper.mixWhite(cb, 0.55f),
-                (int) (envelope * 235));
-        poseStack.popPose();
-
         // 2. Outer Rotating Colored Plasma Sheath (10-sided volumetric cylinder)
         VertexConsumer beamTrans = buffers.getBuffer(VfxRenderHelper.EMISSIVE_BEAM);
         poseStack.pushPose();

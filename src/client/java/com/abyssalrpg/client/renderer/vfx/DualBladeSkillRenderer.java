@@ -154,42 +154,8 @@ final class DualBladeSkillRenderer {
 
     private static void renderDualBackSigils(Matrix4f mat, VertexConsumer vc, Camera camera, Vec3 camPos,
                                              double now, float partialTick, List<DualBackSigil> sigils) {
-        Minecraft mc = Minecraft.getInstance();
-        for (int idx = 0; idx < sigils.size(); idx++) {
-            DualBackSigil s = sigils.get(idx);
-            if (now < s.startTick) continue;
-            float age = Mth.clamp((float) ((now - s.startTick) / s.durationTicks), 0.0F, 1.0F);
-            float fade = SmoothAnimMath.envelope(age, 0.10F, 0.76F);
-            if (fade <= 0.01F) continue;
-
-            double cx = s.fx, cy = s.fy, cz = s.fz;
-            float yawDeg = s.yawDeg;
-            if (mc.level != null) {
-                Entity e = mc.level.getEntity(s.playerId);
-                if (e != null) {
-                    yawDeg = Mth.rotLerp(partialTick, e.yRotO, e.getYRot());
-                    float yr = yawDeg * Mth.DEG_TO_RAD;
-                    cx = Mth.lerp(partialTick, e.xo, e.getX()) + Mth.sin(yr) * 0.85;
-                    cy = Mth.lerp(partialTick, e.yo, e.getY()) + e.getBbHeight() * 0.68;
-                    cz = Mth.lerp(partialTick, e.zo, e.getZ()) - Mth.cos(yr) * 0.85;
-                }
-            }
-            if (!VfxRenderHelper.isSphereInRange(camera, camPos, cx, cy, cz, s.radius + 1.0, MAX_VFX_DIST)) continue;
-
-            boolean lowLod = isFarLod(camPos, cx, cy, cz);
-            float expand = SmoothAnimMath.easeOutBack(Mth.clamp(age / 0.16F, 0.0F, 1.0F));
-            float rad = s.radius * Mth.clamp(expand, 0.08F, 1.04F);
-            float spinRad = (float) ((now - s.startTick) * 0.065);
-            int alpha = Mth.clamp(Math.round(132.0F * fade), 0, 140); // Mỏng thanh thoát ~0.52!
-
-            float yr = yawDeg * Mth.DEG_TO_RAD;
-            float lx = Mth.cos(yr), lz = Mth.sin(yr);
-
-            emitSacredArtsSigil(vc, mat,
-                    (float) (cx - camPos.x), (float) (cy - camPos.y), (float) (cz - camPos.z),
-                    lx, 0.0F, lz, 0.0F, 1.0F, 0.0F,
-                    rad, spinRad, alpha, RGB_OBSIDIAN_JET, RGB_ICE_CYAN, SIGIL_MODE_DUAL_BLACK_GOLD, lowLod);
-        }
+        // Đã xóa vòng ấn ký phép thuật sau lưng.
+        sigils.clear();
     }
 
     // ─────────────────────────────────────────────────────────────────────────

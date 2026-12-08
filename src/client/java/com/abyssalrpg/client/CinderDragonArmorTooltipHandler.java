@@ -26,20 +26,6 @@ public final class CinderDragonArmorTooltipHandler {
             return;
         }
         Item item = stack.getItem();
-        if (item == ModItems.CINDER_DRAGON_HEART) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.cinder_dragon_heart.desc")
-                    .withStyle(ChatFormatting.GOLD));
-            lines.add(Component.translatable("tooltip.abyssalrpg.cinder_dragon_heart.source")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-            return;
-        }
-        if (item == ModItems.CINDER_DRAGON_SCALE) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.cinder_dragon_scale.desc")
-                    .withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable("tooltip.abyssalrpg.cinder_dragon_scale.source")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-            return;
-        }
         if (!(item instanceof CinderDragonArmorItem)) {
             return;
         }

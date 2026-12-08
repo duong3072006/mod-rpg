@@ -317,16 +317,16 @@ public final class AbyssalRpgDataGenerator implements DataGeneratorEntrypoint {
                     .pattern(" N ")
                     .define('E', Items.EMERALD_BLOCK)
                     .define('S', Items.DIAMOND_SWORD)
-                    .define('C', ModItems.ABYSSAL_CORE)
+                    .define('C', ModItems.NIGHTMARE_HEART)
                     .define('N', Items.NETHERITE_INGOT)
-                    .unlockedBy(getHasName(ModItems.ABYSSAL_CORE), has(ModItems.ABYSSAL_CORE))
+                    .unlockedBy(getHasName(ModItems.NIGHTMARE_HEART), has(ModItems.NIGHTMARE_HEART))
                     .unlockedBy(getHasName(Items.DIAMOND_SWORD), has(Items.DIAMOND_SWORD))
                     .save(exporter);
 
             // --- ĐỦ 12 CÔNG THỨC CHẾ TẠO GIÁP BOSS BẮT BUỘC KẸP GIÁP KIM CƯƠNG (`minecraft:diamond_*`) ---
             // Pattern chuẩn 1.21.1: Mũ 2 dòng ("SSS"/"SDS"), Áo 3 dòng ("SDS"/"SHS"/"SSS"), Quần 3 dòng ("SSS"/"SDS"/"S S"), Giày 2 dòng ("S S"/"SDS")
 
-            // 1. Bộ Giáp Nightmare Knight (S = nightmare_armor_shard, H = nightmare_core, D = diamond_*)
+            // 1. Bộ Giáp Nightmare Knight (S = nightmare_armor_shard, H = nightmare_heart, D = diamond_*)
             ShapedRecipeBuilder.shaped(RecipeCategory.COMBAT, ModItems.NIGHTMARE_HELMET)
                     .pattern("SSS")
                     .pattern("SDS")
@@ -341,9 +341,9 @@ public final class AbyssalRpgDataGenerator implements DataGeneratorEntrypoint {
                     .pattern("SHS")
                     .pattern("SSS")
                     .define('S', ModItems.NIGHTMARE_ARMOR_SHARD)
-                    .define('H', ModItems.NIGHTMARE_CORE)
+                    .define('H', ModItems.NIGHTMARE_HEART)
                     .define('D', Items.DIAMOND_CHESTPLATE)
-                    .unlockedBy(getHasName(ModItems.NIGHTMARE_CORE), has(ModItems.NIGHTMARE_CORE))
+                    .unlockedBy(getHasName(ModItems.NIGHTMARE_HEART), has(ModItems.NIGHTMARE_HEART))
                     .unlockedBy(getHasName(ModItems.NIGHTMARE_ARMOR_SHARD), has(ModItems.NIGHTMARE_ARMOR_SHARD))
                     .unlockedBy(getHasName(Items.DIAMOND_CHESTPLATE), has(Items.DIAMOND_CHESTPLATE))
                     .save(exporter);

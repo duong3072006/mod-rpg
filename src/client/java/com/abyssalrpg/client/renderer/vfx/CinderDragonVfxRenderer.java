@@ -587,16 +587,9 @@ public final class CinderDragonVfxRenderer {
             }
         }
 
-        // PASS 2: VÒNG MA PHÁP TRẬN 2D FAIRY TAIL (Vòng rune ngoài + Ngôi sao 8 cánh trong xoay ngược chiều!)
-        if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
-            VertexConsumer outerVc = consumers.getBuffer(CinderRenderTypes.MAGIC_OUTER);
-            renderFlatCirclesPass(poseStack, outerVc, camera, camPos, now, true);
-            renderVerticalCirclesPass(poseStack, outerVc, camera, camPos, now, true);
-
-            VertexConsumer innerVc = consumers.getBuffer(CinderRenderTypes.MAGIC_INNER);
-            renderFlatCirclesPass(poseStack, innerVc, camera, camPos, now, false);
-            renderVerticalCirclesPass(poseStack, innerVc, camera, camPos, now, false);
-        }
+        // PASS 2: Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        FLAT_CIRCLES.clear();
+        VERT_CIRCLES.clear();
 
         // PASS 3: LUỒNG LỬA RỒNG UV-SCROLLING (Hình nón mở rộng + 2 cặp mặt phẳng bắt chéo chữ X, nền alpha trong suốt!)
         if (!FLAME_STREAMS.isEmpty()) {

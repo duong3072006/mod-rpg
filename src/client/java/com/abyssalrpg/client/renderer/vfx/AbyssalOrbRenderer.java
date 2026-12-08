@@ -47,22 +47,6 @@ public class AbyssalOrbRenderer extends EntityRenderer<AbyssalOrbEntity> {
         VfxRenderHelper.drawOctahedron(beamTrans, poseStack.last(), size * 0.82f * pulse,
                 cr, cg, cb, 195);
         poseStack.popPose();
-
-        // 3. Two Orthogonal Gyroscopic Spinning Arcane Halo Rings!
-        VertexConsumer ringGlow = buffers.getBuffer(VfxRenderHelper.EYES_MAGIC_CIRCLE);
-        poseStack.pushPose();
-        poseStack.mulPose(SCRATCH_Q.rotationX((35f + age * 10f) * Mth.DEG_TO_RAD));
-        poseStack.mulPose(SCRATCH_Q.rotationY(age * (15f * Mth.DEG_TO_RAD)));
-        VfxRenderHelper.drawHorizontalQuad(ringGlow, poseStack.last(), 0f, size * 1.45f,
-                VfxRenderHelper.mixWhite(cr, 0.40f), VfxRenderHelper.mixWhite(cg, 0.40f), VfxRenderHelper.mixWhite(cb, 0.40f), 210);
-        poseStack.popPose();
-
-        poseStack.pushPose();
-        poseStack.mulPose(SCRATCH_Q.rotationZ((-40f - age * 12f) * Mth.DEG_TO_RAD));
-        poseStack.mulPose(SCRATCH_Q.rotationX((90f + age * 7f) * Mth.DEG_TO_RAD));
-        VfxRenderHelper.drawHorizontalQuad(ringGlow, poseStack.last(), 0f, size * 1.25f,
-                cr, cg, cb, 185);
-        poseStack.popPose();
     }
 
     @Override

@@ -546,16 +546,9 @@ public final class FenrirVfxRenderer {
         SHADOW_STREAKS.removeIf(ss -> (now - ss.startTick) >= ss.durationTicks);
         SPARKS.removeIf(sp -> (now - sp.startTick) >= sp.durationTicks);
 
-        // PASS 1: VÒNG MA PHÁP TRẬN 2D FAIRY TAIL (Outer + Inner xoay ngược chiều theo màu từng nguyên tố!)
-        if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
-            VertexConsumer outerVc = consumers.getBuffer(FelRenderTypes.MAGIC_OUTER);
-            renderFlatCircles(poseStack, outerVc, camera, camPos, now, true);
-            renderVerticalCircles(poseStack, outerVc, camera, camPos, now, true);
-
-            VertexConsumer innerVc = consumers.getBuffer(FelRenderTypes.MAGIC_INNER);
-            renderFlatCircles(poseStack, innerVc, camera, camPos, now, false);
-            renderVerticalCircles(poseStack, innerVc, camera, camPos, now, false);
-        }
+        // PASS 1: Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        FLAT_CIRCLES.clear();
+        VERT_CIRCLES.clear();
 
         // PASS 2: LUỒNG LỬA HỎA NGỤC UV-SCROLLING (lửa đỏ/xanh cuộn UV thực tế!)
         if (!HELLFIRE_STREAMS.isEmpty()) {
