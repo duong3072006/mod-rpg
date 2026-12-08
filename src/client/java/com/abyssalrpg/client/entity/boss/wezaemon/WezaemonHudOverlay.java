@@ -31,6 +31,7 @@ public final class WezaemonHudOverlay {
     private static float impactTicks = 0.0F;
     private static float parryFlashTicks = 0.0F;
     private static float notoSlashTicks = 0.0F;
+    private static float notoCrossTicks = 0.0F;
     private static float clearSkyTicks = 0.0F;
 
     private WezaemonHudOverlay() {}
@@ -41,6 +42,7 @@ public final class WezaemonHudOverlay {
         impactTicks = 0.0F;
         parryFlashTicks = 0.0F;
         notoSlashTicks = 0.0F;
+        notoCrossTicks = 0.0F;
         clearSkyTicks = 0.0F;
     }
 
@@ -50,6 +52,7 @@ public final class WezaemonHudOverlay {
         if (impactTicks > 0.0F) impactTicks = Math.max(0.0F, impactTicks - 1.0F);
         if (parryFlashTicks > 0.0F) parryFlashTicks = Math.max(0.0F, parryFlashTicks - 1.0F);
         if (notoSlashTicks > 0.0F) notoSlashTicks = Math.max(0.0F, notoSlashTicks - 1.0F);
+        if (notoCrossTicks > 0.0F) notoCrossTicks = Math.max(0.0F, notoCrossTicks - 1.0F);
         if (clearSkyTicks > 0.0F) clearSkyTicks = Math.max(0.0F, clearSkyTicks - 1.0F);
     }
 
@@ -60,13 +63,22 @@ public final class WezaemonHudOverlay {
             case 3 -> impactTicks = 3.5F;
             case 4 -> {
                 parryFlashTicks = 12.0F;
-                darkSkyTicks = Math.min(darkSkyTicks, 12.0F);
+                darkSkyTicks = Math.min(darkSkyTicks, 10.0F);
+                notoSlashTicks = 0.0F;
+                notoCrossTicks = 0.0F;
+                WezaemonTenseiCamera.onParried();
+            }
+            case 5 -> notoSlashTicks = Math.max(4.0F, p.p1());
+            case 6 -> {
+                darkSkyTicks = 0.0F; kanjiTicks = 0.0F; impactTicks = 0.0F;
+                notoSlashTicks = 0.0F; notoCrossTicks = 0.0F; clearSkyTicks = 90.0F;
                 WezaemonTenseiCamera.stopAll();
             }
-            case 5 -> notoSlashTicks = Math.max(12.0F, p.p1());
-            case 6 -> {
-                darkSkyTicks = 0.0F; kanjiTicks = 0.0F; impactTicks = 0.0F; notoSlashTicks = 0.0F; clearSkyTicks = 90.0F;
-                WezaemonTenseiCamera.stopAll();
+            case 7 -> {
+                // EXACT Tick 95 Noto "Tách!" scabbard click -> blazing crimson-white Cross (`+`) + subtle recoil shake!
+                notoSlashTicks = 0.0F;
+                notoCrossTicks = Math.max(5.0F, p.p1());
+                WezaemonTenseiCamera.triggerNotoDetonateShake();
             }
             default -> {}
         }
@@ -150,26 +162,28 @@ public final class WezaemonHudOverlay {
             g.fill(0, 0, sw, sh, (fa << 24) | 0xFFF2B8);
         }
 
-        // 5. Delayed Noto Slash Mark: Razor Crimson-White Vertical Cut -> Flaring Crimson-White Cross (`+`) at Exact Noto Click!
+        // 5A. Delayed Noto Pending Vertical Cut Mark (`Ticks 73 -> 95`: razor crimson-white cut warning until "Tách!")
         if (notoSlashTicks > 0.0F) {
             float rem = Math.max(0.0F, notoSlashTicks - pt);
             int cx = sw / 2;
+            float pulse = 0.72F + 0.28F * Mth.sin(rem * 0.9F);
+            int aRed = Mth.clamp(Math.round(pulse * 225.0F), 0, 255);
+            g.fill(cx - 3, 0, cx + 3, sh, ((aRed / 2) << 24) | 0xE6192E);
+            g.fill(cx - 1, 0, cx + 1, sh, (aRed << 24) | 0xFFFFFF);
+        }
+
+        // 5B. EXACT Tick 95 Noto "Tách!" Detonation: Razor Crimson-White Cross (`+`) Flash!
+        if (notoCrossTicks > 0.0F) {
+            float rem = Math.max(0.0F, notoCrossTicks - pt);
+            float f = Mth.clamp(rem / 6.0F, 0.0F, 1.0F);
+            int cx = sw / 2;
             int cy = sh / 2;
-            if (rem > 3.0F) {
-                float f = Mth.clamp((rem - 3.0F) / 9.0F, 0.0F, 1.0F);
-                int aRed = Mth.clamp(Math.round((0.55F + 0.45F * f) * 235.0F), 0, 255);
-                g.fill(cx - 3, 0, cx + 3, sh, ((aRed / 2) << 24) | 0xE6192E);
-                g.fill(cx - 1, 0, cx + 1, sh, (aRed << 24) | 0xFFFFFF);
-            } else {
-                // Exact Noto scabbard click -> razor crimson-white Cross Flash (`+`)!
-                float f = Mth.clamp(rem / 3.0F, 0.0F, 1.0F);
-                int a = Mth.clamp(Math.round(f * 255.0F), 0, 255);
-                int arm = Math.round(Math.min(sw, sh) * (0.28F + (1.0F - f) * 0.24F));
-                g.fill(cx - 5, cy - arm, cx + 5, cy + arm, ((a / 2) << 24) | 0xE6192E);
-                g.fill(cx - 2, cy - arm, cx + 2, cy + arm, (a << 24) | 0xFFFFFF);
-                g.fill(cx - arm, cy - 5, cx + arm, cy + 5, ((a / 2) << 24) | 0xE6192E);
-                g.fill(cx - arm, cy - 2, cx + arm, cy + 2, (a << 24) | 0xFFFFFF);
-            }
+            int a = Mth.clamp(Math.round(f * 255.0F), 0, 255);
+            int arm = Math.round(Math.min(sw, sh) * (0.26F + (1.0F - f) * 0.28F));
+            g.fill(cx - 6, cy - arm, cx + 6, cy + arm, ((a / 2) << 24) | 0xE6192E);
+            g.fill(cx - 2, cy - arm, cx + 2, cy + arm, (a << 24) | 0xFFFFFF);
+            g.fill(cx - arm, cy - 6, cx + arm, cy + 6, ((a / 2) << 24) | 0xE6192E);
+            g.fill(cx - arm, cy - 2, cx + arm, cy + 2, (a << 24) | 0xFFFFFF);
         }
 
         // 6. Clear Sky Finale — Warm Luminous White-Sakura Glow!

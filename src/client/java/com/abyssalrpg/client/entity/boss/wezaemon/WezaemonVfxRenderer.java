@@ -84,7 +84,14 @@ public final class WezaemonVfxRenderer {
             case WezaemonEventS2CPayload.EVT_SLASH_ARC      -> 5.5F; // Razor crisp 5-6t anime slash!
             case WezaemonEventS2CPayload.EVT_AFTERIMAGE     -> 4.0F; // Crisp 4t dash afterimage + leg wind streaks!
             case WezaemonEventS2CPayload.EVT_IAIDO_GLINT    -> 4.0F; // 4t cross star-glint on tsuba!
-            case WezaemonEventS2CPayload.EVT_SHOCKWAVE      -> p.extra() == 1 ? 8.0F : (p.extra() == 2 ? 22.0F : 10.0F);
+            case WezaemonEventS2CPayload.EVT_SHOCKWAVE      -> switch (p.extra()) {
+                case 1 -> 8.0F;
+                case 2 -> 22.0F;
+                case 4 -> 7.0F;  // Beat 1 friction brake dust + 4 sparks
+                case 5 -> 8.0F;  // Beat 5 Chiburi blade flick droplets
+                case 6 -> 10.0F; // Beat 5 Tick-95 3D Crimson-White Noto Cross
+                default -> 10.0F;
+            };
             case WezaemonEventS2CPayload.EVT_LIGHTNING_BOLT -> 5.0F;
             case WezaemonEventS2CPayload.EVT_KIRIN_EVENT    -> 14.0F;
             case WezaemonEventS2CPayload.EVT_BLADE_SHATTER  -> 18.0F;
@@ -206,23 +213,73 @@ public final class WezaemonVfxRenderer {
                         AnimeSlashArcRenderer.drawLavaFissure(vc, m, Mth.cos(ang), Mth.sin(ang), len, 0.34F, fade, seed + k * 71);
                     }
                 } else if (e.extra == 3) {
-                    // PERFECT PARRY CLIMAX: Giant White-Gold-Cyan Cross Impact Flash + 16 Soaring Metallic Spark Needles!
+                    // BRANCH A PERFECT PARRY CLIMAX: Giant White-Gold-Cyan Cross Flash + 12 Sharp Metallic Sparks Shooting Both Sides!
                     float flashSc = (1.0F + p * 3.9F);
                     int a = AnimeSlashArcRenderer.clamp255(fade * 255.0F);
                     AnimeSlashArcRenderer.drawCrossStar(vc, m, 3.8F * flashSc, 0.36F * fade, 255, 232, 130, AnimeSlashArcRenderer.clamp255(a * 0.88F));
                     AnimeSlashArcRenderer.drawCrossStar(vc, m, 3.0F * flashSc, 0.19F * fade, 95, 245, 255, a);
                     AnimeSlashArcRenderer.drawCrossStar(vc, m, 2.4F * flashSc, 0.11F * fade, 255, 255, 255, a);
-                    for (int s = 0; s < 16; s++) {
-                        float aRad = (s / 16.0F) * Mth.TWO_PI + 0.14F;
+                    for (int s = 0; s < 12; s++) {
+                        float side = (s & 1) == 0 ? 1.0F : -1.0F;
+                        float fan = ((s / 2) - 2.5F) * 0.28F;
+                        float aRad = (side > 0 ? 0.0F : Mth.PI) + fan;
                         float elev = 0.14F + (s % 4) * 0.22F;
                         float dx = Mth.cos(aRad), dz = Mth.sin(aRad);
-                        float d0 = 0.35F + p * 5.2F;
-                        float d1 = d0 + 1.85F * (1.0F - p * 0.35F);
+                        float d0 = 0.35F + p * 5.0F;
+                        float d1 = d0 + 1.75F * (1.0F - p * 0.35F);
                         AnimeSlashArcRenderer.drawBeamSegment(vc, m,
                                 dx * d0, elev * d0, dz * d0,
-                                dx * d1, elev * d1 + 0.18F, dz * d1,
-                                0.068F * fade, 0.01F, (s & 1) == 0 ? 255 : 145, (s & 1) == 0 ? 236 : 250, (s & 1) == 0 ? 150 : 255, a);
+                                dx * d1, elev * d1 + 0.16F, dz * d1,
+                                0.065F * fade, 0.01F, (s & 1) == 0 ? 255 : 145, (s & 1) == 0 ? 236 : 250, (s & 1) == 0 ? 150 : 255, a);
                     }
+                } else if (e.extra == 4) {
+                    // BEAT 1 HARD FRICTION BRAKE: White skid dust streaks + 4 sharp friction sparks sliding forward off both coil feet!
+                    ps.mulPose(Axis.YP.rotationDegrees(-e.p1));
+                    Matrix4f bm = ps.last().pose();
+                    int aDust = AnimeSlashArcRenderer.clamp255(fade * 215.0F);
+                    int aSpark = AnimeSlashArcRenderer.clamp255(fade * 255.0F);
+                    float slide = 0.45F + SmoothAnimMath.easeOutQuart(p) * 3.2F;
+                    // Twin white dust ribbons skidding forward from left & right spring-coil tips
+                    AnimeSlashArcRenderer.drawBeamSegment(vc, bm, -0.24F, 0.08F, -0.6F, -0.38F, 0.26F, slide,
+                            0.18F * fade, 0.03F, 240, 248, 255, aDust);
+                    AnimeSlashArcRenderer.drawBeamSegment(vc, bm,  0.24F, 0.08F, -0.6F,  0.38F, 0.26F, slide,
+                            0.18F * fade, 0.03F, 240, 248, 255, aDust);
+                    // 4 crisp friction spark needles spraying forward!
+                    for (int k = 0; k < 4; k++) {
+                        float side = (k < 2) ? -0.24F : 0.24F;
+                        float spread = ((k & 1) == 0 ? -0.28F : 0.28F) + side;
+                        float z0 = 0.25F + p * (2.4F + (k % 2) * 0.9F);
+                        float z1 = z0 + 1.15F * fade;
+                        float y0 = 0.06F + p * (0.45F + (k % 2) * 0.25F);
+                        float y1 = y0 + 0.28F;
+                        AnimeSlashArcRenderer.drawBeamSegment(vc, bm,
+                                side + spread * p, y0, z0,
+                                side + spread * (p + 0.5F), y1, z1,
+                                0.055F * fade, 0.008F, 255, 224, 130, aSpark);
+                    }
+                } else if (e.extra == 5) {
+                    // BEAT 5 CHIBURI FLICK: Crisp cyan-crimson energy droplets flinging diagonally right off flicked Tachi!
+                    ps.mulPose(Axis.YP.rotationDegrees(-e.p1));
+                    Matrix4f cm = ps.last().pose();
+                    int aDrop = AnimeSlashArcRenderer.clamp255(fade * 245.0F);
+                    for (int k = 0; k < 6; k++) {
+                        float ang = -0.35F + k * 0.16F;
+                        float d0 = 0.20F + p * (2.2F + (k % 3) * 0.65F);
+                        float d1 = d0 + 0.85F * fade;
+                        float dx = -Mth.cos(ang), dy = 0.15F - p * 0.35F + (k % 2) * 0.12F, dz = Mth.sin(ang);
+                        boolean crimson = (k & 1) == 0;
+                        AnimeSlashArcRenderer.drawBeamSegment(vc, cm,
+                                dx * d0, dy * d0, dz * d0,
+                                dx * d1, dy * d1 - 0.12F, dz * d1,
+                                0.052F * fade, 0.008F, crimson ? 230 : 88, crimson ? 25 : 244, crimson ? 46 : 255, aDrop);
+                    }
+                } else if (e.extra == 6) {
+                    // BEAT 5 TICK-95 NOTO "TÁCH!" DETONATION: Razor 3D Crimson-White Cross (`+`) Burst on Victim!
+                    float sc = 1.0F + SmoothAnimMath.easeOutQuart(p) * 2.2F;
+                    int aRed = AnimeSlashArcRenderer.clamp255(fade * 235.0F);
+                    int aWht = AnimeSlashArcRenderer.clamp255(fade * 255.0F);
+                    AnimeSlashArcRenderer.drawCrossStar(vc, m, 2.8F * sc, 0.24F * fade, 230, 25, 46, aRed);
+                    AnimeSlashArcRenderer.drawCrossStar(vc, m, 2.3F * sc, 0.10F * fade, 255, 255, 255, aWht);
                 } else {
                     // Style 0 (Ohshike / Burst Dash / Combo 3 / Tensei Brake): 8 Radial Air-Tear Strips ripping along grass!
                     float reach = Mth.lerp(SmoothAnimMath.easeOutQuart(p), e.p1, e.p2);
@@ -475,48 +532,122 @@ public final class WezaemonVfxRenderer {
                 }
             }
 
-            // 6. Tensei Jodan-no-Kamae: 3 Razor-Sharp Spiral Wind Ribbons + Rising Ground Updrafts (`16..88`, ZERO circle!)
-            if (act == WezaemonBossEntity.ACT_TENSEI && actT >= 16 && actT < 88) {
-                float build = Mth.clamp((actT - 16.0F) / 48.0F, 0.15F, 1.0F);
-                int segs = lowLod ? 6 : 9;
-                float topY = 2.4F + build * 5.6F;
-                for (int sp = 0; sp < 3; sp++) {
-                    float baseAng = (sp / 3.0F) * Mth.TWO_PI + exactTick * 0.36F;
-                    float px = Mth.cos(baseAng) * 0.75F;
-                    float py = 2.2F;
-                    float pz = Mth.sin(baseAng) * 0.75F;
-                    for (int i = 1; i <= segs; i++) {
-                        float t = i / (float) segs;
-                        float rad = Mth.lerp(t, 0.80F, 0.07F) * (0.72F + 0.28F * build);
-                        float ang = baseAng + t * Mth.TWO_PI * 2.1F;
-                        float nx = Mth.cos(ang) * rad;
-                        float ny = Mth.lerp(t, 2.2F, topY);
-                        float nz = Mth.sin(ang) * rad;
-                        int a = AnimeSlashArcRenderer.clamp255(Mth.sin(t * Mth.PI) * build * 240.0F);
-                        AnimeSlashArcRenderer.drawBeamSegment(vc, m, px, py, pz, nx, ny, nz,
-                                0.068F * (1.0F - t * 0.5F), 0.045F * (1.0F - t * 0.6F),
-                                (sp == 0) ? 255 : 148, 248, 255, a);
-                        px = nx; py = ny; pz = nz;
+            // 6. 5-BEAT TENSEI LIVE SAKUGA VFX (ZERO Magic Circles!):
+            //    - Beat 2 & 3A (`18 -> 60`): 3 sharp slender white wind ribbons spiraling up Tachi (snaps dead at Tick 60!)
+            //    - Beat 3A (`44 -> 60`): Crackling deep crimson electric arcs (`#E6192E`) snapping around overhead hilt!
+            //    - Beat 4 (`72 -> 75`): White-Black Curved Vertical SMEAR FRAME fan behind the 4-tick plunging Tachi!
+            if (act == WezaemonBossEntity.ACT_TENSEI) {
+                int tTick = boss.getTenseiTick();
+                float tt = (tTick > 0 ? tTick : actT) + pt;
+                int tRes = boss.getTenseiResult();
+
+                // Beat 2 -> Beat 3A (`18 -> 60`): 3 Slender White Wind Ribbons spiraling up the vertical blade, vanishing cleanly at Tick 60!
+                if (tRes == WezaemonBossEntity.TENSEI_RES_CHARGING && tt >= 18.0F && tt < 60.5F) {
+                    float build = Mth.clamp((tt - 18.0F) / 26.0F, 0.18F, 1.0F);
+                    float collapse = tt > 57.5F ? Mth.clamp((60.5F - tt) / 3.0F, 0.0F, 1.0F) : 1.0F;
+                    int segs = lowLod ? 6 : 9;
+                    float topY = 2.4F + build * 5.2F;
+                    for (int sp = 0; sp < 3; sp++) {
+                        float baseAng = (sp / 3.0F) * Mth.TWO_PI + exactTick * 0.38F;
+                        float px = Mth.cos(baseAng) * 0.72F * collapse;
+                        float py = 2.2F;
+                        float pz = Mth.sin(baseAng) * 0.72F * collapse;
+                        for (int i = 1; i <= segs; i++) {
+                            float t = i / (float) segs;
+                            float rad = Mth.lerp(t, 0.76F, 0.06F) * (0.72F + 0.28F * build) * collapse;
+                            float ang = baseAng + t * Mth.TWO_PI * 2.1F;
+                            float nx = Mth.cos(ang) * rad;
+                            float ny = Mth.lerp(t, 2.2F, topY);
+                            float nz = Mth.sin(ang) * rad;
+                            int a = AnimeSlashArcRenderer.clamp255(Mth.sin(t * Mth.PI) * build * collapse * 240.0F);
+                            AnimeSlashArcRenderer.drawBeamSegment(vc, m, px, py, pz, nx, ny, nz,
+                                    0.062F * (1.0F - t * 0.5F), 0.042F * (1.0F - t * 0.6F),
+                                    (sp == 0) ? 255 : 190, 250, 255, a);
+                            px = nx; py = ny; pz = nz;
+                        }
                     }
                 }
-                // 4 razor vertical updraft streaks tearing off the ground around Boss's feet during climax (`50..88`)!
-                if (!lowLod && actT >= 50) {
-                    float climax = Mth.clamp((actT - 50.0F) / 28.0F, 0.2F, 1.0F);
-                    for (int k = 0; k < 4; k++) {
-                        float cyc = ((exactTick * 0.14F + k * 0.25F) % 1.0F);
-                        float ang = k * 1.5708F + exactTick * 0.12F;
-                        float r = Mth.lerp(cyc, 2.6F, 0.65F);
-                        float y0 = 0.08F + cyc * 3.8F;
-                        int a = AnimeSlashArcRenderer.clamp255(Mth.sin(cyc * Mth.PI) * climax * 215.0F);
-                        AnimeSlashArcRenderer.drawBeamSegment(vc, m,
-                                Mth.cos(ang) * r, y0, Mth.sin(ang) * r,
-                                Mth.cos(ang) * (r * 0.78F), y0 + 1.35F, Mth.sin(ang) * (r * 0.78F),
-                                0.055F, 0.010F, 225, 252, 255, a);
+
+                // Beat 3A (`44 -> 60`): Deep Crimson Electric Arcs (`#E6192E`) crackling violently around overhead Tachi hilt!
+                if (tRes == WezaemonBossEntity.TENSEI_RES_CHARGING && tt >= 44.0F && tt < 60.0F && !lowLod) {
+                    int s = boss.getId() * 79 + ((int) (exactTick * 2.2F)) * 61;
+                    for (int c = 0; c < 3; c++) {
+                        float a0 = AnimeSlashArcRenderer.hashSigned(s + c * 19) * Mth.PI;
+                        float a1 = a0 + 1.4F;
+                        float y0 = 2.55F + Math.abs(AnimeSlashArcRenderer.hashSigned(s + c * 31)) * 0.85F;
+                        float y1 = y0 + 0.65F;
+                        AnimeSlashArcRenderer.drawJaggedBolt(vc, m,
+                                Mth.cos(a0) * 0.42F, y0, Mth.sin(a0) * 0.42F,
+                                Mth.cos(a1) * 0.48F, y1, Mth.sin(a1) * 0.48F,
+                                4, 0.22F, 0.045F, s + c * 97, 230, 25, 46, 250, false);
+                    }
+                }
+
+                // Beat 4 (`72 -> 75`): WHITE-BLACK VERTICAL SMEAR FRAME FAN stretching overhead (+148 deg) -> ground (-32 deg)!
+                if (tRes != WezaemonBossEntity.TENSEI_RES_PARRIED_BROKEN && tt >= 72.0F && tt < 75.5F) {
+                    float smT = Mth.clamp((tt - 72.0F) / 3.5F, 0.0F, 1.0F);
+                    float smFade = 1.0F - smT * smT;
+                    float headDeg = Mth.lerp(SmoothAnimMath.easeOutExpo(Mth.clamp((tt - 72.0F) / 2.6F, 0.0F, 1.0F)), 142.0F, -32.0F);
+                    float tailDeg = Mth.lerp(smT, 152.0F, 24.0F);
+                    if (tailDeg > headDeg + 8.0F) {
+                        int segs = 12;
+                        float pivY = 1.85F, pivZ = 0.15F;
+                        float rOut = 3.65F, rMid = 2.45F, rIn = 1.15F;
+                        int aWht = AnimeSlashArcRenderer.clamp255(smFade * 245.0F);
+                        int aBlk = AnimeSlashArcRenderer.clamp255(smFade * 215.0F);
+                        for (int i = 0; i < segs; i++) {
+                            float u0 = i / (float) segs;
+                            float u1 = (i + 1) / (float) segs;
+                            float ang0 = Mth.lerp(u0, tailDeg, headDeg) * Mth.DEG_TO_RAD;
+                            float ang1 = Mth.lerp(u1, tailDeg, headDeg) * Mth.DEG_TO_RAD;
+                            float c0 = Mth.cos(ang0), s0 = Mth.sin(ang0);
+                            float c1 = Mth.cos(ang1), s1 = Mth.sin(ang1);
+                            // Razor blinding-white outer blade smear
+                            AnimeSlashArcRenderer.quadDouble(vc, m,
+                                    0.02F, pivY + s0 * rMid, pivZ + c0 * rMid,
+                                    0.02F, pivY + s0 * rOut, pivZ + c0 * rOut,
+                                    0.02F, pivY + s1 * rOut, pivZ + c1 * rOut,
+                                    0.02F, pivY + s1 * rMid, pivZ + c1 * rMid,
+                                    255, 255, 255, aWht);
+                            // High-contrast ink-black inner speed smear (offset -0.02F to prevent Z-fighting!)
+                            AnimeSlashArcRenderer.quadDouble(vc, m,
+                                    -0.02F, pivY + s0 * rIn,  pivZ + c0 * rIn,
+                                    -0.02F, pivY + s0 * rMid, pivZ + c0 * rMid,
+                                    -0.02F, pivY + s1 * rMid, pivZ + c1 * rMid,
+                                    -0.02F, pivY + s1 * rIn,  pivZ + c1 * rIn,
+                                    14, 16, 24, aBlk);
+                        }
                     }
                 }
             }
 
             ps.popPose();
+
+            // 7. Branch B Pinned 3D Glowing Crimson-White Vertical Cut Scar on Struck Target (`Ticks 73 -> 95`)!
+            if (act == WezaemonBossEntity.ACT_TENSEI
+                    && boss.isTenseiTargetStruck()
+                    && boss.getTenseiResult() != WezaemonBossEntity.TENSEI_RES_PARRIED_BROKEN
+                    && boss.getTenseiTick() >= 73 && boss.getTenseiTick() < 95) {
+                int targetId = boss.getTenseiTargetId();
+                if (targetId >= 0) {
+                    Entity tgt = mc.level.getEntity(targetId);
+                    boolean skipFpSelf = (tgt == mc.player && mc.options.getCameraType().isFirstPerson());
+                    if (tgt != null && tgt.isAlive() && !skipFpSelf) {
+                        double tx = Mth.lerp(pt, tgt.xo, tgt.getX());
+                        double ty = Mth.lerp(pt, tgt.yo, tgt.getY()) + tgt.getBbHeight() * 0.55;
+                        double tz = Mth.lerp(pt, tgt.zo, tgt.getZ());
+                        float pulse = 0.72F + 0.28F * Mth.sin(exactTick * 1.1F);
+                        ps.pushPose();
+                        ps.translate(tx, ty, tz);
+                        Matrix4f tm = ps.last().pose();
+                        AnimeSlashArcRenderer.drawBeamSegment(vc, tm, 0.0F, -1.05F, 0.0F, 0.0F, 1.05F, 0.0F,
+                                0.075F, 0.075F, 230, 25, 46, AnimeSlashArcRenderer.clamp255(pulse * 225.0F));
+                        AnimeSlashArcRenderer.drawBeamSegment(vc, tm, 0.0F, -1.00F, 0.0F, 0.0F, 1.00F, 0.0F,
+                                0.028F, 0.028F, 255, 255, 255, 255);
+                        ps.popPose();
+                    }
+                }
+            }
         }
     }
 }

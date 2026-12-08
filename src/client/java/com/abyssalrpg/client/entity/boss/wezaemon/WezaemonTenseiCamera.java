@@ -4,6 +4,7 @@ import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.cinematic.StartBossCutscenePayload;
 import com.abyssalrpg.client.cinematic.SkillCutsceneConfig;
 import com.abyssalrpg.client.cinematic.SkillCutsceneManager;
+import com.abyssalrpg.entity.boss.wezaemon.WezaemonBossEntity;
 import com.abyssalrpg.util.SmoothAnimMath;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.DeltaTracker;
@@ -26,20 +27,25 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * 100% Standalone 60+ FPS Zero-Allocation **Samurai Duel Camera & Cinema HUD** for
- * **Wezaemon the Tombguard — TENSEI (天晴)** (`100 Ticks / 5.00 Seconds`):
- * - Completely separated from Kiếm Tu Tiên's {@code SkillCutsceneManager} / {@code SkillCutsceneDefinition},
- *   using its own {@link BossCameraFrame} and bespoke **Shangri-La Frontier / Kurosawa 4-Shot Duel Framing**:
- *   1. **Shot 1 (`0 -> 24`):** Ground-level spring-coil telephoto whip-pan (`Y+0.58b`, `FOV 52°`, `roll -5.5°`)
- *      skimming along grass level as Wezaemon's mechanical legs rocket past, snapping focus onto Shadow Snare!
- *   2. **Shot 2 (`24 -> 50`):** Low-angle rising profile-to-front orbit (`+64° -> +18°`, radius `3.45b -> 2.45b`,
- *      climbing `Y+0.92b -> +2.18b` WITH the rising Tachi hilt into *Jodan-no-Kamae*, `FOV 52° -> 40°`, `roll +6.0°`)
- *      + slanted ink banner `「 天晴 · TENSEI 」`.
- *   3. **Shot 3 (`50 -> 78`):** Kurosawa low-oblique left-flank wide duel horizon (`back -4.8b`, `left -2.35b`,
- *      `height +1.28b`) with a slow Vertigo dolly-push (`FOV 40° -> 80°`) + giant `天` / `晴` calligraphy slam!
- *   4. **Shot 4 (`78 -> 100`):** Buttery `smootherstep` handoff back to player's exact original POV by Tick `84`
- *      (gently aiming at Boss at Tick `79`, Hotbar restored at Tick `81`), 3-tick high-contrast Impact Frame (`84 -> 87`),
- *      and visceral **Tick `88 -> 96` Sakuga Sky-Cleave vertical screen tear + pure vertical recoil & `+9.5°` FOV kick**!
+ * 100% Standalone 60+ FPS Zero-Allocation **5-Beat (`100 Ticks / 5.00s`) Camera, HUD & Audio Controller** for
+ * **Wezaemon the Tombguard — TENSEI (天晴)**:
+ * - Completely isolated from Kiếm Tu Tiên's {@code SkillCutsceneManager} / {@code SkillCutsceneDefinition}.
+ * - Synchronized lock-step with {@code WezaemonBossEntity}'s synched {@code TENSEI_TICK}, {@code TENSEI_RESULT},
+ *   and {@code TENSEI_TARGET_ID}:
+ *   1. **Beat 1 (`0 -> 18`):** 11% Letterbox slides in (`0..6`), low side-angle tracking pan (`FOV 64°`) catching
+ *      Wezaemon's spring-coil lunge & friction brake!
+ *   2. **Beat 2 (`18 -> 44`):** Low-angle hero close-up (`fwd +2.6b, right +0.95b, h +1.55b, roll +4°`,
+ *      `FOV 64° -> 46°`) + slanted ink banner `「 天晴 · TENSEI 」`.
+ *   3. **Beat 3 (`44 -> 68`):** `44 -> 62` sweeps behind player's right shoulder (`back -3.8b, right +1.4b, h +2.1b`,
+ *      `FOV 46° -> 86°`) + giant `天`/`晴` calligraphy slam (`scale 1.6 -> 1.0`) + speedlines -> `60 -> 68` Dead Calm
+ *      (`2-3` slow sakura petals, total silence `64..67`) -> `62 -> 68` silky return to player's exact original POV!
+ *   4. **Beat 4 (`68 -> 82`):** 100% Camera, Hotbar & Crosshair restored at Tick `68`! 3-tick high-contrast black-white
+ *      Impact Frame (`68..71`) for Parry (`69..76`), vertical cleave screen shake (`73..81`, `8 ticks`)!
+ *      - **Branch A (`PARRIED_BROKEN`):** Immediately retracts Letterbox smoothly over 6 ticks & cancels cleave shake!
+ *   5. **Beat 5 (`82 -> 100`, Branch B):** Holds Letterbox through Chiburi (`82..88`) & Noto (`88..95`), light shake
+ *      on Tick `95` `"Tách!"` detonation, slides Letterbox smoothly out (`95..100`)!
+ * - Always runs 5-ray {@code level.clip} collision pullback (`0.25b`), quick-skip via {@code ESC} or double-tap
+ *   {@code Shift} (`0..62`, keeping `天晴` + Impact Frame HUD!), and 100% restoration on death/dimension/disconnect!
  */
 public final class WezaemonTenseiCamera {
     private static final ResourceLocation TEX_TEN = AbyssalRpgMod.id("textures/vfx/wezaemon_kanji_ten.png");
@@ -69,13 +75,16 @@ public final class WezaemonTenseiCamera {
 
     private static boolean active = false;
     private static boolean cameraSkipped = false;
+    private static boolean parriedRetract = false;
+    private static float parryRetractStart = -1.0F;
     private static int bossEntityId = -1;
     private static int elapsedTicks = 0;
     private static int durationTicks = 100;
     private static int lastAudioTick = -1;
     private static boolean aimedPlayerAtReturn = false;
+    private static float notoShakeTicks = 0.0F;
 
-    // Last known Boss transform (safe fallback if Boss briefly exits client render frustum)
+    // Last known Boss transform (safe fallback if Boss briefly exits frustum)
     private static double lastBossX, lastBossY, lastBossZ;
     private static float lastBossYaw = 0.0F;
 
@@ -90,7 +99,7 @@ public final class WezaemonTenseiCamera {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || !player.isAlive()) return;
-        // Never interrupt player's own active Frost Sword cutscene
+        // Never interrupt player's own active Myriad Swords cutscene
         if (SkillCutsceneManager.isActive()) return;
 
         active = true;
@@ -99,6 +108,9 @@ public final class WezaemonTenseiCamera {
         elapsedTicks = 0;
         lastAudioTick = -1;
         aimedPlayerAtReturn = false;
+        parriedRetract = false;
+        parryRetractStart = -1.0F;
+        notoShakeTicks = 0.0F;
         cameraSkipped = !SkillCutsceneConfig.isBossCutscenesEnabled() || mc.screen != null;
         prevShiftDown = mc.options.keyShift.isDown();
         lastShiftTapTick = -100;
@@ -120,13 +132,30 @@ public final class WezaemonTenseiCamera {
         playAudioCue(mc, player, 0);
     }
 
+    /** Called on Branch A (Perfect Parry): cancels cleave shake and smoothly retracts Letterbox over 6 ticks! */
+    public static void onParried() {
+        if (!active) return;
+        parriedRetract = true;
+        parryRetractStart = elapsedTicks;
+        cameraSkipped = true;
+        FRAME.reset();
+    }
+
+    /** Called on Branch B Tick 95 ("Tách!" scabbard click): subtle vertical shock recoil! */
+    public static void triggerNotoDetonateShake() {
+        notoShakeTicks = 4.5F;
+    }
+
     public static void stopAll() {
         active = false;
         cameraSkipped = false;
+        parriedRetract = false;
+        parryRetractStart = -1.0F;
         bossEntityId = -1;
         elapsedTicks = 0;
         lastAudioTick = -1;
         aimedPlayerAtReturn = false;
+        notoShakeTicks = 0.0F;
         FRAME.reset();
     }
 
@@ -134,24 +163,26 @@ public final class WezaemonTenseiCamera {
         return active && elapsedTicks < durationTicks;
     }
 
-    /** True ONLY during `Ticks 0 -> 84` while camera is choreographed (full player camera returns at Tick 84!). */
+    /** True ONLY during `Ticks 0 -> 68` while camera is choreographed (full player camera returns at Tick 68!). */
     public static boolean isCameraOverrideActive() {
-        return isActive() && !cameraSkipped && elapsedTicks < 84;
+        return isActive() && !cameraSkipped && !parriedRetract && elapsedTicks < 68;
     }
 
-    /** True while detached from FP camera (hides first-person item model cleanly without mutating cameraType). */
+    /** True while detached from FP camera (hides first-person item cleanly without mutating CameraType!). */
     public static boolean isDetachedCameraActive() {
         return isCameraOverrideActive() && FRAME.forceDetached;
     }
 
-    /** True during `Ticks 0 -> 80` ONLY — restores Vanilla Hotbar/HP/Shield early at Tick `81` for Parry! */
+    /** True during `Ticks 0 -> 67` ONLY — restores Vanilla Hotbar, Crosshair & Shield at Tick `68` for Parry! */
     public static boolean shouldHideVanillaHud() {
-        return isActive() && !cameraSkipped && elapsedTicks <= 80;
+        return isActive() && !cameraSkipped && !parriedRetract && elapsedTicks < 68;
     }
 
-    /** True during `0 -> 84` camera roll/FOV AND during `88 -> 96` vertical cleave recoil shake & FOV kick! */
+    /** True during `0..68` camera roll/FOV, `73..81` vertical cleave shake (if not parried), OR Tick 95 Noto recoil! */
     public static boolean hasActiveCameraEffects() {
-        return isCameraOverrideActive() || (isActive() && elapsedTicks >= 88 && elapsedTicks < 96);
+        if (isCameraOverrideActive()) return true;
+        if (notoShakeTicks > 0.01F) return true;
+        return isActive() && !parriedRetract && elapsedTicks >= 73 && elapsedTicks < 81;
     }
 
     public static float getExactTime(float partialTick) {
@@ -166,22 +197,29 @@ public final class WezaemonTenseiCamera {
         if (mc.level != lastLevel) {
             lastLevel = mc.level;
             stopAll();
+            WezaemonHudOverlay.clearAll();
             return;
         }
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null) {
             stopAll();
+            WezaemonHudOverlay.clearAll();
             return;
+        }
+        if (notoShakeTicks > 0.0F && !mc.isPaused()) {
+            notoShakeTicks = Math.max(0.0F, notoShakeTicks - 1.0F);
         }
         if (!active) return;
 
+        // Instant clean recovery on player death!
         if (!player.isAlive()) {
             stopAll();
+            WezaemonHudOverlay.clearAll();
             return;
         }
 
-        // Quick-skip camera via ESC or double-tap Shift (`0..78`) while keeping HUD `天晴` + Parry Impact cues!
-        if (!cameraSkipped && elapsedTicks < 78) {
+        // Quick-skip camera via ESC or double-tap Shift (`Ticks 0 -> 62`), keeping `天晴` + Impact Frame HUD!
+        if (!cameraSkipped && !parriedRetract && elapsedTicks < 62) {
             boolean shiftDown = mc.options.keyShift.isDown();
             boolean escDown = GLFW.glfwGetKey(mc.getWindow().getWindow(), GLFW.GLFW_KEY_ESCAPE) == GLFW.GLFW_PRESS;
             if (escDown || mc.screen != null) {
@@ -200,31 +238,47 @@ public final class WezaemonTenseiCamera {
 
         if (mc.isPaused()) return;
 
+        // Track live Boss transform & lock-step sync with synched TENSEI_TICK / TENSEI_RESULT!
         Entity boss = mc.level.getEntity(bossEntityId);
         if (boss != null && boss.isAlive()) {
             lastBossX = boss.getX();
             lastBossY = boss.getY();
             lastBossZ = boss.getZ();
             lastBossYaw = boss instanceof LivingEntity le ? le.yBodyRot : boss.getYRot();
+            if (boss instanceof WezaemonBossEntity wb && wb.getAction() == WezaemonBossEntity.ACT_TENSEI) {
+                int synced = wb.getTenseiTick();
+                if (synced > 0 && Math.abs(synced - elapsedTicks) >= 2 && !parriedRetract) {
+                    elapsedTicks = synced;
+                }
+                if (wb.getTenseiResult() == WezaemonBossEntity.TENSEI_RES_PARRIED_BROKEN && !parriedRetract) {
+                    onParried();
+                }
+            }
         }
 
-        // Gently align player's view toward Wezaemon right before smooth camera handoff (`Tick 79`)
-        if (!cameraSkipped && !aimedPlayerAtReturn && elapsedTicks == 79) {
+        // Gently aim player toward Boss right as camera hands control back (`Tick 63`) so player sees Parry gleam!
+        if (!cameraSkipped && !parriedRetract && !aimedPlayerAtReturn && elapsedTicks == 63) {
             aimedPlayerAtReturn = true;
             float aimYaw = lookYaw(player.getX(), player.getZ(), lastBossX, lastBossZ);
             float aimPitch = Mth.clamp(lookPitch(player.getX(), player.getEyeY(), player.getZ(),
-                    lastBossX, lastBossY + 1.60, lastBossZ), -32.0F, 32.0F);
+                    lastBossX, lastBossY + 1.65, lastBossZ), -32.0F, 32.0F);
             player.setYRot(aimYaw);
             player.setXRot(aimPitch);
         }
 
         elapsedTicks++;
+        if (parriedRetract && (elapsedTicks - parryRetractStart) >= 7.0F) {
+            stopAll();
+            return;
+        }
         if (elapsedTicks >= durationTicks) {
             stopAll();
             return;
         }
 
-        playAudioCue(mc, player, elapsedTicks);
+        if (!parriedRetract) {
+            playAudioCue(mc, player, elapsedTicks);
+        }
     }
 
     private static void skipCameraOnly() {
@@ -233,36 +287,50 @@ public final class WezaemonTenseiCamera {
     }
 
     // =========================================================================
-    // SHANGRI-LA FRONTIER / KUROSAWA 4-SHOT DUEL CAMERA + 5-RAY COLLISION CLIP
+    // 5-BEAT CINEMATIC CAMERA + 5-RAY COLLISION CLIP + VERTICAL CLEAVE SHAKE
     // =========================================================================
     public static boolean evaluateCamera(BlockGetter level, Entity cameraEntity,
                                          double baseCamX, double baseCamY, double baseCamZ,
                                          float baseYaw, float basePitch, boolean baseDetached,
                                          float partialTick) {
-        if (!isActive()) return false;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || cameraEntity != player) return false;
 
-        float exactTime = getExactTime(partialTick);
         double baseFov = mc.options.fov().get();
 
-        // Post-return Tick 88 -> 96: Pure vertical cleave recoil shake & +9.5 deg FOV kick on player's FREE camera!
-        if (cameraSkipped || exactTime >= 84.0F) {
+        // Subtle vertical recoil shake on Tick 95 Noto "Tách!" even after camera returned!
+        if (notoShakeTicks > 0.01F && (!active || cameraSkipped || elapsedTicks >= 68)) {
+            float rem = Math.max(0.0F, notoShakeTicks - partialTick);
+            float sf = Mth.clamp(rem / 4.5F, 0.0F, 1.0F);
             FRAME.forceDetached = false;
             FRAME.roll = 0.0F;
-            if (exactTime >= 88.0F && exactTime < 96.0F) {
-                float sf = 1.0F - (exactTime - 88.0F) / 8.0F;
+            FRAME.shakeIntensity = sf * sf * 0.65F;
+            FRAME.shakeDirX = 0.0F;
+            FRAME.shakeDirY = 1.0F;
+            FRAME.fovDeg = baseFov + 3.0 * (sf * sf);
+            return false;
+        }
+
+        if (!isActive()) return false;
+        float exactTime = getExactTime(partialTick);
+
+        // Post-return Beat 4 (`Ticks 73 -> 81`, 8 ticks): Pure vertical cleave shake & +8.5 deg FOV recoil on FREE camera!
+        if (cameraSkipped || parriedRetract || exactTime >= 68.0F) {
+            FRAME.forceDetached = false;
+            FRAME.roll = 0.0F;
+            if (!parriedRetract && exactTime >= 73.0F && exactTime < 81.0F) {
+                float sf = 1.0F - (exactTime - 73.0F) / 8.0F;
                 float sf2 = sf * sf;
-                FRAME.shakeIntensity = sf2 * 1.55F;
-                FRAME.shakeDirX = 0.0F; // Pure vertical sky-cleave shock!
+                FRAME.shakeIntensity = sf2 * 1.48F;
+                FRAME.shakeDirX = 0.0F; // Pure vertical cleave shock!
                 FRAME.shakeDirY = 1.0F;
-                FRAME.fovDeg = baseFov + 9.5 * sf2;
+                FRAME.fovDeg = baseFov + 8.5 * sf2;
             } else {
                 FRAME.shakeIntensity = 0.0F;
                 FRAME.fovDeg = 0.0;
             }
-            return false; // Player has 100% free camera!
+            return false; // Keep player's 100% free camera!
         }
 
         // Exact sub-tick Player & Boss transforms
@@ -283,7 +351,7 @@ public final class WezaemonTenseiCamera {
                     : Mth.rotLerp(partialTick, boss.yRotO, boss.getYRot());
         }
 
-        // Player -> Boss unit horizontal axis & right/left basis
+        // Player -> Boss unit horizontal axis & right vector (`(-fwdZ, +fwdX)`)
         double p2bX = bx - px;
         double p2bZ = bz - pz;
         double p2bDist = Math.hypot(p2bX, p2bZ);
@@ -295,7 +363,6 @@ public final class WezaemonTenseiCamera {
             p2bX = -Mth.sin(pr);
             p2bZ = Mth.cos(pr);
         }
-        // Right = (-fwdZ, +fwdX), Left = (+fwdZ, -fwdX)
         double pRightX = -p2bZ, pRightZ = p2bX;
 
         // Boss-local Forward & Right horizontal axes
@@ -309,22 +376,20 @@ public final class WezaemonTenseiCamera {
         double midY = Math.min(py, by);
         double midZ = (pz + bz) * 0.5;
 
-        // Shot 1 end anchor (ground-level telephoto side flank)
-        double s1EndX = midX + pRightX * 3.85 - p2bX * 0.90;
-        double s1EndY = midY + 0.62;
-        double s1EndZ = midZ + pRightZ * 3.85 - p2bZ * 0.90;
+        // Beat 1 anchor: Low side flank perpendicular to duel path (`FOV 64°`)
+        double s1x = midX + pRightX * 4.10;
+        double s1y = midY + 1.05;
+        double s1z = midZ + pRightZ * 4.10;
 
-        // Shot 2 start/end anchors (low-angle rising profile -> front-right orbit around Boss!)
-        double s2StartAng = 64.0 * Mth.DEG_TO_RAD;
-        double s2EndAng   = 18.0 * Mth.DEG_TO_RAD;
-        double s2EndX = bx + (bFwdX * Math.cos(s2EndAng) + bRightX * Math.sin(s2EndAng)) * 2.45;
-        double s2EndY = by + 2.15;
-        double s2EndZ = bz + (bFwdZ * Math.cos(s2EndAng) + bRightZ * Math.sin(s2EndAng)) * 2.45;
+        // Beat 2 anchor: Exact spec low-angle close-up (`fwd +2.6b, right +0.95b, h +1.55b, roll +4°`)
+        double s2x = bx + bFwdX * 2.60 + bRightX * 0.95;
+        double s2y = by + 1.55;
+        double s2z = bz + bFwdZ * 2.60 + bRightZ * 0.95;
 
-        // Shot 3 Kurosawa low-oblique left-flank duel horizon anchor (back -4.8b, LEFT -2.35b, low height +1.28b!)
-        double s3BaseX = px - p2bX * 4.80 - pRightX * 2.35;
-        double s3BaseY = py + 1.28;
-        double s3BaseZ = pz - p2bZ * 4.80 - pRightZ * 2.35;
+        // Beat 3 anchor: Over player's right shoulder (`back -3.8b, right +1.4b, h +2.1b`)
+        double s3x = px - p2bX * 3.80 + pRightX * 1.40;
+        double s3y = py + 2.10;
+        double s3z = pz - p2bZ * 3.80 + pRightZ * 1.40;
 
         double camX, camY, camZ;
         float camYaw, camPitch, camRoll = 0.0F;
@@ -332,115 +397,113 @@ public final class WezaemonTenseiCamera {
         boolean detach = true;
         double anchorX, anchorY, anchorZ;
 
-        if (exactTime < 24.0F) {
-            // === SHOT 1 (`0 -> 24`): GROUND-LEVEL SPRING-COIL TELEPHOTO WHIP-PAN (`FOV 52°`, `roll -5.5°`) ===
+        if (exactTime < 18.0F) {
+            // === BEAT 1 (`0 -> 18`): PHANH LƯỚT & LÊN CÓT LÒ XO (`FOV 64°`) ===
             float enter = SmoothAnimMath.easeOutCubic(Mth.clamp(exactTime / 5.0F, 0.0F, 1.0F));
-            float glide = SmoothAnimMath.smootherstep(Mth.clamp(exactTime / 24.0F, 0.0F, 1.0F));
+            float pan = SmoothAnimMath.smootherstep(Mth.clamp(exactTime / 18.0F, 0.0F, 1.0F));
+            double cur1X = s1x + p2bX * Mth.lerp(pan, 0.90, -0.55);
+            double cur1Y = s1y - pan * 0.15;
+            double cur1Z = s1z + p2bZ * Mth.lerp(pan, 0.90, -0.55);
 
-            // Dynamic low tracking glide sweeping along the duel flank just above the grass!
-            double s1X = midX + pRightX * 3.85 + p2bX * Mth.lerp(glide, 1.65, -0.90);
-            double s1Y = midY + Mth.lerp(glide, 0.56, 0.62);
-            double s1Z = midZ + pRightZ * 3.85 + p2bZ * Mth.lerp(glide, 1.65, -0.90);
+            camX = Mth.lerp(enter, baseCamX, cur1X);
+            camY = Mth.lerp(enter, baseCamY, cur1Y);
+            camZ = Mth.lerp(enter, baseCamZ, cur1Z);
 
-            camX = Mth.lerp(enter, baseCamX, s1X);
-            camY = Mth.lerp(enter, baseCamY, s1Y);
-            camZ = Mth.lerp(enter, baseCamZ, s1Z);
+            // Track Wezaemon's spring-coil skid brake cleanly!
+            double lx = Mth.lerp(pan, bx, Mth.lerp(0.65, px, bx));
+            double ly = Mth.lerp(pan, by + 1.15, midY + 1.10);
+            double lz = Mth.lerp(pan, bz, Mth.lerp(0.65, pz, bz));
 
-            // Focus tracks Boss's spring-coil dash (`0..14`) then snaps sharply to Shadow Snare wrapping player boots (`14..24`)!
-            float snareSnap = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 13.0F) / 9.0F, 0.0F, 1.0F));
-            double lx = Mth.lerp(snareSnap, bx, Mth.lerp(0.30, px, bx));
-            double ly = Mth.lerp(snareSnap, by + 1.10, py + 0.65);
-            double lz = Mth.lerp(snareSnap, bz, Mth.lerp(0.30, pz, bz));
-
-            float s1Yaw = lookYaw(s1X, s1Z, lx, lz);
-            float s1Pitch = lookPitch(s1X, s1Y, s1Z, lx, ly, lz);
+            float s1Yaw = lookYaw(cur1X, cur1Z, lx, lz);
+            float s1Pitch = lookPitch(cur1X, cur1Y, cur1Z, lx, ly, lz);
             camYaw = Mth.rotLerp(enter, baseYaw, s1Yaw);
             camPitch = Mth.lerp(enter, basePitch, s1Pitch);
-            camRoll = Mth.lerp(enter, 0.0F, -5.5F);
-            fov = Mth.lerp(enter, baseFov, 52.0);
+            camRoll = Mth.lerp(enter, 0.0F, -2.4F);
+            fov = Mth.lerp(enter, baseFov, 64.0);
 
-            anchorX = midX; anchorY = midY + 1.10; anchorZ = midZ;
-        } else if (exactTime < 50.0F) {
-            // === SHOT 2 (`24 -> 50`): HEROIC LOW-ANGLE RISING PROFILE-TO-FRONT ORBIT (`FOV 52° -> 40°`, `roll +6.0°`) ===
-            float blend = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 24.0F) / 5.5F, 0.0F, 1.0F));
-            float orbitT = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 24.0F) / 26.0F, 0.0F, 1.0F));
+            anchorX = midX; anchorY = midY + 1.25; anchorZ = midZ;
+        } else if (exactTime < 44.0F) {
+            // === BEAT 2 (`18 -> 44`): RÚT KIẾM CHẬM & DỰNG THẾ THƯỢNG ĐOẠN (`FOV 64° -> 46°`, `roll +4°`) ===
+            float blend = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 18.0F) / 6.0F, 0.0F, 1.0F));
+            float zoomT = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 18.0F) / 26.0F, 0.0F, 1.0F));
 
-            // Swing from dramatic side profile (+64 deg) to front-right (+18 deg) while climbing UP with the raised Tachi!
-            double ang = Mth.lerp(orbitT, s2StartAng, s2EndAng);
-            double rad = Mth.lerp(orbitT, 3.45, 2.45);
-            double orbX = bx + (bFwdX * Math.cos(ang) + bRightX * Math.sin(ang)) * rad;
-            double orbY = by + Mth.lerp(orbitT, 0.92, 2.15);
-            double orbZ = bz + (bFwdZ * Math.cos(ang) + bRightZ * Math.sin(ang)) * rad;
+            double s1EndX = s1x - p2bX * 0.55;
+            double s1EndY = s1y - 0.15;
+            double s1EndZ = s1z - p2bZ * 0.55;
 
-            camX = Mth.lerp(blend, s1EndX, orbX);
-            camY = Mth.lerp(blend, s1EndY, orbY);
-            camZ = Mth.lerp(blend, s1EndZ, orbZ);
+            // Subtle heroic slow creep in while Tachi rises into Jodan-no-Kamae!
+            double s2DriftX = s2x - bFwdX * (zoomT * 0.18);
+            double s2DriftY = s2y - zoomT * 0.08;
+            double s2DriftZ = s2z - bFwdZ * (zoomT * 0.18);
 
-            // Look steeply UPWARD along the rising Tachi hilt & glowing Menpo slit eyes!
-            double lookBossY = by + Mth.lerp(orbitT, 1.85, 2.95);
-            float s1EndYaw = lookYaw(s1EndX, s1EndZ, Mth.lerp(0.30, px, bx), Mth.lerp(0.30, pz, bz));
-            float s1EndPitch = lookPitch(s1EndX, s1EndY, s1EndZ, Mth.lerp(0.30, px, bx), py + 0.65, Mth.lerp(0.30, pz, bz));
-            float s2Yaw = lookYaw(orbX, orbZ, bx, bz);
-            float s2Pitch = Mth.clamp(lookPitch(orbX, orbY, orbZ, bx, lookBossY, bz), -28.0F, -10.0F);
+            camX = Mth.lerp(blend, s1EndX, s2DriftX);
+            camY = Mth.lerp(blend, s1EndY, s2DriftY);
+            camZ = Mth.lerp(blend, s1EndZ, s2DriftZ);
+
+            double lookBossY = by + Mth.lerp(zoomT, 1.75, 2.38);
+            float s1EndYaw = lookYaw(s1EndX, s1EndZ, Mth.lerp(0.65, px, bx), Mth.lerp(0.65, pz, bz));
+            float s1EndPitch = lookPitch(s1EndX, s1EndY, s1EndZ, Mth.lerp(0.65, px, bx), midY + 1.10, Mth.lerp(0.65, pz, bz));
+            float s2Yaw = lookYaw(s2DriftX, s2DriftZ, bx, bz);
+            float s2Pitch = Mth.clamp(lookPitch(s2DriftX, s2DriftY, s2DriftZ, bx, lookBossY, bz), -26.0F, -9.0F);
 
             camYaw = Mth.rotLerp(blend, s1EndYaw, s2Yaw);
             camPitch = Mth.lerp(blend, s1EndPitch, s2Pitch);
-            camRoll = Mth.lerp(blend, -5.5F, +6.0F);
-            fov = Mth.lerp(orbitT, 52.0, 40.0);
+            camRoll = Mth.lerp(blend, -2.4F, +4.0F);
+            fov = Mth.lerp(zoomT, 64.0, 46.0);
 
             anchorX = bx; anchorY = by + 1.85; anchorZ = bz;
-        } else if (exactTime < 78.0F) {
-            // === SHOT 3 (`50 -> 78`): KUROSAWA LOW-OBLIQUE LEFT-FLANK WIDE DUEL HORIZON (`FOV 40° -> 80°` + DOLLY PUSH!) ===
-            float sweep = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 50.0F) / 10.5F, 0.0F, 1.0F));
-            float pushT = SmoothAnimMath.easeInOutSine(Mth.clamp((exactTime - 50.0F) / 28.0F, 0.0F, 1.0F));
+        } else if (exactTime < 62.0F) {
+            // === BEAT 3A (`44 -> 62`): ĐỐI ĐẦU 1v1 SAU VAI PHẢI NGƯỜI CHƠI (`FOV 46° -> 86°`) ===
+            float sweep = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 44.0F) / 9.0F, 0.0F, 1.0F));
+            float widen = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 44.0F) / 18.0F, 0.0F, 1.0F));
 
-            // Dramatic low sweeping arc under the Boss's left flank into Kurosawa left-low wide framing!
-            double ctrlX = midX - pRightX * 4.40;
-            double ctrlY = Math.min(py, by) + 1.45;
-            double ctrlZ = midZ - pRightZ * 4.40;
+            double s2EndX = s2x - bFwdX * 0.18;
+            double s2EndY = s2y - 0.08;
+            double s2EndZ = s2z - bFwdZ * 0.18;
+
+            double ctrlX = midX + pRightX * 4.4;
+            double ctrlY = Math.max(py, by) + 2.25;
+            double ctrlZ = midZ + pRightZ * 4.4;
             double u = 1.0 - sweep;
-            camX = u * u * s2EndX + 2.0 * u * sweep * ctrlX + sweep * sweep * s3BaseX;
-            camY = u * u * s2EndY + 2.0 * u * sweep * ctrlY + sweep * sweep * s3BaseY;
-            camZ = u * u * s2EndZ + 2.0 * u * sweep * ctrlZ + sweep * sweep * s3BaseZ;
+            camX = u * u * s2EndX + 2.0 * u * sweep * ctrlX + sweep * sweep * s3x;
+            camY = u * u * s2EndY + 2.0 * u * sweep * ctrlY + sweep * sweep * s3y;
+            camZ = u * u * s2EndZ + 2.0 * u * sweep * ctrlZ + sweep * sweep * s3z;
 
-            // Slow Vertigo Dolly Push forward (+0.80b) while widening FOV (40 -> 80 deg) for epic sky tension!
-            double dolly = Math.max(0.0, (exactTime - 58.0F) / 20.0F) * 0.80;
-            camX += p2bX * dolly;
-            camY += dolly * 0.14;
-            camZ += p2bZ * dolly;
+            double pull = Math.max(0.0, (exactTime - 52.0F) / 10.0F) * 0.42;
+            camX -= p2bX * pull;
+            camZ -= p2bZ * pull;
 
-            // Compose player silhouetted in lower-left foreground & towering Wezaemon framed center-right!
-            double duelLookX = Mth.lerp(0.80, px, bx);
-            double duelLookY = Mth.lerp(0.75, py + 1.15, by + 2.25);
-            double duelLookZ = Mth.lerp(0.80, pz, bz);
+            double duelLookX = Mth.lerp(0.76, px, bx);
+            double duelLookY = Mth.lerp(0.70, py + 1.25, by + 2.05);
+            double duelLookZ = Mth.lerp(0.76, pz, bz);
 
             camYaw = lookYaw(camX, camZ, duelLookX, duelLookZ);
             camPitch = lookPitch(camX, camY, camZ, duelLookX, duelLookY, duelLookZ);
-            camRoll = Mth.lerp(sweep, +6.0F, -1.2F * (1.0F - pushT));
-            fov = Mth.lerp(pushT, 40.0, 80.0);
+            camRoll = Mth.lerp(sweep, +4.0F, 0.0F);
+            fov = Mth.lerp(widen, 46.0, 86.0);
 
             anchorX = px; anchorY = py + eyeH; anchorZ = pz;
         } else {
-            // === SHOT 4A (`78 -> 84`): SILKY SMOOTHERSTEP RETURN TO EXACT PLAYER POV ===
-            float ret = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 78.0F) / 6.0F, 0.0F, 1.0F));
-            double startX = s3BaseX + p2bX * 0.80;
-            double startY = s3BaseY + 0.112;
-            double startZ = s3BaseZ + p2bZ * 0.80;
+            // === BEAT 3B (`62 -> 68`): TRẢ MƯỢT CAMERA, FOV & CAMERATYPE VỀ GỐC ===
+            float ret = SmoothAnimMath.smootherstep(Mth.clamp((exactTime - 62.0F) / 6.0F, 0.0F, 1.0F));
+            double startX = s3x - p2bX * 0.42;
+            double startY = s3y;
+            double startZ = s3z - p2bZ * 0.42;
 
             camX = Mth.lerp(ret, startX, baseCamX);
             camY = Mth.lerp(ret, startY, baseCamY);
             camZ = Mth.lerp(ret, startZ, baseCamZ);
 
-            double duelLookX = Mth.lerp(0.80, px, bx);
-            double duelLookY = Mth.lerp(0.75, py + 1.15, by + 2.25);
-            double duelLookZ = Mth.lerp(0.80, pz, bz);
+            double duelLookX = Mth.lerp(0.76, px, bx);
+            double duelLookY = Mth.lerp(0.70, py + 1.25, by + 2.05);
+            double duelLookZ = Mth.lerp(0.76, pz, bz);
             float startYaw = lookYaw(startX, startZ, duelLookX, duelLookZ);
             float startPitch = lookPitch(startX, startY, startZ, duelLookX, duelLookY, duelLookZ);
 
             camYaw = Mth.rotLerp(ret, startYaw, baseYaw);
             camPitch = Mth.lerp(ret, startPitch, basePitch);
             camRoll = 0.0F;
-            fov = Mth.lerp(ret, 80.0, baseFov);
+            fov = Mth.lerp(ret, 86.0, baseFov);
             if (!baseDetached && ret > 0.80F) {
                 detach = false;
             }
@@ -454,7 +517,7 @@ public final class WezaemonTenseiCamera {
         FRAME.yaw = camYaw;
         FRAME.pitch = Mth.clamp(camPitch, -89.0F, 89.0F);
         FRAME.roll = camRoll;
-        FRAME.fovDeg = Mth.clamp(fov, 36.0, 100.0);
+        FRAME.fovDeg = Mth.clamp(fov, 38.0, 102.0);
         FRAME.shakeIntensity = 0.0F;
         FRAME.forceDetached = detach;
 
@@ -505,7 +568,7 @@ public final class WezaemonTenseiCamera {
     }
 
     // =========================================================================
-    // SAKUGA SAMURAI DUEL CINEMA HUD + TICK 88 VERTICAL SKY-CLEAVE SCREEN TEAR!
+    // 5-BEAT CINEMA HUD OVERLAY (LETTERBOX 11%, TITLE, 天晴, IMPACT FRAME, CLEAVE!)
     // =========================================================================
     public static void renderHud(GuiGraphics g, DeltaTracker delta) {
         if (!isActive()) return;
@@ -517,20 +580,21 @@ public final class WezaemonTenseiCamera {
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
 
-        // 1. Cold Storm Vignette + Peripheral Speedlines + 6 Drifting Sakura Petals (`0 -> 94`)
-        if (t < 94.0F) {
-            float vigEnv = SmoothAnimMath.envelope(t / 94.0F, 0.08F, 0.86F);
+        // 1. Cold Darkened Sky Vignette (`0..95`) + Peripheral Speedlines (`44..60`) + Dead Calm 3 Slow Sakura Petals (`60..68`)!
+        if (!parriedRetract && t < 96.0F) {
+            float vigEnv = SmoothAnimMath.envelope(t / 96.0F, 0.08F, 0.88F);
             int topA = Mth.clamp(Math.round(vigEnv * 64.0F), 0, 64);
-            int cornerA = Mth.clamp(Math.round(vigEnv * 52.0F), 0, 64);
-            g.fillGradient(0, 0, sw, Math.round(sh * 0.34F), (topA << 24) | 0x0A161D, 0x000A161D);
-            g.fillGradient(0, Math.round(sh * 0.66F), sw, sh, 0x000A161D, (cornerA << 24) | 0x48E5C2);
+            int cornerA = Mth.clamp(Math.round(vigEnv * 50.0F), 0, 64);
+            g.fillGradient(0, 0, sw, Math.round(sh * 0.34F), (topA << 24) | 0x0A151C, 0x000A151C);
+            g.fillGradient(0, Math.round(sh * 0.66F), sw, sh, 0x000A151C, (cornerA << 24) | 0x48E5C2);
 
-            if (t >= 48.0F && t < 88.0F) {
-                float sp = SmoothAnimMath.envelope((t - 48.0F) / 40.0F, 0.16F, 0.84F);
+            // Peripheral thin speedlines ONLY during Beat 3A tension surge (`44..60`), cutting abruptly at Dead Calm `60`!
+            if (t >= 44.0F && t < 61.0F) {
+                float sp = SmoothAnimMath.envelope((t - 44.0F) / 17.0F, 0.16F, 0.82F);
                 int la = Mth.clamp(Math.round(sp * 120.0F), 0, 255);
-                int col = (la << 24) | 0xA8F8EE;
+                int col = (la << 24) | 0xB8FAF2;
                 for (int i = 0; i < 14; i++) {
-                    float yFrac = ((i * 0.6180339F + t * 0.026F) % 1.0F);
+                    float yFrac = ((i * 0.6180339F + t * 0.028F) % 1.0F);
                     int ly = Math.round(yFrac * sh);
                     int len = Math.round((24 + (i % 4) * 18) * sp);
                     if ((i & 1) == 0) {
@@ -541,27 +605,33 @@ public final class WezaemonTenseiCamera {
                 }
             }
 
-            for (int k = 0; k < 6; k++) {
-                float px = ((k * 131.7F + t * (2.6F + (k % 3) * 0.9F)) % (sw + 24)) - 12;
-                float py = ((k * 67.3F + t * (1.2F + (k % 2) * 0.7F) + Mth.sin(t * 0.14F + k) * 9.0F) % sh);
-                if (py < 0) py += sh;
-                if (px > sw * 0.28F && px < sw * 0.72F && py > sh * 0.25F && py < sh * 0.75F) continue;
-                int pa = Mth.clamp(Math.round(vigEnv * 215.0F), 0, 255);
-                g.fill(Math.round(px), Math.round(py), Math.round(px) + 4, Math.round(py) + 2, (pa << 24) | 0xFFB8D4);
+            // Dead Calm (`60..68`): ONLY 3 slow cherry blossom petals drifting gracefully across frame!
+            if (t >= 59.0F && t < 68.5F) {
+                float calmEnv = SmoothAnimMath.envelope((t - 59.0F) / 9.5F, 0.15F, 0.78F);
+                int pa = Mth.clamp(Math.round(calmEnv * 225.0F), 0, 255);
+                for (int k = 0; k < 3; k++) {
+                    float dt = t - 59.0F;
+                    float px = sw * (0.22F + k * 0.28F) + dt * (3.2F + k * 0.8F) + Mth.sin(dt * 0.35F + k * 2.1F) * 10.0F;
+                    float py = sh * (0.18F + k * 0.14F) + dt * (2.6F + k * 0.5F);
+                    g.fill(Math.round(px), Math.round(py), Math.round(px) + 5, Math.round(py) + 2, (pa << 24) | 0xFFB8D4);
+                }
             }
         }
 
-        // 2. Cinema Letterbox Bars (10.5% top & bottom: slide in `0..5`, hold `5..89`, slide out `89..99`)
-        if (!cameraSkipped) {
+        // 2. Cinema Letterbox Bars (EXACT `11%` top & bottom: slide in `0..6`, hold `6..95`, slide out `95..100` — or retract in 6t on Parry!)
+        if (!cameraSkipped || parriedRetract) {
             float barProgress;
-            if (t < 5.0F) {
-                barProgress = SmoothAnimMath.easeOutCubic(t / 5.0F);
-            } else if (t < 89.0F) {
+            if (parriedRetract) {
+                float dtP = Mth.clamp((t - parryRetractStart) / 6.0F, 0.0F, 1.0F);
+                barProgress = 1.0F - SmoothAnimMath.easeOutCubic(dtP);
+            } else if (t < 6.0F) {
+                barProgress = SmoothAnimMath.easeOutCubic(t / 6.0F);
+            } else if (t < 95.0F) {
                 barProgress = 1.0F;
             } else {
-                barProgress = 1.0F - SmoothAnimMath.smootherstep((t - 89.0F) / 10.0F);
+                barProgress = 1.0F - SmoothAnimMath.smootherstep((t - 95.0F) / 5.0F);
             }
-            int barH = Math.round(sh * 0.105F * Mth.clamp(barProgress, 0.0F, 1.0F));
+            int barH = Math.round(sh * 0.11F * Mth.clamp(barProgress, 0.0F, 1.0F));
             if (barH > 0) {
                 g.fill(0, 0, sw, barH, 0xFF000000);
                 g.fill(0, sh - barH, sw, sh, 0xFF000000);
@@ -571,16 +641,16 @@ public final class WezaemonTenseiCamera {
             }
         }
 
-        // 3. Slanted Ink Title Banner (`Ticks 26 -> 56` — Bottom-Left above letterbox!)
-        if (t >= 26.0F && t < 56.0F) {
-            float p = (t - 26.0F) / 30.0F;
+        // 3. Beat 2 Slanted Ink Title Banner (`Ticks 20 -> 46` — Bottom-Left above 11% letterbox!)
+        if (!parriedRetract && t >= 20.0F && t < 46.0F) {
+            float p = (t - 20.0F) / 26.0F;
             float slide = SmoothAnimMath.easeOutQuart(Mth.clamp(p / 0.18F, 0.0F, 1.0F));
             float env = SmoothAnimMath.envelope(p, 0.14F, 0.80F);
             int alpha = Mth.clamp(Math.round(env * 255.0F), 8, 255);
             int bgAlpha = Mth.clamp(Math.round(env * 205.0F), 0, 255);
 
-            int baseBarH = Math.round(sh * 0.105F);
-            int bx = Math.round(Mth.lerp(slide, -184.0F, 18.0F));
+            int baseBarH = Math.round(sh * 0.11F);
+            int bx = Math.round(Mth.lerp(slide, -186.0F, 18.0F));
             int by = sh - baseBarH - 42;
             int bw = 186;
             int bh = 34;
@@ -598,12 +668,13 @@ public final class WezaemonTenseiCamera {
             g.drawString(mc.font, sub, bx + 10, by + 19, (alpha << 24) | 0x9EF5EA, false);
         }
 
-        // 4. Giant Brush-Calligraphy `天` (Left) & `晴` (Right) (`Ticks 54 -> 83`)
-        if (t >= 54.0F && t < 83.0F) {
-            float p = (t - 54.0F) / 29.0F;
+        // 4. Beat 3 Giant Brush-Calligraphy `天` (Left Edge) & `晴` (Right Edge) (`Ticks 45 -> 68`, `scale 1.6 -> 1.0`!)
+        // Rendered EVEN IF camera was skipped so Parry timing remains crystal clear!
+        if (!parriedRetract && t >= 45.0F && t < 68.0F) {
+            float p = (t - 45.0F) / 23.0F;
             float env = SmoothAnimMath.envelope(p, 0.10F, 0.78F);
             float slamL = SmoothAnimMath.easeOutBack(Mth.clamp(p / 0.22F, 0.0F, 1.0F), 1.35F);
-            float slamR = SmoothAnimMath.easeOutBack(Mth.clamp((p - 0.12F) / 0.22F, 0.0F, 1.0F), 1.35F);
+            float slamR = SmoothAnimMath.easeOutBack(Mth.clamp((p - 0.16F) / 0.22F, 0.0F, 1.0F), 1.35F);
 
             int baseSize = Math.round(Math.min(sw, sh) * 0.34F);
             int sizeL = Math.round(baseSize * Mth.lerp(slamL, 1.60F, 1.0F));
@@ -617,8 +688,8 @@ public final class WezaemonTenseiCamera {
             RenderSystem.enableBlend();
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, Mth.clamp(env, 0.0F, 1.0F));
             g.blit(TEX_TEN, leftX, leftY, 0, 0, sizeL, sizeL, sizeL, sizeL);
-            if (p >= 0.10F) {
-                float envR = SmoothAnimMath.envelope(Mth.clamp((p - 0.10F) / 0.90F, 0.0F, 1.0F), 0.10F, 0.78F);
+            if (p >= 0.14F) {
+                float envR = SmoothAnimMath.envelope(Mth.clamp((p - 0.14F) / 0.86F, 0.0F, 1.0F), 0.10F, 0.78F);
                 RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, Mth.clamp(envR, 0.0F, 1.0F));
                 g.blit(TEX_SEI, rightX, rightY, 0, 0, sizeR, sizeR, sizeR, sizeR);
             }
@@ -626,69 +697,58 @@ public final class WezaemonTenseiCamera {
             RenderSystem.disableBlend();
         }
 
-        // 5. High-Contrast Parry Impact Frame (`Ticks 84 -> 88`)
-        if (t >= 84.0F && t < 88.0F) {
-            if (t < 86.5F) {
-                float f = 1.0F - Mth.clamp((t - 84.0F) / 2.5F, 0.0F, 1.0F);
-                int bgA = Mth.clamp(Math.round((0.55F + 0.45F * f) * 150.0F), 0, 255);
-                g.fill(0, 0, sw, sh, (bgA << 24) | 0x05070D);
-                int rimA = Mth.clamp(Math.round(f * 205.0F), 0, 255);
-                g.fill(0, sh / 2 - 1, sw, sh / 2 + 1, (rimA << 24) | 0x5CE1FF);
+        // 5. Beat 4 High-Contrast Black-White Impact Frame (`Ticks 68 -> 71`, EXACT 3 ticks!) for Parry Timing!
+        if (!parriedRetract && t >= 68.0F && t < 71.5F) {
+            float dt = t - 68.0F;
+            int cx = sw / 2;
+            int cy = sh / 2;
+            if (dt < 2.0F) {
+                // High-contrast monochrome noir snap (`#05060B` shadow + blazing pure-white flash line)
+                float f = 1.0F - dt / 2.0F;
+                int bgA = Mth.clamp(Math.round((0.55F + 0.45F * f) * 165.0F), 0, 255);
+                g.fill(0, 0, sw, sh, (bgA << 24) | 0x05060B);
+                int barA = Mth.clamp(Math.round(f * 245.0F), 0, 255);
+                g.fill(0, cy - 1, sw, cy + 1, (barA << 24) | 0xFFFFFF);
             } else {
-                // Tick 86.5..88: Razor vertical Parry gleam + center cross-star signal!
-                float f = 1.0F - Mth.clamp((t - 86.5F) / 1.5F, 0.0F, 1.0F);
-                int cx = sw / 2;
-                int cy = sh / 2;
+                // Tick 70..71.5: Razor pure-white vertical Parry glint + 4-point star cross flash!
+                float f = 1.0F - Mth.clamp((dt - 2.0F) / 1.5F, 0.0F, 1.0F);
                 int wA = Mth.clamp(Math.round(f * 255.0F), 0, 255);
                 g.fill(cx - 4, 0, cx + 4, sh, ((wA / 2) << 24) | 0x7DF9FF);
                 g.fill(cx - 1, 0, cx + 2, sh, (wA << 24) | 0xFFFFFF);
-                int arm = Math.round(28.0F * (0.4F + 0.6F * f));
+                int arm = Math.round(32.0F * (0.4F + 0.6F * f));
                 g.fill(cx - arm, cy - 1, cx + arm, cy + 1, (wA << 24) | 0xFFFFFF);
             }
         }
 
-        // 6. NEW SAKUGA SKY-CLEAVE SCREEN TEAR (`Ticks 88 -> 94.5`):
-        // Razor downward sky-slice tearing top-to-bottom across the screen with black rift core + cyan wind bursts!
-        if (t >= 88.0F && t < 94.5F) {
-            float dt = t - 88.0F;
-            float tearReach = SmoothAnimMath.easeOutExpo(Mth.clamp(dt / 2.2F, 0.0F, 1.0F));
-            float fade = 1.0F - SmoothAnimMath.easeInQuad(Mth.clamp((dt - 1.2F) / 5.3F, 0.0F, 1.0F));
+        // 6. Beat 4 Vertical Sky-Cleave Screen Tear (`Ticks 73 -> 78.5`, skipped cleanly on Parry!)
+        if (!parriedRetract && t >= 73.0F && t < 78.5F) {
+            float dt = t - 73.0F;
+            float tearReach = SmoothAnimMath.easeOutExpo(Mth.clamp(dt / 2.0F, 0.0F, 1.0F));
+            float fade = 1.0F - SmoothAnimMath.easeInQuad(Mth.clamp((dt - 1.0F) / 4.5F, 0.0F, 1.0F));
             int cx = sw / 2;
             int tearY = Math.round(sh * tearReach);
 
-            // Brief crisp white-cyan atmosphere flash on exact impact (`88 -> 89.5`)
-            if (dt < 1.6F) {
-                int flashA = Mth.clamp(Math.round((1.0F - dt / 1.6F) * 78.0F), 0, 255);
+            if (dt < 1.5F) {
+                int flashA = Mth.clamp(Math.round((1.0F - dt / 1.5F) * 74.0F), 0, 255);
                 g.fill(0, 0, sw, sh, (flashA << 24) | 0xC8FAFF);
             }
 
-            // Sweeping outer cyan aura + blinding white sheath + pitch-black center spatial rift!
             int aCyan = Mth.clamp(Math.round(fade * 190.0F), 0, 255);
             int aWhite = Mth.clamp(Math.round(fade * 255.0F), 0, 255);
-            int aVoid = Mth.clamp(Math.round(fade * 235.0F), 0, 255);
-            int outerW = Math.max(2, Math.round((10.0F - dt * 1.1F) * fade));
-            int midW = Math.max(1, Math.round((5.0F - dt * 0.5F) * fade));
+            int aVoid = Mth.clamp(Math.round(fade * 240.0F), 0, 255);
+            int outerW = Math.max(2, Math.round((9.0F - dt * 1.1F) * fade));
+            int midW = Math.max(1, Math.round((4.5F - dt * 0.5F) * fade));
 
             g.fill(cx - outerW, 0, cx + outerW, tearY, (aCyan << 24) | 0x3DF5FF);
             g.fill(cx - midW, 0, cx + midW, tearY, (aWhite << 24) | 0xFFFFFF);
-            if (dt >= 0.4F && dt < 4.5F) {
+            if (dt >= 0.35F && dt < 4.0F) {
                 g.fill(cx - 1, 0, cx + 1, tearY, (aVoid << 24) | 0x05060B);
-            }
-
-            // Twin outward-parting horizontal wind-shear needles ripping away from the center vertical cut!
-            int drift = Math.round(dt * sw * 0.065F);
-            int streakA = Mth.clamp(Math.round(fade * 185.0F), 0, 255);
-            for (int k = 0; k < 4; k++) {
-                int sy = Math.round(sh * (0.20F + k * 0.20F));
-                int len = Math.round((26 + (k % 2) * 18) * fade);
-                g.fill(cx - drift - len, sy, cx - drift, sy + 1, (streakA << 24) | 0xE6FFFF);
-                g.fill(cx + drift, sy, cx + drift + len, sy + 1, (streakA << 24) | 0xE6FFFF);
             }
         }
     }
 
     // =========================================================================
-    // SYNCHRONIZED 5.0-SECOND AUDIO CUES
+    // 5-BEAT SYNCHRONIZED AUDIO CUES (WITH TOTAL SILENCE `Ticks 64 -> 67`!)
     // =========================================================================
     private static void playAudioCue(Minecraft mc, LocalPlayer player, int tick) {
         if (mc.level == null || tick == lastAudioTick) return;
@@ -696,18 +756,23 @@ public final class WezaemonTenseiCamera {
         double x = player.getX(), y = player.getY() + 1.2, z = player.getZ();
 
         if (tick == 0) {
-            mc.level.playLocalSound(x, y, z, SoundEvents.TRIDENT_RIPTIDE_2.value(), SoundSource.HOSTILE, 1.35F, 0.70F, false);
-            mc.level.playLocalSound(x, y, z, SoundEvents.WITHER_AMBIENT, SoundSource.HOSTILE, 0.45F, 0.85F, false);
-        } else if (tick == 25) {
-            mc.level.playLocalSound(x, y, z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.45F, 0.85F, false);
-            mc.level.playLocalSound(x, y, z, SoundEvents.BELL_RESONATE, SoundSource.HOSTILE, 1.35F, 0.75F, false);
-        } else if (tick == 54 || tick == 58) {
-            mc.level.playLocalSound(x, y, z, SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1.80F, 0.65F, false);
-            mc.level.playLocalSound(x, y, z, SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 0.95F, 0.55F, false);
-        } else if (tick == 85) {
-            mc.level.playLocalSound(x, y, z, SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.HOSTILE, 1.65F, 1.75F, false);
-            mc.level.playLocalSound(x, y, z, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.HOSTILE, 1.95F, 1.90F, false);
+            // Beat 1: Low rushing wind gust + metallic spring-coil rumble!
+            mc.level.playLocalSound(x, y, z, SoundEvents.TRIDENT_RIPTIDE_2.value(), SoundSource.HOSTILE, 1.35F, 0.68F, false);
+            mc.level.playLocalSound(x, y, z, SoundEvents.WITHER_AMBIENT, SoundSource.HOSTILE, 0.45F, 0.80F, false);
+        } else if (tick == 19) {
+            // Beat 2: Cold temple bell chime accompanying slow blade unsheathe!
+            mc.level.playLocalSound(x, y, z, SoundEvents.BELL_RESONATE, SoundSource.HOSTILE, 1.35F, 0.78F, false);
+        } else if (tick == 45 || tick == 49) {
+            // Beat 3: Twin deep taiko bass drums slamming `天` (45) & `晴` (49)!
+            mc.level.playLocalSound(x, y, z, SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1.85F, 0.62F, false);
+            mc.level.playLocalSound(x, y, z, SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 0.95F, 0.52F, false);
+        } else if (tick == 64) {
+            // Beat 3B (`Ticks 64 -> 67`): DEAD SILENCE — cut lingering hostile/ambient audio cleanly before Impact Frame!
+            mc.getSoundManager().stop(null, SoundSource.HOSTILE);
+            mc.getSoundManager().stop(null, SoundSource.AMBIENT);
+            mc.getSoundManager().stop(null, SoundSource.WEATHER);
         }
+        // Note: Tick 68 piercing "KENG" plays right from Server Boss overhead hilt so silence `64..67` breaks on Tick 68!
     }
 
     private static float lookYaw(double fromX, double fromZ, double toX, double toZ) {

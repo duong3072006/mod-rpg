@@ -49,7 +49,7 @@ public abstract class SkillCutsceneCameraMixin {
             return;
         }
 
-        if (WezaemonTenseiCamera.isActive()) {
+        if (WezaemonTenseiCamera.isActive() || WezaemonTenseiCamera.hasActiveCameraEffects()) {
             Vec3 basePos = this.getPosition();
             if (WezaemonTenseiCamera.evaluateCamera(
                     level, entity,

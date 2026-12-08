@@ -27,8 +27,8 @@ public record WezaemonEventS2CPayload(
     public static final int EVT_SLASH_ARC       = 1;  // p1=yaw, p2=pitch, p3=roll, p4=radius, extra=colorStyle(0=cyan-white, 1=crimson-cyan, 2=black-cyan)
     public static final int EVT_AFTERIMAGE      = 2;  // p1=bodyYaw, p2=actionId, p3=alphaScale
     public static final int EVT_IAIDO_GLINT     = 3;  // p1=radius (4-point star glint at hilt!)
-    public static final int EVT_SHOCKWAVE       = 4;  // p1=startRadius, p2=endRadius, p3=durationTicks, extra=style(0=white,1=black-cyan,2=crimson,3=gold-parry)
-    public static final int EVT_TENSEI_HUD      = 5;  // extra: 1=Phase1 dark sky+subtitle, 2=Phase2 Kanji 天晴, 3=Impact Frame 3t, 4=Perfect Parry Flash, 5=Delayed Noto Cut, 6=Clear Sky Finale
+    public static final int EVT_SHOCKWAVE       = 4;  // extra: 0=white air-tear, 1=air-dome, 2=magma fissures, 3=gold-parry cross+sparks, 4=brake dust+4 sparks, 5=chiburi flick droplets, 6=3D noto crimson-white cross
+    public static final int EVT_TENSEI_HUD      = 5;  // extra: 1=dark sky, 2=Kanji, 3=Impact Frame, 4=Perfect Parry Flash, 5=Delayed Noto Cut (p1=remTicks), 6=Clear Sky Finale, 7=Noto Tick-95 Cross Detonate!
     public static final int EVT_LIGHTNING_BOLT  = 6;  // p1=height, p2=radius, p3=durationTicks
     public static final int EVT_KIRIN_EVENT     = 7;  // extra: 0=electric death burst, 1=fusion beam to (p1,p2,p3)
     public static final int EVT_BLADE_SHATTER   = 8;  // p1=yaw, upper half of Tachi shatters into light shards!

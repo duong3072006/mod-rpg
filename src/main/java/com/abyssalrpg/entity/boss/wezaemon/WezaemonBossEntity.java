@@ -89,6 +89,14 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
     public static final int ACT_CLEAR_SKY_FINALE   = 19;
 
     // -------------------------------------------------------------------------
+    // TENSEI 5-BEAT SYNCHED STATE CONSTANTS (0..100 Ticks)
+    // -------------------------------------------------------------------------
+    public static final int TENSEI_RES_CHARGING       = 0;
+    public static final int TENSEI_RES_CLEAVING       = 1;
+    public static final int TENSEI_RES_PARRIED_BROKEN = 2;
+    public static final int TENSEI_RES_NOTO_DETONATE  = 3;
+
+    // -------------------------------------------------------------------------
     // SYNCHED ENTITY DATA
     // -------------------------------------------------------------------------
     private static final EntityDataAccessor<Integer> DATA_PHASE =
@@ -109,6 +117,14 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
             SynchedEntityData.defineId(WezaemonBossEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_MOVE_SPEED_VIS =
             SynchedEntityData.defineId(WezaemonBossEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_TENSEI_TICK =
+            SynchedEntityData.defineId(WezaemonBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_TENSEI_RESULT =
+            SynchedEntityData.defineId(WezaemonBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_TENSEI_TARGET_ID =
+            SynchedEntityData.defineId(WezaemonBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_TENSEI_STRUCK =
+            SynchedEntityData.defineId(WezaemonBossEntity.class, EntityDataSerializers.BOOLEAN);
 
     private static final RawAnimation BASE_ANIM = RawAnimation.begin().thenLoop("animation.wezaemon.base");
 
@@ -130,6 +146,9 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
     private boolean seitenTriggered = false;
     private boolean tenseiResolved = false;
     private boolean tenseiParried = false;
+    private int parryRecoilTicks = 0;
+    @Nullable
+    private UUID parryVictorUuid = null;
     private boolean lootDroppedInFinale = false;
 
     private int cdTachikaze = 60;
@@ -212,6 +231,10 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
         builder.define(DATA_SEITEN_ACTIVE, false);
         builder.define(DATA_FINALE_TICKS, 0);
         builder.define(DATA_MOVE_SPEED_VIS, 0.0F);
+        builder.define(DATA_TENSEI_TICK, 0);
+        builder.define(DATA_TENSEI_RESULT, TENSEI_RES_CHARGING);
+        builder.define(DATA_TENSEI_TARGET_ID, -1);
+        builder.define(DATA_TENSEI_STRUCK, false);
     }
 
     public int getPhase() { return this.entityData.get(DATA_PHASE); }
@@ -223,6 +246,10 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
     public boolean isSeitenActive() { return this.entityData.get(DATA_SEITEN_ACTIVE); }
     public int getFinaleTicks() { return this.entityData.get(DATA_FINALE_TICKS); }
     public float getMoveSpeedVisual() { return this.entityData.get(DATA_MOVE_SPEED_VIS); }
+    public int getTenseiTick() { return this.entityData.get(DATA_TENSEI_TICK); }
+    public int getTenseiResult() { return this.entityData.get(DATA_TENSEI_RESULT); }
+    public int getTenseiTargetId() { return this.entityData.get(DATA_TENSEI_TARGET_ID); }
+    public boolean isTenseiTargetStruck() { return this.entityData.get(DATA_TENSEI_STRUCK); }
     public boolean isUndeadPhase() { return getPhase() >= 3; }
     public boolean isInClearSkyFinale() { return getAction() == ACT_CLEAR_SKY_FINALE || getFinaleTicks() > 0; }
 
@@ -333,12 +360,13 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
     }
 
     // -------------------------------------------------------------------------
-    // CALLBACKS FROM TENSEI WALL (PARRY & DELAYED NOTO)
+    // CALLBACKS FROM TENSEI WALL (5-BEAT PARRY `69..76` & DELAYED NOTO `95`)
     // -------------------------------------------------------------------------
     public boolean tryResolveTenseiParry(ServerPlayer player) {
-        if (getAction() != ACT_TENSEI) return false;
+        if (getAction() != ACT_TENSEI || this.tenseiParried) return false;
         int t = this.actionTicks;
-        if (t < 84 || t > 93) return false;
+        // Exact Perfect Parry Window: Ticks 69 -> 76!
+        if (t < 69 || t > 76) return false;
 
         boolean shieldParry = false;
         if (player.isUsingItem() && player.getUseItem().getUseAnimation() == UseAnim.BLOCK) {
@@ -356,20 +384,33 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
         if (this.tenseiParried) return;
         this.tenseiParried = true;
         this.tenseiResolved = true;
+        this.parryRecoilTicks = 0;
+        this.parryVictorUuid = player.getUUID();
         this.delayedNotoVictims.clear();
+
+        this.entityData.set(DATA_TENSEI_RESULT, TENSEI_RES_PARRIED_BROKEN);
+        this.entityData.set(DATA_TENSEI_STRUCK, false);
         this.entityData.set(DATA_BLADE_BROKEN, true);
         this.entityData.set(DATA_SEITEN_ACTIVE, false);
-        player.invulnerableTime = Math.max(player.invulnerableTime, 20);
+        player.invulnerableTime = Math.max(player.invulnerableTime, 25);
 
         ServerLevel sl = (ServerLevel) this.level();
-        // Deflect any active Tensei wall immediately!
+        // Deflect & shatter any active Tensei wall immediately!
         for (WezaemonHazardEntity hz : sl.getEntitiesOfClass(WezaemonHazardEntity.class, this.getBoundingBox().inflate(28.0))) {
             if (hz.getHazardKind() == WezaemonHazardEntity.KIND_TENSEI_WALL) {
                 hz.setDeflected(true);
             }
         }
 
-        // Golden-Cyan Parry Flash + Blade Shatter VFX + Epic Sounds!
+        // Wezaemon staggers backward ~2 blocks!
+        Vec3 away = this.position().subtract(player.position());
+        Vec3 flatAway = away.horizontalDistanceSqr() > 1e-4
+                ? new Vec3(away.x, 0.0, away.z).normalize()
+                : horizontalForward(this.tenseiAimYaw).scale(-1.0);
+        this.setDeltaMovement(flatAway.x * 0.72, 0.14, flatAway.z * 0.72);
+        this.hurtMarked = true;
+
+        // Branch A VFX: Giant white-gold-cyan Cross Flash + 12 metallic sparks + upper blade shatter spinning skyward!
         WezaemonNetwork.broadcast(sl, this.getX(), this.getY() + 1.8, this.getZ(), 64.0,
                 new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_TENSEI_HUD, this.getId(),
                         player.getX(), player.getY() + 1.3, player.getZ(), 0, 0, 0, 1.0F, 4));
@@ -378,7 +419,7 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
                         this.getX(), this.getY() + 2.0, this.getZ(), this.getYRot(), 0, 0, 1.0F, 0));
         WezaemonNetwork.broadcast(sl, player.getX(), player.getY() + 1.0, player.getZ(), 64.0,
                 new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_SHOCKWAVE, this.getId(),
-                        player.getX(), player.getY() + 0.1, player.getZ(), 0.8F, 9.5F, 14.0F, 0.0F, 3));
+                        player.getX(), player.getY() + 1.15, player.getZ(), 0.8F, 9.5F, 14.0F, 0.0F, 3));
 
         sl.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
                 SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 2.5F, 1.45F);
@@ -388,16 +429,18 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
                 SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 2.4F, 1.25F);
 
         broadcastBossMsg(sl, "message.abyssalrpg.wezaemon.tensei_parried", ChatFormatting.GOLD);
-        enterStun(55);
     }
 
     public void markDelayedNotoVictim(ServerPlayer player) {
         if (this.tenseiParried) return;
         this.delayedNotoVictims.add(player.getUUID());
-        // Show razor red-white vertical cut until Noto clicks shut (tick 98), flaring into crisp cross flash!
+        this.entityData.set(DATA_TENSEI_TARGET_ID, player.getId());
+        this.entityData.set(DATA_TENSEI_STRUCK, true);
+        // Pin subtle red-white vertical cut mark until EXACT Noto scabbard click at Tick 95!
+        float remTicks = Math.max(4.0F, 95.0F - this.actionTicks);
         WezaemonNetwork.sendToPlayer(player,
                 new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_TENSEI_HUD, this.getId(),
-                        player.getX(), player.getY() + 1.2, player.getZ(), 12.0F, 0, 0, 1.0F, 5));
+                        player.getX(), player.getY() + 1.2, player.getZ(), remTicks, 0, 0, 1.0F, 5));
         if (this.level() instanceof ServerLevel sl) {
             sl.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
                     SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.8F, 1.75F);
@@ -416,14 +459,15 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
         boolean isSacredHeal = isHealingPotionDamage(source);
         int smiteLevel = getAttackerSmiteLevel(source);
 
-        // 1. Check Perfect Counter-Attack Parry during Tensei Parry window (ticks 85..92)!
-        if (getAction() == ACT_TENSEI && this.actionTicks >= 85 && this.actionTicks <= 92
+        // 1. Check Perfect Counter-Attack Parry during Tensei Parry window (Ticks 69 -> 76)!
+        if (getAction() == ACT_TENSEI && !this.tenseiParried
+                && this.actionTicks >= 69 && this.actionTicks <= 76
                 && source.getEntity() instanceof ServerPlayer sp) {
             executeTenseiParrySuccess(sp);
             return false;
         }
-        // Keep Boss locked stably in Tensei setup cutscene (ticks 0..80, immune to stagger/interrupt)!
-        if (getAction() == ACT_TENSEI && this.actionTicks <= 80 && !source.is(DamageTypes.GENERIC_KILL)) {
+        // Keep Boss locked stably in Tensei setup cutscene (Ticks 0 -> 68, immune to stagger/interrupt)!
+        if (getAction() == ACT_TENSEI && this.actionTicks <= 68 && !source.is(DamageTypes.GENERIC_KILL)) {
             return false;
         }
 
@@ -1299,26 +1343,53 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
     }
 
     // -------------------------------------------------------------------------
-    // 7B. ULTIMATE TECHNIQUE: TENSEI (天晴 — EXACT 100 TICKS / 5.00 SECONDS!)
-    // Synchronized lock-step with Client Standalone Samurai Duel Camera (`WezaemonTenseiCamera`):
-    // - Ticks 0..25  (Shot 1): Spring-leg burst dash to 4.8b + Shadow Snare under players + 32b viewer protection (`0..80`).
-    // - Ticks 25..52 (Shot 2): Low-angle Boss close-up raising Tachi into Jodan-no-Kamae.
-    // - Ticks 52..78 (Shot 3): Over-shoulder 1v1 duel vista + giant `天晴` calligraphy + storm vortex!
-    // - Ticks 78..84 (Shot 4A): Smooth camera & Hotbar return (`tick 81` Hotbar, `tick 84` full camera control!).
-    // - Ticks 84..87: High-contrast Impact Frame + piercing KENG Parry cue!
-    // - Ticks 85..92: Perfect Parry Window (Shield OR counter-swing)!
-    // - Tick  88: Cataclysmic vertical cleave spawns `18b x 7b` Tensei Sword-Qi Wall!
-    // - Ticks 92..98: Calm dignified Noto -> Tick 98 click detonates Delayed Noto Slash (`28.0` dmg)!
-    // - Tick 100: Resolve Tensei cleanly!
+    // 7B. ULTIMATE TECHNIQUE: TENSEI (天晴 — EXACT 5-BEAT / 100 TICKS / 5.00 SECONDS!)
+    // Synchronized via `DATA_TENSEI_TICK`, `DATA_TENSEI_RESULT`, `DATA_TENSEI_TARGET_ID`:
+    // - Beat 1 (`0..18`): Spring-leg burst dash to 4.8b + hard friction brake (4 sparks + dust) + 65t Shadow Snare.
+    // - Beat 2 (`18..44`): Slow commanding Tachi unsheathe (`18..30`) -> two-handed Jodan-no-Kamae (`30..44`, `+135 deg`).
+    // - Beat 3 (`44..68`): Pull back `+150 deg` + micro-tremble + crimson arcs (`44..60`) -> Dead Calm (`60..68`, silence `64..67`).
+    //   Camera & Hotbar 100% restored at Tick `68`!
+    // - Beat 4 (`68..82`): 3t Impact Frame + hilt star glint KENG (`68..71`), Perfect Parry window (`69..76`),
+    //   4-tick `easeInExpo` vertical cleave (`72..76`, `+150 -> -35 deg`) + Smear Frame (`72..74`) + `18b x 8b` Wall (`73`).
+    //   -> Branch A (`PARRIED_BROKEN`): Recoil `+80 deg`, blade breaks & spins up, stagger back 2b, skip Beat 5 -> Finale/Stun!
+    //   -> Branch B (`NOTO_DETONATE`): Hold low crouch (`76..82`), pin red-white vertical cut mark on struck victims!
+    // - Beat 5 (`82..100`, Branch B only): Chiburi flick (`82..88`) -> Noto smooth slide (`88..95`) ->
+    //   Tick `95` sharp "Tách!" scabbard click detonates `28.0` armor-piercing Cross `+` -> Idle hand lift (`95..100`)!
     // -------------------------------------------------------------------------
     private void tickTensei(ServerLevel sl, @Nullable LivingEntity target) {
         int t = this.actionTicks;
+        this.entityData.set(DATA_TENSEI_TICK, Math.min(100, t));
+
+        // BRANCH A (`PARRIED_BROKEN`): Recoil stagger (`+80 deg`) for 10 ticks, skip Beat 5 -> Clear Sky Finale (if 1 HP) or Stun!
+        if (this.tenseiParried) {
+            this.parryRecoilTicks++;
+            this.setDeltaMovement(this.getDeltaMovement().multiply(0.76, 1.0, 0.76));
+            if (this.parryRecoilTicks >= 10) {
+                if (this.getHealth() <= 1.5F) {
+                    ServerPlayer victor = this.parryVictorUuid != null
+                            ? sl.getServer().getPlayerList().getPlayer(this.parryVictorUuid) : null;
+                    DamageSource ds = victor != null
+                            ? this.damageSources().playerAttack(victor)
+                            : this.damageSources().generic();
+                    beginClearSkyFinale(sl, ds);
+                } else {
+                    enterStun(55);
+                }
+            }
+            return;
+        }
+
         this.setDeltaMovement(0, this.getDeltaMovement().y, 0);
 
-        // TICK 1: Launch 5.0s (`100-tick`) Cinematic Boss Cutscene + Viewer Stray-Mob Protection (`0..80`) + Dash Target!
+        // BEAT 1 START (Tick 1): Sheathed spring-coil lunge + 68t stray-mob protection + 65t Shadow Snare!
         if (t == 1) {
-            this.entityData.set(DATA_SHEATHED, false);
+            this.entityData.set(DATA_SHEATHED, true); // Starts SHEATHED for Beat 1 dash & Beat 2 slow unsheathe!
+            this.entityData.set(DATA_TENSEI_RESULT, TENSEI_RES_CHARGING);
+            this.entityData.set(DATA_TENSEI_TARGET_ID, target != null ? target.getId() : -1);
+            this.entityData.set(DATA_TENSEI_STRUCK, false);
             this.tenseiParried = false;
+            this.parryRecoilTicks = 0;
+            this.parryVictorUuid = null;
             this.delayedNotoVictims.clear();
             this.tenseiParticipants.clear();
 
@@ -1334,22 +1405,22 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
                 this.tenseiAimYaw = this.getYRot();
             }
 
-            // Broadcast `StartBossCutscenePayload(boss.getId(), 100)` & grant `0..80` stray-mob immunity within 32 blocks!
+            // Broadcast `StartBossCutscenePayload(boss.getId(), 100)` & protect viewers in 32b during Ticks 0..68!
             WezaemonNetwork.broadcastBossCutscene(sl, this.getX(), this.getY() + 1.5, this.getZ(), 32.0, this.getId(), 100);
             for (ServerPlayer sp : sl.players()) {
                 if (!sp.isCreative() && !sp.isSpectator() && sp.distanceToSqr(this) <= 32.0 * 32.0) {
-                    WezaemonCutsceneProtection.protectViewer(sp, 80);
+                    WezaemonCutsceneProtection.protectViewer(sp, 68);
                     if (sp.distanceToSqr(this) <= 16.0 * 16.0) {
                         this.tenseiParticipants.add(sp.getUUID());
                         WezaemonHazardEntity snare = new WezaemonHazardEntity(WezaemonRegistry.WEZAEMON_HAZARD, sl);
-                        snare.initShadowSnare(this, sp.position(), 82);
+                        snare.initShadowSnare(this, sp.position(), 65); // Slowness IV + jump-lock for 65 ticks!
                         sl.addFreshEntity(snare);
                     }
                 }
             }
         }
 
-        // SHOT 1 (Ticks 2 -> 14): High-speed Spring-Leg Burst Dash smoothly gliding to 4.8b in front of target!
+        // BEAT 1 (Ticks 2 -> 14): Explosive Spring-Leg Burst Dash gliding to 4.8b in front of target + hard skid brake at Tick 14!
         if (t >= 2 && t <= 14) {
             float p = (t - 1.0F) / 13.0F;
             float ease = 1.0F - (1.0F - p) * (1.0F - p) * (1.0F - p);
@@ -1363,14 +1434,26 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
                                 nx, ny, nz, this.yBodyRot, ACT_BURST_DASH, 0.72F, 0.0F, 0));
             }
             if (t == 14) {
-                WezaemonNetwork.broadcast(sl, nx, ny + 0.1, nz, 72.0,
+                // Hard spring-coil skid brake: white dust streaks + 4 friction spark needles sliding forward!
+                WezaemonNetwork.broadcast(sl, nx, ny + 0.08, nz, 64.0,
                         new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_SHOCKWAVE, this.getId(),
-                                nx, ny + 0.1, nz, 0.7F, 7.8F, 16.0F, 0.0F, 0));
+                                nx, ny + 0.08, nz, this.tenseiAimYaw, 3.8F, 7.0F, 0.0F, 4));
+                sl.playSound(null, nx, ny + 0.4, nz,
+                        SoundEvents.GRINDSTONE_USE, SoundSource.HOSTILE, 1.65F, 1.35F);
             }
         }
 
-        // Gently track player through Shot 2, then LOCK aim at Tick 52 so flanking > 40° is 100% fair!
-        if (t > 1 && t <= 52 && target != null) {
+        // BEAT 2 (Tick 19): Slowly unsheathe the long Tachi from the burgundy scabbard!
+        if (t == 19) {
+            this.entityData.set(DATA_SHEATHED, false);
+            sl.playSound(null, this.getX(), this.getY() + 1.5, this.getZ(),
+                    SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.HOSTILE, 1.85F, 1.45F);
+            sl.playSound(null, this.getX(), this.getY() + 1.5, this.getZ(),
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.55F, 0.95F);
+        }
+
+        // Track target gently through Beat 2, then LOCK aim cleanly at Tick 44 so flanking > 40 deg is 100% fair!
+        if (t > 1 && t <= 44 && target != null) {
             faceTargetSmooth(target, 0.30F);
             this.tenseiAimYaw = this.getYRot();
         } else {
@@ -1379,8 +1462,20 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
             this.yHeadRot = this.tenseiAimYaw;
         }
 
-        // ACTIVE PERFECT PARRY WINDOW (Ticks 85 -> 92): Shield newly raised OR counter-swing!
-        if (t >= 85 && t <= 92 && !this.tenseiParried) {
+        // BEAT 4 START (Tick 68): Overhead Tsuba 4-Point White Star Glint + Razor Metallic "KENG" Parry Signal!
+        if (t == 68) {
+            Vec3 hiltPos = this.position().add(0.0, 2.85, 0.0);
+            WezaemonNetwork.broadcast(sl, hiltPos.x, hiltPos.y, hiltPos.z, 64.0,
+                    new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_IAIDO_GLINT, this.getId(),
+                            hiltPos.x, hiltPos.y, hiltPos.z, 1.75F, 0, 0, 0, 0));
+            sl.playSound(null, hiltPos.x, hiltPos.y, hiltPos.z,
+                    SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.HOSTILE, 1.85F, 1.85F);
+            sl.playSound(null, hiltPos.x, hiltPos.y, hiltPos.z,
+                    SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.HOSTILE, 2.0F, 1.95F);
+        }
+
+        // ACTIVE PERFECT PARRY WINDOW (Ticks 69 -> 76): Shield newly raised OR weapon counter-swing!
+        if (t >= 69 && t <= 76) {
             for (ServerPlayer sp : sl.players()) {
                 if (!sp.isCreative() && !sp.isSpectator() && sp.distanceToSqr(this) <= 12.0 * 12.0) {
                     if (tryResolveTenseiParry(sp)) {
@@ -1390,8 +1485,13 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
             }
         }
 
-        // TICK 88: CATACLYSMIC VERTICAL CLEAVE — Spawns Colossal `18b x 7b` Tensei Sword-Qi Wall!
-        if (t == 88 && !this.tenseiParried) {
+        // BEAT 4 — 4-TICK EXPLOSIVE VERTICAL CLEAVE (Ticks 72 -> 76, `easeInExpo`)!
+        if (t == 72) {
+            this.entityData.set(DATA_TENSEI_RESULT, TENSEI_RES_CLEAVING);
+        }
+
+        // TICK 73: SPAWN COLOSSAL `18b x 8b` VERTICAL TENSEI SWORD-QI WALL!
+        if (t == 73) {
             WezaemonHazardEntity wall = new WezaemonHazardEntity(WezaemonRegistry.WEZAEMON_HAZARD, sl);
             wall.initTenseiWall(this, this.position().add(0.0, 0.1, 0.0), this.tenseiAimYaw);
             sl.addFreshEntity(wall);
@@ -1403,27 +1503,53 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
                     SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 2.8F, 0.65F);
         }
 
-        // TICK 97: Blade clicks calmly back into burgundy scabbard (Noto)!
-        if (t == 97) {
-            this.entityData.set(DATA_SHEATHED, true);
+        // TICK 76: Lock Branch B (`NOTO_DETONATE`) — Boss holds low crouch with trembling blade tip (`76..82`)!
+        if (t == 76) {
+            this.entityData.set(DATA_TENSEI_RESULT, TENSEI_RES_NOTO_DETONATE);
         }
 
-        // TICK 98: EXACT NOTO CLICK -> Detonates 28.0 armor-piercing damage on struck victims!
-        if (t == 98 && !this.tenseiParried) {
-            sl.playSound(null, this.getX(), this.getY() + 1.4, this.getZ(),
-                    SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.HOSTILE, 2.2F, 1.85F);
-            sl.playSound(null, this.getX(), this.getY() + 1.4, this.getZ(),
-                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 2.0F, 1.55F);
+        // BEAT 5 (Tick 85 — Chiburi): Flick cyan-crimson light droplets cleanly off Tachi blade!
+        if (t == 85) {
+            Vec3 right = new Vec3(-horizontalForward(this.tenseiAimYaw).z, 0.0, horizontalForward(this.tenseiAimYaw).x);
+            Vec3 tip = this.position().add(right.scale(1.1)).add(0.0, 1.55, 0.0);
+            WezaemonNetwork.broadcast(sl, tip.x, tip.y, tip.z, 56.0,
+                    new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_SHOCKWAVE, this.getId(),
+                            tip.x, tip.y, tip.z, this.tenseiAimYaw, 2.4F, 8.0F, 0.0F, 5));
+            sl.playSound(null, tip.x, tip.y, tip.z,
+                    SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.25F, 1.85F);
+        }
+
+        // BEAT 5 (Tick 95 — EXACT NOTO CLICK "Tách!"): Sheathe Tachi + Small Cross Glint + Detonate Delayed `28.0` Damage!
+        if (t == 95) {
+            this.entityData.set(DATA_SHEATHED, true);
+            Vec3 scabbardPos = this.position().add(0.0, 1.38, 0.0);
+            WezaemonNetwork.broadcast(sl, scabbardPos.x, scabbardPos.y, scabbardPos.z, 64.0,
+                    new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_IAIDO_GLINT, this.getId(),
+                            scabbardPos.x, scabbardPos.y, scabbardPos.z, 0.85F, 0, 0, 0, 0));
+            sl.playSound(null, scabbardPos.x, scabbardPos.y, scabbardPos.z,
+                    SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.HOSTILE, 2.3F, 1.95F);
+            sl.playSound(null, scabbardPos.x, scabbardPos.y, scabbardPos.z,
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.9F, 1.65F);
+
             for (UUID uid : this.delayedNotoVictims) {
                 ServerPlayer victim = sl.getServer().getPlayerList().getPlayer(uid);
                 if (victim != null && victim.isAlive() && !victim.isCreative() && !victim.isSpectator()) {
                     victim.invulnerableTime = 0;
                     victim.hurt(this.damageSources().indirectMagic(this, this), 28.0F);
+                    // 3D Crimson-White Cross (`+`) burst on victim + HUD Cross flash & recoil shake!
+                    WezaemonNetwork.broadcast(sl, victim.getX(), victim.getY() + 1.1, victim.getZ(), 64.0,
+                            new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_SHOCKWAVE, this.getId(),
+                                    victim.getX(), victim.getY() + 1.1, victim.getZ(), 0.5F, 3.2F, 10.0F, 0.0F, 6));
+                    WezaemonNetwork.sendToPlayer(victim,
+                            new WezaemonEventS2CPayload(WezaemonEventS2CPayload.EVT_TENSEI_HUD, this.getId(),
+                                    victim.getX(), victim.getY() + 1.2, victim.getZ(), 6.0F, 0, 0, 1.0F, 7));
                     sl.playSound(null, victim.getX(), victim.getY() + 1.0, victim.getZ(),
                             SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.4F, 1.15F);
                 }
             }
             this.delayedNotoVictims.clear();
+            this.entityData.set(DATA_TENSEI_TARGET_ID, -1);
+            this.entityData.set(DATA_TENSEI_STRUCK, false);
         }
 
         // TICK 100: Resolve Tensei cleanly!
@@ -1440,7 +1566,7 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
             if (anySurvivor || this.tenseiParticipants.isEmpty()) {
                 this.tenseiResolved = true;
                 broadcastBossMsg(sl, "message.abyssalrpg.wezaemon.tensei_survived", ChatFormatting.GOLD);
-                enterStun(45);
+                finishAction(18);
             } else {
                 this.setHealth(this.getMaxHealth() * 0.20F);
                 this.seitenTriggered = false;
@@ -1546,6 +1672,12 @@ public final class WezaemonBossEntity extends Monster implements GeoEntity {
         this.entityData.set(DATA_ACTION, act);
         this.actionTicks = 0;
         this.entityData.set(DATA_ACTION_TICK, 0);
+        if (act != ACT_TENSEI) {
+            this.entityData.set(DATA_TENSEI_TICK, 0);
+            this.entityData.set(DATA_TENSEI_RESULT, TENSEI_RES_CHARGING);
+            this.entityData.set(DATA_TENSEI_TARGET_ID, -1);
+            this.entityData.set(DATA_TENSEI_STRUCK, false);
+        }
     }
 
     private void enterStun(int ticks) {

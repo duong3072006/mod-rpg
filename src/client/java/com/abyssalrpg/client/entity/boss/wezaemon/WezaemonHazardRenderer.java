@@ -431,7 +431,7 @@ public final class WezaemonHazardRenderer extends EntityRenderer<WezaemonHazardE
         float progress = Mth.clamp(age / dur, 0.0F, 1.0F);
         float fade = 1.0F - SmoothAnimMath.easeInQuad(Math.max(0.0F, (progress - 0.32F) / 0.68F));
         float reach = e.getParam1() * SmoothAnimMath.easeOutQuint(Math.min(1.0F, age / 4.0F));
-        float peakHeight = Math.max(8.8F, e.getParam2() + 1.2F);
+        float peakHeight = Math.max(8.0F, e.getParam2());
         boolean deflected = e.isDeflected();
 
         ps.pushPose();
@@ -594,11 +594,11 @@ public final class WezaemonHazardRenderer extends EntityRenderer<WezaemonHazardE
                 AnimeSlashArcRenderer.quadDouble(svc, m,
                         -wv, 0.12F, z0,  -wv, 0.12F, z1,
                          0.0F, hv1, z1,   0.0F, hv0, z0,
-                        5, 6, 10, aVoid);
+                        8, 9, 12, aVoid);
                 AnimeSlashArcRenderer.quadDouble(svc, m,
                          wv, 0.12F, z0,   wv, 0.12F, z1,
                          0.0F, hv1, z1,   0.0F, hv0, z0,
-                        5, 6, 10, aVoid);
+                        8, 9, 12, aVoid);
             }
         }
         ps.popPose();

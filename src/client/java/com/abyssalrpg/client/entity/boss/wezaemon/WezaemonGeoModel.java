@@ -159,6 +159,100 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
         tgtZ[idx] += rz * Mth.DEG_TO_RAD;
     }
 
+    private static float easeInExpo(float t) {
+        float u = Mth.clamp(t, 0.0F, 1.0F);
+        if (u <= 0.0F) return 0.0F;
+        if (u >= 1.0F) return 1.0F;
+        return (float) Math.pow(2.0, 10.0 * (u - 1.0));
+    }
+
+    /**
+     * FK-verified Two-Handed Kendo Overhead Grip (`0 = JODAN +135`, `1 = COMPRESS +150`, `2 = MID CLEAVE`, `3 = LOW FINISH`).
+     * Guarantees BOTH {@code right_hand} (upper hilt under Tsuba) and {@code left_hand} (lower hilt above pommel)
+     * stay locked tightly onto the crimson Tachi handle (`< 0.1 BB` error at keyframes) with the blade dead-center in {@code X = 0}!
+     */
+    private void applyTwoHandGrip(float phase, float tremorDeg, float overshootDeg) {
+        float cShrug, rx, rz, rfx, rfy, lx, lz, lfx, lfy, tx, ty, tz;
+        if (phase <= 1.0F) {
+            float t = Mth.clamp(phase, 0.0F, 1.0F);
+            cShrug = Mth.lerp(t, 15.0F, 18.0F);
+            rx  = Mth.lerp(t, 135.0F, 150.0F);
+            rz  = 0.0F;
+            rfx = Mth.lerp(t, 20.0F, 50.0F);
+            rfy = 14.0F;
+            lx  = Mth.lerp(t, 92.0F, 108.5F);
+            lz  = Mth.lerp(t, 0.0F, -1.5F);
+            lfx = Mth.lerp(t, 65.5F, 90.5F);
+            lfy = Mth.lerp(t, -13.0F, -13.5F);
+            tx  = Mth.lerp(t, -48.0F, -71.5F);
+            ty  = Mth.lerp(t, -23.0F, -26.0F);
+            tz  = Mth.lerp(t, 10.0F, 11.5F);
+        } else if (phase <= 2.0F) {
+            float t = Mth.clamp(phase - 1.0F, 0.0F, 1.0F);
+            cShrug = Mth.lerp(t, 18.0F, 4.0F);
+            rx  = Mth.lerp(t, 150.0F, 86.0F);
+            rz  = Mth.lerp(t, 0.0F, 13.0F);
+            rfx = Mth.lerp(t, 50.0F, 48.0F);
+            rfy = 14.0F;
+            lx  = Mth.lerp(t, 108.5F, 59.0F);
+            lz  = Mth.lerp(t, -1.5F, 5.0F);
+            lfx = Mth.lerp(t, 90.5F, 92.0F);
+            lfy = Mth.lerp(t, -13.5F, -34.5F);
+            tx  = Mth.lerp(t, -71.5F, -113.0F);
+            ty  = Mth.lerp(t, -26.0F, 14.0F);
+            tz  = Mth.lerp(t, 11.5F, 22.5F);
+        } else {
+            float t = Mth.clamp(phase - 2.0F, 0.0F, 1.0F);
+            cShrug = Mth.lerp(t, 4.0F, -8.0F);
+            rx  = Mth.lerp(t, 86.0F, 22.0F);
+            rz  = Mth.lerp(t, 13.0F, 0.0F);
+            rfx = Mth.lerp(t, 48.0F, 42.5F);
+            rfy = Mth.lerp(t, 14.0F, 24.0F);
+            lx  = Mth.lerp(t, 59.0F, -5.5F);
+            lz  = Mth.lerp(t, 5.0F, -8.0F);
+            lfx = Mth.lerp(t, 92.0F, 66.0F);
+            lfy = Mth.lerp(t, -34.5F, -41.0F);
+            tx  = Mth.lerp(t, -113.0F, -57.5F);
+            ty  = Mth.lerp(t, 14.0F, -26.0F);
+            tz  = Mth.lerp(t, 22.5F, 26.0F);
+        }
+
+        setClavicles(cShrug, 14.0F, cShrug, 14.0F);
+        setTgtDeg(B_R_ARM,     rx + tremorDeg + overshootDeg, 0.0F, rz + tremorDeg * 0.4F);
+        setTgtDeg(B_R_FOREARM, rfx, rfy, 0.0F);
+        setTgtDeg(B_R_HAND,    0.0F, 0.0F, 0.0F);
+        setTgtDeg(B_R_FINGERS, 74.0F, 0.0F, 0.0F);
+        setTgtDeg(B_R_THUMB,   38.0F, 0.0F, 0.0F);
+
+        setTgtDeg(B_L_ARM,     lx + tremorDeg + overshootDeg, 0.0F, lz - tremorDeg * 0.4F);
+        setTgtDeg(B_L_FOREARM, lfx, lfy, 0.0F);
+        setTgtDeg(B_L_HAND,    0.0F, 0.0F, 0.0F);
+        setTgtDeg(B_L_FINGERS, 74.0F, 0.0F, 0.0F);
+        setTgtDeg(B_L_THUMB,   38.0F, 0.0F, 0.0F);
+
+        setTgtDeg(B_TACHI, tx + tremorDeg * 1.15F + overshootDeg * 1.2F, ty, tz + tremorDeg * 0.4F);
+    }
+
+    /** FK-verified Two-Handed Earth Plunge (`Kasairyu`: `0 = JODAN` -> `1 = Vertical Earth Stab`)! */
+    private void applyTwoHandEarthPlunge(float u) {
+        float t = Mth.clamp(u, 0.0F, 1.0F);
+        float cShrug = Mth.lerp(t, 15.0F, -4.0F);
+        setClavicles(cShrug, 14.0F, cShrug, 14.0F);
+        setTgtDeg(B_R_ARM,     Mth.lerp(t, 135.0F, 54.0F), 0.0F, Mth.lerp(t, 0.0F, -7.0F));
+        setTgtDeg(B_R_FOREARM, Mth.lerp(t, 20.0F, 32.0F), Mth.lerp(t, 14.0F, 24.0F), 0.0F);
+        setTgtDeg(B_R_HAND,    0.0F, 0.0F, 0.0F);
+        setTgtDeg(B_R_FINGERS, 74.0F, 0.0F, 0.0F);
+        setTgtDeg(B_R_THUMB,   38.0F, 0.0F, 0.0F);
+
+        setTgtDeg(B_L_ARM,     Mth.lerp(t, 92.0F, 44.0F), 0.0F, Mth.lerp(t, 0.0F, -15.0F));
+        setTgtDeg(B_L_FOREARM, Mth.lerp(t, 65.5F, 88.5F), Mth.lerp(t, -13.0F, -27.5F), 0.0F);
+        setTgtDeg(B_L_HAND,    0.0F, 0.0F, 0.0F);
+        setTgtDeg(B_L_FINGERS, 74.0F, 0.0F, 0.0F);
+        setTgtDeg(B_L_THUMB,   38.0F, 0.0F, 0.0F);
+
+        setTgtDeg(B_TACHI, Mth.lerp(t, -48.0F, -135.0F), Mth.lerp(t, -23.0F, -4.0F), Mth.lerp(t, 10.0F, 22.5F));
+    }
+
     /**
      * Distributes spine pitch/yaw/roll organically across all 3 articulated spine segments
      * ({@code abdomen 30% -> torso 38% -> chest 32%}) for fluid S-curve martial posture!
@@ -225,6 +319,7 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
         float dampSpeed = 16.0F;
         boolean lockHead = false;
         float ribbonWind = 1.0F + moveSpd * 1.4F;
+        float tenseiWhiplash = 0.0F;
         float coilCompressR = 1.0F;
         float coilCompressL = 1.0F;
 
@@ -455,52 +550,40 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
             }
 
             case WezaemonBossEntity.ACT_COMBO_3 -> {
-                // Two-handed overhead vertical cleave: high arch wind-up -> crushing slam -> spring bounce settle!
-                dampSpeed = actExact >= 6.8F && actExact < 12.0F ? 36.0F : 20.0F;
+                // Two-handed overhead vertical cleave with FK-locked two-hand hilt grip!
+                dampSpeed = actExact >= 6.8F && actExact < 12.0F ? 42.0F : 20.0F;
                 ribbonWind = actExact >= 7.0F ? 3.8F : 2.0F;
                 float u;
-                float whip = 0.0F;
+                float overshoot = 0.0F;
                 if (actExact < 7.0F) {
                     u = SmoothAnimMath.easeInOutCubic(actExact / 7.0F);
                     coilCompressR = Mth.lerp(u, 0.95F, 1.04F);
-                    coilCompressL = Mth.lerp(u, 0.95F, 1.04F);
+                    coilCompressL = coilCompressR;
                 } else if (actExact < 12.0F) {
                     float st = (actExact - 7.0F) / 5.0F;
-                    u = 1.0F + SmoothAnimMath.easeOutBack(st, 1.0F);
-                    whip = SmoothAnimMath.animeBladeTipLag(st);
+                    u = 1.0F + SmoothAnimMath.easeOutExpo(st) * 2.0F;
+                    overshoot = st > 0.72F ? -4.5F * Mth.sin(((st - 0.72F) / 0.28F) * Mth.PI) : 0.0F;
                     coilCompressR = Mth.lerp(SmoothAnimMath.easeOutExpo(st), 1.04F, 0.84F);
                     coilCompressL = coilCompressR;
                 } else {
                     float rec = SmoothAnimMath.smoothstep((actExact - 12.0F) / 5.0F);
-                    u = Mth.lerp(rec, 2.04F, 1.96F);
+                    u = 3.0F;
                     coilCompressR = Mth.lerp(rec, 0.84F, 0.96F);
                     coilCompressL = coilCompressR;
                 }
                 float w = Mth.clamp(u, 0.0F, 1.0F);
-                float s = Math.max(0.0F, u - 1.0F);
-                float armPitch = u < 1.0F ? Mth.lerp(w, 88.0F, 166.0F) : SmoothAnimMath.lerpUnclamped(s, 166.0F, 16.0F);
-                float spinePitch = u < 1.0F ? Mth.lerp(w, -4.0F, 16.0F) : SmoothAnimMath.lerpUnclamped(s, 16.0F, -28.0F);
+                float s = Mth.clamp((u - 1.0F) * 0.5F, 0.0F, 1.0F);
+                float spinePitch = u < 1.0F ? Mth.lerp(w, 2.0F, 18.0F) : Mth.lerp(s, 18.0F, -40.0F);
 
-                tgtPY[B_PELVIS] = u < 1.0F ? Mth.lerp(w, -0.5F, 0.6F) : Mth.lerp(Mth.clamp(s, 0.0F, 1.0F), 0.6F, -2.4F);
-                tgtPZ[B_PELVIS] = u < 1.0F ? 0.5F * w : -1.2F * Mth.clamp(s, 0.0F, 1.0F);
+                tgtPY[B_PELVIS] = u < 1.0F ? Mth.lerp(w, -0.5F, 0.4F) : Mth.lerp(s, 0.4F, -2.8F);
+                tgtPZ[B_PELVIS] = u < 1.0F ? 0.5F * w : -1.5F * s;
                 setSpineDeg(spinePitch, 0.0F, 0.0F);
-                setClavicles(u < 1.0F ? 14.0F * w : Mth.lerp(Mth.clamp(s, 0.0F, 1.0F), 14.0F, -4.0F),
-                        u < 1.0F ? 4.0F : 12.0F,
-                        u < 1.0F ? 14.0F * w : Mth.lerp(Mth.clamp(s, 0.0F, 1.0F), 14.0F, -4.0F),
-                        u < 1.0F ? 4.0F : 12.0F);
+                applyTwoHandGrip(u, 0.0F, overshoot);
 
-                setTgtDeg(B_R_ARM, armPitch, -14.0F, -16.0F);
-                setTgtDeg(B_R_FOREARM, u < 1.0F ? 26.0F : 16.0F, 0.0F, 0.0F);
-                setTgtDeg(B_R_FINGERS, 68.0F, 0.0F, 0.0F);
-                setTgtDeg(B_L_ARM, armPitch - 4.0F, 16.0F, 18.0F);
-                setTgtDeg(B_L_FOREARM, u < 1.0F ? 28.0F : 18.0F, 0.0F, 0.0F);
-                setTgtDeg(B_L_FINGERS, 66.0F, 0.0F, 0.0F);
-                setTgtDeg(B_TACHI, (u < 1.0F ? Mth.lerp(w, 12.0F, 42.0F) : SmoothAnimMath.lerpUnclamped(s, 42.0F, -44.0F)) + whip * 22.0F, 0.0F, 0.0F);
-
-                setTgtDeg(B_R_LEG, u < 1.0F ? 10.0F : 22.0F, -6.0F, 8.0F);
-                setTgtDeg(B_R_KNEE, u < 1.0F ? -12.0F : -32.0F, 0.0F, 0.0F);
-                setTgtDeg(B_L_LEG, u < 1.0F ? -10.0F : -18.0F, 6.0F, -8.0F);
-                setTgtDeg(B_L_KNEE, u < 1.0F ? -12.0F : -22.0F, 0.0F, 0.0F);
+                setTgtDeg(B_R_LEG, u < 1.0F ? 12.0F : 26.0F, -6.0F, 8.0F);
+                setTgtDeg(B_R_KNEE, u < 1.0F ? -16.0F : -36.0F, 0.0F, 0.0F);
+                setTgtDeg(B_L_LEG, u < 1.0F ? -12.0F : -20.0F, 6.0F, -8.0F);
+                setTgtDeg(B_L_KNEE, u < 1.0F ? -14.0F : -24.0F, 0.0F, 0.0F);
             }
 
             case WezaemonBossEntity.ACT_REAR_SPIN -> {
@@ -669,46 +752,33 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
             }
 
             case WezaemonBossEntity.ACT_RAISHO -> {
-                // Lightning-summon overhead draw -> roaring sky-splitter slam!
-                dampSpeed = actExact >= 15.5F ? 36.0F : 16.0F;
+                // Two-handed overhead lightning draw -> roaring vertical sky-splitter slam (BOTH hands welded to hilt!)
+                dampSpeed = actExact >= 15.5F ? 42.0F : 16.0F;
                 ribbonWind = 3.6F;
                 if (actExact < 16.0F) {
                     float c = SmoothAnimMath.easeOutCubic(actExact / 14.0F);
-                    float hum = actExact > 9.0F ? Mth.sin(exactTick * 3.5F) * 1.4F : 0.0F;
-                    tgtPY[B_PELVIS] = -0.6F * c;
-                    setSpineDeg(14.0F * c, hum, 0.0F);
-                    setClavicles(14.0F * c, 4.0F, 14.0F * c, 4.0F);
-                    setTgtDeg(B_R_ARM, 168.0F * c, -14.0F, -16.0F);
-                    setTgtDeg(B_L_ARM, 164.0F * c, 16.0F, 18.0F);
-                    setTgtDeg(B_R_FOREARM, 20.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_FOREARM, 22.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_R_FINGERS, 68.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_FINGERS, 66.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_TACHI, 44.0F * c + hum, 0.0F, 0.0F);
-                    setTgtDeg(B_R_LEG, 12.0F * c, -6.0F, 7.0F);
-                    setTgtDeg(B_R_KNEE, -14.0F * c, 0.0F, 0.0F);
-                    setTgtDeg(B_L_LEG, -12.0F * c, 6.0F, -7.0F);
-                    setTgtDeg(B_L_KNEE, -14.0F * c, 0.0F, 0.0F);
-                    coilCompressR = 1.03F;
-                    coilCompressL = 1.03F;
+                    float hum = actExact > 9.0F ? Mth.sin(exactTick * 3.5F) * 1.1F : 0.0F;
+                    tgtPY[B_PELVIS] = -0.8F * c;
+                    setSpineDeg(Mth.lerp(c, 4.0F, 16.0F), hum * 0.4F, 0.0F);
+                    applyTwoHandGrip(c * 0.85F, hum, 0.0F);
+                    setTgtDeg(B_R_LEG, 14.0F * c, -6.0F, 7.0F);
+                    setTgtDeg(B_R_KNEE, -18.0F * c, 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, -14.0F * c, 6.0F, -7.0F);
+                    setTgtDeg(B_L_KNEE, -16.0F * c, 0.0F, 0.0F);
+                    coilCompressR = 1.02F;
+                    coilCompressL = 1.02F;
                 } else {
                     float st = Mth.clamp((actExact - 16.0F) / 5.0F, 0.0F, 1.0F);
-                    float p = SmoothAnimMath.easeOutBack(st, 0.9F);
-                    float whip = SmoothAnimMath.animeBladeTipLag(st);
-                    tgtPY[B_PELVIS] = -2.4F * Mth.clamp(p, 0.0F, 1.0F);
-                    tgtPZ[B_PELVIS] = -1.2F * Mth.clamp(p, 0.0F, 1.0F);
-                    setSpineDeg(SmoothAnimMath.lerpUnclamped(p, 14.0F, -26.0F), 0.0F, 0.0F);
-                    setClavicles(Mth.lerp(Mth.clamp(st, 0.0F, 1.0F), 14.0F, -4.0F), 14.0F,
-                            Mth.lerp(Mth.clamp(st, 0.0F, 1.0F), 14.0F, -4.0F), 14.0F);
-                    setTgtDeg(B_R_ARM, SmoothAnimMath.lerpUnclamped(p, 168.0F, 18.0F), -12.0F, -14.0F);
-                    setTgtDeg(B_L_ARM, SmoothAnimMath.lerpUnclamped(p, 164.0F, 16.0F), 14.0F, 16.0F);
-                    setTgtDeg(B_R_FINGERS, 68.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_FINGERS, 66.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_TACHI, SmoothAnimMath.lerpUnclamped(p, 44.0F, -42.0F) + whip * 22.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_R_LEG, 22.0F, -6.0F, 8.0F);
-                    setTgtDeg(B_R_KNEE, -32.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_LEG, -18.0F, 6.0F, -8.0F);
-                    setTgtDeg(B_L_KNEE, -22.0F, 0.0F, 0.0F);
+                    float p = SmoothAnimMath.easeOutExpo(st);
+                    float ov = st > 0.72F ? -4.5F * Mth.sin(((st - 0.72F) / 0.28F) * Mth.PI) : 0.0F;
+                    tgtPY[B_PELVIS] = Mth.lerp(p, -0.8F, -2.8F);
+                    tgtPZ[B_PELVIS] = -1.4F * p;
+                    setSpineDeg(Mth.lerp(p, 16.0F, -42.0F), 0.0F, 0.0F);
+                    applyTwoHandGrip(0.85F + p * 2.15F, 0.0F, ov);
+                    setTgtDeg(B_R_LEG, 24.0F, -6.0F, 8.0F);
+                    setTgtDeg(B_R_KNEE, -34.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, -20.0F, 6.0F, -8.0F);
+                    setTgtDeg(B_L_KNEE, -24.0F, 0.0F, 0.0F);
                     coilCompressR = 0.85F;
                     coilCompressL = 0.87F;
                 }
@@ -794,28 +864,20 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
             }
 
             case WezaemonBossEntity.ACT_KASAIRYU -> {
-                // Plunging Tachi earth-pierce unleashing Flame Wyrms!
+                // Two-handed Tachi vertical earth-plunge unleashing Flame Wyrms (BOTH hands locked to hilt!)
                 dampSpeed = 26.0F;
                 ribbonWind = 3.6F;
-                float u = SmoothAnimMath.easeOutBack(actExact / 14.0F, 0.8F);
-                float u01 = Mth.clamp(u, 0.0F, 1.0F);
-                tgtPY[B_PELVIS] = -3.2F * u01;
-                tgtPZ[B_PELVIS] = -1.1F * u01;
-                setSpineDeg(-28.0F * u01, 0.0F, 0.0F);
-                setClavicles(Mth.lerp(u01, 10.0F, -6.0F), 14.0F * u01, Mth.lerp(u01, 10.0F, -6.0F), 14.0F * u01);
-                setTgtDeg(B_R_ARM, SmoothAnimMath.lerpUnclamped(u, 124.0F, 30.0F), -14.0F, -16.0F);
-                setTgtDeg(B_L_ARM, SmoothAnimMath.lerpUnclamped(u, 122.0F, 28.0F), 16.0F, 18.0F);
-                setTgtDeg(B_R_FOREARM, 20.0F, 0.0F, 0.0F);
-                setTgtDeg(B_L_FOREARM, 20.0F, 0.0F, 0.0F);
-                setTgtDeg(B_R_FINGERS, 68.0F, 0.0F, 0.0F);
-                setTgtDeg(B_L_FINGERS, 66.0F, 0.0F, 0.0F);
-                setTgtDeg(B_TACHI, SmoothAnimMath.lerpUnclamped(u, -16.0F, -86.0F), 0.0F, 0.0F);
-                setTgtDeg(B_R_LEG, 24.0F * u01, -6.0F, 8.0F);
-                setTgtDeg(B_R_KNEE, -38.0F * u01, 0.0F, 0.0F);
-                setTgtDeg(B_L_LEG, -18.0F * u01, 6.0F, -8.0F);
-                setTgtDeg(B_L_KNEE, -26.0F * u01, 0.0F, 0.0F);
-                coilCompressR = Mth.lerp(u01, 1.0F, 0.84F);
-                coilCompressL = Mth.lerp(u01, 1.0F, 0.86F);
+                float u = SmoothAnimMath.easeOutCubic(Mth.clamp(actExact / 14.0F, 0.0F, 1.0F));
+                tgtPY[B_PELVIS] = -3.2F * u;
+                tgtPZ[B_PELVIS] = -1.1F * u;
+                setSpineDeg(Mth.lerp(u, 8.0F, -28.0F), 0.0F, 0.0F);
+                applyTwoHandEarthPlunge(u);
+                setTgtDeg(B_R_LEG, 24.0F * u, -6.0F, 8.0F);
+                setTgtDeg(B_R_KNEE, -38.0F * u, 0.0F, 0.0F);
+                setTgtDeg(B_L_LEG, -18.0F * u, 6.0F, -8.0F);
+                setTgtDeg(B_L_KNEE, -26.0F * u, 0.0F, 0.0F);
+                coilCompressR = Mth.lerp(u, 1.0F, 0.84F);
+                coilCompressL = Mth.lerp(u, 1.0F, 0.86F);
             }
 
             case WezaemonBossEntity.ACT_HAI_FUBUKI -> {
@@ -861,138 +923,297 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
             }
 
             case WezaemonBossEntity.ACT_TENSEI -> {
-                // EXACT 100-TICK SAKUGA TENSEI CHOREOGRAPHY (Fluid Multi-Joint Motion!):
-                // - 0..15  (Shot 1): Low spring-coil burst lunge skimming across the arena!
-                // - 15..52 (Shot 2): Majestic sweeping draw up into two-handed overhead Jodan-no-Kamae!
-                // - 52..88 (Shot 3 + Impact): Deep spine hyper-arch + high-frequency mechanical tension tremble!
-                // - 88..92.5 (Tick 88): Explosive sky-cleaving vertical downward slash + blade tip whip!
-                // - 92.5..100: Serene, dignified samurai Noto sheathing the Tachi cleanly!
+                // EXACT 5-BEAT / 100-TICK TENSEI CHOREOGRAPHY (Driven by synched TENSEI_TICK & TENSEI_RESULT):
+                // - Branch A (`PARRIED_BROKEN`): Violent recoil UP to `+80 deg`, blade shattered, staggers backward!
+                // - Beat 1 (`0..18`): Burst lunge -> hard brake (`spine -22 deg`, `coil_shin scaleY 1.0 -> 0.88`, hands on scabbard & hilt!)
+                // - Beat 2 (`18..44`): Slow commanding Tachi draw (`18..30`, `coil -> 1.0`) -> Jodan-no-Kamae (`30..44`, `+135 deg`!)
+                // - Beat 3 (`44..68`): Pull deep `+150 deg` + `±0.8 deg` micro-tremor (`44..60`) -> Dead Calm (`60..68`)!
+                // - Beat 4 (`68..82`): 3t Impact stillness -> 4-tick `easeInExpo` vertical cleave (`72..76`: `+150 -> -35 deg`, `spine -45 deg`)
+                //   + `6 deg` overshoot & 2-tick elastic brake (`76..78`) + 3-tick delayed ribbon/waist whiplash (`75..82`)!
+                // - Beat 5 (`82..100`, Branch B): Chiburi right flick (`82..88`) -> Noto smooth slide (`88..95`) -> Zero-Snap Idle (`95..100`)!
                 lockHead = true;
-                ribbonWind = actExact < 92.5F ? 6.0F : 1.5F;
-                if (actExact < 15.0F) {
-                    dampSpeed = 24.0F;
-                    float d = SmoothAnimMath.easeOutCubic(actExact / 6.0F);
-                    tgtPY[B_PELVIS] = -2.8F * d;
-                    tgtPZ[B_PELVIS] = -1.6F * d;
-                    setTgtDeg(B_PELVIS, -8.0F * d, -10.0F * d, -3.0F * d);
-                    setSpineDeg(-28.0F * d, 22.0F * d, 4.0F * d);
-                    setTgtDeg(B_NECK, 10.0F * d, -6.0F * d, 0.0F);
-                    setTgtDeg(B_HEAD, 16.0F * d, -12.0F * d, 0.0F);
-                    setClavicles(4.0F * d, -10.0F * d, 4.0F * d, 12.0F * d);
+                int tTick = anim.getTenseiTick();
+                float tt = (tTick > 0 ? tTick : anim.getActionTick()) + pt;
+                int tRes = anim.getTenseiResult();
 
-                    setTgtDeg(B_R_ARM, -22.0F * d, -10.0F, 18.0F);
-                    setTgtDeg(B_R_FOREARM, 50.0F, 16.0F, 0.0F);
-                    setTgtDeg(B_R_FINGERS, 66.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_ARM, 28.0F, -12.0F, -10.0F);
-                    setTgtDeg(B_L_FOREARM, 38.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_R_LEG, 26.0F, -6.0F, 6.0F);
-                    setTgtDeg(B_R_KNEE, -34.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_LEG, -26.0F, 6.0F, -6.0F);
-                    setTgtDeg(B_L_KNEE, -22.0F, 0.0F, 0.0F);
-                    coilCompressR = 0.85F;
+                if (tRes == WezaemonBossEntity.TENSEI_RES_PARRIED_BROKEN) {
+                    // BRANCH A — PARRIED & BROKEN BLADE RECOIL (`+80 deg` violent knock-up & stagger back!)
+                    dampSpeed = 38.0F;
+                    ribbonWind = 4.8F;
+                    float sway = Mth.sin(exactTick * 2.8F) * 4.5F;
+                    tgtPY[B_PELVIS] = -1.8F;
+                    tgtPZ[B_PELVIS] = 1.6F;
+                    setTgtDeg(B_PELVIS, 6.0F, sway, 3.0F);
+                    setSpineDeg(24.0F, sway * 1.1F, -4.0F);
+                    setTgtDeg(B_NECK, 8.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_HEAD, 18.0F, -sway, 4.0F);
+                    setClavicles(14.0F, -14.0F, 12.0F, -12.0F);
+
+                    // Arms & shattered Tachi jolted violently UPWARD to +80 deg!
+                    setTgtDeg(B_R_ARM, 118.0F, -16.0F, 26.0F);
+                    setTgtDeg(B_R_FOREARM, 24.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_R_FINGERS, 58.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_TACHI, 80.0F, 0.0F, 14.0F);
+                    setTgtDeg(B_L_ARM, 96.0F, 18.0F, -28.0F);
+                    setTgtDeg(B_L_FOREARM, 30.0F, 0.0F, 0.0F);
+
+                    setTgtDeg(B_R_LEG, 20.0F, -8.0F, 8.0F);
+                    setTgtDeg(B_R_KNEE, -26.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, -22.0F, 8.0F, -8.0F);
+                    setTgtDeg(B_L_KNEE, -24.0F, 0.0F, 0.0F);
+                    coilCompressR = 0.88F;
                     coilCompressL = 0.94F;
-                } else if (actExact < 52.0F) {
-                    // Fluid sweeping rise into high Jodan-no-Kamae (slight S-curve swirl during draw!)
-                    dampSpeed = 13.0F;
-                    float p = SmoothAnimMath.smootherstep((actExact - 15.0F) / 28.0F);
-                    float midArc = Mth.sin(p * Mth.PI);
-                    tgtPY[B_PELVIS] = Mth.lerp(p, -2.6F, -2.1F) + midArc * 0.7F;
-                    tgtPZ[B_PELVIS] = Mth.lerp(p, -1.2F, 0.4F);
-                    setTgtDeg(B_PELVIS, Mth.lerp(p, -6.0F, -4.0F), Mth.lerp(p, -8.0F, 0.0F), 0.0F);
-                    setSpineDeg(Mth.lerp(p, -18.0F, 12.0F), Mth.lerp(p, 16.0F, 0.0F) - midArc * 8.0F, 0.0F);
-                    setTgtDeg(B_NECK, Mth.lerp(p, 8.0F, 4.0F), 0.0F, 0.0F);
-                    setTgtDeg(B_HEAD, Mth.lerp(p, 10.0F, -4.0F), 0.0F, 0.0F);
-                    setClavicles(Mth.lerp(p, 2.0F, 15.0F), Mth.lerp(p, -6.0F, 4.0F),
-                            Mth.lerp(p, 2.0F, 15.0F), Mth.lerp(p, 8.0F, 4.0F));
+                } else if (tt < 18.0F) {
+                    // BEAT 1 (`0 -> 18`): Explosive dash -> hard brake (`spine -22 deg`, `coil_shin scaleY: 1.0 -> 0.88`)!
+                    dampSpeed = 24.0F;
+                    ribbonWind = tt < 14.0F ? 5.2F : 3.2F;
+                    float brake = SmoothAnimMath.easeOutCubic(Mth.clamp((tt - 6.0F) / 10.0F, 0.0F, 1.0F));
+                    tgtPY[B_PELVIS] = Mth.lerp(brake, -1.6F, -3.1F);
+                    tgtPZ[B_PELVIS] = Mth.lerp(brake, -1.5F, -0.7F);
+                    setTgtDeg(B_PELVIS, -6.0F, 10.0F * brake, -3.0F);
+                    setSpineDeg(-22.0F, 24.0F * brake, 3.0F);
+                    setTgtDeg(B_NECK, 8.0F, -6.0F * brake, 0.0F);
+                    setTgtDeg(B_HEAD, 14.0F, -14.0F * brake, 0.0F);
+                    setClavicles(3.0F, 10.0F * brake, -2.0F, 10.0F * brake);
 
-                    setTgtDeg(B_R_ARM, Mth.lerp(p, 14.0F, 168.0F), -14.0F * p, Mth.lerp(p, 16.0F, -18.0F));
-                    setTgtDeg(B_L_ARM, Mth.lerp(p, 26.0F, 164.0F), 16.0F * p, Mth.lerp(p, -10.0F, 20.0F));
-                    setTgtDeg(B_R_FOREARM, Mth.lerp(p, 42.0F, 24.0F), 0.0F, 0.0F);
-                    setTgtDeg(B_L_FOREARM, Mth.lerp(p, 38.0F, 26.0F), 0.0F, 0.0F);
+                    // Left hand clamps burgundy scabbard tight; right hand rests poised on sheathed hilt!
+                    setTgtDeg(B_SCABBARD, 12.0F, 12.0F, 0.0F);
+                    setTgtDeg(B_L_ARM, 32.0F, -14.0F, 8.0F);
+                    setTgtDeg(B_L_FOREARM, 44.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_FINGERS, 64.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_R_ARM, 38.0F, 0.0F, -26.0F);
+                    setTgtDeg(B_R_FOREARM, 74.0F, 52.0F, 0.0F);
+                    setTgtDeg(B_R_FINGERS, 66.0F, 0.0F, 0.0F);
+
+                    setTgtDeg(B_R_LEG, 26.0F, -6.0F, 7.0F);
+                    setTgtDeg(B_R_KNEE, -42.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, -24.0F, 6.0F, -7.0F);
+                    setTgtDeg(B_L_KNEE, -34.0F, 0.0F, 0.0F);
+                    // Mechanical spring-coil compression 1.0 -> 0.88 like winding up a steel spring!
+                    coilCompressR = Mth.lerp(brake, 1.00F, 0.88F);
+                    coilCompressL = Mth.lerp(brake, 1.00F, 0.88F);
+                } else if (tt < 30.0F) {
+                    // BEAT 2A (`18 -> 30`): Stand tall (`coil 0.88 -> 1.0`) & draw long Tachi in wide commanding arc!
+                    dampSpeed = 14.0F;
+                    ribbonWind = 4.6F;
+                    float p = SmoothAnimMath.smootherstep((tt - 18.0F) / 12.0F);
+                    float wideArc = Mth.sin(p * Mth.PI);
+                    tgtPY[B_PELVIS] = Mth.lerp(p, -3.1F, -0.4F);
+                    tgtPZ[B_PELVIS] = Mth.lerp(p, -0.7F, 0.2F);
+                    setTgtDeg(B_PELVIS, Mth.lerp(p, -6.0F, 0.0F), Mth.lerp(p, 10.0F, -6.0F), 0.0F);
+                    setSpineDeg(Mth.lerp(p, -22.0F, 4.0F), Mth.lerp(p, 24.0F, -10.0F), -3.0F * wideArc);
+                    setTgtDeg(B_NECK, Mth.lerp(p, 8.0F, 2.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_HEAD, Mth.lerp(p, 14.0F, -4.0F), Mth.lerp(p, -14.0F, 6.0F), 0.0F);
+                    setClavicles(Mth.lerp(p, 3.0F, 10.0F), Mth.lerp(p, 10.0F, -4.0F) + wideArc * 10.0F,
+                            Mth.lerp(p, -2.0F, 6.0F), 6.0F);
+
+                    setTgtDeg(B_SCABBARD, Mth.lerp(p, 12.0F, 28.0F), Mth.lerp(p, 12.0F, 6.0F), 0.0F);
+                    // Wide commanding unsheathe sweep + wrist flip pointing blade tip skyward!
+                    setTgtDeg(B_R_ARM, Mth.lerp(p, 38.0F, 108.0F), -14.0F * wideArc, Mth.lerp(p, -26.0F, 6.0F) + wideArc * 36.0F);
+                    setTgtDeg(B_R_FOREARM, Mth.lerp(p, 74.0F, 26.0F), Mth.lerp(p, 52.0F, 0.0F), 0.0F);
+                    setTgtDeg(B_R_HAND, Mth.lerp(p, -6.0F, 12.0F), 0.0F, -12.0F * wideArc);
                     setTgtDeg(B_R_FINGERS, 70.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_FINGERS, 68.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_TACHI, Mth.lerp(p, -10.0F, 56.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_TACHI, Mth.lerp(p, -24.0F, 34.0F), 0.0F, 0.0F);
 
-                    setTgtDeg(B_R_LEG, 18.0F * p, -6.0F, 9.0F);
-                    setTgtDeg(B_R_KNEE, -26.0F * p, 0.0F, 0.0F);
-                    setTgtDeg(B_L_LEG, -18.0F * p, 6.0F, -9.0F);
-                    setTgtDeg(B_L_KNEE, -22.0F * p, 0.0F, 0.0F);
-                    coilCompressR = Mth.lerp(p, 0.88F, 0.94F);
-                    coilCompressL = Mth.lerp(p, 0.94F, 0.94F);
-                } else if (actExact < 88.0F) {
-                    // Peak overhead tension charge (52..88): coiled spring stance + deep spine arch + intense tremor!
-                    dampSpeed = 18.0F;
-                    float charge = SmoothAnimMath.easeInOutSine((actExact - 52.0F) / 34.0F);
-                    float tremble = actExact >= 70.0F
-                            ? Mth.sin(exactTick * 5.2F) * (1.2F + (actExact - 70.0F) * 0.10F)
-                            : 0.0F;
-                    tgtPY[B_PELVIS] = -2.2F - charge * 0.9F;
-                    tgtPZ[B_PELVIS] = 0.5F + charge * 0.6F;
-                    setTgtDeg(B_PELVIS, -6.0F, 0.0F, 0.0F);
-                    setSpineDeg(16.0F + charge * 10.0F, tremble, 0.0F);
-                    setTgtDeg(B_NECK, 4.0F, -tremble * 0.4F, 0.0F);
-                    setTgtDeg(B_HEAD, -8.0F - charge * 4.0F, -tremble * 0.5F, 0.0F);
-                    setClavicles(16.0F + charge * 4.0F, 4.0F, 16.0F + charge * 4.0F, 4.0F);
+                    setTgtDeg(B_L_ARM, Mth.lerp(p, 32.0F, 72.0F), Mth.lerp(p, -14.0F, 14.0F), Mth.lerp(p, 8.0F, 12.0F));
+                    setTgtDeg(B_L_FOREARM, Mth.lerp(p, 44.0F, 30.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_L_FINGERS, 56.0F, 0.0F, 0.0F);
 
-                    setTgtDeg(B_R_ARM, 174.0F + charge * 8.0F, -14.0F, -18.0F);
-                    setTgtDeg(B_L_ARM, 170.0F + charge * 8.0F, 16.0F, 20.0F);
-                    setTgtDeg(B_R_FOREARM, 30.0F + charge * 8.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_FOREARM, 32.0F + charge * 8.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_R_FINGERS, 72.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_FINGERS, 70.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_TACHI, 66.0F + charge * 10.0F + tremble * 1.1F, 0.0F, 0.0F);
+                    setTgtDeg(B_R_LEG, Mth.lerp(p, 26.0F, 10.0F), -6.0F, 7.0F);
+                    setTgtDeg(B_R_KNEE, Mth.lerp(p, -42.0F, -12.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, Mth.lerp(p, -24.0F, -10.0F), 6.0F, -7.0F);
+                    setTgtDeg(B_L_KNEE, Mth.lerp(p, -34.0F, -12.0F), 0.0F, 0.0F);
+                    coilCompressR = Mth.lerp(p, 0.88F, 1.00F);
+                    coilCompressL = Mth.lerp(p, 0.88F, 1.00F);
+                } else if (tt < 44.0F) {
+                    // BEAT 2B (`30 -> 44`): BOTH hands clasp tightly onto the Tachi hilt -> straight overhead Jodan-no-Kamae (`+135 deg`)!
+                    dampSpeed = 14.0F;
+                    ribbonWind = 5.6F; // Ribbons & back waist plates whipped hard backward!
+                    float p = SmoothAnimMath.smootherstep((tt - 30.0F) / 14.0F);
+                    tgtPY[B_PELVIS] = Mth.lerp(p, -0.4F, -1.6F);
+                    tgtPZ[B_PELVIS] = Mth.lerp(p, 0.2F, 0.5F);
+                    setTgtDeg(B_PELVIS, -4.0F * p, 0.0F, 0.0F);
+                    setSpineDeg(Mth.lerp(p, 4.0F, 10.0F), Mth.lerp(p, -10.0F, 0.0F), 0.0F);
+                    setTgtDeg(B_NECK, Mth.lerp(p, 2.0F, -3.0F), 0.0F, 0.0F);
+                    // Head lowered slightly so fierce cyan-red eyes glare under Kabuto brow!
+                    setTgtDeg(B_HEAD, Mth.lerp(p, -4.0F, -11.0F), 0.0F, 0.0F);
 
-                    setTgtDeg(B_R_LEG, 22.0F + charge * 4.0F, -6.0F, 10.0F);
-                    setTgtDeg(B_R_KNEE, -32.0F - charge * 6.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_LEG, -22.0F - charge * 4.0F, 6.0F, -10.0F);
-                    setTgtDeg(B_L_KNEE, -26.0F - charge * 6.0F, 0.0F, 0.0F);
-                    coilCompressR = 0.92F - charge * 0.10F;
-                    coilCompressL = 0.92F - charge * 0.10F;
-                } else if (actExact < 92.5F) {
-                    // TICK 88 EXPLOSIVE SKY-SPLITTING CLEAVE!
-                    dampSpeed = 54.0F;
-                    float st = Mth.clamp((actExact - 88.0F) / 3.2F, 0.0F, 1.0F);
-                    float s = SmoothAnimMath.easeOutBack(st, 0.95F);
-                    float whip = SmoothAnimMath.animeBladeTipLag(st);
+                    // Blend smoothly from Beat 2A draw into exact FK-locked Jodan two-hand grip (`phase = 0.0`)!
+                    setClavicles(Mth.lerp(p, 10.0F, 15.0F), Mth.lerp(p, 4.0F, 14.0F),
+                            Mth.lerp(p, 6.0F, 15.0F), Mth.lerp(p, 6.0F, 14.0F));
+                    setTgtDeg(B_R_ARM,     Mth.lerp(p, 108.0F, 135.0F), 0.0F, Mth.lerp(p, 6.0F, 0.0F));
+                    setTgtDeg(B_R_FOREARM, Mth.lerp(p, 26.0F, 20.0F), Mth.lerp(p, 0.0F, 14.0F), 0.0F);
+                    setTgtDeg(B_R_HAND,    Mth.lerp(p, 12.0F, 0.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_R_FINGERS, 74.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_R_THUMB,   38.0F, 0.0F, 0.0F);
 
-                    tgtPY[B_PELVIS] = Mth.lerp(Mth.clamp(st, 0.0F, 1.0F), -3.1F, -3.5F);
-                    tgtPZ[B_PELVIS] = -2.2F * Mth.clamp(s, 0.0F, 1.1F);
-                    setTgtDeg(B_PELVIS, -10.0F, 0.0F, 0.0F);
-                    setSpineDeg(SmoothAnimMath.lerpUnclamped(s, 24.0F, -34.0F), 0.0F, 0.0F);
-                    setTgtDeg(B_NECK, 10.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_HEAD, 12.0F, 0.0F, 0.0F);
-                    setClavicles(Mth.lerp(Mth.clamp(st, 0.0F, 1.0F), 20.0F, -8.0F), 18.0F,
-                            Mth.lerp(Mth.clamp(st, 0.0F, 1.0F), 20.0F, -8.0F), 18.0F);
+                    setTgtDeg(B_L_ARM,     Mth.lerp(p, 72.0F, 92.0F), Mth.lerp(p, 14.0F, 0.0F), Mth.lerp(p, 12.0F, 0.0F));
+                    setTgtDeg(B_L_FOREARM, Mth.lerp(p, 30.0F, 65.5F), Mth.lerp(p, 0.0F, -13.0F), 0.0F);
+                    setTgtDeg(B_L_HAND,    0.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_FINGERS, 74.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_THUMB,   38.0F, 0.0F, 0.0F);
 
-                    setTgtDeg(B_R_ARM, SmoothAnimMath.lerpUnclamped(s, 182.0F, 10.0F), -12.0F, -16.0F);
-                    setTgtDeg(B_L_ARM, SmoothAnimMath.lerpUnclamped(s, 178.0F, 8.0F), 14.0F, 18.0F);
-                    setTgtDeg(B_R_FOREARM, 12.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_FOREARM, 14.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_R_FINGERS, 72.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_FINGERS, 70.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_TACHI, SmoothAnimMath.lerpUnclamped(s, 74.0F, -58.0F) + whip * 28.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_TACHI, Mth.lerp(p, 10.0F, -48.0F), Mth.lerp(p, 0.0F, -23.0F), Mth.lerp(p, 0.0F, 10.0F));
 
-                    setTgtDeg(B_R_LEG, 28.0F, -6.0F, 10.0F);
-                    setTgtDeg(B_R_KNEE, -40.0F, 0.0F, 0.0F);
-                    setTgtDeg(B_L_LEG, -26.0F, 6.0F, -10.0F);
+                    setTgtDeg(B_R_LEG, Mth.lerp(p, 10.0F, 16.0F), -6.0F, 9.0F);
+                    setTgtDeg(B_R_KNEE, Mth.lerp(p, -12.0F, -24.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, Mth.lerp(p, -10.0F, -16.0F), 6.0F, -9.0F);
+                    setTgtDeg(B_L_KNEE, Mth.lerp(p, -12.0F, -20.0F), 0.0F, 0.0F);
+                    coilCompressR = Mth.lerp(p, 1.00F, 0.94F);
+                    coilCompressL = Mth.lerp(p, 1.00F, 0.94F);
+                } else if (tt < 68.0F) {
+                    // BEAT 3 (`44 -> 68`): Pull deep `+150 deg` behind nape (BOTH hands locked to hilt!) + `±0.8 deg` micro-tremor -> Dead Calm!
+                    dampSpeed = 20.0F;
+                    boolean deadCalm = tt >= 60.0F;
+                    ribbonWind = deadCalm ? 0.45F : 5.8F;
+                    float pull = SmoothAnimMath.easeInOutCubic(Mth.clamp((tt - 44.0F) / 16.0F, 0.0F, 1.0F));
+                    float tremor = deadCalm ? (Mth.sin(tt * 3.5F) * 0.22F) : (Mth.sin(tt * 3.5F) * 0.80F);
+
+                    tgtPY[B_PELVIS] = -1.6F - pull * 0.9F;
+                    tgtPZ[B_PELVIS] = 0.5F + pull * 0.6F;
+                    setTgtDeg(B_PELVIS, -5.0F, 0.0F, 0.0F);
+                    setSpineDeg(10.0F + pull * 8.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_NECK, -3.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_HEAD, -11.0F - pull * 4.0F, 0.0F, 0.0F);
+
+                    // Exact FK two-hand grip compressing from Jodan (0.0) -> Max Compression (1.0)!
+                    applyTwoHandGrip(pull, tremor, 0.0F);
+
+                    setTgtDeg(B_R_LEG, 16.0F + pull * 5.0F, -6.0F, 9.0F);
+                    setTgtDeg(B_R_KNEE, -24.0F - pull * 8.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, -16.0F - pull * 4.0F, 6.0F, -9.0F);
+                    setTgtDeg(B_L_KNEE, -20.0F - pull * 6.0F, 0.0F, 0.0F);
+                    coilCompressR = 0.94F - pull * 0.06F;
+                    coilCompressL = 0.94F - pull * 0.06F;
+                } else if (tt < 72.0F) {
+                    // BEAT 4A (`68 -> 72`): Impact Frame hair-trigger stillness at peak `+150 deg` (BOTH hands welded to hilt!)
+                    dampSpeed = 24.0F;
+                    ribbonWind = 0.40F;
+                    tgtPY[B_PELVIS] = -2.5F;
+                    tgtPZ[B_PELVIS] = 1.1F;
+                    setTgtDeg(B_PELVIS, -5.0F, 0.0F, 0.0F);
+                    setSpineDeg(18.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_NECK, -3.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_HEAD, -15.0F, 0.0F, 0.0F);
+                    applyTwoHandGrip(1.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_R_LEG, 21.0F, -6.0F, 9.0F);
+                    setTgtDeg(B_R_KNEE, -32.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, -20.0F, 6.0F, -9.0F);
                     setTgtDeg(B_L_KNEE, -26.0F, 0.0F, 0.0F);
-                    coilCompressR = 0.80F;
+                    coilCompressR = 0.88F;
                     coilCompressL = 0.88F;
+                } else if (tt < 82.0F) {
+                    // BEAT 4B (`72 -> 76` EXACT 4-TICK `easeInExpo` TWO-HANDED CLEAVE + `76 -> 78` 6-DEG OVERSHOOT + `78 -> 82` LOW HOLD!)
+                    float slashU = Mth.clamp((tt - 72.0F) / 4.0F, 0.0F, 1.0F);
+                    float e = easeInExpo(slashU);
+                    float overshootDeg = (tt >= 76.0F && tt < 78.0F)
+                            ? (-6.0F * Mth.sin(((tt - 76.0F) / 2.0F) * Mth.PI))
+                            : 0.0F;
+                    float holdTremor = tt >= 78.0F ? Mth.sin(tt * 3.2F) * 0.55F : 0.0F;
+
+                    dampSpeed = tt < 78.0F ? 92.0F : 22.0F;
+                    ribbonWind = tt < 75.0F ? 1.8F : 5.2F;
+                    if (tt >= 75.0F) {
+                        tenseiWhiplash = Mth.sin(Mth.clamp((tt - 75.0F) / 7.0F, 0.0F, 1.0F) * Mth.PI);
+                    }
+
+                    tgtPY[B_PELVIS] = Mth.lerp(e, -2.5F, -3.6F);
+                    tgtPZ[B_PELVIS] = Mth.lerp(e, 1.1F, -2.4F);
+                    setTgtDeg(B_PELVIS, Mth.lerp(e, -5.0F, -12.0F), 0.0F, 0.0F);
+                    // Spine plunges forward to EXACT `-45 deg`!
+                    setSpineDeg(Mth.lerp(e, 18.0F, -45.0F) + overshootDeg * 0.35F, 0.0F, 0.0F);
+                    setTgtDeg(B_NECK, Mth.lerp(e, -3.0F, 16.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_HEAD, Mth.lerp(e, -15.0F, 22.0F), 0.0F, 0.0F);
+
+                    // Both hands stay LOCKED ONTO THE HILT sweeping cleanly from COMPRESS (1.0) -> MID (2.0) -> LOW FINISH (3.0)!
+                    applyTwoHandGrip(1.0F + e * 2.0F, holdTremor, overshootDeg);
+
+                    // Right leg stomps strongly forward into anchor stance!
+                    setTgtDeg(B_R_LEG, Mth.lerp(e, 21.0F, 34.0F), -6.0F, 10.0F);
+                    setTgtDeg(B_R_KNEE, Mth.lerp(e, -32.0F, -46.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, Mth.lerp(e, -20.0F, -28.0F), 6.0F, -10.0F);
+                    setTgtDeg(B_L_KNEE, Mth.lerp(e, -26.0F, -24.0F), 0.0F, 0.0F);
+                    coilCompressR = Mth.lerp(e, 0.88F, 0.82F);
+                    coilCompressL = Mth.lerp(e, 0.88F, 0.90F);
+                } else if (tt < 88.0F) {
+                    // BEAT 5A (`82 -> 88` — CHIBURI): Stand tall majestically + crisp diagonal right Tachi flick!
+                    dampSpeed = 16.0F;
+                    ribbonWind = 2.0F;
+                    float p = SmoothAnimMath.smootherstep((tt - 82.0F) / 6.0F);
+                    float flick = SmoothAnimMath.easeOutBack(Mth.clamp((tt - 83.5F) / 3.8F, 0.0F, 1.0F), 1.1F);
+                    tgtPY[B_PELVIS] = Mth.lerp(p, -3.6F, 0.0F);
+                    tgtPZ[B_PELVIS] = Mth.lerp(p, -2.4F, 0.0F);
+                    setTgtDeg(B_PELVIS, Mth.lerp(p, -12.0F, 0.0F), Mth.lerp(p, -8.0F, -4.0F), 0.0F);
+                    setSpineDeg(Mth.lerp(p, -45.0F, 2.0F), Mth.lerp(p, -10.0F, -8.0F), 0.0F);
+                    setTgtDeg(B_NECK, Mth.lerp(p, 16.0F, 0.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_HEAD, Mth.lerp(p, 22.0F, 0.0F), 6.0F * p, 0.0F);
+                    setClavicles(Mth.lerp(p, -10.0F, 4.0F), Mth.lerp(p, 18.0F, -4.0F),
+                            Mth.lerp(p, -10.0F, 0.0F), 4.0F);
+
+                    // Crisp right-hand diagonal flick shaking light droplets off the blade (Zero-Snap from LOW FINISH!)
+                    setTgtDeg(B_R_ARM, Mth.lerp(p, 22.0F, 42.0F), SmoothAnimMath.lerpUnclamped(flick, 0.0F, -36.0F),
+                            SmoothAnimMath.lerpUnclamped(flick, 0.0F, 46.0F));
+                    setTgtDeg(B_R_FOREARM, Mth.lerp(p, 42.5F, 24.0F), Mth.lerp(p, 24.0F, 0.0F), 0.0F);
+                    setTgtDeg(B_R_HAND, -8.0F * p, -14.0F * flick, 12.0F * flick);
+                    setTgtDeg(B_R_FINGERS, 66.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_TACHI, SmoothAnimMath.lerpUnclamped(flick, -57.5F, -16.0F), Mth.lerp(p, -26.0F, -16.0F), 26.0F);
+
+                    // Left hand releases lower hilt and returns cleanly to burgundy scabbard
+                    setTgtDeg(B_L_ARM, Mth.lerp(p, -5.5F, 24.0F), Mth.lerp(p, 0.0F, -12.0F), Mth.lerp(p, -8.0F, 6.0F));
+                    setTgtDeg(B_L_FOREARM, Mth.lerp(p, 66.0F, 38.0F), Mth.lerp(p, -41.0F, 0.0F), 0.0F);
+                    setTgtDeg(B_L_FINGERS, 46.0F, 0.0F, 0.0F);
+
+                    setTgtDeg(B_R_LEG, Mth.lerp(p, 34.0F, 0.0F), -4.0F, 3.0F);
+                    setTgtDeg(B_R_KNEE, Mth.lerp(p, -46.0F, -3.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, Mth.lerp(p, -28.0F, 0.0F), 4.0F, -3.0F);
+                    setTgtDeg(B_L_KNEE, Mth.lerp(p, -24.0F, -4.0F), 0.0F, 0.0F);
+                    coilCompressR = Mth.lerp(p, 0.82F, 1.00F);
+                    coilCompressL = Mth.lerp(p, 0.90F, 1.00F);
+                } else if (tt < 95.0F) {
+                    // BEAT 5B (`88 -> 95` — NOTO): Rest blade spine on burgundy scabbard mouth & glide smoothly home!
+                    dampSpeed = 16.0F;
+                    ribbonWind = 1.4F;
+                    float n = SmoothAnimMath.smootherstep((tt - 88.0F) / 7.0F);
+                    setSpineDeg(Mth.lerp(n, 2.0F, 0.0F), Mth.lerp(n, -8.0F, 14.0F), 0.0F);
+                    setClavicles(Mth.lerp(n, 4.0F, 2.0F), Mth.lerp(n, -4.0F, 8.0F), 0.0F, 6.0F);
+                    setTgtDeg(B_SCABBARD, Mth.lerp(n, 24.0F, 14.0F), Mth.lerp(n, 8.0F, 14.0F), 0.0F);
+
+                    setTgtDeg(B_R_ARM, Mth.lerp(n, 42.0F, 34.0F), Mth.lerp(n, -36.0F, 0.0F), Mth.lerp(n, 46.0F, -24.0F));
+                    setTgtDeg(B_R_FOREARM, Mth.lerp(n, 24.0F, 74.0F), Mth.lerp(n, 0.0F, 52.0F), 0.0F);
+                    setTgtDeg(B_R_HAND, -6.0F, 0.0F, -10.0F * n);
+                    setTgtDeg(B_R_FINGERS, Mth.lerp(n, 66.0F, 52.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_TACHI, Mth.lerp(n, -16.0F, -24.0F), 0.0F, 0.0F);
+
+                    setTgtDeg(B_L_ARM, 28.0F, -12.0F, 6.0F);
+                    setTgtDeg(B_L_FOREARM, 42.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_FINGERS, 58.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_R_LEG, -1.5F, -5.0F, 2.8F);
+                    setTgtDeg(B_R_KNEE, -3.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, 2.0F, 5.0F, -2.8F);
+                    setTgtDeg(B_L_KNEE, -4.5F, 0.0F, 0.0F);
                 } else {
-                    // Calm dignified samurai Noto rising smoothly upright!
-                    dampSpeed = 13.0F;
-                    float n = SmoothAnimMath.smootherstep((actExact - 92.5F) / 7.5F);
-                    tgtPY[B_PELVIS] = Mth.lerp(n, -2.6F, 0.0F);
-                    tgtPZ[B_PELVIS] = Mth.lerp(n, -1.6F, 0.0F);
-                    setSpineDeg(Mth.lerp(n, -22.0F, 0.0F), Mth.lerp(n, 0.0F, 14.0F), 0.0F);
-                    setClavicles(Mth.lerp(n, -4.0F, 2.0F), Mth.lerp(n, 14.0F, 6.0F),
-                            Mth.lerp(n, -4.0F, 0.0F), Mth.lerp(n, 14.0F, 4.0F));
-                    setTgtDeg(B_R_ARM, Mth.lerp(n, 16.0F, 30.0F), 0.0F, Mth.lerp(n, -12.0F, -22.0F));
-                    setTgtDeg(B_R_FOREARM, Mth.lerp(n, 16.0F, 68.0F), 48.0F * n, 0.0F);
-                    setTgtDeg(B_L_ARM, 22.0F, -10.0F, 6.0F);
-                    setTgtDeg(B_L_FOREARM, 36.0F, 0.0F, 0.0F);
-                    coilCompressR = Mth.lerp(n, 0.86F, 1.0F);
-                    coilCompressL = Mth.lerp(n, 0.90F, 1.0F);
+                    // BEAT 5C (`95 -> 100` — THU THẾ): Zero-Snap lift of open right palm across chest straight into Idle!
+                    dampSpeed = 14.0F;
+                    ribbonWind = 1.1F;
+                    float s = SmoothAnimMath.smootherstep((tt - 95.0F) / 5.0F);
+                    setSpineDeg(0.0F, Mth.lerp(s, 14.0F, 2.5F), 0.0F);
+                    setClavicles(1.0F, Mth.lerp(s, 8.0F, 3.5F), 0.0F, Mth.lerp(s, 6.0F, 1.5F));
+                    setTgtDeg(B_SCABBARD, Mth.lerp(s, 14.0F, 28.0F), Mth.lerp(s, 14.0F, 6.0F), 0.0F);
+
+                    setTgtDeg(B_R_ARM, Mth.lerp(s, 34.0F, 16.0F), 0.0F, Mth.lerp(s, -24.0F, -6.5F));
+                    setTgtDeg(B_R_FOREARM, Mth.lerp(s, 74.0F, 78.0F), Mth.lerp(s, 52.0F, 54.0F), -8.0F * s);
+                    setTgtDeg(B_R_HAND, -6.0F, 0.0F, Mth.lerp(s, -10.0F, -18.0F));
+                    setTgtDeg(B_R_FINGERS, Mth.lerp(s, 52.0F, 3.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_R_THUMB, 2.0F, 0.0F, 0.0F);
+
+                    setTgtDeg(B_L_ARM, Mth.lerp(s, 28.0F, 12.0F), 0.0F, Mth.lerp(s, 6.0F, -4.0F));
+                    setTgtDeg(B_L_FOREARM, Mth.lerp(s, 42.0F, 26.0F), -10.0F * s, 8.0F * s);
+                    setTgtDeg(B_L_HAND, 8.0F, 0.0F, 8.0F);
+                    setTgtDeg(B_L_FINGERS, Mth.lerp(s, 58.0F, 18.0F), 0.0F, 0.0F);
+                    setTgtDeg(B_R_LEG, -1.5F, -5.0F, 2.8F);
+                    setTgtDeg(B_R_KNEE, -3.0F, 0.0F, 0.0F);
+                    setTgtDeg(B_L_LEG, 2.0F, 5.0F, -2.8F);
+                    setTgtDeg(B_L_KNEE, -4.5F, 0.0F, 0.0F);
                 }
             }
 
@@ -1062,10 +1283,10 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
         tgtX[B_WAIST_FRONT] = Math.min(0.46F, maxThighForward * 0.65F + moveSpd * 0.08F);
         tgtZ[B_WAIST_FRONT] = Mth.clamp(-swirlDrag * 0.035F, -0.22F, 0.22F);
 
-        float backBillow = (2.5F + moveSpd * 10.0F + ribbonWind * 2.2F) * Mth.DEG_TO_RAD + maxThighBack * 0.42F;
+        float backBillow = (2.5F + moveSpd * 10.0F + ribbonWind * 2.6F + tenseiWhiplash * 26.0F) * Mth.DEG_TO_RAD + maxThighBack * 0.42F;
         tgtX[B_WAIST_B1] = backBillow * 0.85F;
-        tgtX[B_WAIST_B2] = backBillow * 0.65F + Mth.sin(timeSec * 5.2F) * 0.025F * ribbonWind;
-        tgtX[B_WAIST_B3] = backBillow * 0.50F + Mth.sin(timeSec * 5.2F - 0.8F) * 0.035F * ribbonWind;
+        tgtX[B_WAIST_B2] = backBillow * 0.72F + Mth.sin(timeSec * 5.2F) * 0.025F * ribbonWind;
+        tgtX[B_WAIST_B3] = backBillow * 0.58F + Mth.sin(timeSec * 5.2F - 0.8F) * 0.035F * ribbonWind;
         tgtY[B_WAIST_B1] = Mth.clamp(-swirlDrag * 0.025F, -0.18F, 0.18F);
         tgtY[B_WAIST_B2] = Mth.clamp(-swirlDrag * 0.032F, -0.22F, 0.22F);
         tgtY[B_WAIST_B3] = Mth.clamp(-swirlDrag * 0.040F, -0.26F, 0.26F);
@@ -1137,13 +1358,14 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
             }
         }
 
-        // 2 Flowing 4-Segment Cyan Spirit Ribbons behind Nape (velocity-coupled sway, NEVER flipping over Kabuto!)
+        // 2 Flowing 4-Segment Cyan Spirit Ribbons behind Nape (velocity-coupled sway + 3-tick Tensei whiplash, NEVER clipping Kabuto!)
         float waveFreq = 3.1F + ribbonWind * 1.35F;
         float ampY = (8.0F + ribbonWind * 3.8F) * Mth.DEG_TO_RAD;
         float ampX = (3.8F + ribbonWind * 1.5F) * Mth.DEG_TO_RAD;
-        float baseDrapeSeg0 = Mth.clamp(18.0F - ribbonWind * 2.2F, 4.0F, 18.0F) * Mth.DEG_TO_RAD;
-        float baseDrapeTail = Mth.clamp(5.0F - ribbonWind * 0.6F, 1.5F, 5.0F) * Mth.DEG_TO_RAD;
+        float baseDrapeSeg0 = Mth.clamp(18.0F - ribbonWind * 2.2F - tenseiWhiplash * 12.0F, 3.0F, 18.0F) * Mth.DEG_TO_RAD;
+        float baseDrapeTail = Mth.clamp(5.0F - ribbonWind * 0.6F - tenseiWhiplash * 3.0F, 1.5F, 5.0F) * Mth.DEG_TO_RAD;
         float ribbonYawLag = Mth.clamp(-swirlDrag * 0.045F, -0.32F, 0.32F);
+        float whipOutY = tenseiWhiplash * 0.58F;
 
         for (int s = 0; s < 4; s++) {
             float phaseL = timeSec * waveFreq - s * 0.68F;
@@ -1154,14 +1376,14 @@ public final class WezaemonGeoModel extends GeoModel<WezaemonBossEntity> {
             GeoBone bl = getAnimationProcessor().getBone(RIBBON_LEFT[s]);
             if (bl != null) {
                 bl.setRotX(Math.max(0.02F, drapeX + Mth.sin(phaseL) * ampX * segGain));
-                bl.setRotY((s == 0 ? -0.14F : 0.0F) + Mth.cos(phaseL * 0.85F) * ampY * segGain + ribbonYawLag * segGain);
-                bl.setRotZ(Mth.sin(phaseL * 0.6F) * 0.13F * segGain);
+                bl.setRotY((s == 0 ? -0.14F - whipOutY : -whipOutY * 0.35F) + Mth.cos(phaseL * 0.85F) * ampY * segGain + ribbonYawLag * segGain);
+                bl.setRotZ(Mth.sin(phaseL * 0.6F) * 0.13F * segGain + whipOutY * 0.25F);
             }
             GeoBone br = getAnimationProcessor().getBone(RIBBON_RIGHT[s]);
             if (br != null) {
                 br.setRotX(Math.max(0.02F, drapeX + Mth.sin(phaseR) * ampX * segGain));
-                br.setRotY((s == 0 ? 0.14F : 0.0F) - Mth.cos(phaseR * 0.85F) * ampY * segGain + ribbonYawLag * segGain);
-                br.setRotZ(-Mth.sin(phaseR * 0.6F) * 0.13F * segGain);
+                br.setRotY((s == 0 ? 0.14F + whipOutY : whipOutY * 0.35F) - Mth.cos(phaseR * 0.85F) * ampY * segGain + ribbonYawLag * segGain);
+                br.setRotZ(-Mth.sin(phaseR * 0.6F) * 0.13F * segGain - whipOutY * 0.25F);
             }
         }
     }
