@@ -13,6 +13,7 @@ import com.abyssalrpg.item.MuramasaItem;
 import com.abyssalrpg.item.NightSkyBladeItem;
 import com.abyssalrpg.item.NightmareArmorItem;
 import com.abyssalrpg.item.SeaTridentItem;
+import com.abyssalrpg.item.SoulfireArrowItem;
 import com.abyssalrpg.item.SpiritHydraArmorItem;
 import com.abyssalrpg.item.TogetsuItem;
 import net.minecraft.ChatFormatting;
@@ -20,8 +21,12 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.Tiers;
 
 public final class ModItems {
         // =====================================================================
@@ -146,6 +151,12 @@ public final class ModItems {
         public static Item NIGHTMARE_KNIGHT_SPAWN_EGG;
         public static Item CYCLOPS_WARDEN_SPAWN_EGG;
 
+        // Regular Undead Mobs (`crypt_skeleton_soldier` & `soulfire_skeleton_archer`) & Drops
+        public static Item CRYPT_SKELETON_SOLDIER_SPAWN_EGG;
+        public static Item SOULFIRE_SKELETON_ARCHER_SPAWN_EGG;
+        public static Item RUSTY_SWORD;
+        public static Item SOULFIRE_ARROW;
+
         private static <T extends Item> T register(String name, T item) {
                 return Registry.register(BuiltInRegistries.ITEM, AbyssalRpgMod.id(name), item);
         }
@@ -208,6 +219,26 @@ public final class ModItems {
                 CYCLOPS_WARDEN_SPAWN_EGG = register("cyclops_warden_spawn_egg",
                                 new SpawnEggItem(ModEntities.CYCLOPS_WARDEN, 0x8F4E32, 0xD81B22,
                                                 new Item.Properties()));
+
+                CRYPT_SKELETON_SOLDIER_SPAWN_EGG = register("crypt_skeleton_soldier_spawn_egg",
+                                new SpawnEggItem(ModEntities.CRYPT_SKELETON_SOLDIER, 0xB8A98E, 0x55FFDD,
+                                                new Item.Properties()));
+                SOULFIRE_SKELETON_ARCHER_SPAWN_EGG = register("soulfire_skeleton_archer_spawn_egg",
+                                new SpawnEggItem(ModEntities.SOULFIRE_SKELETON_ARCHER, 0x262C37, 0x00F0FF,
+                                                new Item.Properties()));
+                RUSTY_SWORD = register("rusty_sword",
+                                new SwordItem(
+                                                Tiers.STONE,
+                                                new Item.Properties()
+                                                                .durability(110)
+                                                                .attributes(SwordItem.createAttributes(Tiers.STONE, 3, -2.4f))
+                                ) {
+                                        @Override
+                                        public boolean isValidRepairItem(ItemStack stack, ItemStack repairCandidate) {
+                                                return repairCandidate.is(Items.IRON_NUGGET) || repairCandidate.is(Items.IRON_INGOT);
+                                        }
+                                });
+                SOULFIRE_ARROW = register("soulfire_arrow", new SoulfireArrowItem(new Item.Properties()));
         }
 
         private ModItems() {

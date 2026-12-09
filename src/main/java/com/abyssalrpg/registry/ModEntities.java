@@ -1,6 +1,9 @@
 package com.abyssalrpg.registry;
 
 import com.abyssalrpg.AbyssalRpgMod;
+import com.abyssalrpg.entity.mob.CryptSkeletonSoldierEntity;
+import com.abyssalrpg.entity.mob.SoulfireArrowEntity;
+import com.abyssalrpg.entity.mob.SoulfireSkeletonArcherEntity;
 import com.abyssalrpg.entity.mythic.CerberusBossEntity;
 import com.abyssalrpg.entity.mythic.CinderDragonBossEntity;
 import com.abyssalrpg.entity.mythic.CyclopsWardenBossEntity;
@@ -23,11 +26,18 @@ import com.abyssalrpg.entity.vfx.MagicCircleEntity;
 import com.abyssalrpg.entity.vfx.PhantomTridentEntity;
 import com.abyssalrpg.entity.vfx.SeveredHydraHeadEntity;
 import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.SpawnPlacementTypes;
+import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 public final class ModEntities {
     // Core Colossal Boss (Cinder Dragon)
@@ -226,6 +236,33 @@ public final class ModEntities {
                     .build()
     );
 
+    // Undead Regular Mobs (`crypt_skeleton_soldier`, `soulfire_skeleton_archer`, & `soulfire_arrow`)
+    public static final EntityType<CryptSkeletonSoldierEntity> CRYPT_SKELETON_SOLDIER = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("crypt_skeleton_soldier"),
+            EntityType.Builder.of(CryptSkeletonSoldierEntity::new, MobCategory.MONSTER)
+                    .sized(0.6f, 1.95f)
+                    .eyeHeight(1.72f)
+                    .clientTrackingRange(10)
+                    .build()
+    );
+    public static final EntityType<SoulfireSkeletonArcherEntity> SOULFIRE_SKELETON_ARCHER = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("soulfire_skeleton_archer"),
+            EntityType.Builder.of(SoulfireSkeletonArcherEntity::new, MobCategory.MONSTER)
+                    .sized(0.6f, 2.0f)
+                    .eyeHeight(1.74f)
+                    .clientTrackingRange(10)
+                    .build()
+    );
+    public static final EntityType<SoulfireArrowEntity> SOULFIRE_ARROW = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("soulfire_arrow"),
+            EntityType.Builder.<SoulfireArrowEntity>of(SoulfireArrowEntity::new, MobCategory.MISC)
+                    .sized(0.5f, 0.5f)
+                    .eyeHeight(0.13f)
+                    .clientTrackingRange(4)
+                    .updateInterval(20)
+                    .build()
+    );
+
     public static void init() {
         FabricDefaultAttributeRegistry.register(CINDER_DRAGON, CinderDragonBossEntity.createBossAttributes());
         FabricDefaultAttributeRegistry.register(FENRIR_BOSS, FenrirBossEntity.createBossAttributes());
@@ -235,6 +272,42 @@ public final class ModEntities {
         FabricDefaultAttributeRegistry.register(CERBERUS, CerberusBossEntity.createBossAttributes());
         FabricDefaultAttributeRegistry.register(NIGHTMARE_KNIGHT, NightmareKnightBossEntity.createBossAttributes());
         FabricDefaultAttributeRegistry.register(CYCLOPS_WARDEN, CyclopsWardenBossEntity.createBossAttributes());
+        FabricDefaultAttributeRegistry.register(CRYPT_SKELETON_SOLDIER, CryptSkeletonSoldierEntity.createAttributes());
+        FabricDefaultAttributeRegistry.register(SOULFIRE_SKELETON_ARCHER, SoulfireSkeletonArcherEntity.createAttributes());
+
+        SpawnPlacements.register(
+                CRYPT_SKELETON_SOLDIER,
+                SpawnPlacementTypes.ON_GROUND,
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                Monster::checkMonsterSpawnRules
+        );
+        SpawnPlacements.register(
+                SOULFIRE_SKELETON_ARCHER,
+                SpawnPlacementTypes.ON_GROUND,
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                Monster::checkMonsterSpawnRules
+        );
+        BiomeModifications.addSpawn(
+                BiomeSelectors.foundInOverworld(),
+                MobCategory.MONSTER,
+                CRYPT_SKELETON_SOLDIER,
+                18,
+                1,
+                3
+        );
+        BiomeModifications.addSpawn(
+                BiomeSelectors.includeByKey(
+                        Biomes.SWAMP,
+                        Biomes.MANGROVE_SWAMP,
+                        Biomes.DARK_FOREST,
+                        Biomes.SOUL_SAND_VALLEY
+                ),
+                MobCategory.MONSTER,
+                SOULFIRE_SKELETON_ARCHER,
+                22,
+                1,
+                3
+        );
     }
 
     private ModEntities() {}

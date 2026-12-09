@@ -141,6 +141,12 @@ public final class ModCreativeTab {
                         output.accept(ModItems.NIGHTMARE_KNIGHT_SPAWN_EGG);
                         output.accept(ModItems.CYCLOPS_WARDEN_SPAWN_EGG);
                         output.accept(WezaemonRegistry.WEZAEMON_SPAWN_EGG);
+
+                        // Crypt Skeleton Soldier & Soulfire Skeleton Archer + Drops
+                        output.accept(ModItems.CRYPT_SKELETON_SOLDIER_SPAWN_EGG);
+                        output.accept(ModItems.SOULFIRE_SKELETON_ARCHER_SPAWN_EGG);
+                        output.accept(ModItems.RUSTY_SWORD);
+                        output.accept(ModItems.SOULFIRE_ARROW);
                     })
                     .build());
 

@@ -430,5 +430,12 @@
   "message.abyssalrpg.wezaemon.tensei_survived": "✦ You endured TENSEI! Wezaemon is exhausted — finish the duel!",
   "message.abyssalrpg.wezaemon.tensei_reset": "✦ None endured Tensei — Wezaemon restores to 20% HP!",
   "message.abyssalrpg.wezaemon.crouch_dodge": "✦ Cleanly ducked under the Head-Height Slash!",
-  "message.abyssalrpg.wezaemon.clear_sky_quote": "「 Splendid... Clear Sky! 」"
+  "message.abyssalrpg.wezaemon.clear_sky_quote": "「 Splendid... Clear Sky! 」",
+  "entity.abyssalrpg.crypt_skeleton_soldier": "Crypt Skeleton Soldier",
+  "item.abyssalrpg.crypt_skeleton_soldier_spawn_egg": "Crypt Skeleton Soldier Spawn Egg",
+  "item.abyssalrpg.rusty_sword": "Rusty Short Sword",
+  "entity.abyssalrpg.soulfire_skeleton_archer": "Soulfire Skeleton Archer",
+  "entity.abyssalrpg.soulfire_arrow": "Soulfire Arrow",
+  "item.abyssalrpg.soulfire_skeleton_archer_spawn_egg": "Soulfire Skeleton Archer Spawn Egg",
+  "item.abyssalrpg.soulfire_arrow": "Soulfire Arrow"
 }

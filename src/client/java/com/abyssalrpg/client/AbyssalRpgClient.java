@@ -18,6 +18,7 @@ import com.abyssalrpg.client.renderer.CinderDragonArmorRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonGeoRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
+import com.abyssalrpg.client.renderer.CryptSkeletonSoldierRenderer;
 import com.abyssalrpg.client.renderer.CyclopsWardenGeoRenderer;
 import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
@@ -33,6 +34,8 @@ import com.abyssalrpg.client.renderer.NightmareArmorRenderer;
 import com.abyssalrpg.client.renderer.NightmareHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.NightmareKnightGeoRenderer;
 import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
+import com.abyssalrpg.client.renderer.SoulfireArrowRenderer;
+import com.abyssalrpg.client.renderer.SoulfireSkeletonArcherRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraArmorRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
@@ -199,6 +202,9 @@ public class AbyssalRpgClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModEntities.NIGHTMARE_KNIGHT, NightmareKnightGeoRenderer::new);
         EntityRendererRegistry.register(ModEntities.NIGHTMARE_HITBOX_PART, NightmareHitboxPartRenderer::new);
         EntityRendererRegistry.register(ModEntities.CYCLOPS_WARDEN, CyclopsWardenGeoRenderer::new);
+        EntityRendererRegistry.register(ModEntities.CRYPT_SKELETON_SOLDIER, CryptSkeletonSoldierRenderer::new);
+        EntityRendererRegistry.register(ModEntities.SOULFIRE_SKELETON_ARCHER, SoulfireSkeletonArcherRenderer::new);
+        EntityRendererRegistry.register(ModEntities.SOULFIRE_ARROW, SoulfireArrowRenderer::new);
 
         // Register all Custom 3D Rendered Boss Spell & VFX Entities!
         EntityRendererRegistry.register(ModEntities.MAGIC_CIRCLE, MagicCircleRenderer::new);

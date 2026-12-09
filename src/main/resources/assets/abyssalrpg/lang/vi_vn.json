@@ -430,5 +430,12 @@
   "message.abyssalrpg.wezaemon.tensei_survived": "✦ Đã vượt qua Thiên Tình! Wezaemon kiệt sức — hạ màn ngay bây giờ!",
   "message.abyssalrpg.wezaemon.tensei_reset": "✦ Không ai vượt qua được Thiên Tình — Wezaemon hồi phục 20% sinh lực!",
   "message.abyssalrpg.wezaemon.crouch_dodge": "✦ Né gọn đòn chém tầm đầu!",
-  "message.abyssalrpg.wezaemon.clear_sky_quote": "「 Tuyệt vời... Thiên Tình! 」"
+  "message.abyssalrpg.wezaemon.clear_sky_quote": "「 Tuyệt vời... Thiên Tình! 」",
+  "entity.abyssalrpg.crypt_skeleton_soldier": "Lính Xương Cổ Mộ",
+  "item.abyssalrpg.crypt_skeleton_soldier_spawn_egg": "Trứng Triệu Hồi Lính Xương Cổ Mộ",
+  "item.abyssalrpg.rusty_sword": "Đoản Kiếm Sắt Gỉ",
+  "entity.abyssalrpg.soulfire_skeleton_archer": "Cung Thủ Xương Hồn Hỏa",
+  "entity.abyssalrpg.soulfire_arrow": "Mũi Tên Hồn Hỏa",
+  "item.abyssalrpg.soulfire_skeleton_archer_spawn_egg": "Trứng Triệu Hồi Cung Thủ Xương Hồn Hỏa",
+  "item.abyssalrpg.soulfire_arrow": "Mũi Tên Hồn Hỏa"
 }

@@ -24,6 +24,7 @@ import com.abyssalrpg.config.LeviathanConfig;
 import com.abyssalrpg.config.NightmareKnightConfig;
 import com.abyssalrpg.config.SpiritHydraConfig;
 import com.abyssalrpg.config.WeaponsConfig;
+import com.abyssalrpg.entity.mob.SoulfireArrowEntity;
 import com.abyssalrpg.entity.mythic.cerberus.CerberusGroupManager;
 import com.abyssalrpg.network.ModNetworking;
 import com.abyssalrpg.registry.ModBlockEntities;
@@ -71,6 +72,7 @@ public class AbyssalRpgMod implements ModInitializer {
         ModBlockEntities.init();
         ModEntities.init();
         ModItems.init();
+        SoulfireArrowEntity.registerServerEvents();
         FrostSwordRegistry.init();
         WezaemonRegistry.init();
         ModStructures.init();
