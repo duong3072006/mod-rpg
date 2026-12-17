@@ -20,6 +20,7 @@ import com.abyssalrpg.client.renderer.CinderDragonArmorRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonGeoRenderer;
 import com.abyssalrpg.client.renderer.CinderDragonHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
+import com.abyssalrpg.client.renderer.CryptSkeletonSoldierRenderer;
 import com.abyssalrpg.client.renderer.CyclopsWardenGeoRenderer;
 import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.ExcaliburGeoRenderer;
@@ -37,6 +38,8 @@ import com.abyssalrpg.client.renderer.NightmareArmorRenderer;
 import com.abyssalrpg.client.renderer.NightmareHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.NightmareKnightGeoRenderer;
 import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
+import com.abyssalrpg.client.renderer.SoulfireArrowRenderer;
+import com.abyssalrpg.client.renderer.SoulfireSkeletonArcherRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraArmorRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
@@ -126,6 +129,8 @@ import com.abyssalrpg.registry.ModBlockEntities;
 import com.abyssalrpg.registry.ModBlocks;
 import com.abyssalrpg.registry.ModEntities;
 import com.abyssalrpg.registry.ModItems;
+import com.abyssalrpg.client.weapon.cultivation.frostsword.FrostSwordClientInit;
+import com.abyssalrpg.client.weapon.cultivation.frostsword.FrostSwordClientState;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -182,6 +187,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         CrimsonPolearmVfxRenderer.clear();
         KiritoVfxRenderer.clearAll();
         WezaemonArenaClientState.clear();
+        FrostSwordClientState.clearAll();
     }
 
     @Override
@@ -206,6 +212,9 @@ public class AbyssalRpgClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModEntities.WEZAEMON_BOSS, WezaemonGeoRenderer::new);
         EntityRendererRegistry.register(ModEntities.KIRIN_GOLEM, KirinGolemGeoRenderer::new);
         EntityRendererRegistry.register(ModEntities.KIRIN_MISSILE, KirinMissileRenderer::new);
+        EntityRendererRegistry.register(ModEntities.CRYPT_SKELETON_SOLDIER, CryptSkeletonSoldierRenderer::new);
+        EntityRendererRegistry.register(ModEntities.SOULFIRE_SKELETON_ARCHER, SoulfireSkeletonArcherRenderer::new);
+        EntityRendererRegistry.register(ModEntities.SOULFIRE_ARROW, SoulfireArrowRenderer::new);
 
         // Register all Custom 3D Rendered Boss Spell & VFX Entities!
         EntityRendererRegistry.register(ModEntities.MAGIC_CIRCLE, MagicCircleRenderer::new);
@@ -236,6 +245,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         TogetsuClientState.initKeybinds();
         KatanaClientState.initKeybinds();
         NightSkyClientState.initKeybinds();
+        FrostSwordClientInit.initClient();
 
         // Đăng ký GeoItemRenderer 3D fullbright qua Fabric BuiltinItemRendererRegistry
         // (thuần client, 0 leak sang main)

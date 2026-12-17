@@ -13,7 +13,16 @@
     "CapeLayerMixin",
     "MinecraftAttackMixin",
     "LocalPlayerMixin",
-    "ClientLevelMixin"
+    "ClientLevelMixin",
+    "frostsword.FrostSwordPlayerRendererMixin",
+    "frostsword.FrostSwordHumanoidModelMixin",
+    "frostsword.FrostSwordPlayerModelMixin",
+    "frostsword.FrostSwordItemInHandLayerMixin",
+    "frostsword.FrostSwordItemInHandRendererMixin",
+    "frostsword.FrostSwordCameraMixin",
+    "cinematic.SkillCutsceneCameraMixin",
+    "cinematic.SkillCutsceneGameRendererMixin",
+    "cinematic.SkillCutsceneGuiMixin"
   ],
   "injectors": {
     "defaultRequire": 1

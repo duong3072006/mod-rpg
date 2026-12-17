@@ -1,6 +1,7 @@
 package com.abyssalrpg.registry;
 
 import com.abyssalrpg.AbyssalRpgMod;
+import com.abyssalrpg.weapon.cultivation.frostsword.FrostSwordRegistry;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -20,7 +21,7 @@ public final class ModCreativeTab {
             FabricItemGroup.builder()
                     .title(Component.translatable("itemGroup.abyssalrpg.main"))
                     .icon(() -> new ItemStack(
-                            ModItems.DUAL_KNIFE != null ? ModItems.DUAL_KNIFE : ModItems.OVERLORD_CROWN))
+                            ModItems.DUAL_KNIFE != null ? ModItems.DUAL_KNIFE : ModItems.CINDER_DRAGON_HEART))
                     .displayItems((params, output) -> {
                         // Signature Two-Handed Weapons (`abyssalrpg:dual_knife`, `abyssalrpg:togetsu`)
                         // & Endgame Nightmare Knight Armor Set
@@ -67,38 +68,31 @@ public final class ModCreativeTab {
                         if (ModItems.KIRIN_CORE != null) {
                             output.accept(ModItems.KIRIN_CORE);
                         }
+                        output.accept(FrostSwordRegistry.FROST_SOUL_SWORD);
                         if (ModItems.NIGHTMARE_HELMET != null) {
                             output.accept(ModItems.NIGHTMARE_HELMET);
                             output.accept(ModItems.NIGHTMARE_CHESTPLATE);
                             output.accept(ModItems.NIGHTMARE_LEGGINGS);
                             output.accept(ModItems.NIGHTMARE_BOOTS);
                         }
-                        output.accept(ModItems.NIGHTMARE_CORE);
-                        output.accept(ModItems.NIGHTMARE_ARMOR_SHARD);
                         if (ModItems.CINDER_DRAGON_HELMET != null) {
                             output.accept(ModItems.CINDER_DRAGON_HELMET);
                             output.accept(ModItems.CINDER_DRAGON_CHESTPLATE);
                             output.accept(ModItems.CINDER_DRAGON_LEGGINGS);
                             output.accept(ModItems.CINDER_DRAGON_BOOTS);
                         }
-                        output.accept(ModItems.CINDER_DRAGON_HEART);
-                        output.accept(ModItems.CINDER_DRAGON_SCALE);
                         if (ModItems.SPIRIT_HYDRA_HELMET != null) {
                             output.accept(ModItems.SPIRIT_HYDRA_HELMET);
                             output.accept(ModItems.SPIRIT_HYDRA_CHESTPLATE);
                             output.accept(ModItems.SPIRIT_HYDRA_LEGGINGS);
                             output.accept(ModItems.SPIRIT_HYDRA_BOOTS);
                         }
-                        output.accept(ModItems.SPIRIT_HYDRA_HEART);
-                        output.accept(ModItems.SPIRIT_HYDRA_SCALE);
                         if (ModItems.CERBERUS_HELMET != null) {
                             output.accept(ModItems.CERBERUS_HELMET);
                             output.accept(ModItems.CERBERUS_CHESTPLATE);
                             output.accept(ModItems.CERBERUS_LEGGINGS);
                             output.accept(ModItems.CERBERUS_BOOTS);
                         }
-                        output.accept(ModItems.CERBERUS_HEART);
-                        output.accept(ModItems.CERBERUS_HIDE);
                         params.holders().lookup(Registries.ENCHANTMENT).ifPresent(enchantRegistry -> {
                             for (ResourceKey<Enchantment> key : ModEnchantments.ALL_DUAL_KNIFE_ENCHANTS) {
                                 enchantRegistry.get(key).ifPresent(holder -> {
@@ -117,14 +111,41 @@ public final class ModCreativeTab {
                         output.accept(ModBlocks.RUNIC_DEEPSLATE);
                         output.accept(ModBlocks.ABYSSAL_BRICK);
 
-                        // Boss Relics & Trophy Drops
-                        output.accept(ModItems.SOUL_SHARD);
-                        output.accept(ModItems.ABYSSAL_CORE);
-                        output.accept(ModItems.OVERLORD_CROWN);
-                        output.accept(ModItems.SPIRIT_HYDRA_FANG);
-                        output.accept(ModItems.CERBERUS_HELLFANG);
+                        // Bespoke Model-Matched Boss Drops (7 Bosses x 4 Unique Drops — Excluding Cyclops)
+                        output.accept(ModItems.FENRIR_MANE);
+                        output.accept(ModItems.FENRIR_FANG);
+                        output.accept(ModItems.FENRIR_CLAW);
+                        output.accept(ModItems.FENRIR_EYE);
+
+                        output.accept(ModItems.SPIRIT_HYDRA_SCALE);
+                        output.accept(ModItems.SPIRIT_HYDRA_FRILL);
+                        output.accept(ModItems.SPIRIT_HYDRA_HORN);
+                        output.accept(ModItems.SPIRIT_HYDRA_HEART);
+
+                        output.accept(ModItems.JORMUNGANDR_SCALE);
+                        output.accept(ModItems.JORMUNGANDR_HOOD_CREST);
+                        output.accept(ModItems.JORMUNGANDR_FANG);
+                        output.accept(ModItems.JORMUNGANDR_EYE);
+
+                        output.accept(ModItems.LEVIATHAN_SCALE);
+                        output.accept(ModItems.LEVIATHAN_FIN);
+                        output.accept(ModItems.LEVIATHAN_GILL_CREST);
+                        output.accept(ModItems.LEVIATHAN_HEART);
+
+                        output.accept(ModItems.CINDER_DRAGON_SCALE);
+                        output.accept(ModItems.CINDER_DRAGON_WING_MEMBRANE);
+                        output.accept(ModItems.CINDER_DRAGON_HORN);
+                        output.accept(ModItems.CINDER_DRAGON_HEART);
+
+                        output.accept(ModItems.CERBERUS_HIDE);
+                        output.accept(ModItems.CERBERUS_SHOULDER_HORN);
+                        output.accept(ModItems.CERBERUS_TAIL_EMBER);
+                        output.accept(ModItems.CERBERUS_HEART);
+
+                        output.accept(ModItems.NIGHTMARE_ARMOR_SHARD);
+                        output.accept(ModItems.NIGHTMARE_CRIMSON_CAPE);
+                        output.accept(ModItems.NIGHTMARE_WING_PLUME);
                         output.accept(ModItems.NIGHTMARE_HEART);
-                        output.accept(ModItems.JORMUNGANDR_VENOM_FANG);
 
                         // All 8 Boss Spawn Eggs
                         output.accept(ModItems.CINDER_DRAGON_SPAWN_EGG);
@@ -138,6 +159,12 @@ public final class ModCreativeTab {
                         if (ModItems.WEZAEMON_SPAWN_EGG != null) {
                             output.accept(ModItems.WEZAEMON_SPAWN_EGG);
                         }
+
+                        // Crypt Skeleton Soldier & Soulfire Skeleton Archer + Drops
+                        output.accept(ModItems.CRYPT_SKELETON_SOLDIER_SPAWN_EGG);
+                        output.accept(ModItems.SOULFIRE_SKELETON_ARCHER_SPAWN_EGG);
+                        output.accept(ModItems.RUSTY_SWORD);
+                        output.accept(ModItems.SOULFIRE_ARROW);
                     })
                     .build());
 

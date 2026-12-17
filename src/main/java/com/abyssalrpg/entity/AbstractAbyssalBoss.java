@@ -2,7 +2,6 @@ package com.abyssalrpg.entity;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.combat.BossCombatEnhancer;
-import com.abyssalrpg.entity.vfx.MagicCircleEntity;
 import com.abyssalrpg.network.ModNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -334,12 +333,10 @@ public abstract class AbstractAbyssalBoss extends Monster {
             }
         }
 
-        // Hiệu ứng Triệu Hồi Boss bằng Đại Ma Pháp Trận 2D kiểu Fairy Tail (xoay 2 tầng ngược chiều, sạch sẽ không khói mờ!)
+        // Hiệu ứng Triệu Hồi Boss (rung chấn & mảnh đất vỡ khi Boss trồi lên — đã bỏ vòng phép thuật!)
         int spawnT = getSpawnAnimTicks();
         if (spawnT > 0) {
             this.setDeltaMovement(0, this.isFlyingBoss() ? 0 : Math.min(0, this.getDeltaMovement().y), 0);
-            int rgb = getSummonColorRgb();
-            float summonRadius = getSummonCircleRadius();
 
             BlockState groundState = serverLevel.getBlockState(this.blockPosition().below());
             if (groundState.isAir() || !groundState.getFluidState().isEmpty()) {
@@ -349,9 +346,6 @@ public abstract class AbstractAbyssalBoss extends Monster {
 
             if (!this.summonVfxStarted) {
                 this.summonVfxStarted = true;
-                // Giai đoạn 1: Bung DUY NHẤT 1 Đại Ma Pháp Trận 2D kiểu Fairy Tail sắc nét dưới chân Boss (không đè nhiều vòng!)
-                MagicCircleEntity.spawnSummonCircle(
-                        serverLevel, this, this.position(), summonRadius, SPAWN_ANIM_DURATION - 16, rgb);
                 serverLevel.playSound(null, this.blockPosition(), SoundEvents.WARDEN_EMERGE, SoundSource.HOSTILE, 2.5f, 0.62f);
                 serverLevel.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 1.8f, 0.55f);
                 serverLevel.sendParticles(debris, this.getX(), this.getY() + 0.25, this.getZ(), 28, 2.0, 0.28, 2.0, 0.18);

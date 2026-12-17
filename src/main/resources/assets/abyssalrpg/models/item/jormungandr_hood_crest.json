@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "abyssalrpg:item/jormungandr_hood_crest"
+  }
+}

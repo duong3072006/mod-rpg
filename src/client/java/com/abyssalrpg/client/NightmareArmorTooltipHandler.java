@@ -25,20 +25,6 @@ public final class NightmareArmorTooltipHandler {
             return;
         }
         Item item = stack.getItem();
-        if (item == ModItems.NIGHTMARE_CORE) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.nightmare_core.desc")
-                    .withStyle(ChatFormatting.RED));
-            lines.add(Component.translatable("tooltip.abyssalrpg.nightmare_core.source")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-            return;
-        }
-        if (item == ModItems.NIGHTMARE_ARMOR_SHARD) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.nightmare_armor_shard.desc")
-                    .withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable("tooltip.abyssalrpg.nightmare_armor_shard.source")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-            return;
-        }
         if (!(item instanceof NightmareArmorItem)) {
             return;
         }

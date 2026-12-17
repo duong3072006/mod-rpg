@@ -1269,11 +1269,11 @@ public final class WezaemonBossEntity extends AbstractGeoMythicBoss {
     @Override
     protected void dropFromLootTable(DamageSource damageSource, boolean hitByPlayer) {
         if (this.droppedRewardsAtCenter) {
-            // `mumei` and `kirin_core` were placed ceremonially at the arena center (0, 0, 0); still grant soul shards!
+            // `mumei` and `kirin_core` were placed ceremonially at the arena center (0, 0, 0); grant bonus ancient scraps!
             if (this.level() instanceof ServerLevel sl && this.arenaCenter != null) {
                 ItemEntity shards = new ItemEntity(sl,
                         this.arenaCenter.getX() + 0.5, this.arenaCenter.getY() + 1.25, this.arenaCenter.getZ() + 0.5,
-                        new ItemStack(ModItems.SOUL_SHARD, 10));
+                        new ItemStack(net.minecraft.world.item.Items.NETHERITE_SCRAP, 4));
                 shards.setDeltaMovement(0.0, 0.2, 0.0);
                 sl.addFreshEntity(shards);
             }

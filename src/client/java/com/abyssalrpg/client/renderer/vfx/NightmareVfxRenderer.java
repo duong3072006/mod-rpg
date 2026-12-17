@@ -515,8 +515,8 @@ public final class NightmareVfxRenderer {
         Vec3 cam = camera.getPosition();
         Frustum frustum = context.frustum();
 
-        renderFlatCircles(poseStack, consumers, camera, cam, frustum, now);
-        renderVerticalCircles(poseStack, consumers, camera, cam, frustum, now);
+        FLAT_CIRCLES.clear();
+        VERT_CIRCLES.clear();
         renderRings(poseStack, consumers, camera, cam, now);
         renderSlashes(poseStack, consumers, camera, cam, now);
         renderCrescents(poseStack, consumers, camera, cam, frustum, now);

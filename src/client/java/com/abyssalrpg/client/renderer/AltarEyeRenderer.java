@@ -35,34 +35,49 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
             AbyssalRpgMod.id("textures/vfx/altar_eye_fenrir.png"),
             AbyssalRpgMod.id("textures/vfx/altar_eye_hydra.png"),
             AbyssalRpgMod.id("textures/vfx/altar_eye_jormungandr.png"),
-            AbyssalRpgMod.id("textures/vfx/altar_eye_leviathan.png")
+            AbyssalRpgMod.id("textures/vfx/altar_eye_leviathan.png"),
+            AbyssalRpgMod.id("textures/vfx/altar_eye_cinder_dragon.png"),
+            AbyssalRpgMod.id("textures/vfx/altar_eye_cerberus.png"),
+            AbyssalRpgMod.id("textures/vfx/altar_eye_nightmare_knight.png")
     };
     private static final RenderType[] GOD_EYE_CUTOUT_TYPES = {
             RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[0]),
             RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[1]),
             RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[2]),
-            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[3])
+            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[3]),
+            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[4]),
+            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[5]),
+            RenderType.entityCutoutNoCull(GOD_EYE_TEXTURES[6])
     };
     private static final RenderType[] GOD_EYE_GLOW_TYPES = {
             RenderType.eyes(GOD_EYE_TEXTURES[0]),
             RenderType.eyes(GOD_EYE_TEXTURES[1]),
             RenderType.eyes(GOD_EYE_TEXTURES[2]),
-            RenderType.eyes(GOD_EYE_TEXTURES[3])
+            RenderType.eyes(GOD_EYE_TEXTURES[3]),
+            RenderType.eyes(GOD_EYE_TEXTURES[4]),
+            RenderType.eyes(GOD_EYE_TEXTURES[5]),
+            RenderType.eyes(GOD_EYE_TEXTURES[6])
     };
     private static final Quaternionf SCRATCH_Q = new Quaternionf();
     private static final Quaternionf Q_SHARD_TILT = new Quaternionf().rotationZ(22.0f * Mth.DEG_TO_RAD);
 
     private static final int[] GOD_PRIMARY_COLORS = {
-            0x5AE6FF, // 0 Fenrir (Glacial Cyan)
-            0x52FF68, // 1 Hydra (Venom Emerald)
-            0x28D4FF, // 2 Jormungandr (Deep Frost Blue)
-            0x1CF2E8  // 3 Leviathan (Abyssal Aquamarine)
+            0x60F090, // 0 Fenrir (Gale Mint-Emerald & Ice White)
+            0x48F0F0, // 1 Spirit Hydra (Spectral Soul Cyan)
+            0x9A38F0, // 2 Jormungandr (Obsidian Void Violet)
+            0x00D4FF, // 3 Leviathan (Abyssal Ocean Cyan)
+            0xFF7814, // 4 Cinder Dragon (Volcanic Molten Orange)
+            0xD82010, // 5 Cerberus (Hellfire Crimson)
+            0xF01830  // 6 Nightmare Knight (Blood-Crimson Runes)
     };
     private static final int[] GOD_ACCENT_COLORS = {
-            0xE6F5FF, // 0 Fenrir (Ice White)
-            0xD4FF58, // 1 Hydra (Acid Lime)
-            0xC8F8FF, // 2 Jormungandr (Ice White)
-            0x70A8FF  // 3 Leviathan (Deep Ocean Blue)
+            0xE6F8FF, // 0 Fenrir (Snow-Ice White)
+            0xD8F8FF, // 1 Spirit Hydra (Spectral Bone White)
+            0xE81838, // 2 Jormungandr (Crimson Eye & Venom)
+            0xFF9900, // 3 Leviathan (Hydrothermal Magma Gold)
+            0xF0B830, // 4 Cinder Dragon (Molten Gold)
+            0x7828E0, // 5 Cerberus (Shadow Purple Flame)
+            0x700818  // 6 Nightmare Knight (Dark Crimson)
     };
 
     public AltarEyeRenderer(BlockEntityRendererProvider.Context ctx) {
@@ -153,25 +168,7 @@ public class AltarEyeRenderer implements BlockEntityRenderer<AltarEyeBlockEntity
                 VfxRenderHelper.mixWhite(pb, 0.55f), 170);
         poseStack.popPose();
 
-        // 3. OUTER EFFECTS AROUND THE EYE (zero-allocation cached RenderTypes + scratch Quaternionf!)
-        poseStack.pushPose();
-        poseStack.translate(0.0, eyeY, 0.0);
-        poseStack.mulPose(SCRATCH_Q.rotationZ((28.0f + Mth.sin(t * 0.03f) * 8.0f) * Mth.DEG_TO_RAD));
-        poseStack.mulPose(SCRATCH_Q.rotationY(t * 3.1f * Mth.DEG_TO_RAD));
-        VertexConsumer ringTrans = buffers.getBuffer(VfxRenderHelper.EMISSIVE_MAGIC_CIRCLE);
-        VfxRenderHelper.drawHorizontalQuad(ringTrans, poseStack.last(), 0.0f, 0.72f * pulse, pr, pg, pb, 165);
-        VertexConsumer ringGlow = buffers.getBuffer(VfxRenderHelper.EYES_MAGIC_CIRCLE);
-        VfxRenderHelper.drawHorizontalQuad(ringGlow, poseStack.last(), 0.005f, 0.70f * pulse,
-                VfxRenderHelper.mixWhite(pr, 0.45f), VfxRenderHelper.mixWhite(pg, 0.45f), VfxRenderHelper.mixWhite(pb, 0.45f), 195);
-        poseStack.popPose();
-
-        poseStack.pushPose();
-        poseStack.translate(0.0, eyeY, 0.0);
-        poseStack.mulPose(SCRATCH_Q.rotationX((-34.0f + Mth.cos(t * 0.035f) * 10.0f) * Mth.DEG_TO_RAD));
-        poseStack.mulPose(SCRATCH_Q.rotationY(-t * 4.5f * Mth.DEG_TO_RAD));
-        VfxRenderHelper.drawHorizontalQuad(ringGlow, poseStack.last(), 0.0f, 0.56f, ar, ag, ab, 185);
-        poseStack.popPose();
-
+        // 3. OUTER EFFECTS AROUND THE EYE (đã xóa 2 vòng phép thuật xoay, giữ luồng sáng và tinh thể xoay quanh mắt!)
         poseStack.pushPose();
         poseStack.translate(0.0, 1.02f + bob * 0.35f, 0.0);
         poseStack.mulPose(SCRATCH_Q.rotationY(-t * 2.2f * Mth.DEG_TO_RAD));

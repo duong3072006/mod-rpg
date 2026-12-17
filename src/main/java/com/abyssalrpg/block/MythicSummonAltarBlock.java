@@ -34,20 +34,27 @@ import java.util.List;
 
 /**
  * Dedicated Mythological Temple Summoning Altar.
- * Each temple binds this altar to one of the 4 Mythological Titan Gods (0..3):
+ * Each temple binds this altar to one of the 7 Boss Titans (0..6),
+ * matching the exact theme, palette, and architecture of its boss:
  *   0 = Fenrir (Fel — Divine Gale Wolf)
  *   1 = Spirit Hydra (Four-Headed Spectral Titan)
  *   2 = Jormungandr (The World Serpent)
- *   3 = Leviathan (Abyssal Deep-Sea Titan)
+ *   3 = Leviathan (Abyssal Hydrothermal Sea Titan)
+ *   4 = Cinder Dragon (Volcanic Basalt Fire Dragon)
+ *   5 = Cerberus (Three-Headed Hellhound of the Underworld)
+ *   6 = Nightmare Knight (Colossal Crimson-Obsidian Bone-Demon)
  */
 public class MythicSummonAltarBlock extends Block implements EntityBlock {
     public static final int GOD_FENRIR = 0;
     public static final int GOD_HYDRA = 1;
     public static final int GOD_JORMUNGANDR = 2;
     public static final int GOD_LEVIATHAN = 3;
-    public static final int GOD_COUNT = 4;
+    public static final int GOD_CINDER_DRAGON = 4;
+    public static final int GOD_CERBERUS = 5;
+    public static final int GOD_NIGHTMARE_KNIGHT = 6;
+    public static final int GOD_COUNT = 7;
 
-    public static final IntegerProperty BOSS_TYPE = IntegerProperty.create("boss_type", 0, 3);
+    public static final IntegerProperty BOSS_TYPE = IntegerProperty.create("boss_type", 0, 6);
 
     @SuppressWarnings("this-escape")
     public MythicSummonAltarBlock(Properties properties) {
@@ -70,10 +77,13 @@ public class MythicSummonAltarBlock extends Block implements EntityBlock {
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         int god = state.getValue(BOSS_TYPE);
         ParticleOptions p = switch (god) {
-            case GOD_FENRIR -> ParticleTypes.SOUL_FIRE_FLAME;
+            case GOD_FENRIR -> ParticleTypes.SNOWFLAKE;
             case GOD_HYDRA -> ParticleTypes.SOUL_FIRE_FLAME;
-            case GOD_JORMUNGANDR -> ParticleTypes.SNOWFLAKE;
-            default -> ParticleTypes.GLOW;
+            case GOD_JORMUNGANDR -> ParticleTypes.DRAGON_BREATH;
+            case GOD_LEVIATHAN -> ParticleTypes.GLOW;
+            case GOD_CINDER_DRAGON -> ParticleTypes.FLAME;
+            case GOD_CERBERUS -> ParticleTypes.FLAME;
+            default -> ParticleTypes.CRIMSON_SPORE;
         };
         // Swirling outer halo particle ring around the floating 3D Eye!
         double angle = (level.getGameTime() * 0.22 + random.nextDouble() * 1.4) % (Math.PI * 2.0);
@@ -109,7 +119,7 @@ public class MythicSummonAltarBlock extends Block implements EntityBlock {
             EntityType<? extends AbstractAbyssalBoss> bossEntityType = getGodEntityType(bossType);
 
             // Guard against duplicate summons while the temple's god is already alive nearby
-            AABB checkBox = new AABB(pos).inflate(56.0);
+            AABB checkBox = new AABB(pos).inflate(96.0);
             List<? extends AbstractAbyssalBoss> existing = serverLevel.getEntities(
                     bossEntityType,
                     checkBox,
@@ -155,7 +165,7 @@ public class MythicSummonAltarBlock extends Block implements EntityBlock {
 
                 Component announce = Component.literal("☠ THE EARTH SHATTERS — " + getGodTitle(bossType) + " RISES FROM BELOW!")
                         .withStyle(getGodColor(bossType), ChatFormatting.BOLD);
-                for (ServerPlayer nearby : serverLevel.getEntitiesOfClass(ServerPlayer.class, new AABB(pos).inflate(72.0))) {
+                for (ServerPlayer nearby : serverLevel.getEntitiesOfClass(ServerPlayer.class, new AABB(pos).inflate(116.0))) {
                     nearby.sendSystemMessage(announce);
                 }
             }
@@ -168,7 +178,10 @@ public class MythicSummonAltarBlock extends Block implements EntityBlock {
             case GOD_FENRIR -> ModEntities.FENRIR_BOSS;
             case GOD_HYDRA -> ModEntities.HYDRA_BOSS;
             case GOD_JORMUNGANDR -> ModEntities.JORMUNGANDR_BOSS;
-            default -> ModEntities.LEVIATHAN_BOSS;
+            case GOD_LEVIATHAN -> ModEntities.LEVIATHAN_BOSS;
+            case GOD_CINDER_DRAGON -> ModEntities.CINDER_DRAGON;
+            case GOD_CERBERUS -> ModEntities.CERBERUS;
+            default -> ModEntities.NIGHTMARE_KNIGHT;
         };
     }
 
@@ -177,7 +190,10 @@ public class MythicSummonAltarBlock extends Block implements EntityBlock {
             case GOD_FENRIR -> 15;
             case GOD_HYDRA -> 15;
             case GOD_JORMUNGANDR -> 16;
-            default -> 18;
+            case GOD_LEVIATHAN -> 18;
+            case GOD_CINDER_DRAGON -> 20;
+            case GOD_CERBERUS -> 16;
+            default -> 20;
         };
     }
 
@@ -186,7 +202,10 @@ public class MythicSummonAltarBlock extends Block implements EntityBlock {
             case GOD_FENRIR -> "fenrir";
             case GOD_HYDRA -> "hydra";
             case GOD_JORMUNGANDR -> "jormungandr";
-            default -> "leviathan";
+            case GOD_LEVIATHAN -> "leviathan";
+            case GOD_CINDER_DRAGON -> "cinder_dragon";
+            case GOD_CERBERUS -> "cerberus";
+            default -> "nightmare_knight";
         };
     }
 
@@ -195,7 +214,10 @@ public class MythicSummonAltarBlock extends Block implements EntityBlock {
             case GOD_FENRIR -> "FEL — FENRIR (Divine Gale Wolf)";
             case GOD_HYDRA -> "SPIRIT HYDRA (Four-Headed Spectral Titan)";
             case GOD_JORMUNGANDR -> "JÖRMUNGANDR (The World Serpent)";
-            default -> "LEVIATHAN (Abyssal Sea Titan)";
+            case GOD_LEVIATHAN -> "LEVIATHAN (Abyssal Hydrothermal Titan)";
+            case GOD_CINDER_DRAGON -> "CINDER DRAGON (Volcanic Basalt Dragon)";
+            case GOD_CERBERUS -> "CERBERUS (Three-Headed Hellhound)";
+            default -> "NIGHTMARE KNIGHT (Colossal Bone-Demon)";
         };
     }
 
@@ -203,17 +225,23 @@ public class MythicSummonAltarBlock extends Block implements EntityBlock {
         return switch (Math.floorMod(bossType, GOD_COUNT)) {
             case GOD_FENRIR -> ChatFormatting.AQUA;
             case GOD_HYDRA -> ChatFormatting.AQUA;
-            case GOD_JORMUNGANDR -> ChatFormatting.BLUE;
-            default -> ChatFormatting.DARK_AQUA;
+            case GOD_JORMUNGANDR -> ChatFormatting.DARK_PURPLE;
+            case GOD_LEVIATHAN -> ChatFormatting.DARK_AQUA;
+            case GOD_CINDER_DRAGON -> ChatFormatting.GOLD;
+            case GOD_CERBERUS -> ChatFormatting.RED;
+            default -> ChatFormatting.DARK_RED;
         };
     }
 
     public static int parseGodType(String key) {
         return switch (key.toLowerCase()) {
-            case "fenrir", "fel", "norse", "wolf" -> GOD_FENRIR;
-            case "hydra", "greek", "swamp" -> GOD_HYDRA;
-            case "jormungandr", "world_serpent", "serpent" -> GOD_JORMUNGANDR;
+            case "fenrir", "fel", "wolf" -> GOD_FENRIR;
+            case "hydra", "spirit_hydra" -> GOD_HYDRA;
+            case "jormungandr", "world_serpent", "serpent", "cobra" -> GOD_JORMUNGANDR;
             case "leviathan", "ocean", "sea" -> GOD_LEVIATHAN;
+            case "cinder_dragon", "cinder", "dragon" -> GOD_CINDER_DRAGON;
+            case "cerberus", "hellhound" -> GOD_CERBERUS;
+            case "nightmare_knight", "nightmare", "knight" -> GOD_NIGHTMARE_KNIGHT;
             default -> -1;
         };
     }

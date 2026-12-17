@@ -288,25 +288,8 @@ public final class CrimsonPolearmVfxRenderer {
         Camera camera = ctx.camera();
         Vec3 camPos = camera.getPosition();
 
-        // 1. Fairy Tail 2D Pale Crimson Magic Circles (Vertical Aiming Circle & 7-Block Ground Circle)
-        if (!CIRCLES.isEmpty()) {
-            VertexConsumer circleVc = consumers.getBuffer(PolearmRenderTypes.FAIRY_CIRCLE);
-            Iterator<FairyTailCircle> cit = CIRCLES.iterator();
-            while (cit.hasNext()) {
-                FairyTailCircle c = cit.next();
-                float rawAge = (clientTick - c.startTick) + pt - c.delayTicks;
-                if (rawAge >= c.durationTicks) {
-                    cit.remove();
-                    continue;
-                }
-                if (rawAge < 0.0F) {
-                    continue;
-                }
-                if (VfxRenderHelper.isSphereInRange(camera, camPos, c.x, c.y, c.z, c.radius + 1.0, 96.0)) {
-                    renderFairyTailCircle(ps, circleVc, camPos, c, rawAge);
-                }
-            }
-        }
+        // 1. Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        CIRCLES.clear();
 
         // 2. Minimalist Pale Crimson Slash Arcs & Linear Thrust Streaks
         if (!ARCS.isEmpty() || !THRUSTS.isEmpty()) {

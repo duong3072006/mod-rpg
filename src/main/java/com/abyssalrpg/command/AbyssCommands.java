@@ -106,6 +106,9 @@ public final class AbyssCommands {
                                                                         builder.suggest("hydra");
                                                                         builder.suggest("jormungandr");
                                                                         builder.suggest("leviathan");
+                                                                        builder.suggest("cinder_dragon");
+                                                                        builder.suggest("cerberus");
+                                                                        builder.suggest("nightmare_knight");
                                                                         return builder.buildFuture();
                                                                 })
                                                                 .executes(ctx -> {
@@ -120,11 +123,11 @@ public final class AbyssCommands {
                                                                         if (bossType < 0) {
                                                                                 ctx.getSource().sendFailure(
                                                                                                 Component.literal(
-                                                                                                                "Use: fenrir | hydra | jormungandr | leviathan"));
+                                                                                                                "Use: fenrir | hydra | jormungandr | leviathan | cinder_dragon | cerberus | nightmare_knight"));
                                                                                 return 0;
                                                                         }
                                                                         BlockPos origin = player.blockPosition()
-                                                                                        .offset(0, 0, 44);
+                                                                                        .offset(0, 0, 82);
                                                                         OverworldStructureBuilder.buildMythicTemple(
                                                                                         level, origin, null,
                                                                                         level.random, bossType);
@@ -2129,7 +2132,7 @@ public final class AbyssCommands {
                         // 1. Kiểm tra đăng ký vật phẩm, ArmorMaterial, config v2, chỉ số 37x, sửa Đe &
                         // Enchant vanilla
                         ArmorConfig cfg = ArmorConfig.get();
-                        ItemStack core = new ItemStack(ModItems.NIGHTMARE_CORE);
+                        ItemStack core = new ItemStack(ModItems.NIGHTMARE_HEART);
                         ItemStack shard = new ItemStack(ModItems.NIGHTMARE_ARMOR_SHARD);
                         ItemStack helm = new ItemStack(ModItems.NIGHTMARE_HELMET);
                         ItemStack chest = new ItemStack(ModItems.NIGHTMARE_CHESTPLATE);
@@ -2245,7 +2248,7 @@ public final class AbyssCommands {
                                 List<ItemStack> drops = lootTable.getRandomItems(lootParams);
                                 int shardsThisRoll = 0;
                                 for (ItemStack d : drops) {
-                                        if (d.is(ModItems.NIGHTMARE_CORE)) {
+                                        if (d.is(ModItems.NIGHTMARE_HEART)) {
                                                 coreDrops += d.getCount();
                                         } else if (d.is(ModItems.NIGHTMARE_ARMOR_SHARD)) {
                                                 shardsThisRoll += d.getCount();
@@ -2964,7 +2967,7 @@ public final class AbyssCommands {
                                                 heartDrops += d.getCount();
                                         } else if (d.is(ModItems.SPIRIT_HYDRA_SCALE)) {
                                                 scalesThisRoll += d.getCount();
-                                        } else if (d.is(ModItems.SPIRIT_HYDRA_FANG)) {
+                                        } else if (d.is(ModItems.SPIRIT_HYDRA_HORN)) {
                                                 fangDrops += d.getCount();
                                         }
                                 }

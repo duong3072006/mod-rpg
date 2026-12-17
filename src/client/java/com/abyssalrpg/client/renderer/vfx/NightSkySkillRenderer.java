@@ -261,12 +261,7 @@ final class NightSkySkillRenderer {
                 }
             }
 
-            // B. Ấn Ký Thần Thánh Thuật (SAO Sacred Arts Sigil) màu tím thẫm (#4A148C -> #9C27B0, alpha ~0.55) trên mặt đất!
-            float sigilSpin = (float) ((now - d.startTick) * 0.028);
-            int sigilA = Mth.clamp(Math.round(145.0F * fade), 0, 160);
-            emitSacredArtsSigil(vc, mat, bx, by + 0.050F, bz,
-                    1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F,
-                    domainR, sigilSpin, sigilA, RGB_SIGIL_DEEP, RGB_SIGIL_BRIGHT, false, lowLod);
+            // B. Đã xóa vòng ấn ký phép thuật mặt đất; giữ nguyên lãnh địa bóng đêm & đốm ký ức!
 
             // C. 48 Đốm Ánh Sáng Ký Ức Vàng Kim & Trắng Bạc (#FFD54F, #FFFFFF):
             //    Bay lơ lửng từ mặt đất lên (Y: 0.2 -> 3.5b) rồi xoáy cong hội tụ dần vào thanh Night Sky Sword!
@@ -968,20 +963,7 @@ final class NightSkySkillRenderer {
             float fx = -Mth.sin(yr), fz = Mth.cos(yr);
             float lx = Mth.cos(yr),  lz = Mth.sin(yr);
 
-            // A. 3 Vòng Sóng Xung Kích Sacred Arts đứng dọc sau điểm xuất phát
-            for (int r = 0; r < 3; r++) {
-                float localAge = Mth.clamp((float) ((now - d.startTick - r * 1.2) / 11.0), 0.0F, 1.0F);
-                if (localAge <= 0.0F || localAge >= 1.0F) continue;
-                float rFade = SmoothAnimMath.envelope(localAge, 0.08F, 0.50F);
-                float ringR = Mth.lerp(SmoothAnimMath.easeOutExpo(localAge), 0.48F, 2.25F - r * 0.22F);
-                float zOff = -0.35F + r * 0.78F;
-                int ringA = Mth.clamp(Math.round(162.0F * rFade), 0, 175);
-                emitSacredArtsSigil(vc, mat,
-                        ox + fx * zOff, oy, oz + fz * zOff,
-                        lx, 0.0F, lz, 0.0F, 1.0F, 0.0F,
-                        ringR, spinRad * (r % 2 == 0 ? 0.5F : -0.6F), ringA,
-                        (r == 1) ? RGB_CRIMSON : RGB_SIGIL_DEEP, RGB_SIGIL_BRIGHT, false, lowLod);
-            }
+            // A. Đã xóa 3 vòng ấn ký phép thuật đứng dọc; giữ nguyên làn sóng kiếm khí Vorpal Strike!
 
             // B. Làn Sóng Kiếm Khí Đen Tuyền (#080010) viền Tím-Đỏ Thẫm (#6A1B9A -> #FF1744) lao thẳng 7.0 block!
             int cSegs = lowLod ? 8 : 16;

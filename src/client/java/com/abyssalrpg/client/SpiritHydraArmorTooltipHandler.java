@@ -26,20 +26,6 @@ public final class SpiritHydraArmorTooltipHandler {
             return;
         }
         Item item = stack.getItem();
-        if (item == ModItems.SPIRIT_HYDRA_HEART) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_heart.desc")
-                    .withStyle(ChatFormatting.AQUA));
-            lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_heart.source")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-            return;
-        }
-        if (item == ModItems.SPIRIT_HYDRA_SCALE) {
-            lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_scale.desc")
-                    .withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable("tooltip.abyssalrpg.spirit_hydra_scale.source")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-            return;
-        }
         if (!(item instanceof SpiritHydraArmorItem)) {
             return;
         }

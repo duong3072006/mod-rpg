@@ -30,11 +30,11 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "abyssalrpg:soul_shard",
+          "name": "minecraft:netherite_scrap",
           "functions": [
             {
               "function": "minecraft:set_count",
-              "count": { "min": 8, "max": 14 }
+              "count": { "min": 2, "max": 4 }
             }
           ]
         }

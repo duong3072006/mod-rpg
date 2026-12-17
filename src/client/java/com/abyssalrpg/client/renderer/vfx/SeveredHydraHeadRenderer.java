@@ -61,15 +61,6 @@ public final class SeveredHydraHeadRenderer extends EntityRenderer<SeveredHydraH
         poseStack.popPose();
 
         poseStack.popPose();
-
-        // Vòng năng lượng hồn rỉ ra quanh đầu rơi trên mặt đất
-        VertexConsumer ring = buffers.getBuffer(VfxRenderHelper.EYES_MAGIC_CIRCLE);
-        poseStack.pushPose();
-        poseStack.translate(0.0, 0.06, 0.0);
-        poseStack.mulPose(SCRATCH_Q.rotationY(age * (4.5f * Mth.DEG_TO_RAD)));
-        VfxRenderHelper.drawHorizontalQuad(ring, poseStack.last(), 0.0f, 0.92f * sc,
-                er, eg, eb, Math.max(10, Math.round(fade * 145f)));
-        poseStack.popPose();
     }
 
     @Override

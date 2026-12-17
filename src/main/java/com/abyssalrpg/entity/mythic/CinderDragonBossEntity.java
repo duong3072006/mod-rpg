@@ -119,6 +119,7 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             new PartSpec("neck_low",    0.0f,  5.5f, -28.0f, 5.4f, 5.2f, 1.00f)
     };
 
+    private static final RawAnimation ANIM_EMERGE = RawAnimation.begin().thenPlayAndHold("animation.cinder_dragon.dragon_emerge");
     private static final RawAnimation ANIM_COMBAT_IDLE = RawAnimation.begin().thenLoop("animation.cinder_dragon.dragon_combat_idle");
     private static final RawAnimation ANIM_SLEEP = RawAnimation.begin().thenLoop("animation.cinder_dragon.dragon_sleep");
     private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("animation.cinder_dragon.dragon_walk");
@@ -1070,7 +1071,9 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             if (e.getValue() > 0) e.setValue(e.getValue() - 1);
         }
 
-        if (this.isTransitioningPhase()) {
+        if (this.isSpawningIn()) {
+            tickVolcanicEmergence(sl);
+        } else if (this.isTransitioningPhase()) {
             tickPhase2Transition(sl);
         } else if (getSkillState() == SkillState.IDLE && getThroatEmissive() > 0.0f) {
             setThroatEmissive(Math.max(0.0f, getThroatEmissive() - 0.10f));
@@ -1080,6 +1083,7 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         tickFairSkillDispatcher(target);
         boolean inCombat = (target != null && target.isAlive())
                 || getSkillState() != SkillState.IDLE
+                || isSpawningIn()
                 || isTransitioningPhase()
                 || isFlying()
                 || this.getDeltaMovement().horizontalDistanceSqr() > 0.004;
@@ -1136,6 +1140,80 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             } else {
                 this.stuckTicks = 0;
             }
+        }
+    }
+
+    /** Đồng bộ âm thanh, phát sáng cổ họng và tia dung nham chuẩn nhịp cho hoạt ảnh trồi lên 3.20s (64 ticks)! */
+    private void tickVolcanicEmergence(ServerLevel sl) {
+        int rem = getSpawnAnimTicks();
+        int elapsed = SPAWN_ANIM_DURATION - rem;
+        float ratio = getScaleRatio();
+
+        // 1. Giai đoạn phá tầng đất (0..32 ticks): nứt vỡ mặt đất & phun tia dung nham mảnh dọc miệng hố (0 khói đen!)
+        if (elapsed == 2) {
+            ModNetworking.sendCinderDragonVfxNearby(sl, CinderDragonVfxPayload.KIND_DIVE_IMPACT,
+                    this.position().add(0, 0.05, 0), Vec3.ZERO, 10.5f * ratio, isEnragedVisual());
+        }
+        if (elapsed <= 32) {
+            setThroatEmissive(0.15f + (elapsed / 32.0f) * 0.45f);
+            if (elapsed % 2 == 0) {
+                double ringR = (2.8 + (elapsed / 32.0) * 4.5) * ratio;
+                for (int i = 0; i < 4; i++) {
+                    double ang = this.random.nextDouble() * Math.PI * 2.0;
+                    double rad = ringR * (0.55 + this.random.nextDouble() * 0.55);
+                    double px = this.getX() + Math.cos(ang) * rad;
+                    double pz = this.getZ() + Math.sin(ang) * rad;
+                    sl.sendParticles(ParticleTypes.LAVA, px, this.getY() + 0.35, pz, 1, 0.25, 0.40, 0.25, 0.08);
+                    sl.sendParticles(ParticleTypes.FLAME, px, this.getY() + 0.55, pz, 2, 0.35, 0.65, 0.35, 0.07);
+                }
+            }
+        }
+
+        // 2. Nhịp bung rộng đôi cánh 31 block (tick 32 = 1.60s)
+        if (elapsed == 32) {
+            sl.playSound(null, this.blockPosition(), ModSounds.CINDER_WING_FLAP, SoundSource.HOSTILE, 3.0f, 0.72f);
+            ModNetworking.sendShakeNearby(sl, this.position(), 56.0 * ratio, 1.4f, 12);
+        }
+
+        // 3. Đỉnh điểm vươn ngực gầm vang trời (tick 38 = 1.90s -> 52 = 2.60s)
+        if (elapsed == 38) {
+            setThroatEmissive(1.0f);
+            sl.playSound(null, this.blockPosition(), ModSounds.CINDER_ROAR, SoundSource.HOSTILE, 3.4f, 0.76f);
+            ModNetworking.sendCinderDragonVfxNearby(sl, CinderDragonVfxPayload.KIND_DIVE_IMPACT,
+                    this.position().add(0, 0.05, 0), Vec3.ZERO, 13.5f * ratio, isEnragedVisual());
+            ModNetworking.sendShakeNearby(sl, this.position(), 74.0 * ratio, 2.4f, 22);
+            for (int i = 0; i < 24; i++) {
+                double ang = (Math.PI * 2.0 * i) / 24.0;
+                double rad = (3.5 + this.random.nextDouble() * 5.0) * ratio;
+                sl.sendParticles(ParticleTypes.FLAME,
+                        this.getX() + Math.cos(ang) * rad, this.getY() + 1.2 + this.random.nextDouble() * 3.0,
+                        this.getZ() + Math.sin(ang) * rad, 2, 0.3, 0.6, 0.3, 0.14);
+                if (i % 2 == 0) {
+                    sl.sendParticles(ParticleTypes.LAVA,
+                            this.getX() + Math.cos(ang) * rad * 0.75, this.getY() + 0.8,
+                            this.getZ() + Math.sin(ang) * rad * 0.75, 1, 0.2, 0.3, 0.2, 0.08);
+                }
+            }
+        } else if (elapsed > 38 && elapsed <= 52) {
+            setThroatEmissive(0.84f + 0.16f * Mth.sin(elapsed * 0.55f));
+        }
+
+        // 4. Đập 2 chi trước xuống mặt đất dứt khoát (tick 57 = 2.85s) rồi thu về tư thế chiến đấu mượt
+        if (elapsed == 57) {
+            Vec3 front = getFrontPawsWorldPos();
+            sl.playSound(null, BlockPos.containing(front), ModSounds.CINDER_SLAM, SoundSource.HOSTILE, 2.8f, 0.68f);
+            ModNetworking.sendCinderDragonVfxNearby(sl, CinderDragonVfxPayload.KIND_EMBER_IMPACT,
+                    front.add(0, 0.05, 0), Vec3.ZERO, 7.5f * ratio, isEnragedVisual());
+            ModNetworking.sendShakeNearby(sl, front, 48.0 * ratio, 1.75f, 12);
+            for (int i = 0; i < 16; i++) {
+                double ang = (Math.PI * 2.0 * i) / 16.0;
+                sl.sendParticles(ParticleTypes.FLAME,
+                        front.x + Math.cos(ang) * 3.8 * ratio, front.y + 0.25,
+                        front.z + Math.sin(ang) * 3.8 * ratio, 2, 0.25, 0.2, 0.25, 0.09);
+            }
+        } else if (elapsed > 52) {
+            float cool = Mth.clamp(1.0f - (elapsed - 52) / 12.0f, 0.0f, 1.0f);
+            setThroatEmissive(cool * 0.75f);
         }
     }
 
@@ -1818,6 +1896,9 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
             if (this.isDeadOrDying()) {
                 return state.setAndContinue(ANIM_DEATH);
             }
+            if (this.isSpawningIn()) {
+                return state.setAndContinue(ANIM_EMERGE);
+            }
             if (this.isFlying()) {
                 return state.setAndContinue(this.isHovering() ? ANIM_HOVER : ANIM_FLY);
             }
@@ -1832,7 +1913,7 @@ public class CinderDragonBossEntity extends AbstractGeoMythicBoss {
         }));
 
         AnimationController<CinderDragonBossEntity> actionCtrl = new AnimationController<>(this, "action", 3, state -> {
-            if (this.isDeadOrDying()) {
+            if (this.isDeadOrDying() || this.isSpawningIn()) {
                 return PlayState.STOP;
             }
             SkillState sk = this.getSkillState();

@@ -579,35 +579,9 @@ public final class CerberusVfxRenderer {
         VORTICES.removeIf(e -> now - e.startTick >= e.durationTicks);
         CHAINS.removeIf(e -> now - e.startTick >= e.durationTicks);
 
-        // PASS 1: Vòng phép Fairy Tail Outer
-        if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
-            VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.MAGIC_OUTER);
-            for (FlatMagicCircle c : FLAT_CIRCLES) {
-                if (VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, Math.max(c.startR, c.endR) + 1.0, 120.0)) {
-                    drawFlatCircleLayer(poseStack, vc, cam, c, now, true);
-                }
-            }
-            for (VerticalCircle c : VERT_CIRCLES) {
-                if (VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, c.radius + 4.0, 120.0)) {
-                    drawVertCircleLayer(poseStack, vc, cam, c, now, true);
-                }
-            }
-        }
-
-        // PASS 2: Vòng phép Fairy Tail Inner (xoay ngược chiều)
-        if (!FLAT_CIRCLES.isEmpty() || !VERT_CIRCLES.isEmpty()) {
-            VertexConsumer vc = consumers.getBuffer(CerbRenderTypes.MAGIC_INNER);
-            for (FlatMagicCircle c : FLAT_CIRCLES) {
-                if (VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, Math.max(c.startR, c.endR) + 1.0, 120.0)) {
-                    drawFlatCircleLayer(poseStack, vc, cam, c, now, false);
-                }
-            }
-            for (VerticalCircle c : VERT_CIRCLES) {
-                if (VfxRenderHelper.isSphereInRange(camera, cam, c.x, c.y, c.z, c.radius + 4.0, 120.0)) {
-                    drawVertCircleLayer(poseStack, vc, cam, c, now, false);
-                }
-            }
-        }
+        // PASS 1 & 2: Vòng phép thuật đã được xóa bỏ hoàn toàn.
+        FLAT_CIRCLES.clear();
+        VERT_CIRCLES.clear();
 
         // PASS 3: Luồng lửa UV-Scrolling (Tri-Breath, Trinity Beam lớp giữa/ngoài & đuôi thiên thạch X-ribbon)
         if (!BEAMS.isEmpty() || !METEORS.isEmpty()) {

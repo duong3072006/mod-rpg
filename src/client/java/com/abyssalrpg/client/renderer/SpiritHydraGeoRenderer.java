@@ -103,11 +103,6 @@ public final class SpiritHydraGeoRenderer extends GeoEntityRenderer<HydraBossEnt
         float safeYaw = Mth.wrapDegrees(entityYaw);
         super.render(entity, safeYaw, partialTick, poseStack, bufferSource, packedLight);
         poseStack.popPose();
-
-        // BỨC TƯỜNG TỨ CỔ: Vòng phép bảo hộ 2D Fairy Tail xanh ngọc trước lớp mang gai!
-        if (entity.isAlive() && entity.isPhalanxWallActive()) {
-            renderPhalanxShield(entity, partialTick, poseStack, bufferSource);
-        }
     }
 
     @Override
