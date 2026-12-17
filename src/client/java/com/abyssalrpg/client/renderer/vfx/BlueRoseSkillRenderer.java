@@ -181,21 +181,63 @@ final class BlueRoseSkillRenderer {
                     1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F,
                     sigilR, sigilSpin, sigilA, RGB_BLUE_ROSE, RGB_ICE_MIST, false, lowLod);
 
-            // C. 12 Dải Dây Leo Băng Có Gai Nhọn bò uốn lượn sát mặt cỏ tỏa từ tâm vòng ấn!
-            float vineGrow = SmoothAnimMath.easeOutQuart(Mth.clamp(age / 0.36F, 0.0F, 1.0F));
-            int vSegs = lowLod ? 6 : 12;
-            float maxVineA = 205.0F * fade;
+            // C. 18 Dải Dây Leo Băng Có Gai Nhọn (kèm nhánh phụ rẽ ngang!) bò uốn lượn sát mặt cỏ tỏa tới rìa vòng ấn 10.5b!
+            float vineGrow = SmoothAnimMath.easeOutQuart(Mth.clamp(age / 0.34F, 0.0F, 1.0F));
+            int vSegs = lowLod ? 6 : 14;
+            float maxVineA = 212.0F * fade;
             for (int v = 0; v < ICE_VINE_COUNT; v++) {
                 emitGroundThornyIceVine(vc, mat, bx, by, bz,
                         ICE_VINE_ANG[v], ICE_VINE_LEN[v] * vineGrow, ICE_VINE_SWAY[v],
                         v * 1.37F, vSegs, maxVineA, crimsonShift, !lowLod);
             }
 
-            // D. 7 Cụm Tinh Thể Pha Lê Tự Nhiên quanh rìa ngoài vòng ấn (R = 4.6 -> 5.8b):
-            //    Mỗi cụm gồm 1 trụ lục giác chính nghiêng tự nhiên (cao 1.5 - 2.3b) + 2–3 mảnh pha lê con (cao 0.45 - 0.95b) mọc chụm ở chân trụ!
+            // C2. 42 Bông Hồng Băng 3D Dày Đặc nở rộ dọc khắp 18 nhánh dây leo (từ tâm 1.7b ra tới rìa 9.8b)
+            //     với 3 cỡ đa dạng (Hoa Đại Hero / Hoa Trung / Nụ Nhỏ) bung cánh theo làn sóng từ tâm ra rìa!
+            int roseStep = lowLod ? 2 : 1;
+            for (int rIdx = 0; rIdx < GARDEN_ROSE_COUNT; rIdx += roseStep) {
+                float distFrac = Mth.clamp(GARDEN_ROSE_DIST[rIdx] / d.radius, 0.0F, 1.0F);
+                float bloomDelay = 0.04F + distFrac * 0.24F;
+                float rAge = Mth.clamp((age - bloomDelay) / (1.0F - bloomDelay), 0.0F, 1.0F);
+                if (rAge <= 0.02F) continue;
+
+                int vineIdx = GARDEN_ROSE_VINE[rIdx];
+                float vAng = GARDEN_ROSE_ANG[rIdx];
+                float vDist = GARDEN_ROSE_DIST[rIdx];
+                float vFrac = GARDEN_ROSE_FRAC[rIdx];
+                float dirX = Mth.cos(vAng), dirZ = Mth.sin(vAng);
+                float perpX = -dirZ, perpZ = dirX;
+                float sway = Mth.sin(vFrac * 9.5F + vineIdx * 1.37F) * 0.42F * vFrac * ICE_VINE_SWAY[vineIdx];
+
+                float rx = bx + dirX * vDist + perpX * sway;
+                float rz = bz + dirZ * vDist + perpZ * sway;
+                float rHeight = GARDEN_ROSE_Y[rIdx];
+                float rGrow = SmoothAnimMath.easeOutBack(Mth.clamp(rAge / 0.30F, 0.0F, 1.0F));
+                float rScale = GARDEN_ROSE_SCALE[rIdx] * Mth.clamp(rGrow, 0.14F, 1.04F);
+                float bloomOpen = SmoothAnimMath.easeOutCubic(Mth.clamp(rAge / 0.80F, 0.0F, 1.0F));
+
+                // Cuống dây leo nhỏ vươn từ dây bò trên mặt cỏ lên nâng đỡ nụ hoa
+                float stemTopY = by + rHeight;
+                int stemA = Mth.clamp(Math.round(198.0F * fade), 0, 218);
+                int stR = Math.round(Mth.lerp(crimsonShift * 0.55F, RGB_OCEAN_ICE[0], RGB_ROSE_CRIMSON[0]));
+                int stG = Math.round(Mth.lerp(crimsonShift * 0.55F, RGB_OCEAN_ICE[1], RGB_ROSE_CRIMSON[1]));
+                int stB = Math.round(Mth.lerp(crimsonShift * 0.55F, RGB_OCEAN_ICE[2], RGB_ROSE_CRIMSON[2]));
+                float sw = 0.026F * Math.min(1.15F, rScale);
+                addSolidGradQuad(vc, mat,
+                        rx - sw, by + 0.05F, rz, rx + sw, by + 0.05F, rz,
+                        rx + sw * 0.7F, stemTopY, rz, rx - sw * 0.7F, stemTopY, rz,
+                        stR, stG, stB, stemA, RGB_ICE_MIST[0], RGB_ICE_MIST[1], RGB_ICE_MIST[2], stemA);
+
+                boolean compactBud = (GARDEN_ROSE_SCALE[rIdx] < 0.72F);
+                emitCrystalIceRose(mat, vc, rx, stemTopY, rz,
+                        vAng + (rIdx % 3 - 1) * 0.32F, GARDEN_ROSE_TILT[rIdx],
+                        rScale, bloomOpen, crimsonShift, fade, rAge, lowLod || compactBud);
+            }
+
+            // D. 9 Cụm Tinh Thể Pha Lê Lớn Quanh Rìa Ngoài Vòng Ấn Mở Rộng (R = 8.65 -> 9.95b, cao x1.25: 2.35 - 3.05b):
+            //    Mỗi cụm gồm 1 trụ lục giác chính + 3 mảnh pha lê con ở chân trụ + 2 dây leo gai xoắn quanh trụ & 3–4 bông hồng băng leo quanh thân trụ!
             float erupt = SmoothAnimMath.easeOutBack(Mth.clamp(age / 0.28F, 0.0F, 1.0F));
-            int bodyA = Mth.clamp(Math.round(164.0F * fade), 0, 182); // pha lê trong suốt rõ khối
-            int edgeA = Mth.clamp(Math.round(240.0F * fade), 0, 246); // cạnh phản quang trắng tuyết sắc nét
+            int bodyA = Mth.clamp(Math.round(166.0F * fade), 0, 184);
+            int edgeA = Mth.clamp(Math.round(240.0F * fade), 0, 246);
             int bR = Math.round(Mth.lerp(crimsonShift * 0.35F, RGB_SAPPHIRE[0], RGB_ROSE_CRIMSON[0]));
             int bG = Math.round(Mth.lerp(crimsonShift * 0.35F, RGB_SAPPHIRE[1], RGB_ROSE_CRIMSON[1]));
             int bB = Math.round(Mth.lerp(crimsonShift * 0.35F, RGB_SAPPHIRE[2], RGB_ROSE_CRIMSON[2]));
@@ -204,6 +246,11 @@ final class BlueRoseSkillRenderer {
             int tB = Math.round(Mth.lerp(crimsonShift * 0.42F, RGB_ICE_CYAN[2], RGB_ROSE_PINK[2]));
 
             float eruptClamped = Mth.clamp(erupt, 0.05F, 1.04F);
+            int pVineA = Mth.clamp(Math.round(215.0F * fade), 0, 232);
+            int pvR = Math.round(Mth.lerp(crimsonShift * 0.55F, RGB_OCEAN_ICE[0], RGB_ROSE_CRIMSON[0]));
+            int pvG = Math.round(Mth.lerp(crimsonShift * 0.55F, RGB_OCEAN_ICE[1], RGB_ROSE_CRIMSON[1]));
+            int pvB = Math.round(Mth.lerp(crimsonShift * 0.55F, RGB_OCEAN_ICE[2], RGB_ROSE_CRIMSON[2]));
+
             for (int c = 0; c < BLOOM_CLUSTER_COUNT; c++) {
                 float ang = BLOOM_CLUSTER_ANG[c];
                 float dist = BLOOM_CLUSTER_DIST[c];
@@ -213,25 +260,173 @@ final class BlueRoseSkillRenderer {
                 float mainRad = BLOOM_CLUSTER_MAIN_RAD[c];
                 float mainTilt = BLOOM_CLUSTER_MAIN_TILT[c];
 
-                // Trụ tinh thể lục giác chính nghiêng tự nhiên (cao 1.5 - 2.3 block)
+                // 1. Trụ tinh thể lục giác chính (cao 2.35 - 3.05 block, x1.25 taller!)
                 emitFacetedHexIcePrism(mat, vc, cx, by - 0.06F, cz, ang, mainTilt, mainRad, mainH,
                         bR, bG, bB, tR, tG, tB, bodyA, edgeA, !lowLod);
 
-                // 2 - 3 mảnh pha lê con (cao 0.45 - 0.95 block) mọc chụm sát quanh chân trụ chính!
+                // 2. 3 mảnh pha lê con mọc chụm ở chân trụ
                 int subCount = lowLod ? 1 : BLOOM_CLUSTER_SUB_COUNT[c];
                 for (int s = 0; s < subCount; s++) {
                     float subAz = ang + (s - (subCount - 1) * 0.5F) * 1.18F + ((c & 1) == 0 ? 0.36F : -0.36F);
-                    float footOff = mainRad * 0.92F + 0.09F + (s % 2) * 0.06F;
+                    float footOff = mainRad * 0.94F + 0.11F + (s % 2) * 0.07F;
                     float sx = cx + Mth.cos(subAz) * footOff;
                     float sz = cz + Mth.sin(subAz) * footOff;
-                    float subBaseH = Mth.clamp(0.48F + ((c * 3 + s * 5) % 7) * 0.072F, 0.45F, 0.95F);
+                    float subBaseH = Mth.clamp(0.65F + ((c * 3 + s * 5) % 7) * 0.095F, 0.62F, 1.25F);
                     float subH = subBaseH * eruptClamped;
-                    float subRad = 0.115F + (s % 2) * 0.028F;
-                    float subTilt = 0.40F + (s % 3) * 0.10F;
+                    float subRad = 0.140F + (s % 2) * 0.032F;
+                    float subTilt = 0.38F + (s % 3) * 0.10F;
                     emitFacetedHexIcePrism(mat, vc, sx, by - 0.06F, sz, subAz, subTilt, subRad, subH,
                             bR, bG, bB, tR, tG, tB, bodyA, edgeA, false);
                 }
+
+                // 3. 2 Dây Leo Gai Xoắn Quấn Quanh Chân & Thân Giữa Trụ Pha Lê (0.08b -> 68% chiều cao trụ!)
+                float climbGrow = SmoothAnimMath.easeOutCubic(Mth.clamp((age - 0.10F) / 0.32F, 0.0F, 1.0F));
+                if (climbGrow > 0.04F) {
+                    float ca = Mth.cos(ang), sa = Mth.sin(ang);
+                    float ct = Mth.cos(mainTilt), st = Mth.sin(mainTilt);
+                    float ux = ca * st, uy = ct, uz = sa * st;
+                    float rxAxis = ca * ct, ryAxis = -st, rzAxis = sa * ct;
+                    float fxAxis = -sa, fzAxis = ca;
+                    float climbMaxH = mainH * 0.70F * climbGrow;
+                    int pSegs = lowLod ? 5 : 10;
+
+                    for (int strand = 0; strand < (lowLod ? 1 : 2); strand++) {
+                        float phase = ang + strand * Mth.PI + c * 0.7F;
+                        for (int i = 0; i < pSegs; i++) {
+                            float t0 = i / (float) pSegs;
+                            float t1 = (i + 1) / (float) pSegs;
+                            float h0 = 0.06F + t0 * climbMaxH;
+                            float h1 = 0.06F + t1 * climbMaxH;
+                            float rad0 = mainRad * Mth.lerp(t0, 1.16F, 0.86F) + 0.045F;
+                            float rad1 = mainRad * Mth.lerp(t1, 1.16F, 0.86F) + 0.045F;
+                            float a0 = phase + t0 * Mth.TWO_PI * 1.45F;
+                            float a1 = phase + t1 * Mth.TWO_PI * 1.45F;
+                            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+                            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+
+                            float px0 = cx + ux * h0 + (rxAxis * c0 + fxAxis * s0) * rad0;
+                            float py0 = by + uy * h0 + (ryAxis * c0) * rad0;
+                            float pz0 = cz + uz * h0 + (rzAxis * c0 + fzAxis * s0) * rad0;
+                            float px1 = cx + ux * h1 + (rxAxis * c1 + fxAxis * s1) * rad1;
+                            float py1 = by + uy * h1 + (ryAxis * c1) * rad1;
+                            float pz1 = cz + uz * h1 + (rzAxis * c1 + fzAxis * s1) * rad1;
+                            float w0 = 0.036F * (1.0F - t0 * 0.30F);
+                            float w1 = 0.036F * (1.0F - t1 * 0.30F);
+
+                            addSolidGradQuad(vc, mat,
+                                    px0, py0 - w0, pz0, px0, py0 + w0, pz0,
+                                    px1, py1 + w1, pz1, px1, py1 - w1, pz1,
+                                    pvR, pvG, pvB, pVineA, RGB_ICE_MIST[0], RGB_ICE_MIST[1], RGB_ICE_MIST[2], pVineA);
+                        }
+                    }
+
+                    // 4. 3–4 Cụm Hoa Hồng Băng Nở Bám Quanh Chân & Thân Giữa Trụ Pha Lê!
+                    int pRoseCount = lowLod ? 2 : BLOOM_CLUSTER_ROSE_COUNT[c];
+                    for (int pr = 0; pr < pRoseCount; pr++) {
+                        float prDelay = 0.16F + pr * 0.055F;
+                        float prAge = Mth.clamp((age - prDelay) / (1.0F - prDelay), 0.0F, 1.0F);
+                        if (prAge <= 0.02F) continue;
+                        float hFrac = 0.14F + pr * (0.48F / Math.max(1, pRoseCount - 1));
+                        float hPos = mainH * hFrac;
+                        float surfRad = mainRad * Mth.lerp(hFrac, 1.18F, 0.88F) + 0.11F;
+                        // Hướng mặt hoa chủ yếu vào trong vòng ấn (ang + PI) xen kẽ hai bên sườn trụ để cực rõ từ góc nhìn người chơi!
+                        float rAz = ang + Mth.PI + (pr - (pRoseCount - 1) * 0.5F) * 1.15F;
+                        float cr0 = Mth.cos(rAz), sr0 = Mth.sin(rAz);
+                        float prX = cx + ux * hPos + (rxAxis * cr0 + fxAxis * sr0) * surfRad;
+                        float prY = by + uy * hPos + (ryAxis * cr0) * surfRad;
+                        float prZ = cz + uz * hPos + (rzAxis * cr0 + fzAxis * sr0) * surfRad;
+
+                        float prBaseScale = (pr == 0) ? 1.08F : (pr == 1 ? 0.90F : (pr == 2 ? 0.78F : 0.64F));
+                        float prScale = prBaseScale * Mth.clamp(SmoothAnimMath.easeOutBack(Mth.clamp(prAge / 0.30F, 0.0F, 1.0F)), 0.15F, 1.04F);
+                        float prBloom = SmoothAnimMath.easeOutCubic(Mth.clamp(prAge / 0.78F, 0.0F, 1.0F));
+                        float prTilt = (32.0F + pr * 9.0F) * Mth.DEG_TO_RAD;
+
+                        emitCrystalIceRose(mat, vc, prX, prY, prZ, rAz, prTilt,
+                                prScale, prBloom, crimsonShift, fade, prAge, lowLod || pr >= 2);
+                    }
+                }
             }
+
+            // E. Sương Băng Là Là Mặt Đất + 48 Đốm Băng Lấp Lánh + 56 Cánh Hoa Hồng Xanh Bay Xoáy Lên Trên Vườn Hoa!
+            emitFrostMistAndSwirlingPetals(mat, vc, bx, by, bz, d.radius, now, d.startTick, age, fade, crimsonShift, lowLod);
+        }
+    }
+
+    /**
+     * Phát lớp **sương băng bán trong suốt trôi là là sát mặt vòng ấn**, **48 đốm băng lấp lánh**
+     * và **56 cánh hoa hồng băng xanh (`#00E5FF -> #E0F7FA`) bay xoáy nhẹ lên trên vườn hoa**!
+     */
+    private static void emitFrostMistAndSwirlingPetals(Matrix4f mat, VertexConsumer vc,
+                                                       float bx, float by, float bz, float radius,
+                                                       double now, long startTick, float age, float fade,
+                                                       float crimsonShift, boolean lowLod) {
+        float tSec = (float) ((now - startTick) * 0.05);
+
+        // 1. Dải sương băng bán trong suốt trôi là là trên sàn vườn (8 dải sương xoay chậm)
+        int mistCount = lowLod ? 4 : 8;
+        int mistA = Mth.clamp(Math.round(44.0F * fade), 0, 50);
+        if (mistA > 2) {
+            for (int m = 0; m < mistCount; m++) {
+                float a0 = (Mth.TWO_PI * m) / mistCount + tSec * (0.28F + (m % 2) * 0.12F);
+                float a1 = a0 + 0.72F;
+                float rIn = radius * (0.18F + (m % 3) * 0.24F);
+                float rOut = Math.min(radius * 0.96F, rIn + 2.65F);
+                float my = by + 0.14F + (m % 3) * 0.09F + 0.04F * Mth.sin(tSec * 2.2F + m);
+                float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+                float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+                addSolidGradQuad(vc, mat,
+                        bx + c0 * rIn,  my, bz + s0 * rIn,
+                        bx + c1 * rIn,  my, bz + s1 * rIn,
+                        bx + c1 * rOut, my + 0.12F, bz + s1 * rOut,
+                        bx + c0 * rOut, my + 0.12F, bz + s0 * rOut,
+                        RGB_FROST_SHEET[0], RGB_FROST_SHEET[1], RGB_FROST_SHEET[2], mistA,
+                        RGB_ICE_MIST[0], RGB_ICE_MIST[1], RGB_ICE_MIST[2], 0);
+            }
+        }
+
+        // 2. 56 Cánh hoa hồng băng xanh bay xoáy nhẹ lên trên vườn hoa (chuyển đỏ pha lê cùng nhịp Crimson Shift!)
+        int pR0 = Math.round(Mth.lerp(crimsonShift, RGB_BLUE_ROSE[0], RGB_ROSE_CRIMSON[0]));
+        int pG0 = Math.round(Mth.lerp(crimsonShift, RGB_BLUE_ROSE[1], RGB_ROSE_CRIMSON[1]));
+        int pB0 = Math.round(Mth.lerp(crimsonShift, RGB_BLUE_ROSE[2], RGB_ROSE_CRIMSON[2]));
+        int pR1 = Math.round(Mth.lerp(crimsonShift * 0.45F, RGB_ICE_MIST[0], RGB_ROSE_PINK[0]));
+        int pG1 = Math.round(Mth.lerp(crimsonShift * 0.45F, RGB_ICE_MIST[1], RGB_ROSE_PINK[1]));
+        int pB1 = Math.round(Mth.lerp(crimsonShift * 0.45F, RGB_ICE_MIST[2], RGB_ROSE_PINK[2]));
+        int petalA = Mth.clamp(Math.round(196.0F * fade), 0, 212);
+
+        if (petalA > 3) {
+            int pStep = lowLod ? 2 : 1;
+            for (int i = 0; i < FROST_PETAL_COUNT; i += pStep) {
+                float pProg = SmoothAnimMath.easeOutCubic(Mth.clamp((age + (i % 5) * 0.04F) / 1.05F, 0.0F, 1.0F));
+                float swirlAng = FROST_PETAL_AZ[i] + tSec * (0.48F + (i % 3) * 0.14F);
+                float r = FROST_PETAL_RAD[i] * Mth.lerp(pProg, 0.88F, 1.04F);
+                float px = bx + Mth.cos(swirlAng) * r;
+                float py = by + Mth.lerp(pProg, FROST_PETAL_Y0[i], FROST_PETAL_Y1[i])
+                        + 0.12F * Mth.sin(tSec * 3.1F + FROST_PETAL_PHASE[i]);
+                float pz = bz + Mth.sin(swirlAng) * r;
+
+                float sz = FROST_PETAL_SIZE[i];
+                float spinY = swirlAng + tSec * 3.4F + FROST_PETAL_PHASE[i];
+                float tiltP = 0.55F + 0.65F * Mth.sin(tSec * 2.8F + FROST_PETAL_PHASE[i]);
+                emitRotatedDiamondShard(vc, mat, px, py, pz, spinY, tiltP, sz * 0.65F, sz * 1.35F,
+                        pR0, pG0, pB0, pR1, pG1, pB1, petalA);
+            }
+        }
+
+        // 3. 48 Đốm băng lấp lánh nhẹ trên vườn hoa & trụ tinh thể
+        int mStep = lowLod ? 2 : 1;
+        for (int i = 0; i < FROST_MOTE_COUNT; i += mStep) {
+            float twinkle = 0.45F + 0.55F * Math.abs(Mth.sin(tSec * 4.5F + FROST_MOTE_PHASE[i]));
+            int moteA = Mth.clamp(Math.round(188.0F * fade * twinkle), 0, 210);
+            if (moteA <= 4) continue;
+            float ang = FROST_MOTE_AZ[i] + tSec * 0.20F;
+            float r = FROST_MOTE_RAD[i];
+            float mx = bx + Mth.cos(ang) * r;
+            float my = by + Mth.lerp(age, FROST_MOTE_Y0[i], FROST_MOTE_Y1[i]);
+            float mz = bz + Mth.sin(ang) * r;
+            float sz = FROST_MOTE_SIZE[i] * (0.75F + 0.45F * twinkle);
+            emitRotatedDiamondShard(vc, mat, mx, my, mz, ang * 1.3F, 0.35F, sz, sz * 1.45F,
+                    RGB_ICE_CYAN[0], RGB_ICE_CYAN[1], RGB_ICE_CYAN[2],
+                    RGB_SNOW_WHITE[0], RGB_SNOW_WHITE[1], RGB_SNOW_WHITE[2], moteA);
         }
     }
 
@@ -257,14 +452,14 @@ final class BlueRoseSkillRenderer {
         for (int i = 1; i <= segs; i++) {
             float t = i / (float) segs;
             float dist = 0.28F + t * (maxLen - 0.28F);
-            float sway = Mth.sin(t * 9.5F + seed) * 0.34F * t * swaySign;
+            float sway = Mth.sin(t * 9.5F + seed) * 0.42F * t * swaySign;
             float curX = cx + dirX * dist + perpX * sway;
-            float curY = cy + 0.06F + 0.13F * Math.abs(Mth.sin(t * 6.5F + seed));
+            float curY = cy + 0.06F + 0.14F * Math.abs(Mth.sin(t * 6.5F + seed));
             float curZ = cz + dirZ * dist + perpZ * sway;
 
-            float curR = Mth.lerp(t, 0.040F, 0.014F);
-            float tipFade = 1.0F - SmoothAnimMath.smoothstep(Mth.clamp((t - 0.70F) / 0.30F, 0.0F, 1.0F));
-            int curA = Mth.clamp(Math.round(maxAlpha * tipFade), 0, 220);
+            float curR = Mth.lerp(t, 0.044F, 0.015F);
+            float tipFade = 1.0F - SmoothAnimMath.smoothstep(Mth.clamp((t - 0.78F) / 0.22F, 0.0F, 1.0F));
+            int curA = Mth.clamp(Math.round(maxAlpha * tipFade), 0, 224);
 
             addSolidGradQuad(vc, mat,
                     prevX, prevY - prevR, prevZ, prevX, prevY + prevR, prevZ,
@@ -279,16 +474,29 @@ final class BlueRoseSkillRenderer {
 
             if (drawThorns && (i % 2 == 1) && i < segs) {
                 float side = ((i & 2) == 0) ? +1.0F : -1.0F;
-                float thornLen = 0.21F * (1.0F - t * 0.35F);
+                float thornLen = 0.24F * (1.0F - t * 0.30F);
                 float tx = curX + (perpX * side * 0.85F + dirX * 0.45F) * thornLen;
-                float ty = curY + 0.13F * (1.0F - t * 0.3F);
+                float ty = curY + 0.14F * (1.0F - t * 0.25F);
                 float tz = curZ + (perpZ * side * 0.85F + dirZ * 0.45F) * thornLen;
-                float bw = 0.030F;
+                float bw = 0.032F;
                 addSolidGradQuad(vc, mat,
                         curX - dirX * bw, curY, curZ - dirZ * bw,
                         curX + dirX * bw, curY, curZ + dirZ * bw,
                         tx, ty, tz, tx, ty, tz,
                         rLow, gLow, bLow, curA, RGB_SNOW_WHITE[0], RGB_SNOW_WHITE[1], RGB_SNOW_WHITE[2], curA);
+            }
+            // Nhánh dây leo phụ rẽ ngang tạo mạng dây gai phủ kín mặt vườn 10.5b
+            if (drawThorns && (i == 4 || i == 9) && i < segs) {
+                float fSide = (i == 4) ? swaySign : -swaySign;
+                float fLen = 1.15F + (i == 9 ? 0.45F : 0.0F);
+                float fx1 = curX + (perpX * fSide * 0.78F + dirX * 0.62F) * fLen;
+                float fy1 = curY + 0.08F;
+                float fz1 = curZ + (perpZ * fSide * 0.78F + dirZ * 0.62F) * fLen;
+                float fw = 0.024F;
+                addSolidGradQuad(vc, mat,
+                        curX, curY - fw, curZ, curX, curY + fw, curZ,
+                        fx1, fy1 + fw * 0.4F, fz1, fx1, fy1 - fw * 0.4F, fz1,
+                        rLow, gLow, bLow, curA, RGB_ICE_MIST[0], RGB_ICE_MIST[1], RGB_ICE_MIST[2], curA / 2);
             }
 
             prevX = curX; prevY = curY; prevZ = curZ;
@@ -427,67 +635,81 @@ final class BlueRoseSkillRenderer {
                 roseX = bx + Mth.cos(faceYaw) * 0.30F;
                 roseZ = bz + Mth.sin(faceYaw) * 0.30F;
             }
-            float baseSpinRad = faceYaw + age * 0.32F;
+            emitCrystalIceRose(mat, vc, roseX, roseY, roseZ, faceYaw, cr.outTiltRad,
+                    roseScale, bloomOpen, crimsonShift, fade, age, lowLod);
+        }
+    }
 
-            // Hệ trục trực chuẩn của bông hoa nghiêng tự nhiên 15° - 35° (0 pushPose!)
-            float co = Mth.cos(faceYaw), so = Mth.sin(faceYaw);
-            float ct = Mth.cos(cr.outTiltRad), st = Mth.sin(cr.outTiltRad);
-            float stemUx = co * st,  stemUy = ct,  stemUz = so * st;
-            float stemRx = co * ct,  stemRy = -st, stemRz = so * ct;
-            float stemFx = -so,      stemFy = 0.0F, stemFz = co;
+    /**
+     * Dựng 1 bông **Hoa Hồng Băng Pha Lê 3D** đầy đủ 5 lá đài băng nhọn + 3 tầng cánh cúp khum (5 + 6 + 7 cánh)
+     * với tương phản pha lê `#0D47A1 -> #00E5FF -> #FFFFFF` và chuyển sắc đỏ pha lê `#FF1744` ở 0.4s cuối!
+     */
+    private static void emitCrystalIceRose(Matrix4f mat, VertexConsumer vc,
+                                           float roseX, float roseY, float roseZ,
+                                           float faceYaw, float tiltRad,
+                                           float roseScale, float bloomOpen,
+                                           float crimsonShift, float fade, float age,
+                                           boolean compactLod) {
+        float baseSpinRad = faceYaw + age * 0.32F;
 
-            // Tương phản pha lê sắc nét: Tâm xanh sapphire đậm #0D47A1 -> Thân xanh ngọc #00E5FF -> Viền mép cánh trắng tuyết #FFFFFF!
-            int inR = Math.round(Mth.lerp(crimsonShift, RGB_SAPPHIRE[0], RGB_ROSE_CRIMSON[0]));
-            int inG = Math.round(Mth.lerp(crimsonShift, RGB_SAPPHIRE[1], RGB_ROSE_CRIMSON[1]));
-            int inB = Math.round(Mth.lerp(crimsonShift, RGB_SAPPHIRE[2], RGB_ROSE_CRIMSON[2]));
+        float co = Mth.cos(faceYaw), so = Mth.sin(faceYaw);
+        float ct = Mth.cos(tiltRad), st = Mth.sin(tiltRad);
+        float stemUx = co * st,  stemUy = ct,  stemUz = so * st;
+        float stemRx = co * ct,  stemRy = -st, stemRz = so * ct;
+        float stemFx = -so,      stemFy = 0.0F, stemFz = co;
 
-            int midR = Math.round(Mth.lerp(crimsonShift, RGB_ICE_CYAN[0], RGB_ROSE_CRIMSON[0]));
-            int midG = Math.round(Mth.lerp(crimsonShift, RGB_ICE_CYAN[1], RGB_ROSE_PINK[1]));
-            int midB = Math.round(Mth.lerp(crimsonShift, RGB_ICE_CYAN[2], RGB_ROSE_PINK[2]));
+        int inR = Math.round(Mth.lerp(crimsonShift, RGB_SAPPHIRE[0], RGB_ROSE_CRIMSON[0]));
+        int inG = Math.round(Mth.lerp(crimsonShift, RGB_SAPPHIRE[1], RGB_ROSE_CRIMSON[1]));
+        int inB = Math.round(Mth.lerp(crimsonShift, RGB_SAPPHIRE[2], RGB_ROSE_CRIMSON[2]));
 
-            int lipR = Math.round(Mth.lerp(crimsonShift * 0.32F, RGB_SNOW_WHITE[0], RGB_ROSE_CRIMSON[0]));
-            int lipG = Math.round(Mth.lerp(crimsonShift * 0.32F, RGB_SNOW_WHITE[1], RGB_ROSE_CRIMSON[1]));
-            int lipB = Math.round(Mth.lerp(crimsonShift * 0.32F, RGB_SNOW_WHITE[2], RGB_ROSE_CRIMSON[2]));
+        int midR = Math.round(Mth.lerp(crimsonShift, RGB_ICE_CYAN[0], RGB_ROSE_CRIMSON[0]));
+        int midG = Math.round(Mth.lerp(crimsonShift, RGB_ICE_CYAN[1], RGB_ROSE_PINK[1]));
+        int midB = Math.round(Mth.lerp(crimsonShift, RGB_ICE_CYAN[2], RGB_ROSE_PINK[2]));
 
-            int sepalA = Mth.clamp(Math.round(226.0F * fade), 0, 238);
-            int innerA = Mth.clamp(Math.round(240.0F * fade), 0, 248);
-            int midA   = Mth.clamp(Math.round(228.0F * fade), 0, 238);
-            int outerA = Mth.clamp(Math.round(218.0F * fade), 0, 232);
+        int lipR = Math.round(Mth.lerp(crimsonShift * 0.32F, RGB_SNOW_WHITE[0], RGB_ROSE_CRIMSON[0]));
+        int lipG = Math.round(Mth.lerp(crimsonShift * 0.32F, RGB_SNOW_WHITE[1], RGB_ROSE_CRIMSON[1]));
+        int lipB = Math.round(Mth.lerp(crimsonShift * 0.32F, RGB_SNOW_WHITE[2], RGB_ROSE_CRIMSON[2]));
 
-            // 0. Đài hoa băng nhọn nhỏ (5 lá đài sắc nhọn + chén đế pha lê) nâng đỡ ngay bên dưới nụ hoa!
-            float calyxOff = -0.022F * roseScale;
-            emitPointedIceSepals(mat, vc,
-                    roseX + stemUx * calyxOff, roseY + stemUy * calyxOff, roseZ + stemUz * calyxOff,
-                    stemRx, stemRy, stemRz, stemUx, stemUy, stemUz, stemFx, stemFy, stemFz,
-                    baseSpinRad + 0.31F, 0.21F * roseScale, 0.052F * roseScale,
-                    inR, inG, inB, midR, midG, midB, lipR, lipG, lipB, sepalA, lowLod);
+        int sepalA = Mth.clamp(Math.round(226.0F * fade), 0, 238);
+        int innerA = Mth.clamp(Math.round(240.0F * fade), 0, 248);
+        int midA   = Mth.clamp(Math.round(228.0F * fade), 0, 238);
+        int outerA = Mth.clamp(Math.round(218.0F * fade), 0, 232);
 
-            // Tầng 1 (Nụ trong cùng): 5 cánh cúp khép sâu (#0D47A1 -> #00E5FF)
-            float h1 = 0.042F * roseScale;
-            emitTiltedCuppedRoseTier(mat, vc,
-                    roseX + stemUx * h1, roseY + stemUy * h1, roseZ + stemUz * h1,
-                    stemRx, stemRy, stemRz, stemUx, stemUy, stemUz, stemFx, stemFy, stemFz,
-                    5, baseSpinRad + 0.22F, Mth.lerp(bloomOpen, 12.0F, 26.0F) * Mth.DEG_TO_RAD,
-                    0.165F * roseScale, 0.082F * roseScale, 0.025F * roseScale,
-                    inR, inG, inB, inR, inG, inB, midR, midG, midB, innerA, lowLod);
+        // 0. Đài hoa băng nhọn nhỏ (5 lá đài sắc nhọn + chén đế pha lê)
+        float calyxOff = -0.022F * roseScale;
+        emitPointedIceSepals(mat, vc,
+                roseX + stemUx * calyxOff, roseY + stemUy * calyxOff, roseZ + stemUz * calyxOff,
+                stemRx, stemRy, stemRz, stemUx, stemUy, stemUz, stemFx, stemFy, stemFz,
+                baseSpinRad + 0.31F, 0.21F * roseScale, 0.052F * roseScale,
+                inR, inG, inB, midR, midG, midB, lipR, lipG, lipB, sepalA, compactLod);
 
-            // Tầng 2 (Tầng giữa): 6 cánh cúp xen kẽ (#0D47A1 -> #00E5FF -> viền #FFFFFF)
+        // Tầng 1 (Nụ trong cùng): 5 cánh cúp khép sâu (#0D47A1 -> #00E5FF)
+        float h1 = 0.042F * roseScale;
+        emitTiltedCuppedRoseTier(mat, vc,
+                roseX + stemUx * h1, roseY + stemUy * h1, roseZ + stemUz * h1,
+                stemRx, stemRy, stemRz, stemUx, stemUy, stemUz, stemFx, stemFy, stemFz,
+                5, baseSpinRad + 0.22F, Mth.lerp(bloomOpen, 12.0F, 26.0F) * Mth.DEG_TO_RAD,
+                0.165F * roseScale, 0.082F * roseScale, 0.025F * roseScale,
+                inR, inG, inB, inR, inG, inB, midR, midG, midB, innerA, compactLod);
+
+        // Tầng 2 (Tầng giữa): 6 cánh cúp xen kẽ (#0D47A1 -> #00E5FF -> viền #FFFFFF)
+        if (!compactLod) {
             float h2 = 0.020F * roseScale;
             emitTiltedCuppedRoseTier(mat, vc,
                     roseX + stemUx * h2, roseY + stemUy * h2, roseZ + stemUz * h2,
                     stemRx, stemRy, stemRz, stemUx, stemUy, stemUz, stemFx, stemFy, stemFz,
                     6, baseSpinRad + 0.56F, Mth.lerp(bloomOpen, 24.0F, 50.0F) * Mth.DEG_TO_RAD,
                     0.245F * roseScale, 0.118F * roseScale, 0.042F * roseScale,
-                    inR, inG, inB, midR, midG, midB, lipR, lipG, lipB, midA, lowLod);
-
-            // Tầng 3 (Cánh ngoài): 7 cánh xòe chuẩn đường kính 0.55 - 0.85b (#0D47A1 -> #00E5FF -> mép phát sáng #FFFFFF!)
-            emitTiltedCuppedRoseTier(mat, vc,
-                    roseX, roseY, roseZ,
-                    stemRx, stemRy, stemRz, stemUx, stemUy, stemUz, stemFx, stemFy, stemFz,
-                    7, baseSpinRad, Mth.lerp(bloomOpen, 36.0F, 76.0F) * Mth.DEG_TO_RAD,
-                    0.305F * roseScale, 0.145F * roseScale, 0.056F * roseScale,
-                    inR, inG, inB, midR, midG, midB, lipR, lipG, lipB, outerA, lowLod);
+                    inR, inG, inB, midR, midG, midB, lipR, lipG, lipB, midA, false);
         }
+
+        // Tầng 3 (Cánh ngoài): 7 cánh xòe rực rỡ (#0D47A1 -> #00E5FF -> mép phát sáng #FFFFFF!)
+        emitTiltedCuppedRoseTier(mat, vc,
+                roseX, roseY, roseZ,
+                stemRx, stemRy, stemRz, stemUx, stemUy, stemUz, stemFx, stemFy, stemFz,
+                compactLod ? 6 : 7, baseSpinRad, Mth.lerp(bloomOpen, 36.0F, 76.0F) * Mth.DEG_TO_RAD,
+                0.305F * roseScale, 0.145F * roseScale, 0.056F * roseScale,
+                inR, inG, inB, midR, midG, midB, lipR, lipG, lipB, outerA, compactLod);
     }
 
     /**
@@ -716,14 +938,14 @@ final class BlueRoseSkillRenderer {
                 }
             }
 
-            // B. 32 Mảnh Pha Lê Hình Thoi Nhỏ Trong Suốt (alpha 0.75 -> 0.0), xen lẫn mảnh đỏ pha lê từ hoa hồng vỡ!
+            // B. 48 Mảnh Pha Lê Hình Thoi Nhỏ Trong Suốt (alpha 0.75 -> 0.0) phủ khắp vòng 11.0b!
             float shardFade = 1.0F - SmoothAnimMath.smoothstep(Mth.clamp((age - 0.30F) / 0.70F, 0.0F, 1.0F));
             int shardA = Mth.clamp(Math.round(191.0F * shardFade), 0, 195);
             if (shardA > 2) {
                 float shardProg = SmoothAnimMath.easeOutQuart(age);
                 int shardStep = lowLod ? 2 : 1;
-                for (int i = 0; i < 32; i += shardStep) {
-                    float az = (Mth.TWO_PI * i) / 32.0F + (i % 3) * 0.14F;
+                for (int i = 0; i < 48; i += shardStep) {
+                    float az = (Mth.TWO_PI * i) / 48.0F + (i % 3) * 0.12F;
                     float elev = (12.0F + (i % 5) * 12.0F) * Mth.DEG_TO_RAD;
                     float dist = sh.maxRadius * (0.42F + (i % 5) * 0.14F) * shardProg;
                     float sx = bx + Mth.cos(az) * Mth.cos(elev) * dist;

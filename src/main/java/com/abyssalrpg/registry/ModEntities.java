@@ -7,8 +7,11 @@ import com.abyssalrpg.entity.mythic.CyclopsWardenBossEntity;
 import com.abyssalrpg.entity.mythic.FenrirBossEntity;
 import com.abyssalrpg.entity.mythic.HydraBossEntity;
 import com.abyssalrpg.entity.mythic.JormungandrBossEntity;
+import com.abyssalrpg.entity.mythic.KirinGolemEntity;
 import com.abyssalrpg.entity.mythic.LeviathanBossEntity;
 import com.abyssalrpg.entity.mythic.NightmareKnightBossEntity;
+import com.abyssalrpg.entity.mythic.WezaemonBossEntity;
+import com.abyssalrpg.entity.mythic.wezaemon.KirinMissileEntity;
 import com.abyssalrpg.entity.mythic.cinder.CinderDragonHitboxPartEntity;
 import com.abyssalrpg.entity.mythic.cinder.EternalFlareStreakEntity;
 import com.abyssalrpg.entity.mythic.hydra.HydraHitboxPartEntity;
@@ -21,6 +24,7 @@ import com.abyssalrpg.entity.vfx.EnergySlashEntity;
 import com.abyssalrpg.entity.vfx.LaserBeamEntity;
 import com.abyssalrpg.entity.vfx.MagicCircleEntity;
 import com.abyssalrpg.entity.vfx.PhantomTridentEntity;
+import com.abyssalrpg.entity.vfx.PhoenixFlameEntity;
 import com.abyssalrpg.entity.vfx.SeveredHydraHeadEntity;
 import com.abyssalrpg.entity.vfx.ShockwaveRingEntity;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -183,6 +187,37 @@ public final class ModEntities {
                     .updateInterval(2)
                     .build()
     );
+    public static final EntityType<WezaemonBossEntity> WEZAEMON_BOSS = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("wezaemon_boss"),
+            EntityType.Builder.of(WezaemonBossEntity::new, MobCategory.MONSTER)
+                    .sized(WezaemonBossEntity.HITBOX_WIDTH, WezaemonBossEntity.HITBOX_HEIGHT)
+                    .eyeHeight(WezaemonBossEntity.HITBOX_EYE_HEIGHT)
+                    .fireImmune()
+                    .clientTrackingRange(24)
+                    .updateInterval(2)
+                    .build()
+    );
+    public static final EntityType<KirinGolemEntity> KIRIN_GOLEM = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("kirin_golem"),
+            EntityType.Builder.of(KirinGolemEntity::new, MobCategory.MONSTER)
+                    .sized(2.4F, 4.6F)
+                    .eyeHeight(3.6F)
+                    .fireImmune()
+                    .clientTrackingRange(28)
+                    .updateInterval(2)
+                    .build()
+    );
+    public static final EntityType<KirinMissileEntity> KIRIN_MISSILE = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("kirin_missile"),
+            EntityType.Builder.of(KirinMissileEntity::new, MobCategory.MISC)
+                    .sized(0.45F, 0.45F)
+                    .noSave()
+                    .noSummon()
+                    .fireImmune()
+                    .clientTrackingRange(48)
+                    .updateInterval(1)
+                    .build()
+    );
 
     // 5 Custom 3D Rendered Boss Spell & VFX Entities
     public static final EntityType<MagicCircleEntity> MAGIC_CIRCLE = Registry.register(
@@ -225,6 +260,17 @@ public final class ModEntities {
                     .updateInterval(1)
                     .build()
     );
+    public static final EntityType<PhoenixFlameEntity> PHOENIX_FLAME = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, AbyssalRpgMod.id("phoenix_flame"),
+            EntityType.Builder.<PhoenixFlameEntity>of(PhoenixFlameEntity::new, MobCategory.MISC)
+                    .sized(1.2f, 1.2f)
+                    .noSave()
+                    .noSummon()
+                    .fireImmune()
+                    .clientTrackingRange(96)
+                    .updateInterval(1)
+                    .build()
+    );
 
     public static void init() {
         FabricDefaultAttributeRegistry.register(CINDER_DRAGON, CinderDragonBossEntity.createBossAttributes());
@@ -235,6 +281,8 @@ public final class ModEntities {
         FabricDefaultAttributeRegistry.register(CERBERUS, CerberusBossEntity.createBossAttributes());
         FabricDefaultAttributeRegistry.register(NIGHTMARE_KNIGHT, NightmareKnightBossEntity.createBossAttributes());
         FabricDefaultAttributeRegistry.register(CYCLOPS_WARDEN, CyclopsWardenBossEntity.createBossAttributes());
+        FabricDefaultAttributeRegistry.register(WEZAEMON_BOSS, WezaemonBossEntity.createBossAttributes());
+        FabricDefaultAttributeRegistry.register(KIRIN_GOLEM, KirinGolemEntity.createBossAttributes());
     }
 
     private ModEntities() {}

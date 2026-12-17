@@ -12,6 +12,8 @@ import com.abyssalrpg.registry.ModSounds;
 import com.abyssalrpg.util.SmoothAnimMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
@@ -20,6 +22,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -35,11 +38,14 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -69,7 +75,8 @@ public final class KiritoDualBladesHandler {
     public static final long SOLO_COMBO_WINDOW_TICKS = 45L;        // 2.25s
     public static final long SOLO_FINISHER_RECOVERY_TICKS = 20L;   // 1.00s sau Hit 5
 
-    public static final long PERFECT_PARRY_WINDOW_TICKS = 5L;
+    public static final long PERFECT_PARRY_WINDOW_TICKS = 7L;      // 0.35s responsive Perfect Parry window!
+    public static final int PERFECT_PARRY_HITSTOP_TICKS = 4;       // 0.20s impact hit-stop frame
     public static final long PARRY_COOLDOWN_TICKS = 24L;           // 1.20s chống spam Parry
     public static final long PARRY_CDR_REDUCE_TICKS = 30L;         // -1.50s hồi chiêu [RMB]/[R] khi Perfect Parry!
 
@@ -85,10 +92,24 @@ public final class KiritoDualBladesHandler {
     private static final int STARBURST_TOTAL_TICKS = 18;           // 0.90s = 2t lao áp sát + 13t 16 liên trảm (1-2 hit/t) + 3t chốt hạ X!
     private static final int ECLIPSE_TOTAL_TICKS = 22;             // 1.10s = 2t lao áp sát + 27 liên trảm siêu tốc + chốt hạ bổ chéo kép @t20-22!
 
-    // Passives & Buffs
-    private static final int MEMORY_MAX_STACKS = 10;
-    private static final long MEMORY_DURATION_TICKS = 120L;        // 6.0s
-    private static final float MEMORY_BONUS_PER_STACK = 0.03F;     // +3%/stack -> max +30%
+    // Passives & Buffs — Energy Absorption Scaling (0..100 pts / 0..10 stacks, 3 Tiers)
+    public static final int ABSORPTION_MAX_POINTS = 100;
+    public static final int ABSORPTION_TIER1_MIN = 30;             // 30-59%: +20% ATK, +1.0 HP/s, +4 Armor
+    public static final int ABSORPTION_TIER2_MIN = 60;             // 60-89%: +45% ATK, +2.0 HP/s, +8 Armor, -15% dmg
+    public static final int ABSORPTION_TIER3_MIN = 90;             // 90-100%: +80% ATK, +4.0 HP/s + kill heal, +12 Armor, -25% dmg, +50% KB res, +25% diamond waves
+    private static final long ABSORPTION_DECAY_DELAY_TICKS = 400L; // 20.0s out of combat before slow decay
+    private static final long ABSORPTION_DECAY_INTERVAL_TICKS = 20L; // -2 pts/sec after 20s out of combat
+    private static final int ABSORPTION_DECAY_AMOUNT = 2;
+    private static final int ABSORPTION_PER_MELEE_HIT = 5;
+    private static final int ABSORPTION_PER_DIAMOND_WAVE_HIT = 6;
+    private static final int ABSORPTION_PER_KILL = 15;
+    private static final int ABSORPTION_PER_FLORA = 2;
+    private static final int ABSORPTION_MAX_FLORA_PER_CAST = 18;
+
+    // Dual-Wield `bt5` 5-Minute Wing Flight Synergy
+    public static final long WING_FLIGHT_DURATION_TICKS = 6000L;   // 5 minutes = 300s = 6000 ticks
+    private static final long WING_FLIGHT_TOGGLE_DEBOUNCE = 10L;
+
     private static final float NIGHT_SKY_BASE_PIERCE = 0.25F;      // 25% armor pierce
     private static final float VORPAL_STRIKE_PIERCE = 0.50F;       // 50% armor pierce
     private static final float STARBURST_PIERCE = 0.40F;           // 40% armor pierce
@@ -121,10 +142,31 @@ public final class KiritoDualBladesHandler {
     // Attribute modifiers
     private static final ResourceLocation DUAL_BLADES_AS_ID = AbyssalRpgMod.id("kirito_dual_blades_attack_speed");
     private static final ResourceLocation INCARNATION_MS_ID = AbyssalRpgMod.id("kirito_incarnation_move_speed");
+    private static final ResourceLocation ABSORB_ATK_ID = AbyssalRpgMod.id("night_sky_absorption_attack_damage");
+    private static final ResourceLocation ABSORB_ARMOR_ID = AbyssalRpgMod.id("night_sky_absorption_armor");
+    private static final ResourceLocation ABSORB_KB_RES_ID = AbyssalRpgMod.id("night_sky_absorption_knockback_resistance");
+
     private static final AttributeModifier DUAL_BLADES_AS_MOD = new AttributeModifier(
             DUAL_BLADES_AS_ID, 0.25, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
     private static final AttributeModifier INCARNATION_MS_MOD = new AttributeModifier(
             INCARNATION_MS_ID, 0.20, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+
+    private static final AttributeModifier ABSORB_ATK_T1 = new AttributeModifier(
+            ABSORB_ATK_ID, 0.20, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+    private static final AttributeModifier ABSORB_ATK_T2 = new AttributeModifier(
+            ABSORB_ATK_ID, 0.45, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+    private static final AttributeModifier ABSORB_ATK_T3 = new AttributeModifier(
+            ABSORB_ATK_ID, 0.80, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+
+    private static final AttributeModifier ABSORB_ARMOR_T1 = new AttributeModifier(
+            ABSORB_ARMOR_ID, 4.0, AttributeModifier.Operation.ADD_VALUE);
+    private static final AttributeModifier ABSORB_ARMOR_T2 = new AttributeModifier(
+            ABSORB_ARMOR_ID, 8.0, AttributeModifier.Operation.ADD_VALUE);
+    private static final AttributeModifier ABSORB_ARMOR_T3 = new AttributeModifier(
+            ABSORB_ARMOR_ID, 12.0, AttributeModifier.Operation.ADD_VALUE);
+
+    private static final AttributeModifier ABSORB_KB_RES_T3 = new AttributeModifier(
+            ABSORB_KB_RES_ID, 0.50, AttributeModifier.Operation.ADD_VALUE);
 
     private static final Map<UUID, ActiveSkill> ACTIVE = new HashMap<>();
     private static final Map<UUID, PlayerBuffState> PLAYER_BUFFS = new HashMap<>();
@@ -137,8 +179,20 @@ public final class KiritoDualBladesHandler {
     private KiritoDualBladesHandler() {}
 
     private static final class PlayerBuffState {
-        int memoryStacks = 0;
-        long memoryExpireTick = -1L;
+        int absorptionPoints = 0;               // 0..100 Absorption Points (0..10 Stacks)
+        long lastAbsorptionCombatTick = -1000L; // Refreshed on combat/absorption; decays after 20s (400t)
+        long lastAbsorptionDecayTick = -1000L;
+        int lastSyncedAbsorption = -1;
+        int lastSyncedTier = -1;
+        int lastSyncedFlightFlag = -1;
+        float regenAccumulator = 0.0F;
+
+        // Dual-Wield `bt5` 5-Minute Wing Flight Synergy
+        long wingFlightUntilTick = -1L;
+        long lastFlightToggleTick = -100L;
+        int flightLockedTier = 0;               // Locked Tier 2/3 carried over when activating flight at >= 60%
+        boolean grantedFlightAbility = false;
+
         long incarnationUntilTick = -1L;
         int dualComboNextStep = 0;
         long lastDualSwingTick = -100L;
@@ -273,9 +327,30 @@ public final class KiritoDualBladesHandler {
     public static void onPlayerDisconnect(ServerPlayer player) {
         UUID id = player.getUUID();
         ACTIVE.remove(id);
-        PLAYER_BUFFS.remove(id);
+        PlayerBuffState st = PLAYER_BUFFS.remove(id);
+        if (st != null && st.grantedFlightAbility) {
+            revokeWingFlightAbility(player);
+        }
         removeTransientModifier(player, Attributes.ATTACK_SPEED, DUAL_BLADES_AS_ID);
         removeTransientModifier(player, Attributes.MOVEMENT_SPEED, INCARNATION_MS_ID);
+        removeTransientModifier(player, Attributes.ATTACK_DAMAGE, ABSORB_ATK_ID);
+        removeTransientModifier(player, Attributes.ARMOR, ABSORB_ARMOR_ID);
+        removeTransientModifier(player, Attributes.KNOCKBACK_RESISTANCE, ABSORB_KB_RES_ID);
+    }
+
+    public static void onPlayerRespawn(ServerPlayer player) {
+        PlayerBuffState st = PLAYER_BUFFS.get(player.getUUID());
+        if (st != null) {
+            st.wingFlightUntilTick = -1L;
+            st.flightLockedTier = 0;
+            st.grantedFlightAbility = false;
+            st.lastSyncedAbsorption = -1;
+            st.lastSyncedTier = -1;
+            st.lastSyncedFlightFlag = -1;
+        }
+        removeTransientModifier(player, Attributes.ATTACK_DAMAGE, ABSORB_ATK_ID);
+        removeTransientModifier(player, Attributes.ARMOR, ABSORB_ARMOR_ID);
+        removeTransientModifier(player, Attributes.KNOCKBACK_RESISTANCE, ABSORB_KB_RES_ID);
     }
 
     // =========================================================================
@@ -327,6 +402,46 @@ public final class KiritoDualBladesHandler {
     public static void triggerParryCooldown(ServerPlayer sp, long now) {
         PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
         st.parryCooldownUntilTick = Math.max(st.parryCooldownUntilTick, now + PARRY_COOLDOWN_TICKS);
+    }
+
+    /**
+     * Emits high-impact **Perfect Parry** juice directly at the crossed blade intersection (`clashPos`):
+     * - Bright gold-cyan sigil flash (`SKILL_PARRY_FLASH`)
+     * - Metallic clash sparks (`ELECTRIC_SPARK` + `CRIT` + `GLOW`)
+     * - Layered bell + steel sword-ring SFX (`KATANA_PARRY` + `BELL_BLOCK` + `ANVIL_PLACE` + `AMETHYST_BLOCK_CHIME`)
+     * - Brief `0.2s` (`4-tick`) hit-stop impact frame (`SKILL_HITSTOP`)!
+     */
+    public static void emitPerfectParryImpactEffects(ServerPlayer player, ServerLevel level,
+                                                     Vec3 clashPos, boolean twinBlades, boolean nightSkyMain) {
+        // Metallic clash sparks + radiant gold-cyan motes at the blade crossing point
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, clashPos.x, clashPos.y, clashPos.z,
+                22, 0.26, 0.24, 0.26, 0.24);
+        level.sendParticles(ParticleTypes.CRIT, clashPos.x, clashPos.y, clashPos.z,
+                14, 0.22, 0.22, 0.22, 0.28);
+        level.sendParticles(ParticleTypes.GLOW, clashPos.x, clashPos.y, clashPos.z,
+                8, 0.18, 0.18, 0.18, 0.06);
+
+        // Layered sword-ring + resonant bell chime SFX
+        level.playSound(null, clashPos.x, clashPos.y, clashPos.z,
+                ModSounds.KATANA_PARRY, SoundSource.PLAYERS, 1.22F, nightSkyMain ? 1.22F : 1.34F);
+        level.playSound(null, clashPos.x, clashPos.y, clashPos.z,
+                SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 1.15F, 1.65F);
+        level.playSound(null, clashPos.x, clashPos.y, clashPos.z,
+                SoundEvents.ANVIL_PLACE, SoundSource.PLAYERS, 0.55F, 1.88F);
+        level.playSound(null, clashPos.x, clashPos.y, clashPos.z,
+                SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.90F, 1.78F);
+
+        // Trigger gold-cyan sigil flash & 8-ray clash burst at the crossed blades
+        ModNetworking.sendKiritoSkillVfxNearby(level, clashPos, new KiritoSkillVfxPayload(
+                player.getId(), KiritoSkillVfxPayload.SKILL_PARRY_FLASH, (byte) (twinBlades ? 1 : 0),
+                clashPos.x, clashPos.y, clashPos.z, player.getYRot(), player.getXRot(),
+                nightSkyMain ? KiritoSkillVfxPayload.STYLE_NIGHT_SKY : KiritoSkillVfxPayload.STYLE_BLUE_ROSE,
+                twinBlades ? KiritoSkillVfxPayload.STYLE_BLUE_ROSE : KiritoSkillVfxPayload.STYLE_NIGHT_SKY));
+
+        // 0.20s (4-tick) hit-stop impact frame on player's parry/deflect animation
+        ModNetworking.sendKiritoSkillVfxNearby(level, clashPos, new KiritoSkillVfxPayload(
+                player.getId(), KiritoSkillVfxPayload.SKILL_HITSTOP, (byte) PERFECT_PARRY_HITSTOP_TICKS,
+                clashPos.x, clashPos.y, clashPos.z, 0.0F, 0.0F, (byte) 0, (byte) 0));
     }
 
     /** Perfect Parry thành công: giảm ngay `1.5s` (`30 ticks`) hồi chiêu cho cả `[RMB]` và `[R]`! */
@@ -506,24 +621,424 @@ public final class KiritoDualBladesHandler {
     }
 
     // =========================================================================
-    // 3. PASSIVES: MEMORY ABSORPTION, ETERNAL ICE RESONANCE & INCARNATION
+    // 3. ENERGY ABSORPTION SCALING (0-100 / 3 TIERS), DIAMOND WAVES & WING FLIGHT
     // =========================================================================
 
-    public static float getMemoryDamageMultiplier(ServerPlayer sp, long now) {
-        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
-        if (st == null || st.memoryStacks <= 0 || now > st.memoryExpireTick) {
-            return 1.0F;
+    public static boolean isHoldingNightSkyAnywhere(@Nullable Player player) {
+        if (player == null) {
+            return false;
         }
-        return 1.0F + st.memoryStacks * MEMORY_BONUS_PER_STACK;
+        return player.getMainHandItem().is(ModItems.NIGHT_SKY_BLADE)
+                || player.getOffhandItem().is(ModItems.NIGHT_SKY_BLADE);
+    }
+
+    public static int computeAbsorptionTier(int points) {
+        if (points >= ABSORPTION_TIER3_MIN) return 3;
+        if (points >= ABSORPTION_TIER2_MIN) return 2;
+        if (points >= ABSORPTION_TIER1_MIN) return 1;
+        return 0;
+    }
+
+    public static boolean isWingFlightActive(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        return st != null && now <= st.wingFlightUntilTick;
+    }
+
+    /**
+     * Trả về cấp Hấp Thụ hiệu lực (`0..3`):
+     * - Khi cầm `night_sky_blade`: lấy theo % Hấp Thụ hiện tại (`30/60/90%`).
+     * - Khi đang kích hoạt **Bay Cánh Song Kiếm 5 phút (`bt5`)**: giữ nguyên tối thiểu cấp đã khóa (`flightLockedTier` >= 2)
+     *   trong suốt toàn bộ thời gian bay!
+     */
+    public static int getEffectiveAbsorptionTier(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        if (st == null) {
+            return 0;
+        }
+        boolean flying = now <= st.wingFlightUntilTick;
+        boolean holdingNightSky = isHoldingNightSkyAnywhere(sp);
+        if (!holdingNightSky && !flying) {
+            return 0;
+        }
+        int baseTier = holdingNightSky ? computeAbsorptionTier(st.absorptionPoints) : 0;
+        if (flying && st.flightLockedTier > 0) {
+            if (baseTier > st.flightLockedTier) {
+                st.flightLockedTier = baseTier;
+            }
+            return Math.max(baseTier, st.flightLockedTier);
+        }
+        return baseTier;
+    }
+
+    /**
+     * Sát thương đòn đánh & kỹ năng đã được cộng trực tiếp qua `AttributeModifier` trên `Attributes.ATTACK_DAMAGE`
+     * (`+20% / +45% / +80%` theo Tier 1 / 2 / 3), nên trả về `1.0F` để tránh cộng dồn sai tỷ lệ!
+     */
+    public static float getMemoryDamageMultiplier(ServerPlayer sp, long now) {
+        return 1.0F;
+    }
+
+    /** Giảm sát thương nhận vào theo cấp Hấp Thụ: Tier 2 = -15%, Tier 3 = -25% (gọi từ `LivingEntityMixin`). */
+    public static float applyAbsorptionDamageReduction(LivingEntity victim, @Nullable DamageSource source, float damage) {
+        if (damage <= 0.0F || !(victim instanceof ServerPlayer sp) || !(sp.level() instanceof ServerLevel sl)) {
+            return damage;
+        }
+        if (source != null && source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return damage;
+        }
+        int tier = getEffectiveAbsorptionTier(sp, sl.getGameTime());
+        if (tier >= 3) {
+            return damage * 0.75F; // +25% incoming damage reduction
+        }
+        if (tier == 2) {
+            return damage * 0.85F; // +15% incoming damage reduction
+        }
+        return damage;
+    }
+
+    public static void addAbsorptionPoints(ServerPlayer sp, long now, int delta) {
+        if (delta <= 0 || !isHoldingNightSkyAnywhere(sp)) {
+            return;
+        }
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        int prevTier = getEffectiveAbsorptionTier(sp, now);
+        st.absorptionPoints = Mth.clamp(st.absorptionPoints + delta, 0, ABSORPTION_MAX_POINTS);
+        st.lastAbsorptionCombatTick = now;
+        st.lastAbsorptionDecayTick = now;
+        if (now <= st.wingFlightUntilTick) {
+            int curTier = computeAbsorptionTier(st.absorptionPoints);
+            if (curTier >= 2 && curTier > st.flightLockedTier) {
+                st.flightLockedTier = curTier;
+            }
+        }
+        syncPlayerAttributes(sp, now);
+        int nextTier = getEffectiveAbsorptionTier(sp, now);
+        if (nextTier > prevTier && sp.level() instanceof ServerLevel sl) {
+            sl.playSound(null, sp.getX(), sp.getY() + 1.1, sp.getZ(),
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.25F + nextTier * 0.22F);
+        }
+        syncAbsorptionToClients(sp, now, false);
     }
 
     public static void onNightSkyHit(ServerPlayer sp, long now) {
-        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
-        if (now > st.memoryExpireTick) {
-            st.memoryStacks = 0;
+        addAbsorptionPoints(sp, now, ABSORPTION_PER_MELEE_HIT);
+    }
+
+    /** Hấp thụ năng lượng khi kết liễu mục tiêu (+15% Absorption + hồi máu bùng nổ ở Tầng Tối Đa Tier 3!). */
+    public static void onEntityKilled(LivingEntity killed, DamageSource source) {
+        if (killed == null || source == null || !(source.getEntity() instanceof ServerPlayer sp)) {
+            return;
         }
-        st.memoryStacks = Math.min(MEMORY_MAX_STACKS, st.memoryStacks + 1);
-        st.memoryExpireTick = now + MEMORY_DURATION_TICKS;
+        if (!(sp.level() instanceof ServerLevel sl) || !sp.isAlive() || killed == sp) {
+            return;
+        }
+        if (!isHoldingNightSkyAnywhere(sp) && !isWingFlightActive(sp, sl.getGameTime())) {
+            return;
+        }
+        long now = sl.getGameTime();
+        addAbsorptionPoints(sp, now, ABSORPTION_PER_KILL);
+        int tier = getEffectiveAbsorptionTier(sp, now);
+        if (tier >= 3) {
+            float burstHeal = 4.0F + sp.getMaxHealth() * 0.10F;
+            sp.heal(burstHeal);
+            sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.85F, 1.45F);
+            ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                    sp.getId(), KiritoSkillVfxPayload.SKILL_DRAIN_STREAM, (byte) 18,
+                    killed.getX(), killed.getY() + killed.getBbHeight() * 0.5, killed.getZ(),
+                    sp.getYRot(), killed.getBbHeight(),
+                    KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_GOLD_STEEL));
+        }
+    }
+
+    /**
+     * Hút năng lượng tự nhiên từ cây cỏ/hoa lá xung quanh (`R = 6` block) khi kích hoạt kỹ năng của Night-Sky Blade:
+     * +2 điểm/khối thực vật (tối đa +18 điểm/lần cast) kèm tia năng lượng hội tụ về thanh kiếm!
+     */
+    public static void absorbNearbyFloraEnergy(ServerPlayer sp, ServerLevel sl, long now) {
+        if (!isHoldingNightSkyAnywhere(sp)) {
+            return;
+        }
+        BlockPos origin = sp.blockPosition();
+        int gained = 0;
+        int streamsSent = 0;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        outer:
+        for (int dy = -2; dy <= 4; dy++) {
+            for (int dx = -6; dx <= 6; dx += 2) {
+                for (int dz = -6; dz <= 6; dz += 2) {
+                    if (dx * dx + dz * dz > 36) {
+                        continue;
+                    }
+                    cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
+                    BlockState bs = sl.getBlockState(cursor);
+                    if (isEnergyFlora(bs)) {
+                        gained += ABSORPTION_PER_FLORA;
+                        if (streamsSent < 4) {
+                            streamsSent++;
+                            ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                                    sp.getId(), KiritoSkillVfxPayload.SKILL_DRAIN_STREAM, (byte) 20,
+                                    cursor.getX() + 0.5, cursor.getY() + 0.5, cursor.getZ() + 0.5,
+                                    sp.getYRot(), 0.9F,
+                                    KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_GOLD_STEEL));
+                        }
+                        if (gained >= ABSORPTION_MAX_FLORA_PER_CAST) {
+                            break outer;
+                        }
+                    }
+                }
+            }
+        }
+        if (gained > 0) {
+            addAbsorptionPoints(sp, now, gained);
+        }
+    }
+
+    private static boolean isEnergyFlora(BlockState bs) {
+        if (bs.isAir()) {
+            return false;
+        }
+        return bs.is(BlockTags.LEAVES)
+                || bs.is(BlockTags.FLOWERS)
+                || bs.is(BlockTags.CROPS)
+                || bs.is(BlockTags.SAPLINGS)
+                || bs.is(Blocks.SHORT_GRASS)
+                || bs.is(Blocks.TALL_GRASS)
+                || bs.is(Blocks.FERN)
+                || bs.is(Blocks.LARGE_FERN)
+                || bs.is(Blocks.VINE)
+                || bs.is(Blocks.MOSS_BLOCK)
+                || bs.is(Blocks.MOSS_CARPET)
+                || bs.is(Blocks.AZALEA)
+                || bs.is(Blocks.FLOWERING_AZALEA);
+    }
+
+    /**
+     * Phóng **4 Sóng Chém Kim Cương Bao Quanh (`4 Surrounding Diamond Slash Waves`)** từ `night_sky_blade`:
+     * - Quét 4 hướng bao quanh người chơi (`0° / 90° / 180° / 270°` xoay theo `player.getYRot()`).
+     * - Mỗi kẻ địch trúng sóng hồi `+6` điểm Hấp Thụ (`ABSORPTION_PER_DIAMOND_WAVE_HIT`).
+     * - Ở **Tier 3 (`90–100%` Max Absorption)**: phóng to bán kính & VFX của cả 4 sóng thêm **`+25%`**!
+     */
+    public static void castFourDiamondSlashWaves(ServerPlayer sp, ServerLevel sl, long now, float damageMult) {
+        if (!isHoldingNightSkyAnywhere(sp)) {
+            return;
+        }
+        int tier = getEffectiveAbsorptionTier(sp, now);
+        boolean enlarged = (tier >= 3);
+        double scale = enlarged ? 1.25 : 1.00;
+        double range = 5.2 * scale;
+        double halfWidth = 1.45 * scale;
+        float dmg = (float) (sp.getAttributeValue(Attributes.ATTACK_DAMAGE) * damageMult);
+
+        Vec3 center = sp.position().add(0.0, 1.05, 0.0);
+        AABB box = new AABB(center.x - range - 1.0, center.y - 1.8, center.z - range - 1.0,
+                center.x + range + 1.0, center.y + 2.4, center.z + range + 1.0);
+        List<LivingEntity> candidates = sl.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != sp && e.isAlive() && !e.isAlliedTo(sp));
+
+        float baseYawRad = sp.getYRot() * Mth.DEG_TO_RAD;
+        int totalHits = 0;
+        for (int w = 0; w < 4; w++) {
+            float ang = baseYawRad + (w * Mth.HALF_PI) + (Mth.HALF_PI * 0.5F);
+            double dx = -Mth.sin(ang);
+            double dz = Mth.cos(ang);
+            for (LivingEntity target : candidates) {
+                if (!target.isAlive()) {
+                    continue;
+                }
+                double rx = target.getX() - center.x;
+                double rz = target.getZ() - center.z;
+                double proj = rx * dx + rz * dz;
+                if (proj < 0.2 || proj > range + 0.5) {
+                    continue;
+                }
+                double perp = Math.abs(rx * dz - rz * dx);
+                if (perp <= halfWidth + target.getBbWidth() * 0.5) {
+                    dealPiercingHit(sp, target, dmg, NIGHT_SKY_BASE_PIERCE, 0);
+                    target.push(dx * 0.36, 0.14, dz * 0.36);
+                    target.hurtMarked = true;
+                    totalHits++;
+                }
+            }
+        }
+        if (totalHits > 0) {
+            addAbsorptionPoints(sp, now, totalHits * ABSORPTION_PER_DIAMOND_WAVE_HIT);
+        }
+
+        boolean twin = isKiritoTwinBlades(sp);
+        byte scalePct = (byte) (enlarged ? 125 : 100);
+        ModNetworking.sendKiritoSkillVfxNearby(sl, center, new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_DIAMOND_WAVES, scalePct,
+                center.x, center.y, center.z, sp.getYRot(), (float) tier,
+                KiritoSkillVfxPayload.STYLE_NIGHT_SKY,
+                twin ? KiritoSkillVfxPayload.STYLE_BLUE_ROSE : KiritoSkillVfxPayload.STYLE_NIGHT_SKY));
+
+        // Bắn hạt sóng kim cương tím đậm & băng lam rõ nét dọc 4 hướng xung quanh nhân vật!
+        DustParticleOptions violetDust = new DustParticleOptions(new Vector3f(0.56F, 0.18F, 0.96F), enlarged ? 1.15F : 0.95F);
+        DustParticleOptions iceDust = new DustParticleOptions(new Vector3f(0.18F, 0.88F, 1.00F), enlarged ? 1.10F : 0.92F);
+        for (int w = 0; w < 4; w++) {
+            float ang = baseYawRad + (w * Mth.HALF_PI) + (Mth.HALF_PI * 0.5F);
+            double dx = -Mth.sin(ang);
+            double dz = Mth.cos(ang);
+            double rx = dz;
+            double rz = -dx;
+            DustParticleOptions waveDust = (twin && (w & 1) == 1) ? iceDust : violetDust;
+            for (int step = 1; step <= 4; step++) {
+                double d = (1.1 + step * 1.05) * scale;
+                double lateral = (step == 2 || step == 3) ? 0.65 * scale : 0.25 * scale;
+                sl.sendParticles(waveDust, center.x + dx * d, center.y + 0.05, center.z + dz * d,
+                        3, 0.12, 0.14, 0.12, 0.02);
+                sl.sendParticles(waveDust, center.x + dx * d + rx * lateral, center.y + 0.05, center.z + dz * d + rz * lateral,
+                        1, 0.06, 0.08, 0.06, 0.01);
+                sl.sendParticles(waveDust, center.x + dx * d - rx * lateral, center.y + 0.05, center.z + dz * d - rz * lateral,
+                        1, 0.06, 0.08, 0.06, 0.01);
+            }
+            sl.sendParticles(ParticleTypes.END_ROD, center.x + dx * (2.6 * scale), center.y + 0.10, center.z + dz * (2.6 * scale),
+                    3, 0.28, 0.18, 0.28, 0.04);
+        }
+        sl.playSound(null, center.x, center.y, center.z,
+                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0F, enlarged ? 0.92F : 1.12F);
+    }
+
+    /**
+     * Kỹ năng Song Kiếm **`bt5` (Mouse Button 5): Đôi Cánh Bay 5 Phút (`Dual-Wield 5-Minute Wing Flight`)**:
+     * - Nếu kích hoạt khi **Hấp Thụ >= 60% (Tier 2 hoặc Tier 3)** -> giữ trọn toàn bộ chỉ số Công / Hồi Máu / Thủ
+     *   suốt 5 phút bay và cường hóa hào quang đôi cánh nhị nguyên Ánh Sao Tím + Băng Lam!
+     */
+    public static boolean tryToggleDualWingFlight(ServerPlayer sp, ServerLevel sl) {
+        long now = sl.getGameTime();
+        PlayerBuffState st = PLAYER_BUFFS.computeIfAbsent(sp.getUUID(), id -> new PlayerBuffState());
+        if (now - st.lastFlightToggleTick < WING_FLIGHT_TOGGLE_DEBOUNCE) {
+            return false;
+        }
+        st.lastFlightToggleTick = now;
+
+        // Nếu đang bay -> nhấn `bt5` lần nữa để hạ cánh / tắt chủ động
+        if (now <= st.wingFlightUntilTick) {
+            endDualWingFlight(sp, sl, st, now, true);
+            return true;
+        }
+
+        if (!isKiritoTwinBlades(sp)) {
+            st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 24L);
+            sp.displayClientMessage(Component.literal("✦ Cần Song Kiếm (Night-Sky + Blue Rose) để mở Đôi Cánh Bay!")
+                    .withStyle(ChatFormatting.YELLOW), true);
+            return false;
+        }
+
+        // Tombguard's Oath Equalizer Field disables modded flight inside Wezaemon's 34-block barrier!
+        if (com.abyssalrpg.structure.WezaemonArenaManager.isPlayerEqualized(sp)) {
+            st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 24L);
+            sp.displayClientMessage(Component.literal("⚖ Tombguard's Oath suppresses flight inside Wezaemon's barrier!")
+                    .withStyle(ChatFormatting.AQUA), true);
+            return false;
+        }
+
+        // Hút năng lượng tự nhiên xung quanh ngay lúc mở cánh!
+        absorbNearbyFloraEnergy(sp, sl, now);
+
+        int currentTier = computeAbsorptionTier(st.absorptionPoints);
+        st.wingFlightUntilTick = now + WING_FLIGHT_DURATION_TICKS;
+        st.flightLockedTier = (currentTier >= 2) ? currentTier : 0; // Carry-over Tier 2/3 khi >= 60%!
+        st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 30L);
+
+        grantWingFlightAbility(sp, st);
+        sp.setDeltaMovement(sp.getDeltaMovement().x, Math.max(sp.getDeltaMovement().y, 0.55), sp.getDeltaMovement().z);
+        sp.hurtMarked = true;
+
+        syncPlayerAttributes(sp, now);
+        syncAbsorptionToClients(sp, now, true);
+        broadcastWingFlightSync(sl, sp, WING_FLIGHT_DURATION_TICKS, st.flightLockedTier);
+
+        sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.05F, 1.38F);
+        sl.playSound(null, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.95F, 1.65F);
+
+        if (st.flightLockedTier >= 2) {
+            sp.displayClientMessage(Component.empty()
+                    .append(Component.literal("✦ ").withStyle(ChatFormatting.GOLD))
+                    .append(Component.literal("ĐÔI CÁNH SONG KIẾM (5 PHÚT) · CỘNG HƯỞNG HẤP THỤ TIER " + st.flightLockedTier)
+                            .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD))
+                    .append(Component.literal(" ✦").withStyle(ChatFormatting.AQUA)), true);
+        } else {
+            sp.displayClientMessage(Component.empty()
+                    .append(Component.literal("✦ ").withStyle(ChatFormatting.AQUA))
+                    .append(Component.literal("ĐÔI CÁNH SONG KIẾM — BAY 5 PHÚT")
+                            .withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD))
+                    .append(Component.literal(" ✦").withStyle(ChatFormatting.LIGHT_PURPLE)), true);
+        }
+        return true;
+    }
+
+    private static void grantWingFlightAbility(ServerPlayer sp, PlayerBuffState st) {
+        if (!sp.isCreative() && !sp.isSpectator()) {
+            sp.getAbilities().mayfly = true;
+            sp.getAbilities().flying = true;
+            sp.onUpdateAbilities();
+            st.grantedFlightAbility = true;
+        }
+    }
+
+    private static void revokeWingFlightAbility(ServerPlayer sp) {
+        if (!sp.isCreative() && !sp.isSpectator()) {
+            sp.getAbilities().mayfly = false;
+            sp.getAbilities().flying = false;
+            sp.onUpdateAbilities();
+            sp.fallDistance = 0.0F;
+        }
+    }
+
+    private static void endDualWingFlight(ServerPlayer sp, ServerLevel sl, PlayerBuffState st, long now, boolean manual) {
+        st.wingFlightUntilTick = -1L;
+        st.flightLockedTier = 0;
+        if (st.grantedFlightAbility) {
+            st.grantedFlightAbility = false;
+            revokeWingFlightAbility(sp);
+        }
+        syncPlayerAttributes(sp, now);
+        syncAbsorptionToClients(sp, now, true);
+        broadcastWingFlightSync(sl, sp, 0L, 0);
+        st.bannerHoldUntilTick = Math.max(st.bannerHoldUntilTick, now + 20L);
+        sp.displayClientMessage(Component.literal(manual
+                ? "✦ Đã thu Đôi Cánh Song Kiếm."
+                : "✦ Hết thời gian Đôi Cánh Song Kiếm (5 phút).")
+                .withStyle(ChatFormatting.GRAY), true);
+    }
+
+    private static void broadcastWingFlightSync(ServerLevel sl, ServerPlayer sp, long remainingTicks, int lockedTier) {
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_WING_FLIGHT_SYNC,
+                (byte) (remainingTicks > 0L ? 1 : 0),
+                sp.getX(), sp.getY(), sp.getZ(),
+                (float) remainingTicks, (float) lockedTier,
+                (byte) Mth.clamp(lockedTier, 0, 3), KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+    }
+
+    private static void syncAbsorptionToClients(ServerPlayer sp, long now, boolean force) {
+        if (!(sp.level() instanceof ServerLevel sl)) {
+            return;
+        }
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        int pts = (st != null) ? st.absorptionPoints : 0;
+        int tier = getEffectiveAbsorptionTier(sp, now);
+        boolean flying = st != null && now <= st.wingFlightUntilTick;
+        int flightFlag = flying ? (st.flightLockedTier >= 2 ? 2 : 1) : 0;
+        if (!force && st != null
+                && st.lastSyncedAbsorption == pts
+                && st.lastSyncedTier == tier
+                && st.lastSyncedFlightFlag == flightFlag) {
+            return;
+        }
+        if (st != null) {
+            st.lastSyncedAbsorption = pts;
+            st.lastSyncedTier = tier;
+            st.lastSyncedFlightFlag = flightFlag;
+        }
+        ModNetworking.sendKiritoSkillVfxNearby(sl, sp.position(), new KiritoSkillVfxPayload(
+                sp.getId(), KiritoSkillVfxPayload.SKILL_ABSORPTION_SYNC, (byte) Mth.clamp(pts, 0, 100),
+                sp.getX(), sp.getY(), sp.getZ(), 0.0F, 0.0F,
+                (byte) Mth.clamp(tier, 0, 3), (byte) flightFlag));
     }
 
     public static void onBlueRoseHit(ServerPlayer sp, ServerLevel sl, LivingEntity target, long now) {
@@ -637,37 +1152,32 @@ public final class KiritoDualBladesHandler {
         if (now - st.lastDualSwingTick > DUAL_COMBO_WINDOW_TICKS) {
             st.dualComboNextStep = 0;
         }
-        int hitNumber = (st.dualComboNextStep % 10) + 1;
-        st.dualComboNextStep = hitNumber % 10;
+        int hitNumber = (st.dualComboNextStep % 5) + 1;
+        st.dualComboNextStep = hitNumber % 5;
         st.lastDualSwingTick = now;
-        recordAttackPacing(sp, now, true, hitNumber == 10);
+        recordAttackPacing(sp, now, true, hitNumber == 5);
         return hitNumber;
     }
 
     public static boolean isDualHitRightOnly(int hitNumber) {
-        return hitNumber == 1 || hitNumber == 4 || hitNumber == 6;
+        return hitNumber == 1;
     }
 
     public static boolean isDualHitLeftOnly(int hitNumber) {
-        return hitNumber == 2 || hitNumber == 5 || hitNumber == 7;
+        return hitNumber == 2;
     }
 
     public static boolean isDualHitBothBlades(int hitNumber) {
-        return hitNumber == 3 || hitNumber == 8 || hitNumber == 9 || hitNumber == 10;
+        return hitNumber == 3 || hitNumber == 4 || hitNumber == 5;
     }
 
     public static float getDualComboSingleHitMultiplier(int hitNumber) {
         return switch (hitNumber) {
-            case 1 -> 0.85F;
-            case 2 -> 0.85F;
-            case 3 -> 0.60F;
-            case 4 -> 0.90F;
-            case 5 -> 0.95F;
-            case 6 -> 1.00F;
-            case 7 -> 1.05F;
-            case 8 -> 0.70F;
-            case 9 -> 0.75F;
-            case 10 -> 1.35F;
+            case 1 -> 0.90F; // Right Diagonal Cleave
+            case 2 -> 0.92F; // Left Rising Cross-Slash
+            case 3 -> 0.65F; // Double Horizontal Scissor Cross (both blades)
+            case 4 -> 0.72F; // Reverse-Grip Twin Uppercut (both blades)
+            case 5 -> 0.95F; // 360° Whirlwind Finisher (both blades)
             default -> 0.85F;
         };
     }
@@ -719,9 +1229,9 @@ public final class KiritoDualBladesHandler {
             living.invulnerableTime = bothBlades ? 0 : 2;
         }
 
-        boolean is360 = (hitNumber == 8);
-        double reach = (hitNumber == 5 || hitNumber == 9 || hitNumber == 10) ? 5.0 : 4.3;
-        double rad = is360 ? 4.4 : (hitNumber == 6 || hitNumber == 10 ? 3.2 : 2.5);
+        boolean is360 = (hitNumber == 5);
+        double reach = (hitNumber == 4 || hitNumber == 5) ? 4.8 : 4.3;
+        double rad = is360 ? 4.6 : (hitNumber == 3 ? 3.1 : 2.6);
         Vec3 center = is360
                 ? sp.position().add(0.0, 1.0, 0.0)
                 : sp.position().add(0.0, 1.0, 0.0).add(flat.scale(reach * 0.50));
@@ -784,6 +1294,7 @@ public final class KiritoDualBladesHandler {
             if (hitAnyEnemy) {
                 sendHitStop(sl, sp, (byte) 3);
             }
+            castFourDiamondSlashWaves(sp, sl, now, 0.85F);
             activateIncarnation(sp, sl, now);
         }
     }
@@ -836,6 +1347,7 @@ public final class KiritoDualBladesHandler {
             return false;
         }
         unsheatheIfNeeded(sp, sl, stack, true);
+        absorbNearbyFloraEnergy(sp, sl, now);
         setSkillCooldownUntil(sp, true, false, now + scaleCooldown(sp, now, RMB_SKILL_CD_TICKS));
         applyGlobalCastLock(sp, sl, now, VORPAL_CAST_TICKS);
 
@@ -882,6 +1394,9 @@ public final class KiritoDualBladesHandler {
                 midStart.x, midStart.y, midStart.z, sp.getYRot(), 0.0F,
                 KiritoSkillVfxPayload.STYLE_NIGHT_SKY, KiritoSkillVfxPayload.STYLE_NIGHT_SKY));
 
+        // Bùng phát 4 Sóng Chém Kim Cương bao quanh người chơi ngay khi kích hoạt chiêu Night-Sky Blade!
+        castFourDiamondSlashWaves(sp, sl, now, 0.85F);
+
         if (hitAny) {
             sendHitStop(sl, sp, (byte) 2);
         }
@@ -906,6 +1421,7 @@ public final class KiritoDualBladesHandler {
             return false;
         }
         unsheatheIfNeeded(sp, sl, stack, true);
+        absorbNearbyFloraEnergy(sp, sl, now);
         setSkillCooldownUntil(sp, true, true, now + scaleCooldown(sp, now, R_ULTIMATE_CD_TICKS));
         applyGlobalCastLock(sp, sl, now, NIGHT_SKY_EXPANSION_CAST_TICKS);
 
@@ -946,6 +1462,8 @@ public final class KiritoDualBladesHandler {
         if (hits > 0) {
             sp.heal(sp.getMaxHealth() * 0.15F);
         }
+        // Phóng thêm 4 Sóng Chém Kim Cương bao quanh từ Night-Sky Expansion (+25% kích thước ở Tier 3)!
+        castFourDiamondSlashWaves(sp, sl, now, 1.05F);
 
         // Phủ hào quang vàng kim #FFD54F quanh lưỡi Night Sky Sword trong 8.0s (160 ticks)!
         ModNetworking.sendKiritoSkillVfxNearby(sl, center, new KiritoSkillVfxPayload(
@@ -1036,7 +1554,55 @@ public final class KiritoDualBladesHandler {
         return true;
     }
 
-    /** Blue Rose `[R]`: **Blue Rose Bloom** (`30t` cast, `14.0s` CD, `6.0b`, đóng băng cứng `2.5s`, sau `1.5s` nổ vỡ `2.5x` AOE). */
+    private static final DustParticleOptions BLUE_ROSE_FROST_MIST =
+            new DustParticleOptions(new Vector3f(0.70F, 0.92F, 1.00F), 1.35F);
+    private static final DustParticleOptions BLUE_ROSE_CYAN_PETAL =
+            new DustParticleOptions(new Vector3f(0.18F, 0.86F, 1.00F), 0.92F);
+    private static final DustParticleOptions BLUE_ROSE_CRIMSON_PETAL =
+            new DustParticleOptions(new Vector3f(1.00F, 0.14F, 0.34F), 0.95F);
+
+    /**
+     * Phát sương băng là là mặt đất (`SNOWFLAKE` + bụi sương mờ), đốm băng lấp lánh (`END_ROD`)
+     * và cánh hoa hồng băng xanh bay xoáy lên khắp vườn hoa mở rộng `10.5` block!
+     */
+    private static void spawnBlueRoseGardenMistParticles(ServerLevel sl, Vec3 center, double radius, int ticksLeft) {
+        var rng = sl.random;
+        boolean crimsonPhase = ticksLeft <= 8;
+        DustParticleOptions petalOpt = crimsonPhase ? BLUE_ROSE_CRIMSON_PETAL : BLUE_ROSE_CYAN_PETAL;
+
+        // 1. Sương băng là là sát mặt đất khắp vòng tròn (12 cụm/nhịp)
+        for (int i = 0; i < 12; i++) {
+            double ang = rng.nextDouble() * Mth.TWO_PI;
+            double r = Math.sqrt(rng.nextDouble()) * radius;
+            double px = center.x + Math.cos(ang) * r;
+            double pz = center.z + Math.sin(ang) * r;
+            double py = center.y + 0.08 + rng.nextDouble() * 0.38;
+            sl.sendParticles(BLUE_ROSE_FROST_MIST, px, py, pz, 1, 0.18, 0.04, 0.18, 0.01);
+        }
+        // 2. Bông tuyết & cánh hoa hồng xanh bay xoáy nhẹ lên trên vườn hoa (10 cánh/nhịp)
+        for (int i = 0; i < 10; i++) {
+            double ang = rng.nextDouble() * Mth.TWO_PI;
+            double r = 0.8 + Math.sqrt(rng.nextDouble()) * (radius - 0.8);
+            double px = center.x + Math.cos(ang) * r;
+            double pz = center.z + Math.sin(ang) * r;
+            double py = center.y + 0.25 + rng.nextDouble() * 2.10;
+            sl.sendParticles(petalOpt, px, py, pz, 1, 0.08, 0.09, 0.08, 0.025);
+            if ((i & 1) == 0) {
+                sl.sendParticles(ParticleTypes.SNOWFLAKE, px, py, pz, 1, 0.12, 0.06, 0.12, 0.02);
+            }
+        }
+        // 3. Đốm băng lấp lánh tinh tế trên tán hoa & quanh trụ pha lê rìa ngoài (5 đốm/nhịp)
+        for (int i = 0; i < 5; i++) {
+            double ang = rng.nextDouble() * Mth.TWO_PI;
+            double r = 1.5 + rng.nextDouble() * (radius - 1.2);
+            double px = center.x + Math.cos(ang) * r;
+            double pz = center.z + Math.sin(ang) * r;
+            double py = center.y + 0.45 + rng.nextDouble() * 2.40;
+            sl.sendParticles(ParticleTypes.END_ROD, px, py, pz, 1, 0.04, 0.06, 0.04, 0.012);
+        }
+    }
+
+    /** Blue Rose `[R]`: **Blue Rose Bloom** (`30t` cast, `14.0s` CD, `10.5b`, đóng băng cứng `2.5s`, sau `1.5s` nổ vỡ `2.5x` AOE). */
     public static boolean tryCastBlueRoseBloom(ServerPlayer sp, ServerLevel sl, ItemStack stack) {
         long now = sl.getGameTime();
         if (isCastLocked(sp, now)) {
@@ -1051,16 +1617,16 @@ public final class KiritoDualBladesHandler {
         setSkillCooldownUntil(sp, false, true, now + scaleCooldown(sp, now, R_ULTIMATE_CD_TICKS));
         applyGlobalCastLock(sp, sl, now, BLUE_ROSE_BLOOM_CAST_TICKS);
 
-        double rad = 6.0;
+        double rad = 10.5;
         Vec3 center = sp.position();
         AABB box = new AABB(center.x - rad, center.y - 1.5, center.z - rad,
-                center.x + rad, center.y + 3.2, center.z + rad);
+                center.x + rad, center.y + 3.6, center.z + rad);
         int roseCount = 0;
         for (LivingEntity t : sl.getEntitiesOfClass(LivingEntity.class, box,
                 e -> e != sp && e.isAlive() && !e.isAlliedTo(sp))) {
             if (t.distanceToSqr(sp) <= (rad + 0.5) * (rad + 0.5)) {
                 applyIncapacitate(t, now, BLOOM_FREEZE_TICKS, true);
-                if (roseCount < 10) {
+                if (roseCount < 16) {
                     roseCount++;
                     // Mọc dây leo băng có gai bò từ tâm tới địch + nở hoa hồng xanh pha lê ngay ngang tầm ngực mục tiêu!
                     ModNetworking.sendKiritoSkillVfxNearby(sl, center, new KiritoSkillVfxPayload(
@@ -1113,6 +1679,7 @@ public final class KiritoDualBladesHandler {
         }
 
         unsheatheIfNeeded(sp, sl, mainStack, isNightSkyMain);
+        absorbNearbyFloraEnergy(sp, sl, now);
 
         long cdTicks = scaleCooldown(sp, now, isStarburst ? R_ULTIMATE_CD_TICKS : RMB_SKILL_CD_TICKS);
         long nextCd = now + cdTicks;
@@ -1182,6 +1749,11 @@ public final class KiritoDualBladesHandler {
         ACTIVE.put(sp.getUUID(), new ActiveSkill(sp.getUUID(), skillType, totalTicks, hitTicks,
                 rStyle, lStyle, lockedTargetId, dashStart, dashEnd, dashTicks));
 
+        // Kích hoạt 4 Sóng Chém Kim Cương bao quanh khi sử dụng kỹ năng Song Kiếm cùng Night-Sky Blade!
+        if (isHoldingNightSkyAnywhere(sp)) {
+            castFourDiamondSlashWaves(sp, sl, now, isStarburst ? 0.95F : 0.80F);
+        }
+
         if (isNightSkyMain) {
             NightSkyMoveType move = isStarburst ? NightSkyMoveType.STARBURST_STREAM : NightSkyMoveType.DOUBLE_CIRCULAR;
             ModNetworking.sendNightSkySyncNearby(sl, sp.position(), new NightSkySyncPayload(
@@ -1222,6 +1794,7 @@ public final class KiritoDualBladesHandler {
 
         boolean isNightSkyMain = mainStack.is(ModItems.NIGHT_SKY_BLADE);
         unsheatheIfNeeded(sp, sl, mainStack, isNightSkyMain);
+        absorbNearbyFloraEnergy(sp, sl, now);
 
         // Tiêu hao trạng thái Ý Niệm (Incarnation) hiện tại!
         st.incarnationUntilTick = -1L;
@@ -1315,6 +1888,7 @@ public final class KiritoDualBladesHandler {
         boolean updateHudTick = (server.getTickCount() & 1) == 0;
 
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            tickAbsorptionAndFlight(sp, now);
             syncPlayerAttributes(sp, now);
             if (updateHudTick && sp.isAlive() && !sp.isSpectator()) {
                 updateActionBarCooldownHud(sp, now);
@@ -1349,6 +1923,10 @@ public final class KiritoDualBladesHandler {
                 PendingBloomShatter ps = sit.next();
                 ps.ticksRemaining--;
                 if (ps.ticksRemaining > 0) {
+                    // Phát sương băng là là mặt đất, đốm băng lấp lánh & cánh hoa hồng xanh bay xoáy khắp vườn hoa 10.5b!
+                    if ((ps.ticksRemaining & 1) == 0) {
+                        spawnBlueRoseGardenMistParticles(ps.level, ps.center, ps.radius, ps.ticksRemaining);
+                    }
                     continue;
                 }
                 sit.remove();
@@ -1469,11 +2047,19 @@ public final class KiritoDualBladesHandler {
         String rVal   = rem2 > 0.05F ? String.format(Locale.ROOT, "%.1fs", rem2) : "Sẵn sàng";
         String incVal = (now <= st.incarnationUntilTick)
                 ? String.format(Locale.ROOT, "%.1fs", (st.incarnationUntilTick - now) / 20.0F) : "";
-        int memVal    = (st.memoryStacks > 0 && now <= st.memoryExpireTick) ? st.memoryStacks : 0;
+        int absPts    = (isHoldingNightSkyAnywhere(sp) || now <= st.wingFlightUntilTick) ? st.absorptionPoints : 0;
+        int absStacks = absPts / 10;
+        int effTier   = getEffectiveAbsorptionTier(sp, now);
+        String flyVal = "";
+        if (now <= st.wingFlightUntilTick) {
+            long remSec = Math.max(0L, (st.wingFlightUntilTick - now + 19L) / 20L);
+            flyVal = String.format(Locale.ROOT, "%d:%02d", remSec / 60L, remSec % 60L);
+        }
         String parVal = (now < st.parryCooldownUntilTick)
                 ? String.format(Locale.ROOT, "%.1fs", (st.parryCooldownUntilTick - now) / 20.0F) : "";
 
-        String sig = (isNightSky ? "N|" : "B|") + rmbVal + "|" + rVal + "|" + incVal + "|" + memVal + "|" + parVal;
+        String sig = (isNightSky ? "N|" : "B|") + rmbVal + "|" + rVal + "|" + incVal
+                + "|" + absPts + "|" + effTier + "|" + flyVal + "|" + parVal;
         if (sig.equals(st.lastHudSignature) && (now - st.lastHudSentTick) < 24L) {
             return;
         }
@@ -1489,6 +2075,23 @@ public final class KiritoDualBladesHandler {
                 .append(Component.literal("[R] ").withStyle(rKeyColor))
                 .append(Component.literal(rVal).withStyle(rem2 > 0.05F ? ChatFormatting.GOLD : ChatFormatting.GREEN));
 
+        if (isHoldingNightSkyAnywhere(sp) || !flyVal.isEmpty()) {
+            ChatFormatting absColor = switch (effTier) {
+                case 3 -> ChatFormatting.GOLD;
+                case 2 -> ChatFormatting.LIGHT_PURPLE;
+                case 1 -> ChatFormatting.AQUA;
+                default -> ChatFormatting.GRAY;
+            };
+            msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(Component.literal("[Hấp Thụ: " + absPts + "% | Tầng " + absStacks + "]")
+                            .withStyle(effTier >= 3 ? new ChatFormatting[]{absColor, ChatFormatting.BOLD}
+                                    : new ChatFormatting[]{absColor}));
+        }
+        if (!flyVal.isEmpty()) {
+            msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(Component.literal("✦ Bay " + flyVal)
+                            .withStyle(st.flightLockedTier >= 2 ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.AQUA));
+        }
         if (!incVal.isEmpty()) {
             msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
                     .append(Component.literal("✦ Ý Niệm ").withStyle(ChatFormatting.GOLD))
@@ -1497,15 +2100,68 @@ public final class KiritoDualBladesHandler {
                 msg.append(Component.literal(" [Shift+R]").withStyle(ChatFormatting.YELLOW));
             }
         }
-        if (memVal > 0) {
-            msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
-                    .append(Component.literal("✦ ×" + memVal).withStyle(ChatFormatting.LIGHT_PURPLE));
-        }
         if (!parVal.isEmpty()) {
             msg.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY))
                     .append(Component.literal("Parry " + parVal).withStyle(ChatFormatting.GRAY));
         }
         sp.displayClientMessage(msg, true);
+    }
+
+    private static void tickAbsorptionAndFlight(ServerPlayer sp, long now) {
+        PlayerBuffState st = PLAYER_BUFFS.get(sp.getUUID());
+        if (st == null) {
+            return;
+        }
+        if (!(sp.level() instanceof ServerLevel sl)) {
+            return;
+        }
+
+        // 1. Quản lý hết hạn Bay Cánh Song Kiếm 5 phút (`bt5`)
+        if (st.wingFlightUntilTick > 0L) {
+            if (!sp.isAlive() || sp.isSpectator() || now > st.wingFlightUntilTick) {
+                endDualWingFlight(sp, sl, st, now, false);
+            } else {
+                if (st.grantedFlightAbility && !sp.getAbilities().mayfly && !sp.isCreative() && !sp.isSpectator()
+                        && !com.abyssalrpg.structure.WezaemonArenaManager.isPlayerEqualized(sp)) {
+                    sp.getAbilities().mayfly = true;
+                    sp.onUpdateAbilities();
+                }
+                // Đồng bộ lại định kỳ mỗi 40 ticks cho người chơi mới bước vào tầm nhìn
+                if ((now % 40L) == 0L) {
+                    broadcastWingFlightSync(sl, sp, st.wingFlightUntilTick - now, st.flightLockedTier);
+                }
+            }
+        }
+
+        // 2. Suy giảm chậm Hấp Thụ sau 20 giây (400 ticks) ngoài giao tranh
+        if (st.absorptionPoints > 0 && (now - st.lastAbsorptionCombatTick) >= ABSORPTION_DECAY_DELAY_TICKS) {
+            if ((now - st.lastAbsorptionDecayTick) >= ABSORPTION_DECAY_INTERVAL_TICKS) {
+                st.lastAbsorptionDecayTick = now;
+                st.absorptionPoints = Math.max(0, st.absorptionPoints - ABSORPTION_DECAY_AMOUNT);
+                syncAbsorptionToClients(sp, now, false);
+            }
+        }
+
+        // 3. Hồi máu thụ động liên tục theo Tier (Tier 1: +1.0 HP/s, Tier 2: +2.0 HP/s, Tier 3: +4.0 HP/s)
+        int effTier = getEffectiveAbsorptionTier(sp, now);
+        if (effTier > 0 && sp.isAlive() && !sp.isSpectator() && sp.getHealth() < sp.getMaxHealth()) {
+            float hpPerTick = switch (effTier) {
+                case 1 -> 1.0F / 20.0F;
+                case 2 -> 2.0F / 20.0F;
+                default -> 4.0F / 20.0F;
+            };
+            st.regenAccumulator += hpPerTick;
+            if (st.regenAccumulator >= 0.5F) {
+                float healAmt = st.regenAccumulator;
+                st.regenAccumulator = 0.0F;
+                sp.heal(healAmt);
+            }
+        } else {
+            st.regenAccumulator = 0.0F;
+        }
+
+        // Đồng bộ trạng thái Hấp Thụ khi người chơi cất/rút kiếm hoặc thay đổi Tier
+        syncAbsorptionToClients(sp, now, false);
     }
 
     private static void sendCooldownReminder(ServerPlayer sp, long now, ItemStack stack, boolean isNightSky) {
@@ -1520,6 +2176,49 @@ public final class KiritoDualBladesHandler {
         setTransientModifier(sp, Attributes.ATTACK_SPEED, DUAL_BLADES_AS_MOD, twinBlades);
         boolean incarnation = twinBlades && isIncarnationActive(sp, now);
         setTransientModifier(sp, Attributes.MOVEMENT_SPEED, INCARNATION_MS_MOD, incarnation);
+
+        int tier = getEffectiveAbsorptionTier(sp, now);
+        AttributeModifier targetAtk = switch (tier) {
+            case 1 -> ABSORB_ATK_T1;
+            case 2 -> ABSORB_ATK_T2;
+            case 3 -> ABSORB_ATK_T3;
+            default -> null;
+        };
+        AttributeModifier targetArmor = switch (tier) {
+            case 1 -> ABSORB_ARMOR_T1;
+            case 2 -> ABSORB_ARMOR_T2;
+            case 3 -> ABSORB_ARMOR_T3;
+            default -> null;
+        };
+        syncLeveledTransientModifier(sp, Attributes.ATTACK_DAMAGE, ABSORB_ATK_ID, targetAtk);
+        syncLeveledTransientModifier(sp, Attributes.ARMOR, ABSORB_ARMOR_ID, targetArmor);
+        setTransientModifier(sp, Attributes.KNOCKBACK_RESISTANCE, ABSORB_KB_RES_T3, tier >= 3);
+    }
+
+    private static void syncLeveledTransientModifier(
+            ServerPlayer sp,
+            net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attr,
+            ResourceLocation id,
+            @Nullable AttributeModifier desired) {
+        AttributeInstance inst = sp.getAttribute(attr);
+        if (inst == null) {
+            return;
+        }
+        AttributeModifier existing = inst.getModifier(id);
+        if (desired == null) {
+            if (existing != null) {
+                inst.removeModifier(id);
+            }
+            return;
+        }
+        if (existing != null && Math.abs(existing.amount() - desired.amount()) < 1e-6
+                && existing.operation() == desired.operation()) {
+            return;
+        }
+        if (existing != null) {
+            inst.removeModifier(id);
+        }
+        inst.addTransientModifier(desired);
     }
 
     private static void setTransientModifier(ServerPlayer sp,

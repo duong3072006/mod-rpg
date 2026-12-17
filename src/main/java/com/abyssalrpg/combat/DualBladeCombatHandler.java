@@ -1160,8 +1160,11 @@ public final class DualBladeCombatHandler {
             return false;
         }
         BlockPos destBelow = BlockPos.containing(player.getX() + dx, player.getY() - 1.5, player.getZ() + dz);
+        BlockPos destBelow2 = destBelow.below();
         BlockState below = level.getBlockState(destBelow);
-        return !below.isAir() || level.getBlockState(destBelow.below()).blocksMotion() || !player.onGround();
+        return !below.isAir()
+                || !level.getBlockState(destBelow2).getCollisionShape(level, destBelow2).isEmpty()
+                || !player.onGround();
     }
 
     private static void applySafeComboLunge(ServerLevel level, Player player, double strength) {

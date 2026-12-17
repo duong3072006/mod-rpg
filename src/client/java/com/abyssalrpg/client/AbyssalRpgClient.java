@@ -9,7 +9,9 @@ import com.abyssalrpg.client.hud.MuramasaFlashHudRenderer;
 import com.abyssalrpg.client.hud.MuramasaHudRenderer;
 import com.abyssalrpg.client.hud.SeaWeaponsHudRenderer;
 import com.abyssalrpg.client.hud.TogetsuHudRenderer;
+import com.abyssalrpg.client.hud.TombguardOathHudRenderer;
 import com.abyssalrpg.client.renderer.AltarEyeRenderer;
+import com.abyssalrpg.client.renderer.AncientGemBowGeoRenderer;
 import com.abyssalrpg.client.renderer.BlueRoseScabbardFeatureRenderer;
 import com.abyssalrpg.client.renderer.BlueRoseSwordGeoRenderer;
 import com.abyssalrpg.client.renderer.CerberusArmorRenderer;
@@ -26,7 +28,9 @@ import com.abyssalrpg.client.renderer.HydraHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.JormungandrGeoRenderer;
 import com.abyssalrpg.client.renderer.JormungandrHitboxPartRenderer;
 import com.abyssalrpg.client.renderer.KatanaItemRenderer;
+import com.abyssalrpg.client.renderer.KirinGolemGeoRenderer;
 import com.abyssalrpg.client.renderer.LeviathanGeoRenderer;
+import com.abyssalrpg.client.renderer.MumeiGeoRenderer;
 import com.abyssalrpg.client.renderer.MuramasaGeoRenderer;
 import com.abyssalrpg.client.renderer.NightSkyBladeGeoRenderer;
 import com.abyssalrpg.client.renderer.NightmareArmorRenderer;
@@ -36,6 +40,7 @@ import com.abyssalrpg.client.renderer.SeaTridentGeoRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraArmorRenderer;
 import com.abyssalrpg.client.renderer.SpiritHydraGeoRenderer;
 import com.abyssalrpg.client.renderer.TogetsuGeoRenderer;
+import com.abyssalrpg.client.renderer.WezaemonGeoRenderer;
 import com.abyssalrpg.client.anim.CrimsonPolearmAnimManager;
 import com.abyssalrpg.client.anim.DualBladeAnimManager;
 import com.abyssalrpg.client.anim.ExcaliburAnimManager;
@@ -58,6 +63,7 @@ import com.abyssalrpg.client.renderer.vfx.FenrirVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.JormungandrVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.KatanaVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.KiritoVfxRenderer;
+import com.abyssalrpg.client.renderer.vfx.KirinMissileRenderer;
 import com.abyssalrpg.client.renderer.vfx.LaserBeamRenderer;
 import com.abyssalrpg.client.renderer.vfx.LeviathanVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.MagicCircleRenderer;
@@ -65,6 +71,7 @@ import com.abyssalrpg.client.renderer.vfx.MuramasaVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.NightmareBoneSpikeRenderer;
 import com.abyssalrpg.client.renderer.vfx.NightmareVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.PhantomTridentRenderer;
+import com.abyssalrpg.client.renderer.vfx.PhoenixFlameRenderer;
 import com.abyssalrpg.client.renderer.vfx.SeaWeaponsVfxRenderer;
 import com.abyssalrpg.entity.vfx.PhantomTridentEntity;
 import com.abyssalrpg.client.renderer.vfx.SeveredHydraHeadRenderer;
@@ -72,6 +79,7 @@ import com.abyssalrpg.client.renderer.vfx.ShockwaveRingRenderer;
 import com.abyssalrpg.client.renderer.vfx.SpiritHydraVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.TogetsuVfxRenderer;
 import com.abyssalrpg.client.renderer.vfx.VenomProjectileRenderer;
+import com.abyssalrpg.client.renderer.vfx.WezaemonArenaBarrierRenderer;
 import com.abyssalrpg.config.CinderDragonConfig;
 import com.abyssalrpg.config.LeviathanConfig;
 import com.abyssalrpg.config.NightmareKnightConfig;
@@ -113,6 +121,7 @@ import com.abyssalrpg.network.NightmareVfxPayload;
 import com.abyssalrpg.network.ScreenShakePayload;
 import com.abyssalrpg.network.SeaWeaponsSyncPayload;
 import com.abyssalrpg.network.TogetsuSyncPayload;
+import com.abyssalrpg.network.WezaemonArenaSyncPayload;
 import com.abyssalrpg.registry.ModBlockEntities;
 import com.abyssalrpg.registry.ModBlocks;
 import com.abyssalrpg.registry.ModEntities;
@@ -172,6 +181,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
         MuramasaVfxRenderer.clear();
         CrimsonPolearmVfxRenderer.clear();
         KiritoVfxRenderer.clearAll();
+        WezaemonArenaClientState.clear();
     }
 
     @Override
@@ -193,6 +203,9 @@ public class AbyssalRpgClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModEntities.NIGHTMARE_KNIGHT, NightmareKnightGeoRenderer::new);
         EntityRendererRegistry.register(ModEntities.NIGHTMARE_HITBOX_PART, NightmareHitboxPartRenderer::new);
         EntityRendererRegistry.register(ModEntities.CYCLOPS_WARDEN, CyclopsWardenGeoRenderer::new);
+        EntityRendererRegistry.register(ModEntities.WEZAEMON_BOSS, WezaemonGeoRenderer::new);
+        EntityRendererRegistry.register(ModEntities.KIRIN_GOLEM, KirinGolemGeoRenderer::new);
+        EntityRendererRegistry.register(ModEntities.KIRIN_MISSILE, KirinMissileRenderer::new);
 
         // Register all Custom 3D Rendered Boss Spell & VFX Entities!
         EntityRendererRegistry.register(ModEntities.MAGIC_CIRCLE, MagicCircleRenderer::new);
@@ -204,10 +217,12 @@ public class AbyssalRpgClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModEntities.NIGHTMARE_BONE_SPIKE, NightmareBoneSpikeRenderer::new);
         EntityRendererRegistry.register(ModEntities.ETERNAL_FLARE_STREAK, EternalFlareStreakRenderer::new);
         EntityRendererRegistry.register(ModEntities.PHANTOM_TRIDENT, PhantomTridentRenderer::new);
+        EntityRendererRegistry.register(ModEntities.PHOENIX_FLAME, PhoenixFlameRenderer::new);
         PhantomTridentEntity.clientTrailHook = SeaWeaponsVfxRenderer::recordPhantomTrailPoint;
 
         BlockEntityRenderers.register(ModBlockEntities.ALTAR_EYE, AltarEyeRenderer::new);
         BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.MYTHIC_SUMMON_ALTAR, RenderType.cutout());
+        BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.WEZAEMON_ALTAR, RenderType.cutout());
         HudRenderCallback.EVENT.register(BossBarHudRenderer::render);
         HudRenderCallback.EVENT.register(TogetsuHudRenderer::render);
         HudRenderCallback.EVENT.register(ExcaliburHudRenderer::render);
@@ -217,8 +232,10 @@ public class AbyssalRpgClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register(MuramasaHudRenderer::render);
         HudRenderCallback.EVENT.register(CrimsonPolearmHudRenderer::render);
         HudRenderCallback.EVENT.register(MuramasaFlashHudRenderer::render);
+        HudRenderCallback.EVENT.register(TombguardOathHudRenderer::render);
         TogetsuClientState.initKeybinds();
         KatanaClientState.initKeybinds();
+        NightSkyClientState.initKeybinds();
 
         // Đăng ký GeoItemRenderer 3D fullbright qua Fabric BuiltinItemRendererRegistry
         // (thuần client, 0 leak sang main)
@@ -300,6 +317,22 @@ public class AbyssalRpgClient implements ClientModInitializer {
                         blueRoseRendererHolder[0] = new BlueRoseSwordGeoRenderer();
                     }
                     blueRoseRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
+                });
+        final MumeiGeoRenderer[] mumeiRendererHolder = new MumeiGeoRenderer[1];
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.MUMEI,
+                (stack, mode, matrices, vertexConsumers, light, overlay) -> {
+                    if (mumeiRendererHolder[0] == null) {
+                        mumeiRendererHolder[0] = new MumeiGeoRenderer();
+                    }
+                    mumeiRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
+                });
+        final AncientGemBowGeoRenderer[] ancientBowRendererHolder = new AncientGemBowGeoRenderer[1];
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.ANCIENT_GEM_BOW,
+                (stack, mode, matrices, vertexConsumers, light, overlay) -> {
+                    if (ancientBowRendererHolder[0] == null) {
+                        ancientBowRendererHolder[0] = new AncientGemBowGeoRenderer();
+                    }
+                    ancientBowRendererHolder[0].renderByItem(stack, mode, matrices, vertexConsumers, light, overlay);
                 });
         BlueRoseSwordItem.clientArtKeyName = TogetsuClientState::getFuseKeyDisplayName;
         BlueRoseSwordItem.clientSheathKeyName = KatanaClientState::getSheathKeyDisplayName;
@@ -426,6 +459,7 @@ public class AbyssalRpgClient implements ClientModInitializer {
             MuramasaVfxRenderer.renderWorld(context, MuramasaAnimManager.getClientTick());
             CrimsonPolearmVfxRenderer.renderWorld(context, CrimsonPolearmAnimManager.getClientTick());
             KiritoVfxRenderer.renderWorld(context, NightSkyMixinBridge.getClientTick());
+            WezaemonArenaBarrierRenderer.renderWorld(context, NightSkyMixinBridge.getClientTick());
         });
 
         ClientPlayNetworking.registerGlobalReceiver(TogetsuSyncPayload.TYPE,
@@ -500,6 +534,8 @@ public class AbyssalRpgClient implements ClientModInitializer {
                                 NightSkyMixinBridge.getClientTick());
                     }
                 }));
+        ClientPlayNetworking.registerGlobalReceiver(WezaemonArenaSyncPayload.TYPE,
+                (payload, context) -> context.client().execute(() -> WezaemonArenaClientState.handleSync(payload)));
         ClientPlayNetworking.registerGlobalReceiver(DualBladeComboPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> {
                     if (context.client().level != null) {

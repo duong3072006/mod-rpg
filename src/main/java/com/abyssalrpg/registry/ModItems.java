@@ -1,6 +1,7 @@
 package com.abyssalrpg.registry;
 
 import com.abyssalrpg.AbyssalRpgMod;
+import com.abyssalrpg.item.AncientGemBowItem;
 import com.abyssalrpg.item.BlueRoseSwordItem;
 import com.abyssalrpg.item.CerberusArmorItem;
 import com.abyssalrpg.item.CerberusHeartItem;
@@ -10,6 +11,7 @@ import com.abyssalrpg.item.CrimsonPolearmItem;
 import com.abyssalrpg.item.DualBladeItem;
 import com.abyssalrpg.item.ExcaliburItem;
 import com.abyssalrpg.item.KatanaItem;
+import com.abyssalrpg.item.MumeiItem;
 import com.abyssalrpg.item.MuramasaItem;
 import com.abyssalrpg.item.NightSkyBladeItem;
 import com.abyssalrpg.item.NightmareArmorItem;
@@ -18,6 +20,8 @@ import com.abyssalrpg.item.SeaTridentItem;
 import com.abyssalrpg.item.SpiritHydraArmorItem;
 import com.abyssalrpg.item.SpiritHydraHeartItem;
 import com.abyssalrpg.item.TogetsuItem;
+import com.abyssalrpg.item.TombguardIncenseItem;
+import com.abyssalrpg.item.WezaemonArenaPlacerItem;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ArmorItem;
@@ -105,9 +109,14 @@ public final class ModItems {
         public static Item MURAMASA;
         public static Item CRIMSON_POLEARM;
         public static Item NIGHT_SKY_BLADE;
-    public static Item BLUE_ROSE_SWORD;
+        public static Item BLUE_ROSE_SWORD;
+        public static Item MUMEI;
+        public static Item ANCIENT_GEM_BOW;
+        public static Item KIRIN_CORE;
+        public static Item TOMBGUARD_INCENSE;
+        public static Item WEZAEMON_ARENA_PLACER;
 
-        // Boss Spawn Eggs (8 Colossal & Mid-Tier GeckoLib Bosses)
+        // Boss Spawn Eggs (9 Colossal & Mid-Tier GeckoLib Bosses)
         public static Item CINDER_DRAGON_SPAWN_EGG;
         public static Item FENRIR_SPAWN_EGG;
         public static Item HYDRA_SPAWN_EGG;
@@ -116,6 +125,7 @@ public final class ModItems {
         public static Item CERBERUS_SPAWN_EGG;
         public static Item NIGHTMARE_KNIGHT_SPAWN_EGG;
         public static Item CYCLOPS_WARDEN_SPAWN_EGG;
+        public static Item WEZAEMON_SPAWN_EGG;
 
         private static <T extends Item> T register(String name, T item) {
                 return Registry.register(BuiltInRegistries.ITEM, AbyssalRpgMod.id(name), item);
@@ -157,7 +167,13 @@ public final class ModItems {
                 MURAMASA = register("muramasa", new MuramasaItem());
                 CRIMSON_POLEARM = register("crimson_polearm", new CrimsonPolearmItem());
                 NIGHT_SKY_BLADE = register("night_sky_blade", new NightSkyBladeItem());
-        BLUE_ROSE_SWORD = register("blue_rose_sword", new BlueRoseSwordItem());
+                BLUE_ROSE_SWORD = register("blue_rose_sword", new BlueRoseSwordItem());
+                MUMEI = register("mumei", new MumeiItem());
+                ANCIENT_GEM_BOW = register("ancient_gem_bow", new AncientGemBowItem());
+                KIRIN_CORE = register("kirin_core",
+                                new Item(new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
+                TOMBGUARD_INCENSE = register("tombguard_incense", new TombguardIncenseItem());
+                WEZAEMON_ARENA_PLACER = register("wezaemon_arena_placer", new WezaemonArenaPlacerItem());
 
                 CINDER_DRAGON_SPAWN_EGG = register("cinder_dragon_spawn_egg",
                                 new SpawnEggItem(ModEntities.CINDER_DRAGON, 0x3D3530, 0xD43818, new Item.Properties()));
@@ -178,6 +194,9 @@ public final class ModItems {
                                                 new Item.Properties()));
                 CYCLOPS_WARDEN_SPAWN_EGG = register("cyclops_warden_spawn_egg",
                                 new SpawnEggItem(ModEntities.CYCLOPS_WARDEN, 0x8F4E32, 0xD81B22,
+                                                new Item.Properties()));
+                WEZAEMON_SPAWN_EGG = register("wezaemon_spawn_egg",
+                                new SpawnEggItem(ModEntities.WEZAEMON_BOSS, 0xEAEFF5, 0x3EF5FF,
                                                 new Item.Properties()));
         }
 

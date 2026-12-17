@@ -213,10 +213,10 @@ public final class NightSkyBladeGeoRenderer extends GeoItemRenderer<NightSkyBlad
         NightSkyBladeGeoRenderer renderer = getOrCreateInstance();
 
         poseStack.pushPose();
-        poseStack.translate(leftShoulderMirror ? +0.30F : -0.30F, 0.14F, leftShoulderMirror ? +0.25F : +0.20F);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(leftShoulderMirror ? +34.0F : -34.0F));
+        poseStack.translate(leftShoulderMirror ? +0.28F : -0.28F, -0.20F, leftShoulderMirror ? +0.23F : +0.18F);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(leftShoulderMirror ? +33.0F : -33.0F));
         poseStack.mulPose(
-                Axis.XP.rotationDegrees(+14.0F + 12.0F * net.minecraft.util.Mth.clamp(sprintBlend, 0.0F, 1.0F)));
+                Axis.XP.rotationDegrees(+6.0F + 10.0F * net.minecraft.util.Mth.clamp(sprintBlend, 0.0F, 1.0F)));
         poseStack.mulPose(Axis.YP.rotationDegrees(90.0F));
         poseStack.scale(BACK_SCABBARD_SCALE, BACK_SCABBARD_SCALE, BACK_SCABBARD_SCALE);
         poseStack.scale(1.15F, 1.18F, 1.15F);
@@ -280,7 +280,7 @@ public final class NightSkyBladeGeoRenderer extends GeoItemRenderer<NightSkyBlad
             super.renderByItem(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay);
             if (variant == Variant.SWORD && !hideBlade && currentRenderEntityId != -1) {
                 com.abyssalrpg.client.renderer.vfx.KiritoVfxRenderer.renderIncarnationBladeAura(
-                        poseStack, bufferSource, currentRenderEntityId, 0.22F, 2.20F, 0.088F);
+                        poseStack, bufferSource, currentRenderEntityId, 0.22F, 2.20F, 0.088F, true);
             }
         } finally {
             this.activeVariant = prev;

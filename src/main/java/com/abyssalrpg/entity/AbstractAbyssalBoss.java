@@ -528,6 +528,9 @@ public abstract class AbstractAbyssalBoss extends Monster {
         if (entity == null || !entity.isAlive() || entity == this) {
             return false;
         }
+        if (this.isAlliedTo(entity) || entity.isAlliedTo(this)) {
+            return false;
+        }
         if (entity instanceof Player p && (p.isCreative() || p.isSpectator())) {
             return false;
         }
@@ -537,6 +540,9 @@ public abstract class AbstractAbyssalBoss extends Monster {
     /** Helper dùng chung cho các thực thể đạn/VFX diện rộng để lọc mục tiêu hợp lệ theo chủ nhân. */
     public static boolean isValidProjectileVictim(@Nullable Entity owner, @Nullable LivingEntity victim) {
         if (victim == null || !victim.isAlive() || victim == owner) {
+            return false;
+        }
+        if (owner != null && (owner.isAlliedTo(victim) || victim.isAlliedTo(owner))) {
             return false;
         }
         if (victim instanceof Player p && (p.isCreative() || p.isSpectator())) {

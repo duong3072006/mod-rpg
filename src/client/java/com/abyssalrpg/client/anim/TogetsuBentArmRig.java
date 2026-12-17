@@ -114,6 +114,12 @@ public final class TogetsuBentArmRig {
                 return katanaPose;
             }
         }
+        if (NightSkyMixinBridge.isOffhandOnlyKiritoSword(player)) {
+            FullBodyPose offPose = NightSkyMixinBridge.getLastOffhandOnlyPose(playerId);
+            if (offPose != null && (offPose.elbowWeight > 0.003F || offPose.kneeWeight > 0.003F)) {
+                return offPose;
+            }
+        }
         return getActiveArticulatedPose(playerId);
     }
 

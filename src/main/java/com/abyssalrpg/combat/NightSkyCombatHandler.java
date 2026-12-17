@@ -171,14 +171,18 @@ public final class NightSkyCombatHandler {
         if (KatanaCombatHandler.isMagicSkillDamageActive() || ExcaliburCombatHandler.isTrueDamageActive()) {
             return false;
         }
-        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+        Entity direct = source.getDirectEntity();
+        Entity root = source.getEntity();
+        boolean isWezaemonSwordSkill = (root instanceof com.abyssalrpg.entity.mythic.WezaemonBossEntity)
+                && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+        if (!isWezaemonSwordSkill && (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
                 || source.is(DamageTypeTags.BYPASSES_ARMOR)
                 || source.is(DamageTypeTags.WITCH_RESISTANT_TO)
                 || source.is(DamageTypeTags.IS_FIRE)
                 || source.is(DamageTypeTags.IS_LIGHTNING)
                 || source.is(DamageTypeTags.IS_DROWNING)
                 || source.is(DamageTypeTags.IS_FALL)
-                || source.is(DamageTypeTags.IS_FREEZING)) {
+                || source.is(DamageTypeTags.IS_FREEZING))) {
             return false;
         }
 
@@ -190,13 +194,11 @@ public final class NightSkyCombatHandler {
             return false;
         }
 
-        Entity direct = source.getDirectEntity();
-        Entity root = source.getEntity();
         boolean isArrow = source.is(DamageTypes.ARROW) || source.is(DamageTypes.TRIDENT)
                 || direct instanceof AbstractArrow;
         boolean isMelee = !isArrow && (source.is(DamageTypes.PLAYER_ATTACK)
                 || source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO));
-        if (!isArrow && !isMelee) {
+        if (!isArrow && !isMelee && !isWezaemonSwordSkill) {
             return false;
         }
 
@@ -229,18 +231,12 @@ public final class NightSkyCombatHandler {
             return true;
         }
 
-        // Perfect Parry trong 5 ticks đầu (cooldown 24 ticks chống spam):
-        // - Cầm lẻ 1 kiếm: gạt hất mũi vũ khí địch lên (miễn 100%, khựng 0.5s) + tự động Riposte Slash 1.2x ST!
-        // - Song Kiếm: Night Sky gạt văng (lóe tia vàng-đen, khựng 0.6s) + Blue Rose đâm phản kích 1.35x ST băng + giảm 1.5s CD!
+        // Perfect Parry within 0.35s (7 ticks) — including Wezaemon's Tensei & Seiten!
         boolean inWindow = (now - st.guardStartTick) <= PERFECT_PARRY_WINDOW_TICKS;
         boolean perfectParry = inWindow && KiritoDualBladesHandler.isParryOffCooldown(player, now);
         if (perfectParry) {
             st.lastParryTick = now;
             KiritoDualBladesHandler.triggerParryCooldown(player, now);
-            level.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
-                    ModSounds.KATANA_PARRY, SoundSource.PLAYERS, 1.18F, 1.18F);
-            level.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
-                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.75F);
             LivingEntity attackerEntity = (root instanceof LivingEntity le && le != player && le.isAlive()) ? le : null;
             if (attackerEntity != null) {
                 Vec3 away = attackerEntity.position().subtract(player.position());
@@ -252,18 +248,14 @@ public final class NightSkyCombatHandler {
                         dir.z * (twinBlades ? 0.62 : 0.48));
                 attackerEntity.hurtMarked = true;
             }
-            Vec3 clashPos = player.position().add(lookFlat.x * 0.90, player.getBbHeight() * 0.66, lookFlat.z * 0.90);
-            ModNetworking.sendKiritoSkillVfxNearby(level, clashPos, new KiritoSkillVfxPayload(
-                    player.getId(), KiritoSkillVfxPayload.SKILL_PARRY_FLASH, (byte) (twinBlades ? 1 : 0),
-                    clashPos.x, clashPos.y, clashPos.z, player.getYRot(), player.getXRot(),
-                    KiritoSkillVfxPayload.STYLE_NIGHT_SKY,
-                    twinBlades ? KiritoSkillVfxPayload.STYLE_BLUE_ROSE : KiritoSkillVfxPayload.STYLE_NIGHT_SKY));
+            Vec3 clashPos = player.position().add(lookFlat.x * 0.45, player.getBbHeight() * 0.65, lookFlat.z * 0.45);
             if (twinBlades) {
                 KiritoDualBladesHandler.executeDualParryCounterThrust(player, level, attackerEntity, now);
             } else {
                 KiritoDualBladesHandler.executeSoloParryRiposte(player, level, attackerEntity, now, true);
             }
             broadcastSync(level, player, NightSkySyncPayload.EVENT_PARRY, NightSkyMoveType.PARRY_DEFLECT);
+            KiritoDualBladesHandler.emitPerfectParryImpactEffects(player, level, clashPos, twinBlades, true);
             return true;
         }
         // Hụt cửa sổ Parry (> 5 ticks) -> áp parryCooldown 24 ticks (vẫn cho đỡ thường -70% Song Kiếm / -55% đơn kiếm!)
@@ -366,9 +358,12 @@ public final class NightSkyCombatHandler {
         if (applySoloSecondaryAoE(ctx.player, ctx.level, ctx.move, ctx.primaryTarget)) {
             hitAny = true;
         }
-        if (hitAny && ctx.move == NightSkyMoveType.ATTACK_5) {
-            // Savage Fulcrum (Hit 5): Hitstop 3 ticks!
-            KiritoDualBladesHandler.sendHitStop(ctx.level, ctx.player, (byte) 3);
+        if (ctx.move == NightSkyMoveType.ATTACK_5) {
+            if (hitAny) {
+                // Savage Fulcrum (Hit 5): Hitstop 3 ticks!
+                KiritoDualBladesHandler.sendHitStop(ctx.level, ctx.player, (byte) 3);
+            }
+            KiritoDualBladesHandler.castFourDiamondSlashWaves(ctx.player, ctx.level, now, 0.75F);
         }
         applySoloKinematics(ctx.player, ctx.move);
         sendSoloSlashRibbon(ctx.level, ctx.player, ctx.move);
@@ -388,6 +383,7 @@ public final class NightSkyCombatHandler {
             case NightSkyActionC2SPayload.ACTION_WEAPON_ART_2 -> tryCastWeaponArt(sp, sl, main, 2);
             case NightSkyActionC2SPayload.ACTION_TOGGLE_SHEATHE -> toggleSheathe(sp, sl, main);
             case NightSkyActionC2SPayload.ACTION_ECLIPSE -> KiritoDualBladesHandler.tryCastTheEclipse(sp, sl, main);
+            case NightSkyActionC2SPayload.ACTION_WING_FLIGHT -> KiritoDualBladesHandler.tryToggleDualWingFlight(sp, sl);
             default -> {}
         }
     }
@@ -422,8 +418,11 @@ public final class NightSkyCombatHandler {
         broadcastSync(sl, sp, NightSkySyncPayload.EVENT_SLASH, move);
         playSoloMoveSound(sl, sp, move);
         boolean hitAoE = applySoloSecondaryAoE(sp, sl, move, null);
-        if (hitAoE && move == NightSkyMoveType.ATTACK_5) {
-            KiritoDualBladesHandler.sendHitStop(sl, sp, (byte) 3);
+        if (move == NightSkyMoveType.ATTACK_5) {
+            if (hitAoE) {
+                KiritoDualBladesHandler.sendHitStop(sl, sp, (byte) 3);
+            }
+            KiritoDualBladesHandler.castFourDiamondSlashWaves(sp, sl, now, 0.75F);
         }
         applySoloKinematics(sp, move);
         sendSoloSlashRibbon(sl, sp, move);

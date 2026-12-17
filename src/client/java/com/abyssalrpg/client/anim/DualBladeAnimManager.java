@@ -331,7 +331,7 @@ public final class DualBladeAnimManager {
         }
 
         if ((clientTick & 31L) == 0L && !STATES.isEmpty()) {
-            STATES.entrySet().removeIf(e -> {
+            STATES.int2ObjectEntrySet().removeIf(e -> {
                 DualBladeAnimState s = e.getValue();
                 return (clientTick - s.lastSeenTick) > 60L
                         || (s.stanceBlend <= 0.001F && s.prevStanceBlend <= 0.001F && !s.attacking);

@@ -51,14 +51,16 @@ final class DualBladeSkillRenderer {
     static final class BinaryVortex {
         final int playerId;
         final double fx, fy, fz;
+        final float yawDeg;
         final boolean outerBlackGold;
         final long startTick;
         final float durationTicks;
 
-        BinaryVortex(int playerId, double fx, double fy, double fz, boolean outerBlackGold,
+        BinaryVortex(int playerId, double fx, double fy, double fz, float yawDeg, boolean outerBlackGold,
                      long startTick, float durationTicks) {
             this.playerId = playerId;
             this.fx = fx; this.fy = fy; this.fz = fz;
+            this.yawDeg = yawDeg;
             this.outerBlackGold = outerBlackGold;
             this.startTick = startTick; this.durationTicks = durationTicks;
         }
@@ -145,7 +147,7 @@ final class DualBladeSkillRenderer {
                                  List<StarburstXWave> xWaves,
                                  List<ParryClashFlash> parryFlashes,
                                  List<EclipseHalo> eclipseHalos) {
-        renderCrossBlockSigils(viewMat, vc, camera, camPos, now, partialTick);
+        renderCrossBlockSigils(viewMat, vc, camera, camPos, now, partialTick, false);
         if (!backSigils.isEmpty())   renderDualBackSigils(viewMat, vc, camera, camPos, now, partialTick, backSigils);
         if (!vortices.isEmpty())     renderBinaryVortices(viewMat, vc, camera, camPos, now, partialTick, vortices, false);
         if (!eclipseHalos.isEmpty()) renderEclipseHalos(viewMat, vc, camera, camPos, now, eclipseHalos, false);
@@ -165,6 +167,7 @@ final class DualBladeSkillRenderer {
                                 List<StarburstXWave> xWaves,
                                 List<ParryClashFlash> parryFlashes,
                                 List<EclipseHalo> eclipseHalos) {
+        renderCrossBlockSigils(viewMat, vc, camera, camPos, now, partialTick, true);
         if (!vortices.isEmpty())     renderBinaryVortices(viewMat, vc, camera, camPos, now, partialTick, vortices, true);
         if (!eclipseHalos.isEmpty()) renderEclipseHalos(viewMat, vc, camera, camPos, now, eclipseHalos, true);
         if (!cageArcs.isEmpty())     renderSphericalCage(viewMat, vc, camera, camPos, now, cageArcs, true);
@@ -200,39 +203,62 @@ final class DualBladeSkillRenderer {
     }
 
     private static void renderCrossBlockSigils(Matrix4f mat, VertexConsumer vc, Camera camera, Vec3 camPos,
-                                               double now, float partialTick) {
+                                               double now, float partialTick, boolean glowPass) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         List<? extends Player> players = mc.level.players();
+        // Slight forward tilt (+14 deg) matching the forward-projected crossed blade plane!
+        final float tiltSin = Mth.sin(14.0F * Mth.DEG_TO_RAD);
+        final float tiltCos = Mth.cos(14.0F * Mth.DEG_TO_RAD);
         for (int i = 0; i < players.size(); i++) {
             Player p = players.get(i);
             if (!p.isAlive() || p.isSpectator() || !KiritoDualBladesHandler.isKiritoTwinBlades(p)) continue;
             float guard = getDualGuardBlend(p, partialTick);
-            if (guard <= 0.04F) continue;
-            // Khi ở góc nhìn thứ nhất của chính người chơi, đẩy vòng ấn ra thêm một chút để không chắn sát mắt
+            float parryFlash = KiritoVfxRenderer.getParrySigilFlashIntensity(p.getId(), now);
+            float effectivePresence = Math.max(guard, parryFlash);
+            if (effectivePresence <= 0.04F) continue;
+            if (glowPass && parryFlash <= 0.02F) continue;
+
             boolean isLocalFpp = (p == mc.player && mc.options.getCameraType().isFirstPerson());
 
             float yawDeg = Mth.rotLerp(partialTick, p.yRotO, p.getYRot());
             float yr = yawDeg * Mth.DEG_TO_RAD;
             float fx = -Mth.sin(yr), fz = Mth.cos(yr);
             float lx =  Mth.cos(yr), lz = Mth.sin(yr);
+            // Tilted up-vector leaning +14 deg forward so the magic ring sits flush with the crossed X-guard blades
+            float ux = fx * tiltSin;
+            float uy = tiltCos;
+            float uz = fz * tiltSin;
 
-            float fwdDist = isLocalFpp ? 1.25F : 0.92F;
+            // Anchored directly to the crossed blade intersection (z - 0.45 blocks ahead of chest in 3PP!)
+            float fwdDist = isLocalFpp ? 0.72F : 0.45F;
             double cx = Mth.lerp(partialTick, p.xo, p.getX()) + fx * fwdDist;
-            double cy = Mth.lerp(partialTick, p.yo, p.getY()) + p.getBbHeight() * (isLocalFpp ? 0.72 : 0.65);
+            double cy = Mth.lerp(partialTick, p.yo, p.getY()) + p.getBbHeight() * (isLocalFpp ? 0.72 : 0.72);
             double cz = Mth.lerp(partialTick, p.zo, p.getZ()) + fz * fwdDist;
-            if (!VfxRenderHelper.isSphereInRange(camera, camPos, cx, cy, cz, 1.5, MAX_VFX_DIST)) continue;
+            if (!VfxRenderHelper.isSphereInRange(camera, camPos, cx, cy, cz, 1.6, MAX_VFX_DIST)) continue;
 
             boolean lowLod = isFarLod(camPos, cx, cy, cz);
-            float scale = SmoothAnimMath.easeOutBack(Mth.clamp(guard, 0.0F, 1.0F));
-            float rad = 1.10F * Mth.clamp(scale, 0.15F, 1.03F);
-            float spinRad = (float) (now * 0.045);
-            int alpha = Mth.clamp(Math.round((isLocalFpp ? 68.0F : 90.0F) * guard), 0, 96); // ~alpha 0.35 mỏng tinh tế!
+            float scale = SmoothAnimMath.easeOutBack(Mth.clamp(effectivePresence, 0.0F, 1.0F));
+            float rad = (1.06F + parryFlash * 0.24F) * Mth.clamp(scale, 0.15F, 1.04F);
+            float spinRad = (float) (now * (0.048 + parryFlash * 0.14));
+
+            boolean flashing = (parryFlash > 0.08F);
+            int mode = flashing ? SIGIL_MODE_PARRY_FLASH : SIGIL_MODE_DUAL_GOLD_VIOLET;
+            int alpha;
+            if (glowPass) {
+                alpha = Mth.clamp(Math.round((isLocalFpp ? 150.0F : 205.0F) * parryFlash), 0, 215);
+            } else {
+                float baseA = isLocalFpp ? 72.0F : 96.0F;
+                alpha = Mth.clamp(Math.round(Mth.lerp(parryFlash, baseA * guard, isLocalFpp ? 185.0F : 238.0F)), 0, 240);
+            }
 
             emitSacredArtsSigil(vc, mat,
                     (float) (cx - camPos.x), (float) (cy - camPos.y), (float) (cz - camPos.z),
-                    lx, 0.0F, lz, 0.0F, 1.0F, 0.0F,
-                    rad, spinRad, alpha, RGB_SIGIL_BRIGHT, RGB_BLUE_ROSE, SIGIL_MODE_DUAL_GOLD_VIOLET, lowLod);
+                    lx, 0.0F, lz, ux, uy, uz,
+                    rad, spinRad, alpha,
+                    flashing ? RGB_FLASH_GOLD : RGB_SIGIL_BRIGHT,
+                    flashing ? RGB_ICE_CYAN : RGB_BLUE_ROSE,
+                    mode, lowLod);
         }
     }
 
@@ -313,11 +339,12 @@ final class DualBladeSkillRenderer {
             float by = (float) (cy - camPos.y);
             float bz = (float) (cz - camPos.z);
 
-            float dir = v.outerBlackGold ? 1.0F : -1.0F;
-            float headSweep = SmoothAnimMath.easeOutQuart(Mth.clamp(age / 0.55F, 0.0F, 1.0F));
-            float tailSweep = SmoothAnimMath.easeInOutCubic(Mth.clamp((age - 0.18F) / 0.82F, 0.0F, 1.0F));
-            float startAng = (tailSweep * 240.0F) * dir * Mth.DEG_TO_RAD;
-            float endAng   = (headSweep * 390.0F) * dir * Mth.DEG_TO_RAD;
+            // Xoay CÙNG chiều xoay thân của nhân vật (từ Phải -> Trước -> Trái) với 2 lưỡi kiếm đối xứng 180° theo yawDeg!
+            float baseAngDeg = v.yawDeg + (v.outerBlackGold ? -90.0F : +90.0F);
+            float headSweep = SmoothAnimMath.easeOutExpo(Mth.clamp(age / 0.52F, 0.0F, 1.0F));
+            float tailSweep = SmoothAnimMath.easeInOutCubic(Mth.clamp((age - 0.16F) / 0.84F, 0.0F, 1.0F));
+            float startAng = (baseAngDeg + tailSweep * 240.0F) * Mth.DEG_TO_RAD;
+            float endAng   = (baseAngDeg + headSweep * 390.0F) * Mth.DEG_TO_RAD;
             float tiltY    = v.outerBlackGold ? +0.26F : -0.22F;
             float rOuter   = v.outerBlackGold ? 3.85F : 2.65F;
             // Bề rộng tâm chuẩn 0.22 block vuốt nhọn 0.0 hai đầu mũi (lõi Translucent 0.22b, viền sáng Additive 0.09b!)

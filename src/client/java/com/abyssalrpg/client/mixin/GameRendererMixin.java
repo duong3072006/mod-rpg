@@ -52,7 +52,8 @@ public abstract class GameRendererMixin {
                 || main.is(ModItems.NIGHT_SKY_BLADE)
                 || off.is(ModItems.NIGHT_SKY_BLADE)
                 || main.is(ModItems.BLUE_ROSE_SWORD)
-                || off.is(ModItems.BLUE_ROSE_SWORD);
+                || off.is(ModItems.BLUE_ROSE_SWORD)
+                || main.is(ModItems.MUMEI);
     }
 
     /**
@@ -99,11 +100,21 @@ public abstract class GameRendererMixin {
     @ModifyReturnValue(method = "getFov", at = @At("RETURN"))
     private double abyssalrpg$applyFlashDashFov(double original, Camera activeRenderInfo, float partialTicks,
             boolean useFOVSetting) {
-        if (!useFOVSetting || !WeaponsConfig.get().dashFovEffect) {
+        if (!useFOVSetting) {
             return original;
         }
         LocalPlayer player = this.minecraft.player;
         if (player == null) {
+            return original;
+        }
+        // Vanilla-identical 15% smooth FOV zoom when drawing Ancient Gem Bow (vanilla only checks Items.BOW!)
+        if (player.isUsingItem() && player.getUseItem().is(ModItems.ANCIENT_GEM_BOW)) {
+            float usedTicks = (player.getUseItem().getUseDuration(player) - player.getUseItemRemainingTicks()) + partialTicks;
+            float g = Mth.clamp(usedTicks / 20.0F, 0.0F, 1.0F);
+            g *= g;
+            return Mth.clamp(original * (1.0 - g * 0.15), 35.0, 125.0);
+        }
+        if (!WeaponsConfig.get().dashFovEffect) {
             return original;
         }
         // Kiểm tra nhanh vũ khí đang cầm trên tay chính/phụ: 0 lookup & 0 tính pose khi cầm vật phẩm vanilla!

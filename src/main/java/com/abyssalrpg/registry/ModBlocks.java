@@ -2,6 +2,7 @@ package com.abyssalrpg.registry;
 
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.block.MythicSummonAltarBlock;
+import com.abyssalrpg.block.WezaemonAltarBlock;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.BlockItem;
@@ -35,6 +36,14 @@ public final class ModBlocks {
                     .sound(SoundType.AMETHYST)
                     .noOcclusion()
                     .lightLevel(state -> 15)));
+
+    public static final Block WEZAEMON_ALTAR = register("wezaemon_altar",
+            new WezaemonAltarBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.DEEPSLATE)
+                    .strength(50.0f, 3600000.0f)
+                    .sound(SoundType.DEEPSLATE_BRICKS)
+                    .noOcclusion()
+                    .lightLevel(state -> 7)));
 
     private static <T extends Block> T register(String name, T block) {
         Registry.register(BuiltInRegistries.BLOCK, AbyssalRpgMod.id(name), block);

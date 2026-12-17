@@ -30,9 +30,9 @@ import java.util.Optional;
  * - Giữ 2 kiếm rút sẵn khi chạy Sprint trong tư thế **Dual-Wield Sprint** chữ V ngược xé gió (chỉ tra bao khi bấm `[G]` hoặc cất vào túi!).
  */
 public final class NightSkyMixinBridge {
-    private static final float WALK_BLEND_RATE = 0.25F;   // 4 ticks cross-fade (Idle <-> Walk <-> Sprint)
-    private static final float SPRINT_BLEND_IN = 0.25F;   // 4 ticks cross-fade
-    private static final float SPRINT_BLEND_OUT = 0.25F;  // 4 ticks cross-fade
+    private static final float WALK_BLEND_RATE = 0.25F;        // 4 ticks cross-fade (Idle <-> Walk)
+    private static final float SPRINT_BLEND_IN = 1.0F / 6.0F;  // 6 ticks smooth ergonomic sprint lerp
+    private static final float SPRINT_BLEND_OUT = 1.0F / 6.0F; // 6 ticks smooth sprint recovery lerp
     private static final float CROUCH_BLEND_RATE = 0.30F;
     private static final float AIR_BLEND_RATE = 0.30F;
     private static final float GUARD_BLEND_IN = 0.34F;    // 3 ticks smooth Guard cross-fade
@@ -126,8 +126,14 @@ public final class NightSkyMixinBridge {
         float getSprint(float pt) { return SmoothAnimMath.lerp01(pt, prevSprint, sprint); }
     }
 
+    private static final class OffhandOnlyTrack {
+        long lastSeenTick = 0L;
+        final FullBodyPose lastPose = new FullBodyPose();
+    }
+
     private static final Map<Integer, PlayerTrack> TRACKS = new HashMap<>();
     private static final Map<Integer, UnarmedTrack> UNARMED_TRACKS = new HashMap<>();
+    private static final Map<Integer, OffhandOnlyTrack> OFFHAND_ONLY_TRACKS = new HashMap<>();
     private static long clientTick = 0L;
     private static ClientLevel lastLevel = null;
 
@@ -155,17 +161,19 @@ public final class NightSkyMixinBridge {
 
     public static Optional<NightSkyComboState.TriggeredAction> onPlayerSwing(Player player) {
         setSyncedSheathed(player.getId(), false);
+        PlayerTrack tr = TRACKS.get(player.getId());
+        if (tr != null) {
+            tr.sheathe = tr.prevSheathe = 0.0F;
+        }
         snapshotForCrossFade(player.getId());
         return NightSkyComboState.onContextualSwing(player);
     }
 
     public static Optional<NightSkyComboState.TriggeredAction> onTriggerWeaponArt(Player player, int artIndex) {
         setSyncedSheathed(player.getId(), false);
-        if (artIndex == 2) {
-            PlayerTrack tr = TRACKS.get(player.getId());
-            if (tr != null) {
-                tr.sheathe = tr.prevSheathe = 0.0F;
-            }
+        PlayerTrack tr = TRACKS.get(player.getId());
+        if (tr != null) {
+            tr.sheathe = tr.prevSheathe = 0.0F;
         }
         snapshotForCrossFade(player.getId());
         return NightSkyComboState.triggerWeaponArt(player, artIndex);
@@ -179,11 +187,9 @@ public final class NightSkyMixinBridge {
             setSyncedSheathed(player.getId(), true);
         } else if (move != NightSkyMoveType.PARRY_DEFLECT) {
             setSyncedSheathed(player.getId(), false);
-            if (move == NightSkyMoveType.WEAPON_ART_2) {
-                PlayerTrack tr = TRACKS.get(player.getId());
-                if (tr != null) {
-                    tr.sheathe = tr.prevSheathe = 0.0F;
-                }
+            PlayerTrack tr = TRACKS.get(player.getId());
+            if (tr != null) {
+                tr.sheathe = tr.prevSheathe = 0.0F;
             }
         }
         snapshotForCrossFade(player.getId());
@@ -285,6 +291,7 @@ public final class NightSkyMixinBridge {
     public static void clearAll() {
         TRACKS.clear();
         UNARMED_TRACKS.clear();
+        OFFHAND_ONLY_TRACKS.clear();
         NightSkyComboState.clearAll();
         com.abyssalrpg.client.renderer.vfx.KiritoVfxRenderer.clearAll();
     }
@@ -299,6 +306,12 @@ public final class NightSkyMixinBridge {
     public static FullBodyPose getLastUnarmedPose(int playerId) {
         UnarmedTrack ut = UNARMED_TRACKS.get(playerId);
         return (ut != null && ut.lastSeenTick >= clientTick - 2L) ? ut.lastPose : null;
+    }
+
+    @Nullable
+    public static FullBodyPose getLastOffhandOnlyPose(int playerId) {
+        OffhandOnlyTrack ot = OFFHAND_ONLY_TRACKS.get(playerId);
+        return (ot != null && ot.lastSeenTick >= clientTick - 2L) ? ot.lastPose : null;
     }
 
     public static float getUnarmedSprintBlend(int playerId, float pt) {
@@ -500,8 +513,8 @@ public final class NightSkyMixinBridge {
                 boolean walking = !sprinting && !crouching && !attacking && !guarding && moveSpeed > 0.08F;
                 boolean guardOverheadActive = guarding && !attacking && player.getXRot() < -30.0F;
 
-                // KHÔNG tự động tra bao khi chạy Sprint -> giữ kiếm rút trên tay!
-                boolean targetSheathed = !guarding && manualSheathed;
+                // Keep blades drawn during Sprint for aerodynamic Dual-Blade Sprint (sheathe only via manual [G] toggle!)
+                boolean targetSheathed = !guarding && !attacking && manualSheathed;
 
                 tr.walk = walking
                         ? Math.min(1.0F, tr.walk + WALK_BLEND_RATE)
@@ -569,11 +582,57 @@ public final class NightSkyMixinBridge {
             }
         }
 
-        if ((clientTick & 31L) == 0L && (!TRACKS.isEmpty() || !UNARMED_TRACKS.isEmpty())) {
+        if ((clientTick & 31L) == 0L && (!TRACKS.isEmpty() || !UNARMED_TRACKS.isEmpty() || !OFFHAND_ONLY_TRACKS.isEmpty())) {
             TRACKS.entrySet().removeIf(e -> (clientTick - e.getValue().lastSeenTick) > 60L
                     || (e.getValue().stance <= 0.001F && e.getValue().prevStance <= 0.001F));
             UNARMED_TRACKS.entrySet().removeIf(e -> (clientTick - e.getValue().lastSeenTick) > 60L);
+            OFFHAND_ONLY_TRACKS.entrySet().removeIf(e -> (clientTick - e.getValue().lastSeenTick) > 60L);
         }
+    }
+
+    private static boolean isHoldingAnyCustomMainWeapon(Player player) {
+        ItemStack main = player.getMainHandItem();
+        return main.is(ModItems.NIGHT_SKY_BLADE)
+                || main.is(ModItems.BLUE_ROSE_SWORD)
+                || main.is(ModItems.EXCALIBUR)
+                || main.is(ModItems.DUAL_KNIFE)
+                || main.is(ModItems.TOGETSU)
+                || main.is(ModItems.KATANA)
+                || main.is(ModItems.MURAMASA)
+                || main.is(ModItems.CRIMSON_POLEARM)
+                || main.is(ModItems.SEA_TRIDENT);
+    }
+
+    /** Trả về `true` khi tay trái (offhand) cầm `night_sky_blade` hoặc `blue_rose_sword` đơn lẻ (tay phải không cầm vũ khí custom!). */
+    public static boolean isOffhandOnlyKiritoSword(@Nullable Player player) {
+        if (player == null || !player.isAlive()
+                || player.isFallFlying() || player.isSwimming()
+                || player.isSleeping() || player.isAutoSpinAttack()) {
+            return false;
+        }
+        if (isHoldingAnyCustomMainWeapon(player)) {
+            return false;
+        }
+        ItemStack off = player.getOffhandItem();
+        if (off.is(ModItems.NIGHT_SKY_BLADE)) {
+            return !NightSkyBladeItem.isSheathed(off);
+        }
+        if (off.is(ModItems.BLUE_ROSE_SWORD)) {
+            return !com.abyssalrpg.item.BlueRoseSwordItem.isSheathed(off);
+        }
+        return false;
+    }
+
+    @Nullable
+    public static FullBodyPose evaluateOffhandOnlyPose(Player player, float partialTick,
+                                                       float limbSwingAmount, float ageInTicks) {
+        if (!isOffhandOnlyKiritoSword(player)) {
+            return null;
+        }
+        OffhandOnlyTrack ot = OFFHAND_ONLY_TRACKS.computeIfAbsent(player.getId(), id -> new OffhandOnlyTrack());
+        ot.lastSeenTick = clientTick;
+        NightSkyExcaliburRig.evaluateOffhandOnlyGuardPose(ot.lastPose);
+        return ot.lastPose;
     }
 
     private static boolean isHoldingAnyCustomWeapon(Player player) {

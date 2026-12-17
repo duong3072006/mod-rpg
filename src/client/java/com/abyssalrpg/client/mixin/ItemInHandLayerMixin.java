@@ -10,6 +10,7 @@ import com.abyssalrpg.client.anim.TogetsuAnimManager;
 import com.abyssalrpg.client.anim.abyssal.AbyssalMixinBridge;
 import com.abyssalrpg.client.anim.bluerose.BlueRoseMixinBridge;
 import com.abyssalrpg.client.anim.nightsky.NightSkyMixinBridge;
+import com.abyssalrpg.client.renderer.AncientGemBowGeoRenderer;
 import com.abyssalrpg.client.renderer.BlueRoseSwordGeoRenderer;
 import com.abyssalrpg.client.renderer.CrimsonPolearmGeoRenderer;
 import com.abyssalrpg.client.renderer.DualBladeGeoRenderer;
@@ -75,6 +76,14 @@ public abstract class ItemInHandLayerMixin {
                 if (player.getOffhandItem().is(ModItems.NIGHT_SKY_BLADE)) {
                     NightSkyBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
                 }
+            } else if (player.getOffhandItem().is(ModItems.NIGHT_SKY_BLADE)) {
+                NightSkyBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            } else if (player.getOffhandItem().is(ModItems.BLUE_ROSE_SWORD)) {
+                BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(player.getId());
+            }
+            if (player.getMainHandItem().is(ModItems.ANCIENT_GEM_BOW)
+                    || player.getOffhandItem().is(ModItems.ANCIENT_GEM_BOW)) {
+                AncientGemBowGeoRenderer.setCurrentRenderEntityId(player.getId());
             }
         }
     }
@@ -124,6 +133,7 @@ public abstract class ItemInHandLayerMixin {
             CrimsonPolearmGeoRenderer.setCurrentRenderEntityId(-1);
             NightSkyBladeGeoRenderer.setCurrentRenderEntityId(-1);
             BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(-1);
+            AncientGemBowGeoRenderer.setCurrentRenderEntityId(-1);
         }
     }
 
@@ -237,6 +247,36 @@ public abstract class ItemInHandLayerMixin {
                 float ox = isLeft ? nsPose.leftBladeOffX : nsPose.rightBladeOffX;
                 float oy = isLeft ? nsPose.leftBladeOffY : nsPose.rightBladeOffY;
                 float oz = isLeft ? nsPose.leftBladeOffZ : nsPose.rightBladeOffZ;
+                if (Math.abs(ox) > 1e-4F || Math.abs(oy) > 1e-4F || Math.abs(oz) > 1e-4F) {
+                    poseStack.translate(ox, oy, oz);
+                }
+            }
+            return;
+        }
+        if (entity instanceof Player player && arm == HumanoidArm.LEFT
+                && NightSkyMixinBridge.isOffhandOnlyKiritoSword(player)
+                && (stack.is(ModItems.NIGHT_SKY_BLADE) || stack.is(ModItems.BLUE_ROSE_SWORD))) {
+            if (stack.is(ModItems.NIGHT_SKY_BLADE)) {
+                NightSkyBladeGeoRenderer.setCurrentRenderEntityId(player.getId());
+            } else {
+                BlueRoseSwordGeoRenderer.setCurrentRenderEntityId(player.getId());
+            }
+            float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+            FullBodyPose offPose = NightSkyMixinBridge.getLastOffhandOnlyPose(player.getId());
+            if (offPose == null) {
+                offPose = NightSkyMixinBridge.evaluateOffhandOnlyPose(player, partialTick, 0.0F,
+                        player.tickCount + partialTick);
+            }
+            if (offPose != null) {
+                float p = offPose.leftBladePitchDeg;
+                float r = offPose.leftBladeRollDeg;
+                float y = offPose.leftBladeYawDeg;
+                if (Math.abs(p) > 0.05F) poseStack.mulPose(Axis.XP.rotationDegrees(p));
+                if (Math.abs(r) > 0.05F) poseStack.mulPose(Axis.ZP.rotationDegrees(r));
+                if (Math.abs(y) > 0.05F) poseStack.mulPose(Axis.YP.rotationDegrees(y));
+                float ox = offPose.leftBladeOffX;
+                float oy = offPose.leftBladeOffY;
+                float oz = offPose.leftBladeOffZ;
                 if (Math.abs(ox) > 1e-4F || Math.abs(oy) > 1e-4F || Math.abs(oz) > 1e-4F) {
                     poseStack.translate(ox, oy, oz);
                 }

@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Móc nối an toàn vào `Player.attack(Entity)` cho Dual Blade, Togetsu,
@@ -147,6 +148,19 @@ public abstract class PlayerMixin {
             BlueRoseCombatHandler.ActiveHitContext ctx = this.abyssalrpg$activeBlueRoseHit;
             this.abyssalrpg$activeBlueRoseHit = null;
             BlueRoseCombatHandler.finishPlayerAttack(ctx);
+        }
+    }
+
+    /**
+     * Cho phép người chơi giữ phím `SHIFT` (Sneak) trên lưng **Kirin** suốt 8 giây để kiềm chế (Rodeo)
+     * thay vì tự động nhảy xuống ngựa theo mặc định của Minecraft!
+     */
+    @Inject(method = "wantsToStopRiding", at = @At("HEAD"), cancellable = true)
+    private void abyssalrpg$holdShiftToRestrainKirin(CallbackInfoReturnable<Boolean> cir) {
+        Player self = (Player) (Object) this;
+        if (self.getVehicle() instanceof com.abyssalrpg.entity.mythic.KirinGolemEntity kirin
+                && kirin.isRodeoSuppressionActive()) {
+            cir.setReturnValue(false);
         }
     }
 }

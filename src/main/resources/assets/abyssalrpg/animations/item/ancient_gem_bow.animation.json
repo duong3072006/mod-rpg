@@ -1,0 +1,53 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.ancient_gem_bow.idle": {
+      "loop": true,
+      "bones": {
+        "upper_limb": { "rotation": [0.00, 0.0, 0.0] },
+        "lower_limb": { "rotation": [-0.00, 0.0, 0.0] },
+        "upper_flame_wing": { "scale": [0.00, 0.00, 0.00] },
+        "lower_flame_wing": { "scale": [0.00, 0.00, 0.00] },
+        "bowstring_upper": { "position": [0.0, 0.000, 0.000], "rotation": [0.00, 0.0, 0.0], "scale": [1.0, 1.0000, 1.0] },
+        "bowstring_lower": { "position": [0.0, 0.000, 0.000], "rotation": [-0.00, 0.0, 0.0], "scale": [1.0, 1.0000, 1.0] },
+        "arrow_nocked": { "position": [0.0, 0.0, 0.000], "scale": [0.00, 0.00, 0.00] }
+      }
+    },
+    "animation.ancient_gem_bow.pulling_0": {
+      "loop": true,
+      "bones": {
+        "upper_limb": { "rotation": [4.00, 0.0, 0.0] },
+        "lower_limb": { "rotation": [-4.00, 0.0, 0.0] },
+        "upper_flame_wing": { "scale": [0.58, 0.58, 0.58] },
+        "lower_flame_wing": { "scale": [0.58, 0.58, 0.58] },
+        "bowstring_upper": { "position": [0.0, -0.372, -0.860], "rotation": [-4.04, 0.0, 0.0], "scale": [1.0, 0.9799, 1.0] },
+        "bowstring_lower": { "position": [0.0, 0.372, -0.860], "rotation": [4.04, 0.0, 0.0], "scale": [1.0, 0.9799, 1.0] },
+        "arrow_nocked": { "position": [0.0, 0.0, -2.000], "scale": [1.00, 1.00, 1.00] }
+      }
+    },
+    "animation.ancient_gem_bow.pulling_1": {
+      "loop": true,
+      "bones": {
+        "upper_limb": { "rotation": [9.00, 0.0, 0.0] },
+        "lower_limb": { "rotation": [-9.00, 0.0, 0.0] },
+        "upper_flame_wing": { "scale": [0.86, 0.86, 0.86] },
+        "lower_flame_wing": { "scale": [0.86, 0.86, 0.86] },
+        "bowstring_upper": { "position": [0.0, -0.920, -1.895], "rotation": [-13.03, 0.0, 0.0], "scale": [1.0, 0.9692, 1.0] },
+        "bowstring_lower": { "position": [0.0, 0.920, -1.895], "rotation": [13.03, 0.0, 0.0], "scale": [1.0, 0.9692, 1.0] },
+        "arrow_nocked": { "position": [0.0, 0.0, -5.500], "scale": [1.00, 1.00, 1.00] }
+      }
+    },
+    "animation.ancient_gem_bow.pulling_2": {
+      "loop": true,
+      "bones": {
+        "upper_limb": { "rotation": [14.00, 0.0, 0.0] },
+        "lower_limb": { "rotation": [-14.00, 0.0, 0.0] },
+        "upper_flame_wing": { "scale": [1.08, 1.08, 1.08] },
+        "lower_flame_wing": { "scale": [1.08, 1.08, 1.08] },
+        "bowstring_upper": { "position": [0.0, -1.557, -2.878], "rotation": [-23.90, 0.0, 0.0], "scale": [1.0, 0.9906, 1.0] },
+        "bowstring_lower": { "position": [0.0, 1.557, -2.878], "rotation": [23.90, 0.0, 0.0], "scale": [1.0, 0.9906, 1.0] },
+        "arrow_nocked": { "position": [0.0, 0.0, -9.500], "scale": [1.00, 1.00, 1.00] }
+      }
+    }
+  }
+}

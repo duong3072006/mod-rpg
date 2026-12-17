@@ -24,17 +24,17 @@ public enum NightSkyActionType {
     DOUBLE_CIRCULAR("weapon_art_1", 8.0F, false, false),
     STARBURST_STREAM("weapon_art_2", 18.0F, false, false),
     THE_ECLIPSE("weapon_art_2", 22.0F, false, false),
-    // Dual-Blades 10-Hit Combo
-    DUAL_1("attack_1", 5.2F, false, true),
-    DUAL_2("attack_2", 5.2F, false, true),
-    DUAL_3("attack_3", 5.8F, false, true),
-    DUAL_4("attack_4", 5.4F, false, true),
-    DUAL_5("attack_5", 6.0F, false, true),
+    // Dual-Blades 5-Hit Keyframed Combo (Right Diagonal -> Left Rising -> Scissor X -> Reverse Uppercut -> 360° Whirlwind Finisher!)
+    DUAL_1("attack_1", 6.2F, false, true),
+    DUAL_2("attack_2", 6.2F, false, true),
+    DUAL_3("attack_3", 6.6F, false, true),
+    DUAL_4("attack_4", 6.8F, false, true),
+    DUAL_5("attack_5", 7.8F, false, true),
     DUAL_6("attack_2", 5.8F, false, true),
-    DUAL_7("crouch_uppercut", 6.2F, false, true),
-    DUAL_8("weapon_art_1", 7.6F, false, true),
-    DUAL_9("dash_thrust", 6.4F, false, true),
-    DUAL_10("weapon_art_2", 9.2F, false, true);
+    DUAL_7("crouch_uppercut", 6.0F, false, true),
+    DUAL_8("weapon_art_1", 7.2F, false, true),
+    DUAL_9("dash_thrust", 6.2F, false, true),
+    DUAL_10("weapon_art_2", 8.8F, false, true);
 
     private final String clipName;
     private final float durationTicks;
@@ -54,7 +54,7 @@ public enum NightSkyActionType {
     public boolean isGroundComboStep() { return groundComboStep; }
     public boolean isDualComboStep() { return dualComboStep; }
     public boolean isComboStep() { return groundComboStep || dualComboStep; }
-    public boolean isComboFinisher() { return this == ATTACK_5 || this == DUAL_10; }
+    public boolean isComboFinisher() { return this == ATTACK_5 || this == DUAL_5 || this == DUAL_10; }
     public boolean isComboChainableStep() { return isComboStep() && !isComboFinisher(); }
 
     public boolean isDualSkill() {
@@ -121,11 +121,6 @@ public enum NightSkyActionType {
             case DUAL_2 -> DUAL_3;
             case DUAL_3 -> DUAL_4;
             case DUAL_4 -> DUAL_5;
-            case DUAL_5 -> DUAL_6;
-            case DUAL_6 -> DUAL_7;
-            case DUAL_7 -> DUAL_8;
-            case DUAL_8 -> DUAL_9;
-            case DUAL_9 -> DUAL_10;
             default -> DUAL_1;
         };
     }

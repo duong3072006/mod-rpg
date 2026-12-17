@@ -98,7 +98,8 @@ public abstract class ItemInHandRendererMixin {
                 || stack.is(ModItems.MURAMASA)
                 || stack.is(ModItems.CRIMSON_POLEARM)
                 || stack.is(ModItems.NIGHT_SKY_BLADE)
-                || stack.is(ModItems.BLUE_ROSE_SWORD);
+                || stack.is(ModItems.BLUE_ROSE_SWORD)
+                || stack.is(ModItems.MUMEI);
     }
 
     @Unique

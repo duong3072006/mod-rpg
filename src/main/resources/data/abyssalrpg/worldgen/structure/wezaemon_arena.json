@@ -1,0 +1,7 @@
+{
+  "type": "abyssalrpg:wezaemon_arena",
+  "biomes": "minecraft:cherry_grove",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none"
+}

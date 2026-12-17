@@ -47,6 +47,9 @@ public record KiritoSkillVfxPayload(
     public static final byte SKILL_CAST_LOCK = 12;
     public static final byte SKILL_PARRY_FLASH = 13;
     public static final byte SKILL_THE_ECLIPSE = 14;
+    public static final byte SKILL_ABSORPTION_SYNC = 15;
+    public static final byte SKILL_DIAMOND_WAVES = 16;
+    public static final byte SKILL_WING_FLIGHT_SYNC = 17;
 
     // Magic circle subtypes for SKILL_MAGIC_CIRCLE (passed in hitIndex)
     public static final byte CIRCLE_VORPAL_TIP = 0;

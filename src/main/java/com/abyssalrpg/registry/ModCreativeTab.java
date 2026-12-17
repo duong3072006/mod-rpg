@@ -45,11 +45,27 @@ public final class ModCreativeTab {
                         if (ModItems.CRIMSON_POLEARM != null) {
                             output.accept(ModItems.CRIMSON_POLEARM);
                         }
-                        if (ModItems.NIGHT_SKY_BLADE != null) {
-                            output.accept(ModItems.NIGHT_SKY_BLADE);
+                        // Temporarily hidden from Creative Tab (code kept intact for quick re-enable):
+                        // if (ModItems.NIGHT_SKY_BLADE != null) {
+                        //     output.accept(ModItems.NIGHT_SKY_BLADE);
+                        // }
+                        // if (ModItems.BLUE_ROSE_SWORD != null) {
+                        //     output.accept(ModItems.BLUE_ROSE_SWORD);
+                        // }
+                        if (ModItems.MUMEI != null) {
+                            output.accept(ModItems.MUMEI);
                         }
-                        if (ModItems.BLUE_ROSE_SWORD != null) {
-                            output.accept(ModItems.BLUE_ROSE_SWORD);
+                        if (ModItems.ANCIENT_GEM_BOW != null) {
+                            output.accept(ModItems.ANCIENT_GEM_BOW);
+                        }
+                        if (ModItems.TOMBGUARD_INCENSE != null) {
+                            output.accept(ModItems.TOMBGUARD_INCENSE);
+                        }
+                        if (ModItems.WEZAEMON_ARENA_PLACER != null) {
+                            output.accept(ModItems.WEZAEMON_ARENA_PLACER);
+                        }
+                        if (ModItems.KIRIN_CORE != null) {
+                            output.accept(ModItems.KIRIN_CORE);
                         }
                         if (ModItems.NIGHTMARE_HELMET != null) {
                             output.accept(ModItems.NIGHTMARE_HELMET);
@@ -97,6 +113,7 @@ public final class ModCreativeTab {
 
                         // Boss Temple Blocks
                         output.accept(ModBlocks.MYTHIC_SUMMON_ALTAR);
+                        output.accept(ModBlocks.WEZAEMON_ALTAR);
                         output.accept(ModBlocks.RUNIC_DEEPSLATE);
                         output.accept(ModBlocks.ABYSSAL_BRICK);
 
@@ -118,6 +135,9 @@ public final class ModCreativeTab {
                         output.accept(ModItems.CERBERUS_SPAWN_EGG);
                         output.accept(ModItems.NIGHTMARE_KNIGHT_SPAWN_EGG);
                         output.accept(ModItems.CYCLOPS_WARDEN_SPAWN_EGG);
+                        if (ModItems.WEZAEMON_SPAWN_EGG != null) {
+                            output.accept(ModItems.WEZAEMON_SPAWN_EGG);
+                        }
                     })
                     .build());
 

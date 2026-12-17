@@ -137,28 +137,56 @@ final class KiritoVfxLut {
             0.168F, 0.210F, 0.178F, 0.218F, 0.175F, 0.205F
     };
 
-    // ── 12 Dải Dây Leo Băng Có Gai Nhọn Bò Sát Mặt Cỏ (Blue Rose Bloom) ──────
-    static final int ICE_VINE_COUNT = 12;
+    // ── 18 Dải Dây Leo Băng Có Gai Nhọn Tỏa Rộng Khắp Vòng Ấn 10.5b (Blue Rose Bloom) ──
+    static final int ICE_VINE_COUNT = 18;
     static final float[] ICE_VINE_ANG  = new float[ICE_VINE_COUNT];
     static final float[] ICE_VINE_LEN  = new float[ICE_VINE_COUNT];
     static final float[] ICE_VINE_SWAY = new float[ICE_VINE_COUNT];
 
-    // ── 7 Cụm Tinh Thể Pha Lê Tự Nhiên Rìa Ngoài Vòng Ấn (R = 4.6 -> 5.8b):
-    //    Mỗi cụm gồm 1 trụ lục giác chính nghiêng tự nhiên (cao 1.5 - 2.3b) + 2–3 mảnh pha lê con (cao 0.45 - 0.95b) chụm ở chân trụ!
-    static final int BLOOM_CLUSTER_COUNT = 7;
-    static final float[] BLOOM_CLUSTER_ANG       = { 0.24F, 1.18F, 2.04F, 2.98F, 3.86F, 4.74F, 5.62F };
-    static final float[] BLOOM_CLUSTER_DIST      = { 5.05F, 5.58F, 4.76F, 5.38F, 4.88F, 5.66F, 5.18F };
-    static final float[] BLOOM_CLUSTER_MAIN_H    = { 2.18F, 1.72F, 2.28F, 1.88F, 2.08F, 1.62F, 2.22F }; // 1.5 - 2.3b
-    static final float[] BLOOM_CLUSTER_MAIN_RAD  = { 0.25F, 0.21F, 0.26F, 0.22F, 0.24F, 0.20F, 0.25F };
-    static final float[] BLOOM_CLUSTER_MAIN_TILT = { 0.24F, 0.30F, 0.20F, 0.28F, 0.26F, 0.32F, 0.22F };
-    static final int[]   BLOOM_CLUSTER_SUB_COUNT = { 3, 2, 3, 2, 3, 2, 3 }; // 2–3 mảnh pha lê con mỗi cụm!
+    // ── 9 Cụm Tinh Thể Pha Lê Lớn Quanh Rìa Ngoài Vòng Ấn Mở Rộng (R = 8.45 -> 10.15b, cao x1.25: 2.25 - 3.05b):
+    //    Mỗi cụm gồm 1 trụ lục giác chính nghiêng tự nhiên + 3 mảnh pha lê con ở chân trụ + dây leo gai & 3–4 bông hồng leo quanh trụ!
+    static final int BLOOM_CLUSTER_COUNT = 9;
+    static final float[] BLOOM_CLUSTER_ANG        = { 0.18F, 0.89F, 1.58F, 2.28F, 2.98F, 3.68F, 4.38F, 5.08F, 5.78F };
+    static final float[] BLOOM_CLUSTER_DIST       = { 9.10F, 9.85F, 8.65F, 9.65F, 8.85F, 9.95F, 8.75F, 9.55F, 9.25F };
+    static final float[] BLOOM_CLUSTER_MAIN_H     = { 2.88F, 2.42F, 3.05F, 2.62F, 2.94F, 2.35F, 2.82F, 2.55F, 2.98F }; // x1.25 taller!
+    static final float[] BLOOM_CLUSTER_MAIN_RAD   = { 0.32F, 0.27F, 0.34F, 0.29F, 0.33F, 0.27F, 0.31F, 0.28F, 0.33F };
+    static final float[] BLOOM_CLUSTER_MAIN_TILT  = { 0.21F, 0.27F, 0.18F, 0.25F, 0.22F, 0.28F, 0.20F, 0.26F, 0.19F };
+    static final int[]   BLOOM_CLUSTER_SUB_COUNT  = { 3, 3, 3, 3, 3, 3, 3, 3, 3 };
+    static final int[]   BLOOM_CLUSTER_ROSE_COUNT = { 4, 3, 4, 4, 3, 4, 3, 4, 4 }; // 3–4 bông hồng băng leo quanh mỗi trụ pha lê!
 
-    // ── 6 Vị Trí Hoa Hồng Pha Lê Trên Các Mắt Dây Leo (R = 2.05 -> 3.30b, cao Y+0.15..0.75b, nghiêng 15°–35°!) ──
+    // ── 42 Bông Hồng Băng Pha Lê Dày Đặc Dọc 18 Nhánh Dây Leo Gai (từ tâm R=1.6b -> vành ngoài R=9.8b, đủ 3 cỡ: Hero / Medium / Bud!) ──
+    static final int GARDEN_ROSE_COUNT = 42;
+    static final float[] GARDEN_ROSE_ANG   = new float[GARDEN_ROSE_COUNT];
+    static final float[] GARDEN_ROSE_DIST  = new float[GARDEN_ROSE_COUNT];
+    static final float[] GARDEN_ROSE_Y     = new float[GARDEN_ROSE_COUNT];
+    static final float[] GARDEN_ROSE_SCALE = new float[GARDEN_ROSE_COUNT];
+    static final float[] GARDEN_ROSE_TILT  = new float[GARDEN_ROSE_COUNT];
+    static final int[]   GARDEN_ROSE_VINE  = new int[GARDEN_ROSE_COUNT];
+    static final float[] GARDEN_ROSE_FRAC  = new float[GARDEN_ROSE_COUNT];
+
+    // ── 56 Cánh Hoa Hồng Băng Xanh Bay Xoáy Lên + 48 Đốm Băng Lấp Lánh Trên Vườn Hoa 10.5b ──
+    static final int FROST_PETAL_COUNT = 56;
+    static final float[] FROST_PETAL_AZ    = new float[FROST_PETAL_COUNT];
+    static final float[] FROST_PETAL_RAD   = new float[FROST_PETAL_COUNT];
+    static final float[] FROST_PETAL_Y0    = new float[FROST_PETAL_COUNT];
+    static final float[] FROST_PETAL_Y1    = new float[FROST_PETAL_COUNT];
+    static final float[] FROST_PETAL_SIZE  = new float[FROST_PETAL_COUNT];
+    static final float[] FROST_PETAL_PHASE = new float[FROST_PETAL_COUNT];
+
+    static final int FROST_MOTE_COUNT = 48;
+    static final float[] FROST_MOTE_AZ    = new float[FROST_MOTE_COUNT];
+    static final float[] FROST_MOTE_RAD   = new float[FROST_MOTE_COUNT];
+    static final float[] FROST_MOTE_Y0    = new float[FROST_MOTE_COUNT];
+    static final float[] FROST_MOTE_Y1    = new float[FROST_MOTE_COUNT];
+    static final float[] FROST_MOTE_SIZE  = new float[FROST_MOTE_COUNT];
+    static final float[] FROST_MOTE_PHASE = new float[FROST_MOTE_COUNT];
+
+    // Legacy 6-node fallback array (giữ tương thích nếu có chỗ tham chiếu)
     static final int OPEN_ROSE_COUNT = 6;
     static final float[] OPEN_ROSE_ANG   = { 0.68F, 1.74F, 2.68F, 3.76F, 4.82F, 5.84F };
-    static final float[] OPEN_ROSE_DIST  = { 2.25F, 3.05F, 2.08F, 3.22F, 2.52F, 2.92F };
-    static final float[] OPEN_ROSE_Y     = { 0.22F, 0.56F, 0.72F, 0.34F, 0.64F, 0.44F }; // Đúng Y+0.15..0.75b!
-    static final float[] OPEN_ROSE_SCALE = { 0.88F, 1.06F, 0.96F, 1.12F, 0.84F, 1.02F }; // Đường kính 0.59..0.79b!
+    static final float[] OPEN_ROSE_DIST  = { 3.25F, 4.65F, 3.08F, 5.22F, 3.82F, 4.92F };
+    static final float[] OPEN_ROSE_Y     = { 0.24F, 0.56F, 0.72F, 0.34F, 0.64F, 0.44F };
+    static final float[] OPEN_ROSE_SCALE = { 0.92F, 1.12F, 0.98F, 1.18F, 0.88F, 1.06F };
     static final float[] OPEN_ROSE_TILT  = {
             18.0F * Mth.DEG_TO_RAD, 29.0F * Mth.DEG_TO_RAD, 22.0F * Mth.DEG_TO_RAD,
             34.0F * Mth.DEG_TO_RAD, 16.0F * Mth.DEG_TO_RAD, 27.0F * Mth.DEG_TO_RAD
@@ -221,9 +249,61 @@ final class KiritoVfxLut {
         }
 
         for (int i = 0; i < ICE_VINE_COUNT; i++) {
-            ICE_VINE_ANG[i] = (Mth.TWO_PI * i) / ICE_VINE_COUNT + ((i % 2 == 0) ? 0.13F : -0.10F);
-            ICE_VINE_LEN[i] = 4.75F + (i % 3) * 0.52F;
+            ICE_VINE_ANG[i] = (Mth.TWO_PI * i) / ICE_VINE_COUNT + ((i % 2 == 0) ? 0.11F : -0.09F);
+            ICE_VINE_LEN[i] = 8.15F + (i % 3) * 0.98F; // 8.15 -> 10.11b chạm sát vành ngoài 10.5b!
             ICE_VINE_SWAY[i] = (i % 2 == 0) ? +1.0F : -1.0F;
+        }
+
+        // Phân bố dày đặc 42 bông hồng băng 3D dọc theo tất cả 18 nhánh dây leo (từ tâm 1.7b ra tới rìa 9.8b)
+        // với 3 kích cỡ đa dạng: Hoa Đại (Hero 1.12..1.38), Hoa Trung (0.78..1.05), Nụ Nhỏ (0.50..0.72)!
+        for (int i = 0; i < GARDEN_ROSE_COUNT; i++) {
+            int vineIdx = (i * 5 + (i / 18) * 3) % ICE_VINE_COUNT;
+            int ringBand = i % 3; // 0: nội khu (1.8..4.0b), 1: trung khu (4.2..7.2b), 2: ngoại khu (7.4..9.7b)
+            float frac = switch (ringBand) {
+                case 0 -> 0.20F + ((i * 7) % 11) * 0.024F;
+                case 1 -> 0.46F + ((i * 11) % 13) * 0.022F;
+                default -> 0.72F + ((i * 5) % 11) * 0.023F;
+            };
+            float dist = Mth.clamp(0.40F + frac * (ICE_VINE_LEN[vineIdx] - 0.40F), 1.65F, 9.85F);
+            float angJitter = (((i * 13) % 9) - 4) * 0.042F;
+            GARDEN_ROSE_VINE[i]  = vineIdx;
+            GARDEN_ROSE_FRAC[i]  = frac;
+            GARDEN_ROSE_ANG[i]   = ICE_VINE_ANG[vineIdx] + angJitter;
+            GARDEN_ROSE_DIST[i]  = dist;
+            int sizeTier = i % 5; // 0: Hero lớn, 1-2: Medium vừa, 3-4: Bud nhỏ duyên dáng
+            if (sizeTier == 0) {
+                GARDEN_ROSE_SCALE[i] = 1.14F + ((i * 3) % 5) * 0.060F; // 1.14 -> 1.38
+                GARDEN_ROSE_Y[i]     = 0.46F + ((i * 5) % 6) * 0.072F; // 0.46 -> 0.82b
+            } else if (sizeTier <= 2) {
+                GARDEN_ROSE_SCALE[i] = 0.80F + ((i * 7) % 6) * 0.048F; // 0.80 -> 1.04
+                GARDEN_ROSE_Y[i]     = 0.28F + ((i * 3) % 6) * 0.062F; // 0.28 -> 0.59b
+            } else {
+                GARDEN_ROSE_SCALE[i] = 0.52F + ((i * 5) % 5) * 0.048F; // 0.52 -> 0.71
+                GARDEN_ROSE_Y[i]     = 0.16F + ((i * 7) % 5) * 0.042F; // 0.16 -> 0.33b
+            }
+            GARDEN_ROSE_TILT[i] = (14.0F + ((i * 11) % 23)) * Mth.DEG_TO_RAD; // Nghiêng tự nhiên 14°..36°!
+        }
+
+        // 56 Cánh hoa hồng băng xanh bay xoáy lên khắp vườn hoa 10.5b
+        for (int i = 0; i < FROST_PETAL_COUNT; i++) {
+            float frac = (i + 0.5F) / FROST_PETAL_COUNT;
+            FROST_PETAL_AZ[i]    = (i * goldenAngle + 0.41F) % Mth.TWO_PI;
+            FROST_PETAL_RAD[i]   = 1.20F + ((i * 13) % FROST_PETAL_COUNT) / (float) FROST_PETAL_COUNT * 8.95F; // 1.2 -> 10.15b
+            FROST_PETAL_Y0[i]    = 0.18F + ((i * 5) % 10) * 0.065F;
+            FROST_PETAL_Y1[i]    = 1.45F + frac * 2.25F; // Bay lượn lên cao 1.45..3.70b!
+            FROST_PETAL_SIZE[i]  = 0.068F + (i % 4) * 0.020F;
+            FROST_PETAL_PHASE[i] = (i * 1.414F) % Mth.TWO_PI;
+        }
+
+        // 48 Đốm băng lấp lánh nhẹ trên mặt sương & quanh trụ pha lê
+        for (int i = 0; i < FROST_MOTE_COUNT; i++) {
+            float frac = (i + 0.5F) / FROST_MOTE_COUNT;
+            FROST_MOTE_AZ[i]    = (i * goldenAngle + 1.17F) % Mth.TWO_PI;
+            FROST_MOTE_RAD[i]   = 0.90F + ((i * 17) % FROST_MOTE_COUNT) / (float) FROST_MOTE_COUNT * 9.35F;
+            FROST_MOTE_Y0[i]    = 0.15F + ((i * 7) % 11) * 0.055F;
+            FROST_MOTE_Y1[i]    = 1.10F + frac * 2.15F;
+            FROST_MOTE_SIZE[i]  = 0.030F + (i % 3) * 0.011F;
+            FROST_MOTE_PHASE[i] = (i * 1.91F) % Mth.TWO_PI;
         }
     }
 
@@ -273,6 +353,8 @@ final class KiritoVfxLut {
     static final int SIGIL_MODE_DUAL_BLACK_GOLD = 1;
     /** Nhị nguyên Cross Block phòng thủ: nửa Vàng-Tím (#9C27B0 / #FFD54F), nửa Xanh Băng (#00B0FF / #E0F7FA). */
     static final int SIGIL_MODE_DUAL_GOLD_VIOLET = 2;
+    /** Perfect Parry Flash: rực sáng Vàng Kim (#FFF3B0 / #FFFFFF) – Xanh Băng (#00E5FF / #FFD54F) tại giao điểm 2 kiếm! */
+    static final int SIGIL_MODE_PARRY_FLASH = 3;
 
     static void emitSacredArtsSigil(VertexConsumer vc, Matrix4f mat,
                                     float cx, float cy, float cz,
@@ -295,10 +377,22 @@ final class KiritoVfxLut {
                                     int splitMode, boolean lowLod) {
         if (alpha <= 2 || radius <= 0.05F) return;
         boolean splitDual = (splitMode != SIGIL_MODE_SINGLE);
-        int[] rightOuter = (splitMode == SIGIL_MODE_DUAL_GOLD_VIOLET) ? RGB_SIGIL_BRIGHT : RGB_OBSIDIAN_JET;
-        int[] rightInner = RGB_GOLD;
-        int[] leftOuter  = (splitMode == SIGIL_MODE_DUAL_GOLD_VIOLET) ? RGB_BLUE_ROSE : RGB_ICE_CYAN;
-        int[] leftInner  = (splitMode == SIGIL_MODE_DUAL_GOLD_VIOLET) ? RGB_ICE_MIST : RGB_SNOW_WHITE;
+        int[] rightOuter = switch (splitMode) {
+            case SIGIL_MODE_PARRY_FLASH -> RGB_FLASH_GOLD;
+            case SIGIL_MODE_DUAL_GOLD_VIOLET -> RGB_SIGIL_BRIGHT;
+            default -> RGB_OBSIDIAN_JET;
+        };
+        int[] rightInner = (splitMode == SIGIL_MODE_PARRY_FLASH) ? RGB_SNOW_WHITE : RGB_GOLD;
+        int[] leftOuter = switch (splitMode) {
+            case SIGIL_MODE_PARRY_FLASH -> RGB_ICE_CYAN;
+            case SIGIL_MODE_DUAL_GOLD_VIOLET -> RGB_BLUE_ROSE;
+            default -> RGB_ICE_CYAN;
+        };
+        int[] leftInner = switch (splitMode) {
+            case SIGIL_MODE_PARRY_FLASH -> RGB_FLASH_GOLD;
+            case SIGIL_MODE_DUAL_GOLD_VIOLET -> RGB_ICE_MIST;
+            default -> RGB_SNOW_WHITE;
+        };
 
         int segs = lowLod ? 18 : 36;
         float[] rCos = lowLod ? RING18_COS : RING36_COS;

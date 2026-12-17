@@ -147,7 +147,6 @@ public final class NightSkyFirstPersonRigRenderer {
     private static final Vector3f SCRATCH_SHOULDER = new Vector3f();
     private static final Vector3f SCRATCH_DELTA = new Vector3f();
     private static final Vector3f SCRATCH_Y_ARM = new Vector3f();
-    private static final Vector3f SCRATCH_UP_HINT = new Vector3f();
     private static final Vector3f SCRATCH_X_ARM = new Vector3f();
     private static final Vector3f SCRATCH_Z_ARM = new Vector3f();
 
@@ -168,11 +167,11 @@ public final class NightSkyFirstPersonRigRenderer {
     private static boolean hasLastNeutralFpp = false;
     private static boolean hasPrevEndFpp = false;
 
-    // Idle gọn góc dưới (thoáng 100% tâm ngắm `+`) & Combat Sprint (nghiêng nhẹ mũi kiếm hướng ra ngoài!)
-    public static final HandFppPose IDLE_RIGHT = new HandFppPose(+0.58F, -0.48F, -0.76F, -12.0F, -42.0F, +18.0F, +44.0F);
-    public static final HandFppPose IDLE_LEFT  = new HandFppPose(-0.58F, -0.48F, -0.76F, +12.0F, -42.0F, -18.0F, -44.0F);
-    private static final HandFppPose SPRINT_RIGHT = new HandFppPose(+0.64F, -0.52F, -0.78F, -24.0F, -54.0F, -14.0F, +48.0F);
-    private static final HandFppPose SPRINT_LEFT  = new HandFppPose(-0.64F, -0.52F, -0.78F, +24.0F, -54.0F, +14.0F, -48.0F);
+    // Idle gọn góc dưới (hạ ty -0.08F so với trước để thoáng 100% tâm ngắm `+` & nắm chuôi vuông góc cổ tay không xuyên cẳng tay!)
+    public static final HandFppPose IDLE_RIGHT = new HandFppPose(+0.56F, -0.56F, -0.76F, -12.0F, -24.0F, +16.0F, +44.0F);
+    public static final HandFppPose IDLE_LEFT  = new HandFppPose(-0.56F, -0.56F, -0.76F, +12.0F, -24.0F, -16.0F, -44.0F);
+    private static final HandFppPose SPRINT_RIGHT = new HandFppPose(+0.62F, -0.60F, -0.78F, -24.0F, -36.0F, -12.0F, +48.0F);
+    private static final HandFppPose SPRINT_LEFT  = new HandFppPose(-0.62F, -0.60F, -0.78F, +24.0F, -36.0F, +12.0F, -48.0F);
 
     // Cross-Blade Guard FPP (3 ticks smooth cross-fade)
     private static final HandFppPose GUARD_1H_RIGHT   = new HandFppPose(+0.38F, -0.50F, -0.74F, +12.0F, -38.0F, +50.0F, +24.0F);
@@ -949,10 +948,12 @@ public final class NightSkyFirstPersonRigRenderer {
                 .rotateX(pitch * Mth.DEG_TO_RAD)
                 .rotateZ(roll * Mth.DEG_TO_RAD);
         SCRATCH_SWORD_UP.set(0.0F, 1.0F, 0.0F).rotate(SCRATCH_SWORD_Q).normalize();
+
+        // Đặt tâm nắm đấm bám ngay sát dưới chắn kiếm (trên đoạn chuôi cầm), giữ phần đuôi chuôi/pommel
+        // thò gọn dưới lòng bàn tay/cổ tay — 0% đâm xuyên dọc mặt trên cẳng tay!
         SCRATCH_GRIP.set(tx, ty, tz)
-                .fma(+0.085F, SCRATCH_SWORD_UP)
-                .add(side * 0.015F, -0.010F, +0.010F);
-        SCRATCH_SHOULDER.set(side * 1.08F, -0.74F, -0.34F);
+                .fma(+0.052F, SCRATCH_SWORD_UP);
+        SCRATCH_SHOULDER.set(side * 1.12F, ty - 0.38F, tz + 0.42F);
 
         SCRATCH_DELTA.set(SCRATCH_GRIP).sub(SCRATCH_SHOULDER);
         float dist = SCRATCH_DELTA.length();
@@ -960,12 +961,32 @@ public final class NightSkyFirstPersonRigRenderer {
             return;
         }
         SCRATCH_Y_ARM.set(SCRATCH_DELTA).div(dist);
-        if (Math.abs(SCRATCH_Y_ARM.y) > 0.92F) {
-            SCRATCH_UP_HINT.set(0.0F, 0.0F, -1.0F);
-        } else {
-            SCRATCH_UP_HINT.set(0.0F, 1.0F, 0.0F);
+
+        // Khóa góc cổ tay gần vuông góc với trục chuôi kiếm (góc >= 66°, |Y_ARM · SWORD_UP| <= 0.40)
+        // để cẳng tay hướng chéo tự nhiên từ góc dưới màn hình lên nắm đấm mà chuôi dưới vẫn thoát gọn
+        // dưới lòng bàn tay — KHÔNG BAO GIỜ xuyên vào ống tay áo!
+        float align = SCRATCH_Y_ARM.dot(SCRATCH_SWORD_UP);
+        float clampedAlign = Mth.clamp(align, -0.20F, +0.40F);
+        if (align != clampedAlign) {
+            SCRATCH_Y_ARM.fma(-(align - clampedAlign), SCRATCH_SWORD_UP);
+            if (SCRATCH_Y_ARM.lengthSquared() < 1e-4F) {
+                SCRATCH_Y_ARM.set(-side, 0.0F, 0.0F);
+            } else {
+                SCRATCH_Y_ARM.normalize();
+            }
         }
-        SCRATCH_X_ARM.set(SCRATCH_UP_HINT).cross(SCRATCH_Y_ARM).normalize();
+
+        // Trục +Z_ARM (mặt dưới/ngón út của nắm đấm) chiếu thẳng theo -SWORD_UP vuông góc Y_ARM ->
+        // lưỡi kiếm trồi chuẩn từ mặt ngón cái (-Z_ARM), đuôi chuôi & pommel giấu gọn dưới cổ tay (+Z_ARM)!
+        float yDotUp = SCRATCH_Y_ARM.dot(SCRATCH_SWORD_UP);
+        SCRATCH_Z_ARM.set(-SCRATCH_SWORD_UP.x, -SCRATCH_SWORD_UP.y, -SCRATCH_SWORD_UP.z)
+                .fma(+yDotUp, SCRATCH_Y_ARM);
+        if (SCRATCH_Z_ARM.lengthSquared() < 1e-4F) {
+            SCRATCH_Z_ARM.set(0.0F, -1.0F, 0.0F);
+        } else {
+            SCRATCH_Z_ARM.normalize();
+        }
+        SCRATCH_X_ARM.set(SCRATCH_Y_ARM).cross(SCRATCH_Z_ARM).normalize();
         SCRATCH_Z_ARM.set(SCRATCH_X_ARM).cross(SCRATCH_Y_ARM).normalize();
         SCRATCH_MAT3.setColumn(0, SCRATCH_X_ARM)
                 .setColumn(1, SCRATCH_Y_ARM)
@@ -974,9 +995,9 @@ public final class NightSkyFirstPersonRigRenderer {
 
         boolean slim = (player.getSkin().model() == PlayerSkin.Model.SLIM);
         float fistOffX = (isLeftHand ? -1.0F : 1.0F) * (slim ? (5.5F / 16.0F) : (6.0F / 16.0F));
-        float fistOffY = slim ? (-11.0F / 16.0F) : (-10.5F / 16.0F);
-        float armScaleXZ = 0.42F;
-        float armScaleY = Mth.clamp((dist / (10.5F / 16.0F)) * 0.96F, armScaleXZ, 0.78F);
+        float fistOffY = -11.0F / 16.0F;
+        float armScaleXZ = 0.44F;
+        float armScaleY = Mth.clamp((dist / (11.0F / 16.0F)) * 0.90F, armScaleXZ, 0.66F);
 
         poseStack.pushPose();
         poseStack.translate(SCRATCH_GRIP.x, SCRATCH_GRIP.y, SCRATCH_GRIP.z);

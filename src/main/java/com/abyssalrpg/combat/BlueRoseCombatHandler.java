@@ -171,14 +171,18 @@ public final class BlueRoseCombatHandler {
         if (KatanaCombatHandler.isMagicSkillDamageActive() || ExcaliburCombatHandler.isTrueDamageActive()) {
             return false;
         }
-        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+        Entity direct = source.getDirectEntity();
+        Entity root = source.getEntity();
+        boolean isWezaemonSwordSkill = (root instanceof com.abyssalrpg.entity.mythic.WezaemonBossEntity)
+                && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+        if (!isWezaemonSwordSkill && (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
                 || source.is(DamageTypeTags.BYPASSES_ARMOR)
                 || source.is(DamageTypeTags.WITCH_RESISTANT_TO)
                 || source.is(DamageTypeTags.IS_FIRE)
                 || source.is(DamageTypeTags.IS_LIGHTNING)
                 || source.is(DamageTypeTags.IS_DROWNING)
                 || source.is(DamageTypeTags.IS_FALL)
-                || source.is(DamageTypeTags.IS_FREEZING)) {
+                || source.is(DamageTypeTags.IS_FREEZING))) {
             return false;
         }
 
@@ -190,13 +194,11 @@ public final class BlueRoseCombatHandler {
             return false;
         }
 
-        Entity direct = source.getDirectEntity();
-        Entity root = source.getEntity();
         boolean isArrow = source.is(DamageTypes.ARROW) || source.is(DamageTypes.TRIDENT)
                 || direct instanceof AbstractArrow;
         boolean isMelee = !isArrow && (source.is(DamageTypes.PLAYER_ATTACK)
                 || source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO));
-        if (!isArrow && !isMelee) {
+        if (!isArrow && !isMelee && !isWezaemonSwordSkill) {
             return false;
         }
 
@@ -229,15 +231,12 @@ public final class BlueRoseCombatHandler {
             return true;
         }
 
+        // Perfect Parry within 0.35s (7 ticks) — including Wezaemon's Tensei & Seiten!
         boolean inWindow = (now - st.guardStartTick) <= PERFECT_PARRY_WINDOW_TICKS;
         boolean perfectParry = inWindow && KiritoDualBladesHandler.isParryOffCooldown(player, now);
         if (perfectParry) {
             st.lastParryTick = now;
             KiritoDualBladesHandler.triggerParryCooldown(player, now);
-            level.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
-                    ModSounds.KATANA_PARRY, SoundSource.PLAYERS, 1.18F, 1.32F);
-            level.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
-                    SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.55F, 1.65F);
             LivingEntity attackerEntity = (root instanceof LivingEntity le && le != player && le.isAlive()) ? le : null;
             if (attackerEntity != null) {
                 Vec3 away = attackerEntity.position().subtract(player.position());
@@ -249,18 +248,14 @@ public final class BlueRoseCombatHandler {
                         dir.z * (twinBlades ? 0.62 : 0.48));
                 attackerEntity.hurtMarked = true;
             }
-            Vec3 clashPos = player.position().add(lookFlat.x * 0.90, player.getBbHeight() * 0.66, lookFlat.z * 0.90);
-            ModNetworking.sendKiritoSkillVfxNearby(level, clashPos, new KiritoSkillVfxPayload(
-                    player.getId(), KiritoSkillVfxPayload.SKILL_PARRY_FLASH, (byte) (twinBlades ? 1 : 0),
-                    clashPos.x, clashPos.y, clashPos.z, player.getYRot(), player.getXRot(),
-                    twinBlades ? KiritoSkillVfxPayload.STYLE_NIGHT_SKY : KiritoSkillVfxPayload.STYLE_BLUE_ROSE,
-                    KiritoSkillVfxPayload.STYLE_BLUE_ROSE));
+            Vec3 clashPos = player.position().add(lookFlat.x * 0.45, player.getBbHeight() * 0.65, lookFlat.z * 0.45);
             if (twinBlades) {
                 KiritoDualBladesHandler.executeDualParryCounterThrust(player, level, attackerEntity, now);
             } else {
                 KiritoDualBladesHandler.executeSoloParryRiposte(player, level, attackerEntity, now, false);
             }
             broadcastSync(level, player, BlueRoseSyncPayload.EVENT_PARRY, BlueRoseMoveType.PARRY_DEFLECT);
+            KiritoDualBladesHandler.emitPerfectParryImpactEffects(player, level, clashPos, twinBlades, false);
             return true;
         }
         if (!inWindow) {
@@ -389,6 +384,7 @@ public final class BlueRoseCombatHandler {
             case BlueRoseActionC2SPayload.ACTION_WEAPON_ART_2 -> tryCastWeaponArt(sp, sl, main, 2);
             case BlueRoseActionC2SPayload.ACTION_TOGGLE_SHEATHE -> toggleSheathe(sp, sl, main);
             case BlueRoseActionC2SPayload.ACTION_ECLIPSE -> KiritoDualBladesHandler.tryCastTheEclipse(sp, sl, main);
+            case BlueRoseActionC2SPayload.ACTION_WING_FLIGHT -> KiritoDualBladesHandler.tryToggleDualWingFlight(sp, sl);
             default -> {}
         }
     }

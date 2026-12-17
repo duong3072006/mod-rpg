@@ -34,6 +34,7 @@ import com.abyssalrpg.registry.ModEntities;
 import com.abyssalrpg.registry.ModItems;
 import com.abyssalrpg.registry.ModSounds;
 import com.abyssalrpg.registry.ModStructures;
+import com.abyssalrpg.structure.WezaemonArenaManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -93,9 +94,11 @@ public class AbyssalRpgMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(SpiritHydraArmorHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(CerberusArmorHandler::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(BossCombatEnhancer::tickServer);
+        ServerTickEvents.END_SERVER_TICK.register(WezaemonArenaManager::tickServer);
         ServerTickEvents.END_SERVER_TICK.register(AbyssCommands::tickActiveAudits);
 
         ServerLivingEntityEvents.AFTER_DEATH.register(ExcaliburCombatHandler::onEntityKilled);
+        ServerLivingEntityEvents.AFTER_DEATH.register(KiritoDualBladesHandler::onEntityKilled);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ExcaliburCombatHandler.onPlayerDisconnect(handler.getPlayer());
             KatanaCombatHandler.onPlayerDisconnect(handler.getPlayer());
@@ -103,6 +106,7 @@ public class AbyssalRpgMod implements ModInitializer {
             NightSkyCombatHandler.onPlayerDisconnect(handler.getPlayer());
             BlueRoseCombatHandler.onPlayerDisconnect(handler.getPlayer());
             KiritoDualBladesHandler.onPlayerDisconnect(handler.getPlayer());
+            WezaemonArenaManager.onPlayerDisconnect(handler.getPlayer());
         });
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -118,6 +122,8 @@ public class AbyssalRpgMod implements ModInitializer {
             CinderDragonArmorHandler.syncPlayerImmediate(newPlayer);
             SpiritHydraArmorHandler.syncPlayerImmediate(newPlayer);
             CerberusArmorHandler.onPlayerRespawn(newPlayer);
+            KiritoDualBladesHandler.onPlayerRespawn(newPlayer);
+            WezaemonArenaManager.onPlayerRespawn(newPlayer);
         });
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
             NightmareArmorHandler.syncPlayerImmediate(player);

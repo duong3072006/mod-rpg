@@ -54,7 +54,7 @@ import java.util.UUID;
  * - Hỗ trợ treo ngắm trước khi phóng (`hoverTicks`), khóa mục tiêu Auto-Aim `15b` / `18b`, uốn cong hội tụ,
  *   nổ AOE `2.5b`, làm chậm, rách giáp `3s`, và xuyên thấu đa mục tiêu (`piercing = true`, xuyên `50%` giáp).
  */
-public class PhantomTridentEntity extends Projectile implements GeoEntity {
+public final class PhantomTridentEntity extends Projectile implements GeoEntity {
     @FunctionalInterface
     public interface ClientTrailHook {
         void onPhantomFlightTick(int entityId, Vec3 pos, Vec3 dir, float scale);

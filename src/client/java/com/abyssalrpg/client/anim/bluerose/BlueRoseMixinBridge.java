@@ -30,9 +30,9 @@ import java.util.Optional;
  * - Giữ kiếm rút sẵn trong tư thế **Dual-Wield Sprint** khi chạy nhanh (chỉ tra bao khi bấm `[G]` hoặc cất vào túi!).
  */
 public final class BlueRoseMixinBridge {
-    private static final float WALK_BLEND_RATE = 0.25F;   // 4 ticks cross-fade (Idle <-> Walk <-> Sprint)
-    private static final float SPRINT_BLEND_IN = 0.25F;   // 4 ticks cross-fade
-    private static final float SPRINT_BLEND_OUT = 0.25F;  // 4 ticks cross-fade
+    private static final float WALK_BLEND_RATE = 0.25F;        // 4 ticks cross-fade (Idle <-> Walk)
+    private static final float SPRINT_BLEND_IN = 1.0F / 6.0F;  // 6 ticks smooth ergonomic sprint lerp
+    private static final float SPRINT_BLEND_OUT = 1.0F / 6.0F; // 6 ticks smooth sprint recovery lerp
     private static final float CROUCH_BLEND_RATE = 0.30F;
     private static final float AIR_BLEND_RATE = 0.30F;
     private static final float GUARD_BLEND_IN = 0.34F;    // 3 ticks smooth Guard cross-fade
@@ -152,17 +152,19 @@ public final class BlueRoseMixinBridge {
 
     public static Optional<BlueRoseComboState.TriggeredAction> onPlayerSwing(Player player) {
         setSyncedSheathed(player.getId(), false);
+        PlayerTrack tr = TRACKS.get(player.getId());
+        if (tr != null) {
+            tr.sheathe = tr.prevSheathe = 0.0F;
+        }
         snapshotForCrossFade(player.getId());
         return BlueRoseComboState.onContextualSwing(player);
     }
 
     public static Optional<BlueRoseComboState.TriggeredAction> onTriggerWeaponArt(Player player, int artIndex) {
         setSyncedSheathed(player.getId(), false);
-        if (artIndex == 2) {
-            PlayerTrack tr = TRACKS.get(player.getId());
-            if (tr != null) {
-                tr.sheathe = tr.prevSheathe = 0.0F;
-            }
+        PlayerTrack tr = TRACKS.get(player.getId());
+        if (tr != null) {
+            tr.sheathe = tr.prevSheathe = 0.0F;
         }
         snapshotForCrossFade(player.getId());
         return BlueRoseComboState.triggerWeaponArt(player, artIndex);
@@ -176,11 +178,9 @@ public final class BlueRoseMixinBridge {
             setSyncedSheathed(player.getId(), true);
         } else if (move != BlueRoseMoveType.PARRY_DEFLECT) {
             setSyncedSheathed(player.getId(), false);
-            if (move == BlueRoseMoveType.WEAPON_ART_2) {
-                PlayerTrack tr = TRACKS.get(player.getId());
-                if (tr != null) {
-                    tr.sheathe = tr.prevSheathe = 0.0F;
-                }
+            PlayerTrack tr = TRACKS.get(player.getId());
+            if (tr != null) {
+                tr.sheathe = tr.prevSheathe = 0.0F;
             }
         }
         snapshotForCrossFade(player.getId());
@@ -477,8 +477,8 @@ public final class BlueRoseMixinBridge {
                 boolean walking = !sprinting && !crouching && !attacking && !guarding && moveSpeed > 0.08F;
                 boolean guardOverheadActive = guarding && !attacking && player.getXRot() < -30.0F;
 
-                // KHÔNG tự động tra bao khi chạy Sprint -> giữ kiếm rút trên tay!
-                boolean targetSheathed = !guarding && manualSheathed;
+                // Keep blades drawn during Sprint for aerodynamic Dual-Blade Sprint (sheathe only via manual [G] toggle!)
+                boolean targetSheathed = !guarding && !attacking && manualSheathed;
 
                 tr.walk = walking
                         ? Math.min(1.0F, tr.walk + WALK_BLEND_RATE)

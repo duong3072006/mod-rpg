@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "abyssalrpg:block/wezaemon_altar", "y": 180 },
+    "facing=east":  { "model": "abyssalrpg:block/wezaemon_altar", "y": 270 },
+    "facing=south": { "model": "abyssalrpg:block/wezaemon_altar", "y": 0 },
+    "facing=west":  { "model": "abyssalrpg:block/wezaemon_altar", "y": 90 }
+  }
+}

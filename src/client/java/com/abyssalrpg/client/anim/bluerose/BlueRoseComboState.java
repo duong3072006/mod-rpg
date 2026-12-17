@@ -128,20 +128,21 @@ public final class BlueRoseComboState {
             return;
         }
         Entry entry = PLAYER_STATES.computeIfAbsent(playerId, k -> new Entry());
+        boolean preserveParryHitStop = (action == BlueRoseActionType.PARRY_DEFLECT && entry.hitStopRemaining > 0.0F);
         entry.action = action;
         entry.startTick = BlueRoseMixinBridge.getClientTick();
         entry.hitStopAccumulated = 0.0F;
-        entry.hitStopRemaining = 0.0F;
+        if (!preserveParryHitStop) {
+            entry.hitStopRemaining = 0.0F;
+        }
     }
 
     public static void applyHitStop(@Nullable UUID playerId, int ticks) {
         if (playerId == null || ticks <= 0) {
             return;
         }
-        Entry entry = PLAYER_STATES.get(playerId);
-        if (entry != null) {
-            entry.hitStopRemaining = Math.max(entry.hitStopRemaining, (float) ticks);
-        }
+        Entry entry = PLAYER_STATES.computeIfAbsent(playerId, k -> new Entry());
+        entry.hitStopRemaining = Math.max(entry.hitStopRemaining, (float) ticks);
     }
 
     public static void tickHitStops() {

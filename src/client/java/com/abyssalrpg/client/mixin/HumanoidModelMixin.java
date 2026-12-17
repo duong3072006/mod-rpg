@@ -239,6 +239,10 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             pose = BlueRoseMixinBridge.evaluateFullBodyPose(player, partialTick, limbSwingAmount, ageInTicks);
             isExcaliburPose = (pose != null);
         }
+        if (pose == null && NightSkyMixinBridge.isOffhandOnlyKiritoSword(player)) {
+            pose = NightSkyMixinBridge.evaluateOffhandOnlyPose(player, partialTick, limbSwingAmount, ageInTicks);
+            isExcaliburPose = (pose != null);
+        }
         if (pose == null) {
             pose = NightSkyMixinBridge.evaluateUnarmedBackSheathedPose(player, partialTick, limbSwingAmount, ageInTicks);
             isExcaliburPose = (pose != null);
@@ -247,11 +251,12 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             return;
         }
         // Khóa trục khuỷu 1 bậc tự do chuẩn giải phẫu (`elbowY = 0, elbowZ = 0, elbowX <= 0`)
-        // cho Night-Sky Blade, Blue Rose Sword, Unarmed Back-Sheathed Kirito, Togetsu, Dual Blade, Sea Trident & Lưỡi Hái Xích Nguyệt!
+        // cho Night-Sky Blade, Blue Rose Sword, Offhand Single-Wield, Unarmed Back-Sheathed Kirito, Togetsu, Dual Blade, Sea Trident & Lưỡi Hái Xích Nguyệt!
         boolean lockScythe1Dof = heldMain.is(ModItems.CRIMSON_POLEARM)
                 && com.abyssalrpg.item.CrimsonPolearmItem.isScytheForm(heldMain);
         boolean lockAbyssal1Dof = heldMain.is(ModItems.SEA_TRIDENT);
         boolean lockKirito1Dof = heldMain.is(ModItems.NIGHT_SKY_BLADE) || heldMain.is(ModItems.BLUE_ROSE_SWORD)
+                || pose == NightSkyMixinBridge.getLastOffhandOnlyPose(player.getId())
                 || pose == NightSkyMixinBridge.getLastUnarmedPose(player.getId());
         if (lockScythe1Dof || lockAbyssal1Dof || lockKirito1Dof || (!heldMain.is(ModItems.EXCALIBUR)
                 && !heldMain.is(ModItems.KATANA) && !heldMain.is(ModItems.MURAMASA)
@@ -269,6 +274,11 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             pose.leftElbowX = 0.0F;
             pose.leftElbowY = 0.0F;
             pose.leftElbowZ = 0.0F;
+        }
+        if (pose.preserveVanillaRightArm) {
+            pose.rightElbowX = 0.0F;
+            pose.rightElbowY = 0.0F;
+            pose.rightElbowZ = 0.0F;
         }
 
         // 1. Thân (body): Bảo toàn độ cúi Shift (`crouching`) của vanilla để thân không
@@ -363,7 +373,7 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                 var act = BlueRoseMixinBridge.getActiveAction(player, partialTick);
                 isDualFlurry = (act != null && act.isDualSkill());
             }
-            float counterFactor = isDualFlurry ? 0.90F : 0.85F;
+            float counterFactor = !pose.isAttacking ? 1.0F : (isDualFlurry ? 0.90F : 0.85F);
             float torsoLinkedHeadY = this.head.yRot + this.body.yRot;
             this.head.yRot = Mth.clamp(torsoLinkedHeadY - this.body.yRot * counterFactor, -1.25F, 1.25F);
         }
@@ -381,11 +391,14 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         // đỡ hoặc stance ổn định -> tắt 100% Vanilla Arm Bobbing!
         // Nếu `pose.preserveVanillaLeftArm` bật (tay phụ cầm khiên/đuốc/vật phẩm
         // thường): giữ nguyên góc tay trái vanilla!
+        boolean applyRightArm = !pose.preserveVanillaRightArm;
         boolean applyLeftArm = !pose.preserveVanillaLeftArm;
         if (pose.isAttacking || pose.overrideVanilla || pose.armWeight >= 0.999F) {
-            this.rightArm.xRot = pose.rightArmX;
-            this.rightArm.yRot = pose.rightArmY;
-            this.rightArm.zRot = pose.rightArmZ;
+            if (applyRightArm) {
+                this.rightArm.xRot = pose.rightArmX;
+                this.rightArm.yRot = pose.rightArmY;
+                this.rightArm.zRot = pose.rightArmZ;
+            }
 
             if (applyLeftArm) {
                 this.leftArm.xRot = pose.leftArmX;
@@ -395,9 +408,11 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         } else {
             float aw = pose.armWeight;
             if (aw >= 0.99F) {
-                this.rightArm.xRot = pose.rightArmX;
-                this.rightArm.yRot = pose.rightArmY;
-                this.rightArm.zRot = pose.rightArmZ;
+                if (applyRightArm) {
+                    this.rightArm.xRot = pose.rightArmX;
+                    this.rightArm.yRot = pose.rightArmY;
+                    this.rightArm.zRot = pose.rightArmZ;
+                }
 
                 if (applyLeftArm) {
                     this.leftArm.xRot = pose.leftArmX;
@@ -405,9 +420,11 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                     this.leftArm.zRot = pose.leftArmZ;
                 }
             } else if (aw > 0.001F) {
-                this.rightArm.xRot = Mth.lerp(aw, this.rightArm.xRot, pose.rightArmX);
-                this.rightArm.yRot = Mth.lerp(aw, this.rightArm.yRot, pose.rightArmY);
-                this.rightArm.zRot = Mth.lerp(aw, this.rightArm.zRot, pose.rightArmZ);
+                if (applyRightArm) {
+                    this.rightArm.xRot = Mth.lerp(aw, this.rightArm.xRot, pose.rightArmX);
+                    this.rightArm.yRot = Mth.lerp(aw, this.rightArm.yRot, pose.rightArmY);
+                    this.rightArm.zRot = Mth.lerp(aw, this.rightArm.zRot, pose.rightArmZ);
+                }
 
                 if (applyLeftArm) {
                     this.leftArm.xRot = Mth.lerp(aw, this.leftArm.xRot, pose.leftArmX);
@@ -428,9 +445,9 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             lShoulderSyncX = +5.0F * (cosBodyY - 1.0F);
             lShoulderSyncZ = -5.0F * sinBodyY;
         }
-        this.rightArm.x += pose.rightArmPosX + waistDx + rShoulderSyncX;
-        this.rightArm.y += pose.rightArmPosY + waistDy;
-        this.rightArm.z += pose.rightArmPosZ + waistDz + rShoulderSyncZ;
+        this.rightArm.x += (applyRightArm ? pose.rightArmPosX : 0.0F) + waistDx + rShoulderSyncX;
+        this.rightArm.y += (applyRightArm ? pose.rightArmPosY : 0.0F) + waistDy;
+        this.rightArm.z += (applyRightArm ? pose.rightArmPosZ : 0.0F) + waistDz + rShoulderSyncZ;
         this.leftArm.x += (applyLeftArm ? pose.leftArmPosX : 0.0F) + waistDx + lShoulderSyncX;
         this.leftArm.y += (applyLeftArm ? pose.leftArmPosY : 0.0F) + waistDy;
         this.leftArm.z += (applyLeftArm ? pose.leftArmPosZ : 0.0F) + waistDz + lShoulderSyncZ;

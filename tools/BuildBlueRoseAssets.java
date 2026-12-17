@@ -40,9 +40,10 @@ public final class BuildBlueRoseAssets {
     private static final int[] UV_WINGS_OUTER  = {  8,  72, 240, 128}; // Compact canonical crystal wings + thorny vine tendrils + lower teeth
     private static final int[] UV_WINGS_RIDGE  = {256,  72, 240, 128}; // Raised central faceted crystal ridge of wings
     private static final int[] UV_ROSE_BACK    = {  8, 208, 128, 128}; // Backing rose calyx + 3 delicate sepal leaves
-    private static final int[] UV_ROSE_PETAL   = {144, 208, 128, 128}; // Sculpted 3D petal swatch (#DDF4FF lip -> #3C9EE0 body -> #154C84 fold)
-    private static final int[] UV_RICASSO_OUT  = {  8, 344, 128, 160}; // Two-tone steel-blue beveled ricasso body (`14dd9ba6`, `40552021`)
-    private static final int[] UV_RICASSO_IN   = {144, 344, 128, 160}; // Raised cerulean-azure central diamond spear inlay (`14dd9ba6`!)
+    private static final int[] UV_ROSE_PETAL   = {144, 208, 128, 128}; // High-contrast sculpted 3D petal face (#DCFFFF/#98FAFF curled rim -> #46D4F7 body -> #155A8E deep fold)
+    private static final int[] UV_ROSE_RIM     = {284, 212, 108, 120}; // Luminous frosted petal edge rim (#D8FFFF -> #98FAFF) so every petal ring pops in 3D!
+    private static final int[] UV_RICASSO_OUT  = {  8, 344, 128, 160}; // Sharp angular faceted ice-crystal ricasso body
+    private static final int[] UV_RICASSO_IN   = {144, 344, 128, 160}; // Raised sharp faceted central diamond ridge inlay
     private static final int[] UV_BLADE_TIP    = {280, 344,  96, 160}; // Slender glacial-steel diamond spear tip
     private static final int[] UV_SCAB_SHIELD  = {384, 344, 120, 160}; // Canonical Gothic filigree shield on scabbard throat (`270d8712`!)
     private static final int[] UV_SCAB_CHAPE   = {400, 208, 104, 128}; // Smooth tapered pale-ice -> azure scabbard tip (`83262f97`!)
@@ -73,6 +74,11 @@ public final class BuildBlueRoseAssets {
         Cube(double ox, double oy, double oz, double sx, double sy, double sz,
              double rx, double ry, double rz, double px, double py, double pz, int[] uvAll) {
             this(ox, oy, oz, sx, sy, sz, rx, ry, rz, px, py, pz, true, uvAll, uvAll);
+        }
+
+        Cube(double ox, double oy, double oz, double sx, double sy, double sz,
+             double rx, double ry, double rz, double px, double py, double pz, int[] uvSideX, int[] uvOther) {
+            this(ox, oy, oz, sx, sy, sz, rx, ry, rz, px, py, pz, true, uvSideX, uvOther);
         }
 
         private Cube(double ox, double oy, double oz, double sx, double sy, double sz,
@@ -112,6 +118,11 @@ public final class BuildBlueRoseAssets {
             cubes.add(new Cube(cx - sx * 0.5, cy - sy * 0.5, cz - sz * 0.5, sx, sy, sz, rx, ry, rz, cx, cy, cz, uv));
         }
 
+        void addCenteredRotDual(double cx, double cy, double cz, double sx, double sy, double sz,
+                                double rx, double ry, double rz, int[] uvSideX, int[] uvOther) {
+            cubes.add(new Cube(cx - sx * 0.5, cy - sy * 0.5, cz - sz * 0.5, sx, sy, sz, rx, ry, rz, cx, cy, cz, uvSideX, uvOther));
+        }
+
         void addSymZRot(double cx, double cy, double czPos, double sx, double sy, double sz,
                         double rxPos, double ryPos, double rzPos, int[] uv) {
             addCenteredRot(cx, cy, +czPos, sx, sy, sz, +rxPos, +ryPos, +rzPos, uv);
@@ -120,7 +131,8 @@ public final class BuildBlueRoseAssets {
 
         /** Places a real 3D angled rose petal cube around the ±X face with exact Bedrock/GeckoLib Rz*Ry*Rx Euler angles! */
         void addRosePetal3D(double signX, double roseCy, double ringR, double xOffset, double angleRad,
-                            double cupDeg, double twistDeg, double thickness, double petalH, double petalW, int[] uv) {
+                            double cupDeg, double twistDeg, double thickness, double petalH, double petalW,
+                            int[] uvFace, int[] uvEdge) {
             double ca = Math.cos(angleRad), sa = Math.sin(angleRad);
             double cx = signX * xOffset;
             double cy = roseCy + ringR * ca;
@@ -151,7 +163,7 @@ public final class BuildBlueRoseAssets {
             double ry = Math.toDegrees(Math.asin(clampD(-uXz, -1.0, 1.0)));
             double rz = -Math.toDegrees(Math.atan2(uXy, uXx));
             double rx = -Math.toDegrees(Math.atan2(uYz, uZz));
-            addCenteredRot(cx, cy, cz, thickness, petalH, petalW, rx, ry, rz, uv);
+            addCenteredRotDual(cx, cy, cz, thickness, petalH, petalW, rx, ry, rz, uvFace, uvEdge);
         }
     }
 
@@ -200,73 +212,60 @@ public final class BuildBlueRoseAssets {
     }
 
     /**
-     * Canonical compact sculpted crystal wings (`2d686506`, `14dd9ba6`, `270d8712`, `ff5a0c80`):
-     *  - Broad faceted primary crystal wing sweeping outward (`Z = 0.90 .. 4.70`, slightly arched `-4°`)
-     *  - Secondary compact crystal facet tucked right above its shoulder (`+24°`)
-     *  - Crisp downward hilt-side diamond crystal tooth flanking the collar (`-50°`)
-     *  - Compact hub behind the 3D rose
-     * Returns {sd, perpSigned, isVineOverlay(0/1)}.
+     * Streamlined, sharp faceted diamond ice-crystal wings flanking the 3D rose:
+     *  - Sleek primary elongated faceted diamond wing sweeping cleanly outward-upward (+7°, Z = 0.85 .. 4.80)
+     *  - Crisp secondary upper diamond shard tucked neatly parallel (+28°, clean gap, zero clutter)
+     *  - Crisp downward hilt-side diamond crystal accent (-46°)
+     * Returns {sd, perpSigned, isSecondary(0/1)}.
      */
     private static double[] evalCanonicalWings(double zAbs, double y) {
-        double dMain = sdDiamondCrystal(zAbs, y, 0.85, 4.72,  -4.0, 3.85, 0.78, 0.42);
-        double dUp   = sdDiamondCrystal(zAbs, y, 1.35, 5.08, +26.0, 2.25, 0.56, 0.44);
-        double dDn   = sdDiamondCrystal(zAbs, y, 0.82, 4.02, -52.0, 2.05, 0.54, 0.46);
-        double dHub  = Math.hypot(Math.max(0.0, zAbs - 1.15), Math.max(0.0, Math.abs(y - 4.70) - 0.62)) - 0.22;
+        double dMain = sdDiamondCrystal(zAbs, y, 0.82, 4.68,  +7.0, 4.00, 0.72, 0.36);
+        double dUp   = sdDiamondCrystal(zAbs, y, 1.32, 5.20, +28.0, 2.20, 0.44, 0.38);
+        double dDn   = sdDiamondCrystal(zAbs, y, 0.86, 4.18, -46.0, 2.05, 0.46, 0.40);
+        double dHub  = Math.hypot(Math.max(0.0, zAbs - 0.95), Math.max(0.0, Math.abs(y - 4.70) - 0.52)) - 0.16;
 
         double best = dMain;
-        double ang = -4.0, zOrig = 0.85, yOrig = 4.72;
-        if (dUp < best)  { best = dUp;  ang = +26.0; zOrig = 1.35; yOrig = 5.08; }
-        if (dDn < best)  { best = dDn;  ang = -52.0; zOrig = 0.82; yOrig = 4.02; }
+        double ang = +7.0, zOrig = 0.82, yOrig = 4.68;
+        if (dUp < best)  { best = dUp;  ang = +28.0; zOrig = 1.32; yOrig = 5.20; }
+        if (dDn < best)  { best = dDn;  ang = -46.0; zOrig = 0.86; yOrig = 4.18; }
         if (dHub < best) { best = dHub; ang =   0.0; zOrig = 0.00; yOrig = 4.70; }
 
         double rad = Math.toRadians(ang);
         double perpSigned = -(zAbs - zOrig) * Math.sin(rad) + (y - yOrig) * Math.cos(rad);
-
-        // Canonical thorny vine tendril curling from rose hub outward across the crystal wing (`14dd9ba6`, `ff5a0c80`)!
-        double dVine = Math.min(
-                sdSegment(zAbs, y, 0.90, 4.45, 2.55, 4.95),
-                sdSegment(zAbs, y, 2.55, 4.95, 3.65, 4.62)
-        ) - 0.13;
-        double isVine = (dVine <= 0.0) ? 1.0 : 0.0;
-        if (dVine < best) best = dVine;
-        return new double[]{best, perpSigned, isVine};
+        return new double[]{best, perpSigned, 0.0};
     }
 
     /**
-     * Exact Sketchfab Blue Rose Sword ricasso silhouette (`4eba2803.jpg`):
-     *  - Crisp broad shoulder above rose (`1.34`), deep sculpted concave waist (`0.72`),
-     *    sharp angular fang step-out (`1.12`) flaring out before joining the crisp straight parallel blade (`0.88`)!
+     * Razor-sharp angular faceted diamond ricasso silhouette (zero bulbous oval curves!):
+     *  - Crisp straight-line faceted guard seat (1.00 -> 1.14), sharp linear inward notch taper (1.14 -> 0.74),
+     *    sharp angular diamond fang step-out (0.74 -> 1.04), and straight chiseled taper into the parallel blade (0.86)!
      */
     private static double ricassoHalfWidth(double y) {
         double t = clampD((y - RICA_Y0) / (RICA_Y1 - RICA_Y0), 0.0, 1.0);
         if (t < 0.12) {
-            return lerp(1.06, 1.34, t / 0.12);
-        } else if (t < 0.56) {
-            double u = (t - 0.12) / 0.44;
-            return lerp(1.34, 0.72, smoothstep(0.0, 1.0, u));
-        } else if (t < 0.74) {
-            double u = (t - 0.56) / 0.18;
-            return lerp(0.72, 1.12, u);
+            return lerp(1.00, 1.14, t / 0.12);
+        } else if (t < 0.46) {
+            return lerp(1.14, 0.74, (t - 0.12) / 0.34);
+        } else if (t < 0.66) {
+            return lerp(0.74, 1.04, (t - 0.46) / 0.20);
         } else {
-            double u = (t - 0.74) / 0.26;
-            return lerp(1.12, 0.88, u);
+            return lerp(1.04, 0.86, (t - 0.66) / 0.34);
         }
     }
 
-    /** Raised sculpted central diamond-crest cheek on ricasso tapering seamlessly into the razor central blade ridge (`4eba2803.jpg`). */
+    /** Raised sharp faceted central diamond ridge on ricasso tapering linearly into the razor central blade crest. */
     private static double ricassoAzureInlayWidth(double y) {
-        if (y < 5.95 || y > 13.75) return 0.0;
+        if (y < 5.90 || y > 13.70) return 0.0;
         double outer = ricassoHalfWidth(y);
         if (y < 10.60) {
-            return outer * 0.58;
+            return outer * 0.50;
         }
-        double u = clampD((y - 10.60) / (13.75 - 10.60), 0.0, 1.0);
-        return outer * 0.58 * (1.0 - u); // Flows smoothly to razor zero point right onto the central blade crest!
+        double u = clampD((y - 10.60) / (13.70 - 10.60), 0.0, 1.0);
+        return outer * 0.50 * (1.0 - u);
     }
 
     private static void paintSolidSwatches(BufferedImage diff, BufferedImage glow) {
-        // 1. UV_BLADE_SPINE: Razor-sharp TWO-PLANE cut-diamond crystal blade (`4eba2803.jpg`!):
-        //    Exact crisp split at fx = 0.50: cool crystalline aqua bevel (`#24B4CE -> #32C9DF`) vs radiant luminous ice-cyan bevel (`#A6FDFF -> #68F2FF`)!
+        // 1. UV_BLADE_SPINE: Luminous two-plane cut-diamond ice-cyan blade (#98FAFF ridge -> #46D4F7 bevel -> #289CC7 shaded edge)
         {
             int x0 = UV_BLADE_SPINE[0], y0 = UV_BLADE_SPINE[1], w = UV_BLADE_SPINE[2], h = UV_BLADE_SPINE[3];
             for (int dy = 0; dy < h; dy++) {
@@ -274,74 +273,83 @@ public final class BuildBlueRoseAssets {
                 for (int dx = 0; dx < w; dx++) {
                     double fx = dx / (double) Math.max(1, w - 1);
                     boolean brightPlane = (fx >= 0.50);
-                    double distEdge = Math.abs(fx - 0.50) * 2.0; // 0 at sharp central ridge -> 1 at outer edge
+                    double distEdge = Math.abs(fx - 0.50) * 2.0; // 0 at razor central ridge -> 1 at outer cutting edge
+                    double ridgeFlash = Math.exp(-Math.pow(distEdge / 0.16, 2.0));
                     int col;
                     if (brightPlane) {
-                        // Radiant luminous ice-cyan bevel plane (`4eba2803.jpg` lower bright face!)
-                        col = mixRgb(0xB8FEFF, 0x62F0FF, distEdge * 0.65);
-                        col = mixRgb(col, 0xDCFFFF, (1.0 - fy) * 0.14);
-                        // Crisp luminous glow on the radiant plane (clean, even crystalline shine — zero stripes!)
-                        int ga = (int) (105 - distEdge * 25);
-                        glow.setRGB(x0 + dx, y0 + dy, argb(ga, 62, 165, 185));
+                        col = mixRgb(0x98FAFF, 0x46D4F7, distEdge * 0.62);
+                        col = mixRgb(col, 0xDCFFFF, Math.max(ridgeFlash * 0.72, (1.0 - fy) * 0.16));
+                        int ga = (int) (125 + ridgeFlash * 55 - distEdge * 25);
+                        glow.setRGB(x0 + dx, y0 + dy, argb(ga, 102, 224, 245));
                     } else {
-                        // Cooler, deeper aqua-teal shaded bevel plane (`4eba2803.jpg` upper shaded face!)
-                        col = mixRgb(0x36CDE2, 0x1EA6C2, distEdge * 0.72);
-                        col = mixRgb(col, 0x58DEF0, (1.0 - fy) * 0.10);
+                        col = mixRgb(0x46D4F7, 0x289CC7, distEdge * 0.82);
+                        col = mixRgb(col, 0x98FAFF, ridgeFlash * 0.58);
+                        if (ridgeFlash > 0.25) {
+                            int ga = (int) (ridgeFlash * 115);
+                            glow.setRGB(x0 + dx, y0 + dy, argb(ga, 80, 198, 226));
+                        }
                     }
                     diff.setRGB(x0 + dx, y0 + dy, col);
                 }
             }
         }
 
-        // 2. UV_BLADE_BEVEL: Clean two-tone razor outer cutting edges (bright cyan on one side, cool aqua on the other!)
+        // 2. UV_BLADE_BEVEL: Crisp luminous razor cutting edges (#98FAFF bright edge / #289CC7 cool aqua edge)
         {
             int x0 = UV_BLADE_BEVEL[0], y0 = UV_BLADE_BEVEL[1], w = UV_BLADE_BEVEL[2], h = UV_BLADE_BEVEL[3];
             for (int dy = 0; dy < h; dy++) {
                 for (int dx = 0; dx < w; dx++) {
                     double fx = dx / (double) Math.max(1, w - 1);
                     boolean brightSide = (fx >= 0.50);
-                    int col = brightSide ? 0x84F7FF : 0x26B5CE;
+                    int col = brightSide ? 0x98FAFF : 0x32B8DE;
                     diff.setRGB(x0 + dx, y0 + dy, col);
                     if (brightSide) {
-                        glow.setRGB(x0 + dx, y0 + dy, argb(95, 55, 155, 175));
+                        glow.setRGB(x0 + dx, y0 + dy, argb(120, 96, 218, 242));
+                    } else {
+                        glow.setRGB(x0 + dx, y0 + dy, argb(42, 40, 150, 190));
                     }
                 }
             }
         }
 
-        // 3. UV_CRYSTAL_FACE: Faceted ice-blue crystal prism & bolster metal (`#A8DEFC -> #2C82C9`)
+        // 3. UV_CRYSTAL_FACE: Luminous faceted ice-cyan diamond prism (#98FAFF -> #46D4F7 -> #289CC7)
         {
             int x0 = UV_CRYSTAL_FACE[0], y0 = UV_CRYSTAL_FACE[1], w = UV_CRYSTAL_FACE[2], h = UV_CRYSTAL_FACE[3];
             for (int dy = 0; dy < h; dy++) {
                 double fy = dy / (double) Math.max(1, h - 1);
                 for (int dx = 0; dx < w; dx++) {
                     double fx = dx / (double) Math.max(1, w - 1);
+                    double crest = Math.exp(-Math.pow((fx - 0.5) / 0.14, 2.0));
                     int col = (fx < 0.5)
-                            ? mixRgb(0xB4E4FF, 0x5CB4EE, fy * 0.65)
-                            : mixRgb(0x52ACE8, 0x2674BA, fy * 0.75);
+                            ? mixRgb(0x98FAFF, 0x46D4F7, fy * 0.55)
+                            : mixRgb(0x46D4F7, 0x289CC7, fy * 0.72);
+                    col = mixRgb(col, 0xD8FFFF, crest * 0.45);
                     diff.setRGB(x0 + dx, y0 + dy, col);
+                    if (fx < 0.5 || crest > 0.35) {
+                        int ga = (int) (78 + crest * 58);
+                        glow.setRGB(x0 + dx, y0 + dy, argb(ga, 86, 212, 240));
+                    }
                 }
             }
         }
 
-        // 4. UV_GRIP_SHAFT: Smooth pale glacial ice-white / sky-blue central grip (`270d8712`, `83262f97`)
+        // 4. UV_GRIP_SHAFT: Bright frosted ice-cyan grip shaft (#B8F8FF -> #58D8F7)
         {
             int x0 = UV_GRIP_SHAFT[0], y0 = UV_GRIP_SHAFT[1], w = UV_GRIP_SHAFT[2], h = UV_GRIP_SHAFT[3];
             for (int dy = 0; dy < h; dy++) {
                 double fy = dy / (double) Math.max(1, h - 1);
                 for (int dx = 0; dx < w; dx++) {
                     double fx = dx / (double) Math.max(1, w - 1);
-                    double cyl = 0.60 + 0.40 * Math.cos((fx - 0.45) * Math.PI * 1.2);
-                    int base = mixRgb(0x88C2E8, 0xD4EEFC, cyl);
-                    // Gentle azure tint toward collar & pommel ends like `270d8712.png`
+                    double cyl = 0.58 + 0.42 * Math.cos((fx - 0.45) * Math.PI * 1.2);
+                    int base = mixRgb(0x52C8EE, 0xC6FAFF, cyl);
                     double endTint = smoothstep(0.62, 1.0, Math.abs(fy - 0.5) * 2.0);
-                    int col = mixRgb(base, 0x4EA6E2, endTint * 0.45);
+                    int col = mixRgb(base, 0x289CC7, endTint * 0.42);
                     diff.setRGB(x0 + dx, y0 + dy, col);
                 }
             }
         }
 
-        // 5. UV_VINE_BAND: Raised sculpted cerulean braided X-wrap & thorny vine (`14dd9ba6`, `270d8712`)
+        // 5. UV_VINE_BAND: Crisp cerulean-cyan braided X-wrap (#98FAFF highlights -> #46D4F7 -> #289CC7)
         {
             int x0 = UV_VINE_BAND[0], y0 = UV_VINE_BAND[1], w = UV_VINE_BAND[2], h = UV_VINE_BAND[3];
             for (int dy = 0; dy < h; dy++) {
@@ -349,18 +357,17 @@ public final class BuildBlueRoseAssets {
                 for (int dx = 0; dx < w; dx++) {
                     double fx = dx / (double) Math.max(1, w - 1);
                     double cyl = 0.55 + 0.45 * Math.cos((fx - 0.45) * Math.PI * 1.3);
-                    int base = mixRgb(0x1D6FB4, 0x62C0F4, cyl);
-                    // Braided diagonal X-vine relief ribs
+                    int base = mixRgb(0x289CC7, 0x5ADCF8, cyl);
                     double d1 = Math.abs(((fx * 2.0 + fy * 2.0) % 1.0) - 0.5) * 2.0;
                     double d2 = Math.abs(((fx * 2.0 - fy * 2.0 + 4.0) % 1.0) - 0.5) * 2.0;
                     double braid = 1.0 - Math.min(d1, d2);
-                    int col = mixRgb(base, 0xA8E4FF, smoothstep(0.55, 0.95, braid) * 0.45);
+                    int col = mixRgb(base, 0x98FAFF, smoothstep(0.55, 0.95, braid) * 0.65);
                     diff.setRGB(x0 + dx, y0 + dy, col);
                 }
             }
         }
 
-        // 6. UV_SCAB_ICE: Canonical pale glacial ice-blue scabbard body (`2d686506`, `270d8712`, `83262f97`!)
+        // 6. UV_SCAB_ICE: Luminous pale glacial ice-cyan scabbard body (#A8F2FF -> #4BC4EB)
         {
             int x0 = UV_SCAB_ICE[0], y0 = UV_SCAB_ICE[1], w = UV_SCAB_ICE[2], h = UV_SCAB_ICE[3];
             for (int dy = 0; dy < h; dy++) {
@@ -368,13 +375,13 @@ public final class BuildBlueRoseAssets {
                 for (int dx = 0; dx < w; dx++) {
                     double fx = dx / (double) Math.max(1, w - 1);
                     double cyl = 0.58 + 0.42 * Math.cos((fx - 0.42) * Math.PI * 1.35);
-                    int col = mixRgb(0x6EB3E4, 0xC6E6FA, cyl * 0.88 + (1.0 - fy) * 0.12);
+                    int col = mixRgb(0x4CBCE6, 0xB8F4FF, cyl * 0.88 + (1.0 - fy) * 0.12);
                     diff.setRGB(x0 + dx, y0 + dy, col);
                 }
             }
         }
 
-        // 7. UV_SCAB_COLLAR: Grooved cerulean scabbard throat collar & lower azure tip (`270d8712`, `83262f97`)
+        // 7. UV_SCAB_COLLAR: Grooved cerulean scabbard throat collar & azure tip (#46D4F7 -> #289CC7)
         {
             int x0 = UV_SCAB_COLLAR[0], y0 = UV_SCAB_COLLAR[1], w = UV_SCAB_COLLAR[2], h = UV_SCAB_COLLAR[3];
             for (int dy = 0; dy < h; dy++) {
@@ -383,7 +390,7 @@ public final class BuildBlueRoseAssets {
                     double fx = dx / (double) Math.max(1, w - 1);
                     double cyl = 0.52 + 0.48 * Math.cos((fx - 0.42) * Math.PI * 1.4);
                     double groove = Math.sin(fy * Math.PI * 6.0) * 0.15;
-                    int col = mixRgb(0x2175BC, 0x72C8F6, clampD(cyl + groove, 0.0, 1.0));
+                    int col = mixRgb(0x289CC7, 0x7CEBFF, clampD(cyl + groove, 0.0, 1.0));
                     diff.setRGB(x0 + dx, y0 + dy, col);
                 }
             }
@@ -400,11 +407,11 @@ public final class BuildBlueRoseAssets {
 
         paintSolidSwatches(diff, glow);
 
-        // 1. Canonical Compact Faceted Crystal Wings + Thorny Vine Tendrils (`14dd9ba6`, `270d8712`, `ff5a0c80`)
+        // 1. Streamlined Sharp Faceted Diamond Ice-Crystal Wings (#98FAFF ridge / #46D4F7 bevel / #289CC7 cool facet)
         for (int pass = 0; pass < 2; pass++) {
             int[] uv = (pass == 0) ? UV_WINGS_OUTER : UV_WINGS_RIDGE;
             int x0 = uv[0], y0 = uv[1], w = uv[2], h = uv[3];
-            double inset = (pass == 0) ? 0.0 : -0.18;
+            double inset = (pass == 0) ? 0.0 : -0.16;
             for (int dy = 0; dy < h; dy++) {
                 double y = lerp(WING_Y1, WING_Y0, (dy + 0.5) / h);
                 for (int dx = 0; dx < w; dx++) {
@@ -413,35 +420,28 @@ public final class BuildBlueRoseAssets {
                     double[] res = evalCanonicalWings(zAbs, y);
                     double sd = res[0];
                     double perpSigned = res[1];
-                    boolean isVine = res[2] > 0.5;
                     if (sd <= inset) {
-                        int col;
-                        if (isVine) {
-                            // Deep royal cerulean sculpted thorny vine curling over the pale crystal wing!
-                            col = mixRgb(0x185EA0, 0x5CBDF4, clampD(0.5 + perpSigned * 1.5, 0.0, 1.0));
-                        } else {
-                            double depth = clampD((-sd + inset) / 0.55, 0.0, 1.0);
-                            boolean litFacet = (perpSigned >= 0.0);
-                            // Frosted glacial ice-blue crystal facets (`#CBEBFF` tip -> `#5FB8EE` mid -> `#246DB2` cool facet!)
-                            int baseCol = litFacet
-                                    ? mixRgb(0xB8E6FF, 0x5EB6EC, depth * 0.55)
-                                    : mixRgb(0x4CA2DF, 0x2268AC, depth * 0.78);
-                            double centerCrest = Math.exp(-Math.pow(perpSigned / 0.11, 2.0));
-                            double tipFrost = clampD((zAbs - 3.0) / 1.7, 0.0, 1.0);
-                            col = mixRgb(baseCol, 0xE6F7FF, Math.max(centerCrest * 0.55, tipFrost * 0.42));
-                            double gl = Math.max(centerCrest * 0.55, tipFrost * 0.35);
-                            if (gl > 0.32) {
-                                double gNorm = (gl - 0.32) / 0.68;
-                                glow.setRGB(x0 + dx, y0 + dy, argb((int) (gNorm * 105), (int) (gNorm * 65), (int) (gNorm * 118), (int) (gNorm * 155)));
-                            }
-                        }
+                        double depth = clampD((-sd + inset) / 0.50, 0.0, 1.0);
+                        boolean litFacet = (perpSigned >= 0.0);
+                        int baseCol = litFacet
+                                ? mixRgb(0x98FAFF, 0x46D4F7, depth * 0.58)
+                                : mixRgb(0x46D4F7, 0x289CC7, depth * 0.80);
+                        double centerCrest = Math.exp(-Math.pow(perpSigned / 0.09, 2.0));
+                        double edgeSpark = 1.0 - smoothstep(0.0, 0.14, -(sd - inset));
+                        double tipFrost = clampD((zAbs - 2.8) / 1.8, 0.0, 1.0);
+                        int col = mixRgb(baseCol, 0xDCFFFF, Math.max(centerCrest * 0.72, Math.max(tipFrost * 0.45, edgeSpark * 0.35)));
                         diff.setRGB(x0 + dx, y0 + dy, col);
+
+                        double gl = Math.max(centerCrest * 0.85, Math.max(litFacet ? 0.45 : 0.16, tipFrost * 0.60));
+                        if (gl > 0.18) {
+                            glow.setRGB(x0 + dx, y0 + dy, argb((int) (gl * 145), (int) (gl * 105), (int) (gl * 218), (int) (gl * 245)));
+                        }
                     }
                 }
             }
         }
 
-        // 2a. Backing Rose Calyx + 3 Curved Sepal Leaves (`UV_ROSE_BACK`, `40552021`, `ff5a0c80`)
+        // 2a. Backing Rose Calyx + 3 Sharp Faceted Sepal Leaves (`UV_ROSE_BACK`)
         {
             int x0 = UV_ROSE_BACK[0], y0 = UV_ROSE_BACK[1], w = UV_ROSE_BACK[2], h = UV_ROSE_BACK[3];
             for (int dy = 0; dy < h; dy++) {
@@ -449,47 +449,67 @@ public final class BuildBlueRoseAssets {
                 for (int dx = 0; dx < w; dx++) {
                     double pz = lerp(-ROSE_R, +ROSE_R, (dx + 0.5) / w);
                     double r = Math.hypot(pz, py);
-                    // 3 delicate rose sepal leaves radiating cleanly beneath the 3D blossom (bottom-left, bottom-right, top)
-                    double dL1 = sdDiamondCrystal(pz, py, 0.0, 0.0,  +90.0, 1.46, 0.46, 0.45);
-                    double dL2 = sdDiamondCrystal(pz, py, 0.0, 0.0, -145.0, 1.44, 0.44, 0.45);
-                    double dL3 = sdDiamondCrystal(pz, py, 0.0, 0.0,  -35.0, 1.44, 0.44, 0.45);
-                    double dCalyx = r - 1.12;
+                    double dL1 = sdDiamondCrystal(pz, py, 0.0, 0.0,  +90.0, 1.44, 0.40, 0.42);
+                    double dL2 = sdDiamondCrystal(pz, py, 0.0, 0.0, -145.0, 1.42, 0.38, 0.42);
+                    double dL3 = sdDiamondCrystal(pz, py, 0.0, 0.0,  -35.0, 1.42, 0.38, 0.42);
+                    double dCalyx = r - 1.00;
                     double d = Math.min(dCalyx, Math.min(dL1, Math.min(dL2, dL3)));
                     if (d <= 0.0) {
                         boolean isLeaf = (dCalyx > 0.0);
                         int col = isLeaf
-                                ? mixRgb(0x1E6FB4, 0x72CAF8, clampD(-d / 0.38, 0.0, 1.0))
-                                : mixRgb(0x154C84, 0x3592D6, clampD(1.0 - r / 1.12, 0.0, 1.0));
+                                ? mixRgb(0x289CC7, 0x98FAFF, clampD(-d / 0.34, 0.0, 1.0))
+                                : mixRgb(0x165A8E, 0x289CC7, clampD(1.0 - r / 1.00, 0.0, 1.0));
                         diff.setRGB(x0 + dx, y0 + dy, col);
                     }
                 }
             }
         }
 
-        // 2b. Dedicated Sculpted 3D Royal Ice-Blue Rose Petal Swatch (`UV_ROSE_PETAL` -> `14dd9ba6`, `270d8712`!)
+        // 2b. High-Contrast Sculpted 3D Blooming Rose Petal Face (`UV_ROSE_PETAL`):
+        //     Bright luminous curled rim (#DCFFFF / #98FAFF) framing rich ice-cyan body (#46D4F7) & deep inner cup fold (#14588A)!
         {
             int x0 = UV_ROSE_PETAL[0], y0 = UV_ROSE_PETAL[1], w = UV_ROSE_PETAL[2], h = UV_ROSE_PETAL[3];
             for (int dy = 0; dy < h; dy++) {
-                double fy = dy / (double) Math.max(1, h - 1); // 0 = outer curled frost lip, 1 = deep sapphire fold base
+                double fy = dy / (double) Math.max(1, h - 1); // 0 = outer curled luminous petal lip, 1 = deep cupped base fold
                 for (int dx = 0; dx < w; dx++) {
                     double fx = dx / (double) Math.max(1, w - 1);
                     double distCenter = Math.abs(fx - 0.5) * 2.0;
-                    double baseFold = smoothstep(0.46, 1.00, fy);
-                    double topLip = 1.0 - smoothstep(0.0, 0.24, fy);
-                    double sideLip = smoothstep(0.68, 1.0, distCenter) * (1.0 - fy * 0.65);
-                    // Canonical royal cerulean-blue rose (`#3C9EE0` body, `#144A84` deep sapphire folds, `#DCF4FF` frosted rims!)
-                    int col = mixRgb(0x4AAEEB, 0x144A84, baseFold * 0.90 + distCenter * 0.16);
-                    col = mixRgb(col, 0xDCF4FF, Math.max(topLip * 0.84, sideLip * 0.45));
+                    // Subtle petal vein cup curvature so every petal reads unmistakably as a curved blooming rose petal!
+                    double cupArch = Math.sqrt(Math.max(0.0, 1.0 - distCenter * distCenter * 0.55));
+                    double lipDist = fy + (1.0 - cupArch) * 0.28;
+                    double topLip = 1.0 - smoothstep(0.0, 0.28, lipDist);
+                    double sideLip = smoothstep(0.72, 1.0, distCenter) * (1.0 - fy * 0.65);
+                    double deepBase = smoothstep(0.42, 0.96, fy);
+                    double innerCupShade = (1.0 - distCenter * 0.45) * smoothstep(0.32, 0.88, fy);
+
+                    int col = mixRgb(0x46D4F7, 0x289CC7, smoothstep(0.22, 0.65, fy) * 0.78);
+                    col = mixRgb(col, 0x135488, clampD(deepBase * 0.82 + innerCupShade * 0.35, 0.0, 1.0));
+                    col = mixRgb(col, 0x98FAFF, Math.max(topLip * 0.88, sideLip * 0.58));
+                    col = mixRgb(col, 0xE6FFFF, Math.pow(topLip, 2.2) * 0.75);
                     diff.setRGB(x0 + dx, y0 + dy, col);
-                    if (topLip > 0.30) {
-                        double gl = (topLip - 0.30) / 0.70;
-                        glow.setRGB(x0 + dx, y0 + dy, argb((int) (gl * 100), (int) (gl * 62), (int) (gl * 112), (int) (gl * 150)));
+
+                    double gl = Math.max(topLip * 0.95, sideLip * 0.55);
+                    if (gl > 0.20) {
+                        glow.setRGB(x0 + dx, y0 + dy, argb((int) (gl * 165), (int) (gl * 125), (int) (gl * 232), (int) (gl * 255)));
                     }
                 }
             }
         }
 
-        // 3. Sculpted Ice-Crystal Ricasso matching `4eba2803.jpg` (same luminous two-plane crystal split seamlessly joining the blade!)
+        // 2c. Luminous Curled Petal Rim Swatch (`UV_ROSE_RIM`) for the thin thickness edges of every 3D petal cube!
+        {
+            int x0 = UV_ROSE_RIM[0], y0 = UV_ROSE_RIM[1], w = UV_ROSE_RIM[2], h = UV_ROSE_RIM[3];
+            for (int dy = 0; dy < h; dy++) {
+                double fy = dy / (double) Math.max(1, h - 1);
+                for (int dx = 0; dx < w; dx++) {
+                    int col = mixRgb(0xDCFFFF, 0x98FAFF, fy * 0.75);
+                    diff.setRGB(x0 + dx, y0 + dy, col);
+                    glow.setRGB(x0 + dx, y0 + dy, argb((int) (145 - fy * 45), 118, 232, 255));
+                }
+            }
+        }
+
+        // 3. Sharp Angular Faceted Ice-Crystal Ricasso (#98FAFF crest -> #46D4F7 bevel -> #289CC7 outer chamfer)
         for (int pass = 0; pass < 2; pass++) {
             int[] uv = (pass == 0) ? UV_RICASSO_OUT : UV_RICASSO_IN;
             int x0 = uv[0], y0 = uv[1], w = uv[2], h = uv[3];
@@ -503,25 +523,27 @@ public final class BuildBlueRoseAssets {
                     if (zAbs <= halfW) {
                         double frac = zAbs / Math.max(0.04, halfW);
                         boolean brightPlane = (z >= 0.0);
+                        double ridgeFlash = Math.exp(-Math.pow(frac / 0.18, 2.0));
                         int col;
                         if (pass == 0) {
-                            // Matches exact two-plane diamond split of blade (`4eba2803.jpg`!)
-                            col = brightPlane ? mixRgb(0xB8FEFF, 0x62F0FF, frac * 0.65)
-                                              : mixRgb(0x36CDE2, 0x1EA6C2, frac * 0.72);
-                            // Bright white-cyan specular flash along the sculpted lower ricasso waist curve (`4eba2803.jpg`!)
-                            if (brightPlane && y > 7.2 && y < 11.4 && frac > 0.62) {
-                                col = mixRgb(col, 0xE8FFFF, smoothstep(0.62, 0.96, frac) * 0.72);
+                            col = brightPlane ? mixRgb(0x98FAFF, 0x46D4F7, frac * 0.68)
+                                              : mixRgb(0x46D4F7, 0x289CC7, frac * 0.82);
+                            col = mixRgb(col, 0xDCFFFF, ridgeFlash * 0.55);
+                            // Crisp faceted edge highlight at angular diamond bevel boundary
+                            if (frac > 0.80) {
+                                col = mixRgb(col, brightPlane ? 0xDCFFFF : 0x62E2FA, smoothstep(0.80, 1.0, frac) * 0.65);
                             }
-                            if (brightPlane) {
-                                glow.setRGB(x0 + dx, y0 + dy, argb(95, 58, 158, 180));
+                            if (brightPlane || ridgeFlash > 0.30) {
+                                int ga = (int) (brightPlane ? (115 + ridgeFlash * 40 - frac * 22) : (ridgeFlash * 100));
+                                glow.setRGB(x0 + dx, y0 + dy, argb(ga, 95, 218, 244));
                             }
                         } else {
-                            // Raised sculpted central diamond cheek plate with crisp two-plane crystal ridge!
-                            col = brightPlane ? mixRgb(0xCEFFFF, 0x72F4FF, frac * 0.70)
-                                              : mixRgb(0x40D4E8, 0x20A8C4, frac * 0.75);
-                            if (brightPlane) {
-                                glow.setRGB(x0 + dx, y0 + dy, argb(110, 68, 175, 195));
-                            }
+                            // Sharp chiseled central diamond spine plate flowing seamlessly into blade ridge!
+                            col = brightPlane ? mixRgb(0xC8FFFF, 0x6AE8FA, frac * 0.65)
+                                              : mixRgb(0x46D4F7, 0x289CC7, frac * 0.78);
+                            col = mixRgb(col, 0xE6FFFF, ridgeFlash * 0.68);
+                            int ga = (int) (brightPlane ? (130 + ridgeFlash * 42) : (55 + ridgeFlash * 85));
+                            glow.setRGB(x0 + dx, y0 + dy, argb(ga, 108, 228, 250));
                         }
                         diff.setRGB(x0 + dx, y0 + dy, col);
                     }
@@ -529,26 +551,28 @@ public final class BuildBlueRoseAssets {
             }
         }
 
-        // 4. Short, Sharp Chiseled 4-Facet Diamond Spear Tip (`Y = 41.60 .. 44.80`, matching `4eba2803.jpg` far left!)
+        // 4. Short, Sharp Chiseled 4-Facet Diamond Spear Tip (`Y = 41.60 .. 44.80`)
         {
             int x0 = UV_BLADE_TIP[0], y0 = UV_BLADE_TIP[1], w = UV_BLADE_TIP[2], h = UV_BLADE_TIP[3];
             for (int dy = 0; dy < h; dy++) {
                 double y = lerp(TIP_Y1, TIP_Y0, (dy + 0.5) / h);
                 double u = clampD((y - TIP_Y0) / (TIP_Y1 - TIP_Y0), 0.0, 1.0);
-                double halfW = 0.88 * (1.0 - u); // Crisp straight chiseled diagonal edges!
+                double halfW = 0.86 * (1.0 - u);
                 for (int dx = 0; dx < w; dx++) {
                     double z = lerp(-TIP_Z_HALF, +TIP_Z_HALF, (dx + 0.5) / w);
                     double zAbs = Math.abs(z);
                     if (zAbs <= halfW && halfW > 0.015) {
                         double frac = zAbs / halfW;
                         boolean brightPlane = (z >= 0.0);
+                        double ridgeFlash = Math.exp(-Math.pow(frac / 0.18, 2.0));
                         int col = brightPlane
-                                ? mixRgb(0xC2FFFF, 0x6EF2FF, frac * 0.55)
-                                : mixRgb(0x36CDE2, 0x1FA6C2, frac * 0.65);
-                        if (u > 0.72) col = mixRgb(col, 0xE6FFFF, (u - 0.72) / 0.28 * 0.45);
+                                ? mixRgb(0x98FAFF, 0x46D4F7, frac * 0.55)
+                                : mixRgb(0x46D4F7, 0x289CC7, frac * 0.72);
+                        col = mixRgb(col, 0xDCFFFF, Math.max(ridgeFlash * 0.65, u > 0.68 ? (u - 0.68) / 0.32 * 0.55 : 0.0));
                         diff.setRGB(x0 + dx, y0 + dy, col);
-                        if (brightPlane) {
-                            glow.setRGB(x0 + dx, y0 + dy, argb(105, 65, 170, 190));
+                        if (brightPlane || ridgeFlash > 0.25) {
+                            int ga = (int) (brightPlane ? (130 + ridgeFlash * 42) : (ridgeFlash * 105));
+                            glow.setRGB(x0 + dx, y0 + dy, argb(ga, 104, 224, 248));
                         }
                     }
                 }
@@ -625,52 +649,51 @@ public final class BuildBlueRoseAssets {
         hilt.addCentered(0, -6.02, 0, 0.48, 0.56, 0.54, UV_BLADE_SPINE);      // Tapered hexagonal ice-crystal pommel tip
         bones.add(hilt);
 
-        // 2. Canonical Compact Faceted Crystal Wings + Raised 3D Thorny Vine Cords (`14dd9ba6`, `270d8712`, `ff5a0c80`)
+        // 2. Streamlined Sharp Faceted Diamond Ice-Crystal Wings (clean silhouette, aligned 3D prism cores!)
         Bone guard = new Bone("crossguard", "root", 0, 4.70, 0);
-        guard.addSculptedPlate(0.50, WING_Y0, WING_Y1, WING_Z_HALF, UV_WINGS_OUTER);
-        guard.addSculptedPlate(0.78, WING_Y0, WING_Y1, WING_Z_HALF, UV_WINGS_RIDGE);
-        // Sculpted 3D primary crystal wing prism cores (chunky architectural ice-crystal depth in side view!)
-        guard.addSymZRot(0, 4.65, 2.25, 0.44, 0.42, 2.45, +4.0, 0.0, 0.0, UV_CRYSTAL_FACE);
-        // Raised 3D thorny vine tendrils wrapping across both wings (`14dd9ba6`, `ff5a0c80`!)
-        guard.addSymZRot(0, 4.75, 2.05, 0.62, 0.16, 2.15, -14.0, 0.0, 0.0, UV_VINE_BAND);
+        guard.addSculptedPlate(0.46, WING_Y0, WING_Y1, WING_Z_HALF, UV_WINGS_OUTER);
+        guard.addSculptedPlate(0.76, WING_Y0, WING_Y1, WING_Z_HALF, UV_WINGS_RIDGE);
+        // Clean 3D diamond prism core aligned strictly along the primary +7° crystal wing (zero mismatched stray bars!)
+        guard.addSymZRot(0, 4.92, 2.30, 0.42, 0.36, 2.55, -7.0, 0.0, 0.0, UV_CRYSTAL_FACE);
         bones.add(guard);
 
-        // 3. Sculpted Layered 3D Royal Ice-Blue Rose + 3 Sepal Leaves (`14dd9ba6`, `270d8712`, `ff5a0c80`)
+        // 3. Sculpted Layered 3D Blooming Ice-Rose (3 stepped overlapping petal rings + frosted rims + glowing heart!)
         Bone rose = new Bone("blue_rose_emblem", "crossguard", 0, ROSE_CY, 0);
-        rose.addCentered(0, ROSE_CY - 0.66, 0, 0.92, 1.32, 0.98, UV_CRYSTAL_FACE);
-        rose.addCentered(0, ROSE_CY - 0.48, 0, 0.92, 0.98, 1.32, UV_CRYSTAL_FACE);
-        rose.addSculptedPlate(0.76, ROSE_CY - ROSE_R, ROSE_CY + ROSE_R, ROSE_R, UV_ROSE_BACK);
+        rose.addCentered(0, ROSE_CY - 0.44, 0, 0.62, 0.88, 0.88, UV_CRYSTAL_FACE);
+        rose.addSculptedPlate(0.68, ROSE_CY - ROSE_R, ROSE_CY + ROSE_R, ROSE_R, UV_ROSE_BACK);
         for (double signX : new double[]{+1.0, -1.0}) {
-            // Outer blooming ring (6 angled 3D petal cubes)
+            // Outer blooming ring (6 wide open layered 3D petals with luminous frosted rims)
             for (int i = 0; i < 6; i++) {
-                double ang = Math.toRadians(i * 60.0 + 18.0);
-                rose.addRosePetal3D(signX, ROSE_CY, 0.82, 0.48, ang, 46.0, 15.0, 0.15, 0.80, 0.82, UV_ROSE_PETAL);
+                double ang = Math.toRadians(i * 60.0 + 15.0);
+                rose.addRosePetal3D(signX, ROSE_CY, 0.88, 0.48, ang, 52.0, 18.0, 0.14, 0.86, 0.88, UV_ROSE_PETAL, UV_ROSE_RIM);
             }
-            // Middle cupped ring (5 angled 3D petal cubes)
+            // Middle cupped ring (5 interleaved 3D petals projecting further outward in crisp relief)
             for (int i = 0; i < 5; i++) {
-                double ang = Math.toRadians(i * 72.0 + 44.0);
-                rose.addRosePetal3D(signX, ROSE_CY, 0.50, 0.68, ang, 30.0, 18.0, 0.14, 0.64, 0.64, UV_ROSE_PETAL);
+                double ang = Math.toRadians(i * 72.0 + 47.0);
+                rose.addRosePetal3D(signX, ROSE_CY, 0.54, 0.72, ang, 32.0, 22.0, 0.14, 0.68, 0.70, UV_ROSE_PETAL, UV_ROSE_RIM);
             }
-            // Inner spiral bud whorl (4 tightly cupped 3D petal cubes)
+            // Inner spiral bud whorl (4 tightly cupped vertical petals)
             for (int i = 0; i < 4; i++) {
-                double ang = Math.toRadians(i * 90.0 + 22.0);
-                rose.addRosePetal3D(signX, ROSE_CY, 0.24, 0.84, ang, 16.0, 22.0, 0.13, 0.44, 0.42, UV_ROSE_PETAL);
+                double ang = Math.toRadians(i * 90.0 + 24.0);
+                rose.addRosePetal3D(signX, ROSE_CY, 0.24, 0.90, ang, 14.0, 26.0, 0.13, 0.46, 0.44, UV_ROSE_PETAL, UV_ROSE_RIM);
             }
+            // Luminous frosted central bud heart
+            rose.addCentered(signX * 0.94, ROSE_CY - 0.13, 0.0, 0.18, 0.26, 0.26, UV_ROSE_RIM);
         }
         bones.add(rose);
 
-        // 4. Razor Two-Plane Cut-Diamond Crystal Blade + Sculpted Ricasso + Short Chiseled Tip (`4eba2803.jpg`!)
+        // 4. Razor Two-Plane Cut-Diamond Crystal Blade + Sharp Angular Faceted Ricasso + Short Chiseled Tip
         Bone blade = new Bone("blade", "root", 0, 6.00, 0);
         // 4a. Unbroken single-face two-plane diamond blade (`Y = 5.80 .. 41.70`, ZERO longitudinal cube seams/stripes!)
-        blade.addCentered(0, 5.80,  0.00, 0.46, 35.90, 1.62, UV_BLADE_SPINE);  // Crisp 2-plane cut-diamond crystal body
+        blade.addCentered(0, 5.80,  0.00, 0.46, 35.90, 1.58, UV_BLADE_SPINE);  // Crisp 2-plane cut-diamond crystal body
         blade.addCentered(0, 5.80,  0.00, 0.60, 35.90, 0.26, UV_BLADE_SPINE);  // Raised central diamond ridge for true 3D depth
-        blade.addCentered(0, 5.80, +0.83, 0.16, 35.90, 0.14, UV_BLADE_BEVEL);  // Razor ice-cyan cutting edge (+Z)
-        blade.addCentered(0, 5.80, -0.83, 0.16, 35.90, 0.14, UV_BLADE_BEVEL);  // Razor aqua cutting edge (-Z)
+        blade.addCentered(0, 5.80, +0.81, 0.16, 35.90, 0.14, UV_BLADE_BEVEL);  // Razor ice-cyan cutting edge (+Z)
+        blade.addCentered(0, 5.80, -0.81, 0.16, 35.90, 0.14, UV_BLADE_BEVEL);  // Razor aqua cutting edge (-Z)
 
-        // 4b. Sculpted ice-crystal ricasso with sharp concave waist & angular fang (`4eba2803.jpg`!)
-        blade.addSculptedPlate(0.66, RICA_Y0, RICA_Y1, RICA_Z_HALF, UV_RICASSO_OUT);
+        // 4b. Sharp angular faceted ice-crystal ricasso (zero oval bulge!)
+        blade.addSculptedPlate(0.64, RICA_Y0, RICA_Y1, RICA_Z_HALF, UV_RICASSO_OUT);
         blade.addSculptedPlate(0.84, RICA_Y0, RICA_Y1, RICA_Z_HALF, UV_RICASSO_IN);
-        blade.addCentered(0, 5.80, 0, 0.62, 2.00, 1.92, UV_BLADE_SPINE);
+        blade.addCentered(0, 5.80, 0, 0.58, 1.85, 1.24, UV_BLADE_SPINE);
 
         // 4c. Short, sharp chiseled 4-facet diamond spear tip (`Y = 41.60 .. 44.80`) + solid inner taper core
         blade.addSculptedPlate(0.46, TIP_Y0, TIP_Y1, TIP_Z_HALF, UV_BLADE_TIP);

@@ -82,8 +82,8 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
     }
 
     public static int computeGlacialWeaponLight(int packedLight) {
-        int blk = Math.max(LightTexture.block(packedLight), 5);
-        int sky = Math.max(LightTexture.sky(packedLight), 6);
+        int blk = Math.max(LightTexture.block(packedLight), 10);
+        int sky = Math.max(LightTexture.sky(packedLight), 10);
         return LightTexture.pack(blk, sky);
     }
 
@@ -214,13 +214,13 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
         BlueRoseSwordGeoRenderer renderer = getOrCreateInstance();
 
         poseStack.pushPose();
-        poseStack.translate(rightShoulderMirror ? -0.30F : +0.30F, 0.14F, rightShoulderMirror ? +0.20F : +0.25F);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(rightShoulderMirror ? -34.0F : +34.0F));
-        poseStack.mulPose(Axis.XP.rotationDegrees(+14.0F + 12.0F * Mth.clamp(sprintBlend, 0.0F, 1.0F)));
+        poseStack.translate(rightShoulderMirror ? -0.28F : +0.28F, -0.20F, rightShoulderMirror ? +0.18F : +0.23F);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(rightShoulderMirror ? -33.0F : +33.0F));
+        poseStack.mulPose(Axis.XP.rotationDegrees(+6.0F + 10.0F * Mth.clamp(sprintBlend, 0.0F, 1.0F)));
         poseStack.mulPose(Axis.YP.rotationDegrees(90.0F));
         poseStack.scale(BACK_SCABBARD_SCALE, BACK_SCABBARD_SCALE, BACK_SCABBARD_SCALE);
         poseStack.scale(1.15F, 1.18F * GEO_LENGTH_NORM, 1.15F);
-        poseStack.translate(0.0F, -4.4F / 16.0F, 0.0F);
+        poseStack.translate(0.0F, -4.7F / 16.0F, 0.0F);
 
         poseStack.pushPose();
         poseStack.translate(-0.5F, -0.5F, -0.5F);
@@ -278,7 +278,7 @@ public final class BlueRoseSwordGeoRenderer extends GeoItemRenderer<BlueRoseSwor
             super.renderByItem(stack, transformType, poseStack, bufferSource, packedLight, packedOverlay);
             if (variant == Variant.SWORD && !hideBlade && currentRenderEntityId != -1) {
                 com.abyssalrpg.client.renderer.vfx.KiritoVfxRenderer.renderIncarnationBladeAura(
-                        poseStack, bufferSource, currentRenderEntityId, 0.22F, 2.76F, 0.088F);
+                        poseStack, bufferSource, currentRenderEntityId, 0.22F, 2.76F, 0.088F, false);
             }
         } finally {
             this.activeVariant = prev;

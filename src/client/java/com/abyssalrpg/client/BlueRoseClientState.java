@@ -12,16 +12,26 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
+import org.joml.Vector3f;
 
 /**
  * Cầu nối Client cho **Blue Rose Sword** dùng chung hệ khóa chống spam (`Global Cast Lock` & `Attack Pacing`)
  * với {@link NightSkyClientState} để chống lách nhịp bằng cách đổi tay kiếm!
  */
 public final class BlueRoseClientState {
+    private static final DustParticleOptions FROST_CYAN_DUST =
+            new DustParticleOptions(new Vector3f(0.05F, 0.88F, 1.00F), 0.90F);
+    private static final DustParticleOptions FROST_WHITE_DUST =
+            new DustParticleOptions(new Vector3f(0.84F, 0.98F, 1.00F), 0.82F);
+
     private static long lastLocalOptimisticTick = -100L;
     private static long lastSheatheKeyTick = -100L;
     private static boolean wasAttackDown = false;
@@ -54,6 +64,11 @@ public final class BlueRoseClientState {
 
         boolean twin = KiritoDualBladesHandler.isKiritoTwinBlades(player);
         var opt = BlueRoseMixinBridge.onPlayerSwing(player);
+        opt.ifPresent(triggered -> {
+            if (WeaponsConfig.get().enableSlashVfx) {
+                spawnLocalFrostSlashParticles(mc.level, player, triggered.action());
+            }
+        });
         boolean finisher = opt.map(t -> t.action() == BlueRoseActionType.DUAL_10 || t.action() == BlueRoseActionType.ATTACK_5).orElse(false);
         NightSkyClientState.recordLocalAttackPacing(twin, finisher);
 
@@ -119,11 +134,36 @@ public final class BlueRoseClientState {
         boolean justPressed = attackDown && !wasAttackDown;
         wasAttackDown = attackDown;
         HitResult hit = mc.hitResult;
-        boolean canHoldAirSlash = (hit == null
-                || hit.getType() == HitResult.Type.MISS
-                || (player.isCreative() && hit.getType() == HitResult.Type.BLOCK));
+        boolean canHoldAirSlash = (hit == null || hit.getType() != HitResult.Type.ENTITY);
         if (attackDown && !justPressed && WeaponsConfig.get().enableHoldToSlash && canHoldAirSlash) {
             onClientAirSwing(mc);
+        }
+    }
+
+    private static void spawnLocalFrostSlashParticles(ClientLevel level, Player player, BlueRoseActionType action) {
+        RandomSource rng = level.random;
+        float yawRad = player.getYRot() * Mth.DEG_TO_RAD;
+        double fwdX = -Mth.sin(yawRad), fwdZ = Mth.cos(yawRad);
+        double rightX = -Mth.cos(yawRad), rightZ = -Mth.sin(yawRad);
+        double baseX = player.getX();
+        double baseY = player.getY() + player.getBbHeight() * 0.62;
+        double baseZ = player.getZ();
+
+        int count = (action == BlueRoseActionType.ATTACK_5 || action == BlueRoseActionType.DUAL_10) ? 14 : 10;
+        for (int i = 0; i < count; i++) {
+            double u = i / (double) Math.max(1, count - 1);
+            double ang = (u * 2.0 - 1.0) * 1.25;
+            double arcX = fwdX * Math.cos(ang) + rightX * Math.sin(ang);
+            double arcZ = fwdZ * Math.cos(ang) + rightZ * Math.sin(ang);
+            double rad = 1.75 + rng.nextDouble() * 0.45;
+            double px = baseX + arcX * rad;
+            double py = baseY + (u - 0.5) * (action == BlueRoseActionType.ATTACK_3 ? 0.90 : -0.72);
+            double pz = baseZ + arcZ * rad;
+            level.addParticle((i % 2 == 0) ? FROST_CYAN_DUST : FROST_WHITE_DUST, px, py, pz,
+                    fwdX * 0.09, 0.02, fwdZ * 0.09);
+            if (i % 3 == 1) {
+                level.addParticle(ParticleTypes.SNOWFLAKE, px, py, pz, fwdX * 0.06, 0.02, fwdZ * 0.06);
+            }
         }
     }
 
@@ -157,6 +197,9 @@ public final class BlueRoseClientState {
             boolean duplicateEcho = isLocal && (tick - lastLocalOptimisticTick) <= 3L;
             if (!duplicateEcho && ent instanceof Player pl) {
                 BlueRoseMixinBridge.triggerSyncedMove(pl, move);
+                if (WeaponsConfig.get().enableSlashVfx) {
+                    spawnLocalFrostSlashParticles(level, pl, BlueRoseActionType.fromMoveType(move));
+                }
             }
             return;
         }

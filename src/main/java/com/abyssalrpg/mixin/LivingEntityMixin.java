@@ -176,11 +176,19 @@ public abstract class LivingEntityMixin {
         }
     }
 
-    @Inject(method = "getDamageAfterMagicAbsorb", at = @At("RETURN"))
+    @Inject(method = "getDamageAfterMagicAbsorb", at = @At("RETURN"), cancellable = true)
     private void abyssalrpg$recordPostMitigationDamage(DamageSource source, float damageAmount,
                                                        CallbackInfoReturnable<Float> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
-        DualBladeCombatHandler.recordPostMitigationDamage(self, source, cir.getReturnValueF());
+        float finalDmg = cir.getReturnValueF();
+        if (!self.level().isClientSide) {
+            float reduced = KiritoDualBladesHandler.applyAbsorptionDamageReduction(self, source, finalDmg);
+            if (Math.abs(reduced - finalDmg) > 1e-4F) {
+                finalDmg = reduced;
+                cir.setReturnValue(finalDmg);
+            }
+        }
+        DualBladeCombatHandler.recordPostMitigationDamage(self, source, finalDmg);
     }
 
     @Inject(method = "hurt", at = @At("RETURN"))

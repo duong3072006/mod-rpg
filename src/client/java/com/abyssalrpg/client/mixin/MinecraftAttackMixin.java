@@ -58,9 +58,7 @@ public abstract class MinecraftAttackMixin {
         }
         if (isBlueRoseSword) {
             boolean blocked;
-            if (this.hitResult == null
-                    || this.hitResult.getType() == HitResult.Type.MISS
-                    || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
+            if (this.hitResult == null || this.hitResult.getType() != HitResult.Type.ENTITY) {
                 blocked = BlueRoseClientState.onClientAirSwing((Minecraft) (Object) this);
             } else {
                 blocked = BlueRoseClientState.onClientEntitySwing((Minecraft) (Object) this);
@@ -72,9 +70,7 @@ public abstract class MinecraftAttackMixin {
         }
         if (isNightSkyBlade) {
             boolean blocked;
-            if (this.hitResult == null
-                    || this.hitResult.getType() == HitResult.Type.MISS
-                    || (this.player.isCreative() && this.hitResult.getType() == HitResult.Type.BLOCK)) {
+            if (this.hitResult == null || this.hitResult.getType() != HitResult.Type.ENTITY) {
                 blocked = NightSkyClientState.onClientAirSwing((Minecraft) (Object) this);
             } else {
                 blocked = NightSkyClientState.onClientEntitySwing((Minecraft) (Object) this);

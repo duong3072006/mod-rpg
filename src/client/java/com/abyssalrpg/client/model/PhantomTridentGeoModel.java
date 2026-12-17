@@ -3,7 +3,9 @@ package com.abyssalrpg.client.model;
 import com.abyssalrpg.AbyssalRpgMod;
 import com.abyssalrpg.entity.vfx.PhantomTridentEntity;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.model.GeoModel;
+import software.bernie.geckolib.renderer.GeoRenderer;
 
 /**
  * Tái sử dụng 100% file model & texture gốc của **Hải Thần Đinh Ba** cho thực thể **Bản Sao Đinh Ba Phép**
@@ -16,11 +18,25 @@ public final class PhantomTridentGeoModel extends GeoModel<PhantomTridentEntity>
     private static final ResourceLocation ANIM = AbyssalRpgMod.id("animations/item/sea_weapons.animation.json");
 
     @Override
+    public ResourceLocation getModelResource(PhantomTridentEntity animatable,
+            @Nullable GeoRenderer<PhantomTridentEntity> renderer) {
+        return GEO;
+    }
+
+    @Override
+    @Deprecated
     public ResourceLocation getModelResource(PhantomTridentEntity animatable) {
         return GEO;
     }
 
     @Override
+    public ResourceLocation getTextureResource(PhantomTridentEntity animatable,
+            @Nullable GeoRenderer<PhantomTridentEntity> renderer) {
+        return TEX;
+    }
+
+    @Override
+    @Deprecated
     public ResourceLocation getTextureResource(PhantomTridentEntity animatable) {
         return TEX;
     }
